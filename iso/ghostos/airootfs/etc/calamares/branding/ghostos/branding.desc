@@ -1,0 +1,18 @@
+---
+componentName: ghostos
+
+strings:
+    productName: GhostOS
+    shortProductName: GhostOS
+    version: 0.1.0
+    shortVersion: "0.1"
+    versionedName: GhostOS Genesis
+    shortVersionedName: GhostOS Genesis
+    bootloaderEntryName: GhostOS
+
+style:
+    sidebarBackground: "#09090B"
+    sidebarText: "#F4F4F5"
+    sidebarTextSelect: "#A78BFA"
+    sidebarTextHighlight: "#FFFFFF"
+    sidebarSelect: "#27272A"

@@ -183,3 +183,5 @@ xorg-xwayland
 mesa-utils
 vulkan-radeon
 vulkan-intel
+calamares
+ghostctl

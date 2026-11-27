@@ -1,0 +1,13 @@
+pkgname=ghostctl
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="GhostOS system management utility"
+arch=('any')
+depends=('bash' 'coreutils' 'procps-ng' 'pacman' 'sudo')
+source=('ghostctl')
+
+package() {
+    install -Dm755 "$srcdir/ghostctl" \
+        "$pkgdir/usr/bin/ghostctl"
+}
+sha256sums=('baa85d53e5482a90ff6add6f6141ecfc5c8a789ffa72fe5dd902e5c28f2c5d3d')

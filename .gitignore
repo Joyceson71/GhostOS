@@ -7,3 +7,10 @@ build/
 *.log
 __pycache__/
 .env
+
+# Generated build files
+work-*/
+repo/x86_64/*
+pkgbuilds/*/src/
+pkgbuilds/*/pkg/
+*.pkg.tar.*

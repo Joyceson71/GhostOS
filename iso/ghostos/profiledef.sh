@@ -2,10 +2,10 @@
 # shellcheck disable=SC2034
 
 iso_name="ghostos"
-iso_label="GHOSTOS_001"
+iso_label="GHOSTOS_020"
 iso_publisher="GhostOS Project"
-iso_application="GhostOS Genesis Live ISO"
-iso_version="0.1.0"
+iso_application="GhostOS Phantom Live ISO"
+iso_version="0.2.0"
 install_dir="arch"
 bootmodes=('bios.syslinux'
            'uefi.systemd-boot')
@@ -23,5 +23,4 @@ file_permissions=(
   ["/usr/local/bin/Installation_guide"]="0:0:755"
   ["/usr/local/bin/livecd-sound"]="0:0:755"
 )
-file_permissions["/usr/local/bin/ghostctl"]="0:0:755"
 file_permissions["/usr/local/bin/ghostos-init"]="0:0:755"

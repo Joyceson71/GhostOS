@@ -1,3 +1,5 @@
+
+
 #!/usr/bin/env bash
 
 set -euo pipefail
@@ -32,11 +34,6 @@ echo "[+] Deploying desktop configuration"
 mkdir -p "$AIROOT/etc/skel/.config"
 
 cp -a "$ROOT/config/." "$AIROOT/etc/skel/.config/"
-
-echo "[+] Deploying Ghostctl"
-
-install -Dm755 "$ROOT/tools/ghostctl" \
-    "$AIROOT/usr/local/bin/ghostctl"
 
 echo "[+] Deploying Phantom theme"
 
