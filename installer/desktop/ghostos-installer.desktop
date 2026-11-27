@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install GhostOS
+Comment=GhostOS Genesis System Installer
+Exec=calamares
+Icon=system-software-install
+Terminal=false
+Categories=System;
+StartupNotify=true
