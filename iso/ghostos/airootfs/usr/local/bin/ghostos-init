@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+if ! id ghost >/dev/null 2>&1; then
+    useradd -m -s /bin/bash ghost
+    passwd -l ghost
+fi
+
+echo "GhostOS live user initialized."

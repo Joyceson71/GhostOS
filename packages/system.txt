@@ -1,0 +1,16 @@
+fastfetch
+btop
+zsh
+bash-completion
+unzip
+zip
+rsync
+usbutils
+pciutils
+brightnessctl
+playerctl
+grim
+slurp
+wl-clipboard
+xdg-user-dirs
+firefox

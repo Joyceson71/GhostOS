@@ -1,0 +1,9 @@
+out/
+work/
+build/
+*.iso
+*.img
+*.qcow2
+*.log
+__pycache__/
+.env

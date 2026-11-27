@@ -1,0 +1,11 @@
+{
+    "name": "Phantom",
+    "background": "#09090B",
+    "surface": "#18181B",
+    "surface_elevated": "#27272A",
+    "accent": "#A78BFA",
+    "foreground": "#F4F4F5",
+    "muted": "#71717A",
+    "error": "#EF4444",
+    "success": "#22C55E"
+}

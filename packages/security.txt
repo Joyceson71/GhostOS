@@ -1,0 +1,13 @@
+nmap
+wireshark-qt
+tcpdump
+john
+hydra
+sqlmap
+gobuster
+nikto
+netcat
+bind
+whois
+traceroute
+openssl

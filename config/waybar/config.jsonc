@@ -1,0 +1,58 @@
+{
+    "layer": "top",
+    "position": "top",
+    "height": 34,
+    "spacing": 8,
+    "margin-top": 8,
+    "margin-left": 12,
+    "margin-right": 12,
+
+    "modules-left": [
+        "custom/ghost",
+        "hyprland/workspaces"
+    ],
+
+    "modules-center": [
+        "clock"
+    ],
+
+    "modules-right": [
+        "cpu",
+        "memory",
+        "network",
+        "pulseaudio",
+        "battery"
+    ],
+
+    "custom/ghost": {
+        "format": "GHOST",
+        "tooltip": false,
+        "on-click": "rofi -show drun"
+    },
+
+    "clock": {
+        "format": "{:%H:%M | %d %b}"
+    },
+
+    "cpu": {
+        "format": "CPU {usage}%"
+    },
+
+    "memory": {
+        "format": "RAM {percentage}%"
+    },
+
+    "network": {
+        "format-wifi": "WiFi {signalStrength}%",
+        "format-ethernet": "LAN",
+        "format-disconnected": "Offline"
+    },
+
+    "pulseaudio": {
+        "format": "VOL {volume}%"
+    },
+
+    "battery": {
+        "format": "BAT {capacity}%"
+    }
+}

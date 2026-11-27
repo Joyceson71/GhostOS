@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+VERSION="0.1.0"
+
+case "${1:-help}" in
+    info)
+        echo "GhostOS | Genesis"
+        echo "Version: $VERSION"
+        echo "Kernel: $(uname -r)"
+        echo "Architecture: $(uname -m)"
+        echo "Hostname: $(hostname)"
+        free -h
+        ;;
+
+    version)
+        echo "Ghostctl v$VERSION"
+        ;;
+
+    doctor)
+        echo "=== GhostOS Diagnostics ==="
+
+        for cmd in pacman Hyprland waybar kitty rofi git; do
+            if command -v "$cmd" >/dev/null 2>&1; then
+                echo "[OK] $cmd"
+            else
+                echo "[MISSING] $cmd"
+            fi
+        done
+
+        echo
+        echo "=== Storage ==="
+        df -h /
+        ;;
+
+    update)
+        sudo pacman -Syu
+        ;;
+
+    help|--help|-h)
+        echo "GhostOS System Management"
+        echo
+        echo "Usage: ghostctl <command>"
+        echo
+        echo "info      System information"
+        echo "version   Display version"
+        echo "doctor    System diagnostics"
+        echo "update    Update system"
+        echo "help      Show help"
+        ;;
+
+    *)
+        echo "Unknown command: $1" >&2
+        exit 1
+        ;;
+esac

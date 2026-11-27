@@ -1,0 +1,8 @@
+NAME="GhostOS"
+PRETTY_NAME="GhostOS 0.1.0 Genesis"
+ID=ghostos
+ID_LIKE=arch
+VERSION="0.1.0"
+VERSION_ID="0.1.0"
+VERSION_CODENAME=genesis
+BUILD_ID=rolling

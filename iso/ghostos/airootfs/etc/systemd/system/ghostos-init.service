@@ -1,0 +1,12 @@
+[Unit]
+Description=GhostOS Live Environment Initialization
+After=local-fs.target systemd-sysusers.service
+Before=display-manager.service getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ghostos-init
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
