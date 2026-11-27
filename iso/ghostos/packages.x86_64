@@ -178,3 +178,8 @@ wl-clipboard
 xdg-user-dirs
 firefox
 sddm
+xorg-server
+xorg-xwayland
+mesa-utils
+vulkan-radeon
+vulkan-intel
