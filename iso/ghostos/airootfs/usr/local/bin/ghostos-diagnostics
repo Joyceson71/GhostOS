@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+
+if [[ ! -f /etc/ghostos-release ]]; then
+    echo "[ERROR] You are not running GhostOS."
+    exit 1
+fi
+
+{
+    echo "=== GhostOS Diagnostics ==="
+    cat /etc/ghostos-release
+
+    echo "=== Kernel ==="
+    uname -r
+
+    echo "=== Failed services ==="
+    systemctl --failed --no-pager
+
+    echo "=== Hyprland errors ==="
+    hyprctl configerrors
+
+    echo "=== Display manager ==="
+    systemctl status sddm --no-pager
+
+    echo "=== Desktop processes ==="
+    pgrep -ax 'Hyprland|waybar|hyprpaper|dunst'
+
+    echo "=== Network ==="
+    nmcli device status
+
+    echo "=== System errors ==="
+    journalctl -b -p err --no-pager | tail -n 50
+
+} 2>&1 | tee /tmp/ghostos-diagnostics.txt

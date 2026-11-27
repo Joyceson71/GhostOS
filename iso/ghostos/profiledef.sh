@@ -24,3 +24,4 @@ file_permissions=(
   ["/usr/local/bin/livecd-sound"]="0:0:755"
 )
 file_permissions["/usr/local/bin/ghostos-init"]="0:0:755"
+file_permissions["/usr/local/bin/ghostos-diagnostics"]="0:0:755"
