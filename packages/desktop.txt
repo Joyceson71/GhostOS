@@ -25,3 +25,13 @@ xorg-xwayland
 mesa-utils
 vulkan-radeon
 vulkan-intel
+cliphist
+wl-clipboard
+grim
+slurp
+libnotify
+pavucontrol
+brightnessctl
+playerctl
+spice-vdagent
+qemu-guest-agent

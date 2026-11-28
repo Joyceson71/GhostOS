@@ -1,6 +1,5 @@
--- GhostOS Desktop
--- Version: 0.1.0 Genesis
--- Theme: Phantom
+-- GhostOS 0.2.1 Phantom
+-- Desktop configuration
 
 hl.config({
     general = {
@@ -14,13 +13,8 @@ hl.config({
         rounding = 12,
         active_opacity = 1.0,
         inactive_opacity = 0.95,
-
         blur = {
             enabled = false,
-        },
-
-        shadow = {
-            enabled = true,
         },
     },
 
@@ -34,16 +28,89 @@ hl.config({
     },
 })
 
--- Startup services
+hl.monitor({
+    output = "",
+    mode = "preferred",
+    position = "auto",
+    scale = 1,
+})
+
+-- Startup applications
+
 hl.on("hyprland.start", function()
     hl.exec_cmd("waybar")
     hl.exec_cmd("dunst")
+    hl.exec_cmd("hyprpaper")
     hl.exec_cmd("kitty")
+    hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
+    hl.exec_cmd("wl-paste --type text --watch cliphist store")
+    hl.exec_cmd("wl-paste --type image --watch cliphist store")
 end)
 
--- Applications
-hl.bind("SUPER + RETURN", hl.dsp.exec_cmd("kitty"))
-hl.bind("SUPER + D", hl.dsp.exec_cmd("rofi -show drun"))
-hl.bind("SUPER + E", hl.dsp.exec_cmd("dolphin"))
+-- Application shortcuts
+
+local function bindcmd(key, command)
+    hl.bind(key, hl.dsp.exec_cmd(command))
+end
+
+bindcmd("SUPER + RETURN", "kitty")
+bindcmd("SUPER + D", "rofi -show drun")
+bindcmd("SUPER + E", "dolphin")
+bindcmd("SUPER + B", "firefox")
+bindcmd("SUPER + V", "cliphist list | rofi -dmenu | cliphist decode | wl-copy")
+
 hl.bind("SUPER + Q", hl.dsp.window.close())
 hl.bind("SUPER + SHIFT + E", hl.dsp.exit())
+
+-- Workspaces
+
+for i = 1, 10 do
+    local key = tostring(i % 10)
+
+    hl.bind(
+        "SUPER + " .. key,
+        hl.dsp.focus({ workspace = tostring(i) })
+    )
+
+    hl.bind(
+        "SUPER + SHIFT + " .. key,
+        hl.dsp.window.move({ workspace = tostring(i) })
+    )
+end
+
+-- Audio
+
+bindcmd("XF86AudioRaiseVolume", "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+")
+bindcmd("XF86AudioLowerVolume", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-")
+bindcmd("XF86AudioMute", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle")
+
+-- Brightness
+
+bindcmd("XF86MonBrightnessUp", "brightnessctl set 5%+")
+bindcmd("XF86MonBrightnessDown", "brightnessctl set 5%-")
+
+-- Screenshots
+
+bindcmd("Print", "grim - | wl-copy")
+bindcmd("SUPER + SHIFT + S", "grim -g \"$(slurp)\" - | wl-copy")
+
+
+-- GhostOS Phantom visual identity
+
+hl.config({
+    general = {
+        ["col.active_border"] = "rgba(a78bfaff)",
+        ["col.inactive_border"] = "rgba(27272aff)",
+    },
+
+    decoration = {
+        rounding = 14,
+        active_opacity = 1.0,
+        inactive_opacity = 0.96,
+    },
+})
+
+hl.bind("SUPER + F", hl.dsp.window.fullscreen())
+hl.bind("SUPER + SPACE", hl.dsp.window.float({ action = "toggle" }))
+
+hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("ghost-power"))

@@ -7,7 +7,7 @@ REPO="$ROOT/repo/x86_64"
 
 echo "================================"
 echo " GhostOS Phantom Build System"
-echo " Version 0.2.0"
+echo " Version 0.2.1"
 echo "================================"
 
 if grep -qi microsoft /proc/sys/kernel/osrelease; then
@@ -52,7 +52,7 @@ REPOCONF
 
 sudo mkarchiso -v \
     -C "$CONF" \
-    -w "$ROOT/work-phantom" \
+    -w "$ROOT/work-phantom-021" \
     -o "$ROOT/out" \
     "$ROOT/iso/ghostos"
 

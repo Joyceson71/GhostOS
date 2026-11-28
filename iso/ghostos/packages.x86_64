@@ -185,3 +185,7 @@ vulkan-radeon
 vulkan-intel
 calamares
 ghostctl
+cliphist
+libnotify
+pavucontrol
+spice-vdagent

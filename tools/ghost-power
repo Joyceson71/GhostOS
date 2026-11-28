@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+
+choice=$(printf '%s\n' \
+    "Logout" \
+    "Suspend" \
+    "Reboot" \
+    "Shutdown" \
+    "Cancel" |
+    rofi -dmenu -i -p "GhostOS Power")
+
+case "$choice" in
+    Logout)
+        hyprctl dispatch 'hl.dsp.exit()'
+        ;;
+    Suspend)
+        systemctl suspend
+        ;;
+    Reboot|Shutdown)
+        confirm=$(printf 'No\nYes\n' |
+            rofi -dmenu -p "Confirm $choice")
+
+        if [[ "$confirm" == "Yes" ]]; then
+            if [[ "$choice" == "Reboot" ]]; then
+                systemctl reboot
+            else
+                systemctl poweroff
+            fi
+        fi
+        ;;
+esac

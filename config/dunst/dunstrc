@@ -1,0 +1,31 @@
+[global]
+    monitor = 0
+    follow = mouse
+    width = 340
+    origin = top-right
+    offset = (16, 52)
+    notification_limit = 5
+    padding = 14
+    horizontal_padding = 16
+    frame_width = 2
+    frame_color = "#A78BFA"
+    corner_radius = 12
+    font = JetBrainsMono Nerd Font 11
+    markup = full
+    word_wrap = yes
+
+[urgency_low]
+    background = "#18181B"
+    foreground = "#F4F4F5"
+    timeout = 3
+
+[urgency_normal]
+    background = "#18181B"
+    foreground = "#F4F4F5"
+    timeout = 5
+
+[urgency_critical]
+    background = "#18181B"
+    foreground = "#F4F4F5"
+    frame_color = "#EF4444"
+    timeout = 0
