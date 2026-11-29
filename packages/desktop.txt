@@ -35,3 +35,4 @@ brightnessctl
 playerctl
 spice-vdagent
 qemu-guest-agent
+quickshell

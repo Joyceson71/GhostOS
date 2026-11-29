@@ -1,0 +1,12 @@
+{
+    "name": "Spectre",
+    "background": "#080810",
+    "surface": "#111118",
+    "surface_elevated": "#20202C",
+    "accent": "#A78BFA",
+    "secondary": "#22D3EE",
+    "foreground": "#F4F4F5",
+    "muted": "#71717A",
+    "error": "#F43F5E",
+    "success": "#34D399"
+}
