@@ -1,4 +1,4 @@
--- GhostOS 0.2.1 Phantom
+-- GhostOS 0.5.0 Alpha Obsidian
 -- Desktop configuration
 
 hl.config({

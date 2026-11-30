@@ -1,0 +1,32 @@
+{
+    "logo": {
+        "type": "file",
+        "source": "/usr/share/ghostos/branding/logo.txt",
+        "padding": {
+            "top": 2,
+            "right": 4
+        },
+        "color": {
+            "1": "magenta"
+        }
+    },
+    "modules": [
+        "title",
+        "separator",
+        "os",
+        "kernel",
+        "uptime",
+        "packages",
+        "shell",
+        "display",
+        "wm",
+        "terminal",
+        "cpu",
+        "gpu",
+        "memory",
+        "disk",
+        "battery",
+        "break",
+        "colors"
+    ]
+}

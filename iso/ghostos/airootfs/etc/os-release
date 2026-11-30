@@ -1,8 +1,1 @@
-NAME="GhostOS"
-PRETTY_NAME="GhostOS 0.4.0-rc1 Spectre"
-ID=ghostos
-ID_LIKE=arch
-VERSION="0.4.0-rc1"
-VERSION_ID="0.4.0-rc1"
-VERSION_CODENAME=spectre
-BUILD_ID=rolling
+../usr/lib/os-release
