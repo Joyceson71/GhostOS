@@ -106,7 +106,7 @@ mkdir -p "$AIROOT/usr/lib"
 rm -f "$AIROOT/etc/os-release"
 rm -f "$AIROOT/usr/lib/os-release"
 
-cat > "$AIROOT/usr/lib/os-release" <<EOF
+cat > "$AIROOT/etc/os-release" <<EOF
 NAME="GhostOS"
 PRETTY_NAME="GhostOS $VERSION $CODENAME"
 ID=ghostos
@@ -119,10 +119,9 @@ LOGO=ghostos
 ANSI_COLOR="38;2;167;139;250"
 EOF
 
-ln -s ../usr/lib/os-release \
-    "$AIROOT/etc/os-release"
 
-cp "$AIROOT/usr/lib/os-release" \
+
+cp "$AIROOT/etc/os-release" \
     "$AIROOT/etc/ghostos-release"
 
 echo ghostos > "$AIROOT/etc/hostname"

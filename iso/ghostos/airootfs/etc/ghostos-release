@@ -1,5 +1,5 @@
 NAME="GhostOS"
-PRETTY_NAME="GhostOS 0.5.0-alpha Obsidian"
+PRETTY_NAME="GhostOS 0.5.0 Alpha Obsidian"
 ID=ghostos
 ID_LIKE=arch
 VERSION="0.5.0-alpha (Obsidian)"

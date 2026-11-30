@@ -52,7 +52,7 @@ REPOCONF
 
 sudo mkarchiso -v \
     -C "$CONF" \
-    -w "$ROOT/work-obsidian-050-alpha" \
+    -w "$ROOT/work-obsidian-$(date +%Y%m%d-%H%M%S)" \
     -o "$ROOT/out" \
     "$ROOT/iso/ghostos"
 

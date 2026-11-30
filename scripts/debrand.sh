@@ -42,8 +42,7 @@ ANSI_COLOR="38;2;167;139;250"
 LOGO=ghostos
 EOF
 
-cp "$AIROOT/etc/os-release" \
-    "$AIROOT/usr/lib/os-release"
+
 
 cp "$AIROOT/etc/os-release" \
     "$AIROOT/etc/ghostos-release"
