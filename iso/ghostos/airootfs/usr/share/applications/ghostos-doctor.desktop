@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GhostDoctor
+Comment=System health diagnostics
+Exec=ghost-doctor
+Icon=utilities-system-monitor
+Terminal=true
+Categories=System;

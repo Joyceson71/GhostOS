@@ -1,0 +1,49 @@
+# GhostOS Maintenance Suite
+
+## Updates
+
+    ghost-update check
+    ghost-update upgrade
+    ghost-update history
+
+Review upstream maintenance notices before upgrading.
+
+Never disable package signature verification.
+
+## Backups
+
+    ghost-backup create
+    ghost-backup list
+
+Backups contain desktop configurations and package lists.
+
+They are stored under:
+
+    ~/.local/share/ghostos/backups/
+
+These are not complete system or personal-data backups.
+
+## Recovery
+
+    ghost-recovery safe
+    ghost-recovery normal
+    ghost-recovery list
+    ghost-recovery restore BACKUP_NAME
+    ghost-recovery reset
+
+## Diagnostics
+
+    ghost-doctor
+    ghost-health
+
+## Maintenance
+
+    ghost-maintenance status
+    ghost-maintenance clean-cache
+
+## Limitations
+
+GhostOS currently uses upstream package repositories.
+Custom package updates require separate distribution.
+
+Configuration backups do not provide atomic system rollback.

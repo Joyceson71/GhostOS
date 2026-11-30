@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -u
+
+test -f /etc/ghostos-release || {
+    echo "GhostOS required."
+    exit 1
+}
+
+echo "================================"
+echo " GhostOS System Diagnostics"
+echo "================================"
+
+echo "=== System identity ==="
+cat /etc/os-release
+
+echo "=== Kernel ==="
+uname -r
+
+echo "=== Storage ==="
+df -h /
+
+echo "=== Memory ==="
+free -h
+
+echo "=== Failed system services ==="
+systemctl --failed --no-pager
+
+echo "=== Package database ==="
+pacman -Dk
+
+echo "=== Foreign packages ==="
+pacman -Qm || true
+
+echo "=== Pending configuration changes ==="
+find /etc -name '*.pacnew' \
+    -o -name '*.pacsave' 2>/dev/null
+
+echo "=== Boot status ==="
+
+if [[ -d /sys/firmware/efi ]]; then
+    echo "UEFI"
+else
+    echo "Legacy BIOS"
+fi
+
+echo "=== Installation status ==="
+cat /etc/ghostos-install-state 2>/dev/null ||
+    echo "Live or unverified installation"
+
+echo "=== Desktop health ==="
+ghost-health || true
+
+echo "================================"
+echo " Diagnostics complete"
+echo "================================"

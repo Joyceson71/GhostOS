@@ -194,3 +194,5 @@ plymouth
 qt6-declarative
 util-linux
 polkit
+pacman-contrib
+coreutils

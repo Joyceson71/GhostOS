@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+test -f /etc/ghostos-release || {
+    echo "GhostUpdate requires GhostOS."
+    exit 1
+}
+
+if (( EUID == 0 )); then
+    echo "Run GhostUpdate as your normal user."
+    exit 1
+fi
+
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/ghostos"
+
+mkdir -p "$STATE"
+
+case "${1:-check}" in
+
+    check)
+        echo "=== Available upstream updates ==="
+
+        status=0
+        checkupdates || status=$?
+
+        case "$status" in
+            0) ;;
+            2) echo "No updates available." ;;
+            *) exit "$status" ;;
+        esac
+        ;;
+
+    upgrade)
+        if [[ ! -f /etc/ghostos-install-state ]] ||
+           [[ -d /run/archiso/bootmnt ]]; then
+
+            echo "System updates require installed GhostOS."
+            exit 1
+        fi
+
+        echo "================================"
+        echo " GhostOS System Update"
+        echo "================================"
+
+        echo "Review upstream maintenance notices:"
+        echo "https://archlinux.org/news/"
+        echo ""
+        echo "Third-party packages may require rebuilding."
+
+        read -rp "Continue with full upgrade? [y/N] " confirm
+
+        [[ "$confirm" =~ ^[Yy]$ ]] || exit 0
+
+        ghost-backup create
+
+        LOG="$STATE/update-$(date +%Y%m%d-%H%M%S).log"
+
+        sudo pacman -Syu 2>&1 | tee "$LOG"
+
+        echo ""
+        echo "[OK] Package transaction completed."
+        echo "Review any .pacnew configuration files."
+        echo "Log: $LOG"
+
+        echo ""
+        echo "=== Foreign packages ==="
+        pacman -Qm || true
+        ;;
+
+    history)
+        find "$STATE" -maxdepth 1 \
+            -name 'update-*.log' -print
+        ;;
+
+    packages)
+        pacman -Q
+        ;;
+
+    *)
+        echo "Usage: ghost-update check|upgrade|history|packages"
+        exit 1
+        ;;
+esac

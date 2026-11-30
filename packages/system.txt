@@ -31,3 +31,7 @@ mkinitcpio
 networkmanager
 sddm
 polkit
+pacman-contrib
+util-linux
+coreutils
+jq

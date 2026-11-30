@@ -170,3 +170,17 @@ hl.bind("SUPER + ALT + L",
     hl.dsp.exec_cmd("kitty ghost-shell logs"))
 
 -- END GHOSTOS RECOVERY
+
+
+-- BEGIN GHOST MAINTENANCE
+
+hl.bind("SUPER + ALT + U",
+    hl.dsp.exec_cmd("kitty ghost-update check"))
+
+hl.bind("SUPER + ALT + D",
+    hl.dsp.exec_cmd("kitty ghost-doctor"))
+
+hl.bind("SUPER + ALT + B",
+    hl.dsp.exec_cmd("kitty ghost-backup create"))
+
+-- END GHOST MAINTENANCE

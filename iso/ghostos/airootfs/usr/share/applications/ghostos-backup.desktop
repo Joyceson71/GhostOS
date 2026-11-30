@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GhostBackup
+Comment=Back up desktop configuration
+Exec=ghost-backup create
+Icon=document-save
+Terminal=true
+Categories=System;

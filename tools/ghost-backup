@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+test -f /etc/ghostos-release || {
+    echo "GhostOS required."
+    exit 1
+}
+
+if (( EUID == 0 )); then
+    echo "Run as your normal desktop user."
+    exit 1
+fi
+
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+BACKUPS="$HOME/.local/share/ghostos/backups"
+
+mkdir -p "$BACKUPS"
+
+case "${1:-create}" in
+
+    create)
+        NAME="ghostos-$(date +%Y%m%d-%H%M%S)-$$"
+        DEST="$BACKUPS/$NAME"
+
+        mkdir -p "$DEST/config"
+
+        for dir in hypr quickshell waybar \
+            ghostos kitty rofi dunst fastfetch; do
+
+            if [[ -d "$CONFIG/$dir" ]]; then
+                cp -a "$CONFIG/$dir" "$DEST/config/"
+            fi
+        done
+
+        pacman -Q > "$DEST/packages.txt"
+        pacman -Qqe > "$DEST/explicit-packages.txt"
+
+        cp /etc/os-release "$DEST/os-release"
+
+        date -Is > "$DEST/created"
+
+        echo "[OK] Backup created:"
+        echo "$DEST"
+        ;;
+
+    list)
+        find "$BACKUPS" \
+            -mindepth 1 -maxdepth 1 \
+            -type d -printf '%f\n' | sort -r
+        ;;
+
+    *)
+        echo "Usage: ghost-backup create|list"
+        exit 1
+        ;;
+esac

@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+test -f /etc/ghostos-release || {
+    echo "GhostRecovery requires GhostOS."
+    exit 1
+}
+
+if (( EUID == 0 )); then
+    echo "Run as your normal desktop user."
+    exit 1
+fi
+
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+BACKUPS="$HOME/.local/share/ghostos/backups"
+
+mkdir -p "$CONFIG/ghostos"
+
+restore_configs() {
+    local SOURCE="$1"
+
+    test -d "$SOURCE"
+
+    echo "Restoring desktop configuration."
+    echo "A backup of your current settings will be created."
+
+    ghost-backup create
+
+    for dir in hypr quickshell waybar \
+        ghostos kitty rofi dunst fastfetch; do
+
+        [[ -d "$SOURCE/$dir" ]] || continue
+
+        if [[ -L "$CONFIG/$dir" ]]; then
+            echo "Skipping symbolic link: $CONFIG/$dir"
+            continue
+        fi
+
+        if [[ -e "$CONFIG/$dir" ]]; then
+            mv "$CONFIG/$dir" \
+                "$CONFIG/$dir.pre-restore-$(date +%s)-$$"
+        fi
+
+        cp -a "$SOURCE/$dir" "$CONFIG/"
+    done
+
+    echo "[OK] Configuration restored."
+    echo "Log out and log back in."
+}
+
+case "${1:-help}" in
+
+    safe)
+        ghost-shell safe
+        echo "Safe mode will activate on next login."
+        ;;
+
+    normal)
+        ghost-shell normal
+        ;;
+
+    list)
+        ghost-backup list
+        ;;
+
+    restore)
+        NAME="${2:?Specify a backup name}"
+
+        [[ "$NAME" =~ ^ghostos-[0-9]{8}-[0-9]{6}-[0-9]+$ ]] || {
+            echo "Invalid backup name."
+            exit 1
+        }
+
+        restore_configs "$BACKUPS/$NAME/config"
+        ;;
+
+    reset)
+        read -rp "Restore factory desktop settings? [y/N] " confirm
+
+        [[ "$confirm" =~ ^[Yy]$ ]] || exit 0
+
+        restore_configs "/etc/skel/.config"
+        ;;
+
+    diagnostics)
+        ghost-health
+        ;;
+
+    *)
+        echo "GhostRecovery commands:"
+        echo "  safe"
+        echo "  normal"
+        echo "  list"
+        echo "  restore BACKUP_NAME"
+        echo "  reset"
+        echo "  diagnostics"
+        ;;
+esac

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+test -f /etc/ghostos-release || {
+    echo "GhostOS required."
+    exit 1
+}
+
+case "${1:-status}" in
+
+    status)
+        echo "=== Package cache ==="
+        du -sh /var/cache/pacman/pkg
+
+        echo "=== Journal usage ==="
+        journalctl --disk-usage
+
+        echo "=== Storage ==="
+        df -h /
+        ;;
+
+    clean-cache)
+        test -f /etc/ghostos-install-state || {
+            echo "Installed GhostOS required."
+            exit 1
+        }
+
+        echo "Keeping the latest three cached versions."
+
+        read -rp "Clean older package files? [y/N] " confirm
+
+        [[ "$confirm" =~ ^[Yy]$ ]] || exit 0
+
+        sudo paccache -r -k 3
+        ;;
+
+    *)
+        echo "Usage: ghost-maintenance status|clean-cache"
+        exit 1
+        ;;
+esac
