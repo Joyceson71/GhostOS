@@ -1,0 +1,31 @@
+{
+    "engine": "GhostMotion",
+    "version": "0.1.0",
+    "active_profile": "phantom",
+    "profiles": {
+        "phantom": {
+            "animations": true,
+            "blur": false,
+            "speed": 4
+        },
+        "spectre": {
+            "animations": true,
+            "blur": true,
+            "speed": 6
+        },
+        "velocity": {
+            "animations": true,
+            "blur": false,
+            "speed": 2
+        },
+        "silent": {
+            "animations": false,
+            "blur": false
+        },
+        "eco": {
+            "animations": true,
+            "blur": false,
+            "speed": 2
+        }
+    }
+}

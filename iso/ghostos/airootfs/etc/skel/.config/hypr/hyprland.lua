@@ -114,3 +114,7 @@ hl.bind("SUPER + F", hl.dsp.window.fullscreen())
 hl.bind("SUPER + SPACE", hl.dsp.window.float({ action = "toggle" }))
 
 hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("ghost-power"))
+
+-- GhostMotion animation engine
+dofile(os.getenv("HOME") .. "/.config/hypr/modules/motion.lua")
+
