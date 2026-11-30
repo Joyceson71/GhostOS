@@ -8,7 +8,19 @@ Rectangle {
     height: 1080
     color: "#09090B"
 
+    
+    // GhostOS animation system
+    opacity: 0
+
+    NumberAnimation on opacity {
+        from: 0
+        to: 1
+        duration: 850
+        easing.type: Easing.OutCubic
+    }
+
     property string statusMessage: ""
+
     property var currentTime: new Date()
 
     Timer {
@@ -52,7 +64,21 @@ Rectangle {
     }
 
     ColumnLayout {
+        id: loginPanel
+
         anchors.centerIn: parent
+
+        transform: Translate {
+            id: entrance
+            y: 35
+
+            NumberAnimation on y {
+                from: 35
+                to: 0
+                duration: 750
+                easing.type: Easing.OutCubic
+            }
+        }
         width: Math.min(380, parent.width - 40)
         spacing: 16
 
@@ -133,7 +159,14 @@ Rectangle {
 
             background: Rectangle {
                 radius: 10
-                color: parent.down ? "#8B5CF6" : "#A78BFA"
+                color: parent.down ? "#8B5CF6" :
+                parent.hovered ? "#C4B5FD" : "#A78BFA"
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 180
+                    }
+                }
             }
 
             onClicked: root.authenticate()
