@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=GhostOS Phantom
+Description=Official GhostOS boot animation
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/ghostos
+ScriptFile=/usr/share/plymouth/themes/ghostos/ghostos.script

@@ -1,8 +1,8 @@
 NAME="GhostOS"
-PRETTY_NAME="GhostOS 0.2.1 Phantom"
+PRETTY_NAME="GhostOS 0.2.2 Phantom"
 ID=ghostos
 ID_LIKE=arch
-VERSION="0.2.1"
-VERSION_ID="0.2.1"
+VERSION="0.2.2"
+VERSION_ID="0.2.2"
 VERSION_CODENAME=phantom
 BUILD_ID=rolling

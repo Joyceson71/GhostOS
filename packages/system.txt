@@ -16,3 +16,4 @@ xdg-user-dirs
 firefox
 spice-vdagent
 qemu-guest-agent
+plymouth

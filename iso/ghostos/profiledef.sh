@@ -2,10 +2,10 @@
 # shellcheck disable=SC2034
 
 iso_name="ghostos"
-iso_label="GHOSTOS_021"
+iso_label="GHOSTOS_022"
 iso_publisher="GhostOS Project"
 iso_application="GhostOS Phantom Live ISO"
-iso_version="0.2.1"
+iso_version="0.2.2"
 install_dir="arch"
 bootmodes=('bios.syslinux'
            'uefi.systemd-boot')

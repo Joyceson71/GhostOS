@@ -1,0 +1,10 @@
+[SddmGreeterTheme]
+Name=GhostOS Phantom
+Description=Official GhostOS login interface
+Type=sddm-theme
+Version=0.2.2
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=ghostos
+Theme-API=2.0
+QtVersion=6
