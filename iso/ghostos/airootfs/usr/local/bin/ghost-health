@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+echo "================================"
+echo " GhostOS Desktop Health"
+echo "================================"
+
+echo "=== OS ==="
+cat /etc/os-release
+
+echo "=== SESSION ==="
+echo "Desktop: ${XDG_CURRENT_DESKTOP:-unknown}"
+echo "Session: ${XDG_SESSION_TYPE:-unknown}"
+
+echo "=== HYPRLAND ==="
+hyprctl version || true
+
+echo "=== CONFIGURATION ERRORS ==="
+hyprctl configerrors || true
+
+echo "=== MONITORS ==="
+hyprctl monitors || true
+
+echo "=== DESKTOP PROCESSES ==="
+
+for process in Hyprland quickshell qs waybar \
+    dunst hyprpaper pipewire wireplumber; do
+
+    if pgrep -x -u "$(id -u)" "$process" >/dev/null; then
+        echo "[RUNNING] $process"
+    else
+        echo "[STOPPED] $process"
+    fi
+done
+
+echo "=== ACTIVE THEME ==="
+cat "$CONFIG/ghostos/active-theme"
+
+echo "=== NETWORK ==="
+nmcli general status || true
+
+echo "=== AUDIO ==="
+wpctl status || true
+
+echo "=== FAILED SERVICES ==="
+systemctl --failed --no-pager || true
+systemctl --user --failed --no-pager || true
+
+echo "=== DESKTOP LOG ==="
+ghost-shell logs || true
+
+echo "=== RESOURCE USAGE ==="
+free -h
+df -h /
+
+echo "================================"
+echo " Health check complete"
+echo "================================"

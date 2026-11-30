@@ -41,7 +41,6 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("ghost-shell start")
     hl.exec_cmd("dunst")
     hl.exec_cmd("hyprpaper")
-    hl.exec_cmd("kitty")
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
@@ -116,7 +115,8 @@ hl.bind("SUPER + SPACE", hl.dsp.window.float({ action = "toggle" }))
 hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("ghost-power"))
 
 -- GhostMotion animation engine
-dofile(os.getenv("HOME") .. "/.config/hypr/modules/motion.lua")
+local motion_ok, motion_error = pcall(dofile, (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/hypr/modules/motion.lua")
+if not motion_ok then print(motion_error) end
 
 
 
@@ -130,9 +130,8 @@ hl.bind("SUPER + SHIFT + B",
 
 -- BEGIN GHOSTTHEME 2
 
-dofile((os.getenv("XDG_CONFIG_HOME") or
-    (os.getenv("HOME") .. "/.config")) ..
-    "/hypr/modules/theme.lua")
+local theme_ok, theme_error = pcall(dofile, (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/hypr/modules/theme.lua")
+if not theme_ok then print(theme_error) end
 
 hl.bind("SUPER + ALT + RIGHT",
     hl.dsp.exec_cmd("ghost-theme next"))
@@ -148,3 +147,26 @@ hl.bind("SUPER + ALT + T",
 
 -- END GHOSTTHEME 2
 
+
+
+-- BEGIN GHOSTOS RECOVERY
+
+hl.bind("SUPER + SHIFT + T",
+    hl.dsp.exec_cmd("kitty"))
+
+hl.bind("SUPER + SHIFT + R",
+    hl.dsp.exec_cmd("hyprctl reload"))
+
+hl.bind("SUPER + ALT + F",
+    hl.dsp.exec_cmd("ghost-shell fallback"))
+
+hl.bind("SUPER + ALT + S",
+    hl.dsp.exec_cmd("ghost-shell safe"))
+
+hl.bind("SUPER + ALT + N",
+    hl.dsp.exec_cmd("ghost-shell normal"))
+
+hl.bind("SUPER + ALT + L",
+    hl.dsp.exec_cmd("kitty ghost-shell logs"))
+
+-- END GHOSTOS RECOVERY

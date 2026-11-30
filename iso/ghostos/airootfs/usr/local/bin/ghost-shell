@@ -1,25 +1,101 @@
 #!/usr/bin/env bash
+set -uo pipefail
 
-CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/ghostos/shell.qml"
+if [[ ! -f /etc/ghostos-release ]]; then
+    echo "GhostShell must run inside GhostOS."
+    exit 1
+fi
+
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/ghostos"
+RUNTIME="${XDG_RUNTIME_DIR:?Missing runtime directory}"
+
+mkdir -p "$STATE"
+
+LOG="$STATE/desktop.log"
 
 case "${1:-start}" in
+
     start)
-        if command -v qs >/dev/null 2>&1; then
-            qs -p "$CONFIG"
-        elif command -v quickshell >/dev/null 2>&1; then
-            quickshell -p "$CONFIG"
+        exec 9>"$RUNTIME/ghost-shell.lock"
+        flock -n 9 || exit 0
+
+        exec >>"$LOG" 2>&1
+
+        echo "=== Session started: $(date -Is) ==="
+
+        if [[ -f "$CONFIG/ghostos/safe-mode" ]]; then
+            echo "Safe mode enabled"
+            exec waybar
         fi
 
-        # Recovery bar if GhostShell exits.
+        QS=""
+
+        if command -v qs >/dev/null; then
+            QS="$(command -v qs)"
+        elif command -v quickshell >/dev/null; then
+            QS="$(command -v quickshell)"
+        fi
+
+        if [[ -n "$QS" ]] &&
+           [[ -s "$CONFIG/quickshell/ghostos/shell.qml" ]]; then
+
+            echo "Starting GhostShell"
+
+            "$QS" -c ghostos
+
+            STATUS=$?
+
+            echo "GhostShell exited: $STATUS"
+        else
+            echo "GhostShell unavailable"
+        fi
+
+        echo "Starting Waybar fallback"
+
+        notify-send "GhostOS Recovery" \
+            "GhostShell stopped. Starting Waybar." \
+            2>/dev/null || true
+
         exec waybar
         ;;
 
     fallback)
-        exec waybar
+        if ! pgrep -x -u "$(id -u)" waybar >/dev/null; then
+            nohup waybar >>"$LOG" 2>&1 </dev/null &
+        fi
+        ;;
+
+    safe)
+        touch "$CONFIG/ghostos/safe-mode"
+        notify-send "GhostOS" \
+            "Safe mode enabled for next login."
+        ;;
+
+    normal)
+        rm -f "$CONFIG/ghostos/safe-mode"
+        notify-send "GhostOS" \
+            "Normal mode enabled for next login."
+        ;;
+
+    status)
+        echo "=== GhostShell status ==="
+        pgrep -a -u "$(id -u)" \
+            'quickshell|qs|waybar' || true
+
+        if [[ -f "$CONFIG/ghostos/safe-mode" ]]; then
+            echo "Mode: Safe"
+        else
+            echo "Mode: Normal"
+        fi
+        ;;
+
+    logs)
+        tail -n 100 "$LOG"
         ;;
 
     *)
-        echo "Usage: ghost-shell start|fallback"
+        echo "Usage: ghost-shell start|fallback|safe|normal|status|logs"
         exit 1
         ;;
 esac

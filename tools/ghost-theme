@@ -247,10 +247,8 @@ DUNST
 cat > "$CONFIG/hypr/modules/theme.lua" <<LUA
 hl.config({
     general = {
-        col = {
-            active_border = "rgba(${ACCENT#\#}ff)",
-            inactive_border = "rgba(${SURFACE#\#}ff)",
-        },
+        ["col.active_border"] = "rgba(${ACCENT#\#}ff)",
+        ["col.inactive_border"] = "rgba(${SURFACE#\#}ff)",
     },
 })
 LUA
