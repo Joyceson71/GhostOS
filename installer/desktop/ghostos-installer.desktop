@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Install GhostOS
-Comment=GhostOS Genesis System Installer
-Exec=calamares
-Icon=system-software-install
+Name=Install GhostOS (Experimental)
+Comment=Install GhostOS Obsidian
+Exec=ghost-install
+Icon=ghostos
 Terminal=false
 Categories=System;
-StartupNotify=true
+NoDisplay=true

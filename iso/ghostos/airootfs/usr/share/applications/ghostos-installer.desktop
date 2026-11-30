@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install GhostOS (Experimental)
+Comment=Install GhostOS Obsidian
+Exec=ghost-install
+Icon=ghostos
+Terminal=false
+Categories=System;
+NoDisplay=true

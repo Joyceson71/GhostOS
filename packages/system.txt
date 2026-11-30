@@ -17,3 +17,17 @@ firefox
 spice-vdagent
 qemu-guest-agent
 plymouth
+grub
+efibootmgr
+squashfs-tools
+dosfstools
+e2fsprogs
+gptfdisk
+parted
+sudo
+linux
+linux-firmware
+mkinitcpio
+networkmanager
+sddm
+polkit

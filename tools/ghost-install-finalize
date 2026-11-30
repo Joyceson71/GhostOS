@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+test "$(id -u)" -eq 0
+test -f /etc/ghostos-release
+
+# Never execute on the running live filesystem.
+
+if findmnt -n -o FSTYPE / | grep -Eq '^(overlay|squashfs)$'; then
+    echo "Refusing to finalize live environment."
+    exit 1
+fi
+
+echo "Finalizing installed GhostOS"
+
+# Remove live startup behavior.
+
+systemctl disable ghostos-init.service || true
+systemctl disable choose-mirror.service || true
+systemctl disable pacman-init.service || true
+systemctl disable livecd-talk.service || true
+systemctl disable livecd-alsa-unmuter.service || true
+
+# Disable inherited live autologin.
+
+if [[ -d /etc/sddm.conf.d ]]; then
+    for file in /etc/sddm.conf.d/*.conf; do
+        [[ -f "$file" ]] || continue
+
+        sed -i \
+            -e '/^[[:space:]]*User=ghost$/d' \
+            -e '/^[[:space:]]*Relogin=true$/d' \
+            "$file"
+    done
+fi
+
+mkdir -p /etc/sddm.conf.d
+
+cat > /etc/sddm.conf.d/99-ghostos-installed.conf <<'SDDM'
+[Autologin]
+User=
+Session=
+Relogin=false
+
+[Theme]
+Current=ghostos
+SDDM
+
+# Remove any sudo configuration created
+# specifically for the temporary live user.
+
+if [[ -d /etc/sudoers.d ]]; then
+    python - <<'PY'
+from pathlib import Path
+import re
+
+for p in Path("/etc/sudoers.d").iterdir():
+    if not p.is_file():
+        continue
+
+    try:
+        lines = p.read_text().splitlines()
+    except UnicodeError:
+        continue
+
+    cleaned = [
+        line for line in lines
+        if not re.match(r"^\s*ghost\s+", line)
+    ]
+
+    if cleaned != lines:
+        p.write_text("\n".join(cleaned) + "\n")
+PY
+fi
+
+visudo -c
+
+# Initialize the installed package trust database.
+
+pacman-key --init
+pacman-key --populate archlinux ghostos
+
+# Remove build-only repository definitions.
+
+if [[ -f /etc/pacman.conf ]]; then
+    sed -i \
+        '/^# BEGIN GHOSTOS REPO$/,/^# END GHOSTOS REPO$/d' \
+        /etc/pacman.conf
+fi
+
+# Replace live initramfs hooks.
+
+cat > /etc/mkinitcpio.conf <<'INITRAMFS'
+MODULES=()
+BINARIES=()
+FILES=()
+
+HOOKS=(base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck)
+INITRAMFS
+
+# Remove inherited initramfs drop-ins that
+# explicitly load Archiso live-boot hooks.
+
+if [[ -d /etc/mkinitcpio.conf.d ]]; then
+    for file in /etc/mkinitcpio.conf.d/*.conf; do
+        [[ -f "$file" ]] || continue
+
+        if grep -Eq 'HOOKS=.*archiso' "$file"; then
+            rm -f "$file"
+        fi
+    done
+fi
+
+# Configure installed GRUB branding.
+
+mkdir -p /etc/default
+
+cat > /etc/default/grub <<'GRUB'
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=5
+GRUB_DISTRIBUTOR="GhostOS"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3"
+GRUB_CMDLINE_LINUX=""
+GRUB_DISABLE_OS_PROBER=true
+GRUB
+
+# Verify kernel availability.
+
+test -s /boot/vmlinuz-linux
+
+mkinitcpio -P
+
+# Enable installed system services.
+
+systemctl enable NetworkManager.service
+systemctl enable sddm.service
+
+systemctl set-default graphical.target
+
+echo "installed" > /etc/ghostos-install-state
+
+echo "[OK] GhostOS installed system prepared"
