@@ -2,10 +2,10 @@
 # shellcheck disable=SC2034
 
 iso_name="ghostos"
-iso_label="GHOSTOS_030"
+iso_label="GHOSTOS_040_RC1"
 iso_publisher="GhostOS Project"
-iso_application="GhostOS Spectre Live ISO"
-iso_version="0.3.0"
+iso_application="GhostOS Spectre Release Candidate"
+iso_version="0.4.0-rc1"
 install_dir="arch"
 bootmodes=('bios.syslinux'
            'uefi.systemd-boot')

@@ -52,7 +52,7 @@ REPOCONF
 
 sudo mkarchiso -v \
     -C "$CONF" \
-    -w "$ROOT/work-spectre-030" \
+    -w "$ROOT/work-release-040-rc1" \
     -o "$ROOT/out" \
     "$ROOT/iso/ghostos"
 
