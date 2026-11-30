@@ -1,0 +1,98 @@
+{
+    "phantom": {
+        "background": "#09090B",
+        "surface": "#18181B",
+        "accent": "#A78BFA",
+        "foreground": "#F4F4F5"
+    },
+    "spectre": {
+        "background": "#080810",
+        "surface": "#111118",
+        "accent": "#22D3EE",
+        "foreground": "#F4F4F5"
+    },
+    "void": {
+        "background": "#000000",
+        "surface": "#141414",
+        "accent": "#FFFFFF",
+        "foreground": "#FFFFFF"
+    },
+    "crimson": {
+        "background": "#100608",
+        "surface": "#200D13",
+        "accent": "#F43F5E",
+        "foreground": "#FFF1F2"
+    },
+    "emerald": {
+        "background": "#06100B",
+        "surface": "#102019",
+        "accent": "#34D399",
+        "foreground": "#ECFDF5"
+    },
+    "eclipse": {
+        "background": "#100B20",
+        "surface": "#211632",
+        "accent": "#C084FC",
+        "foreground": "#F3E8FF"
+    },
+    "obsidian": {
+        "background": "#141414",
+        "surface": "#242424",
+        "accent": "#D4AF37",
+        "foreground": "#FFF8DC"
+    },
+    "frost": {
+        "background": "#101C2C",
+        "surface": "#243447",
+        "accent": "#88C0D0",
+        "foreground": "#ECEFF4"
+    },
+    "sakura": {
+        "background": "#20131D",
+        "surface": "#352030",
+        "accent": "#F5A9C9",
+        "foreground": "#FFF0F6"
+    },
+    "solar": {
+        "background": "#21180F",
+        "surface": "#352716",
+        "accent": "#FBBF24",
+        "foreground": "#FFF7ED"
+    },
+    "ocean": {
+        "background": "#071A26",
+        "surface": "#102C3D",
+        "accent": "#38BDF8",
+        "foreground": "#E0F2FE"
+    },
+    "bloodmoon": {
+        "background": "#170509",
+        "surface": "#2C0A12",
+        "accent": "#DC2626",
+        "foreground": "#FFE4E6"
+    },
+    "neon": {
+        "background": "#100C24",
+        "surface": "#22163D",
+        "accent": "#FF00CC",
+        "foreground": "#F8E8FF"
+    },
+    "aurora": {
+        "background": "#0B1820",
+        "surface": "#16303B",
+        "accent": "#5EEAD4",
+        "foreground": "#ECFEFF"
+    },
+    "porcelain": {
+        "background": "#F5F5F4",
+        "surface": "#E7E5E4",
+        "accent": "#6366F1",
+        "foreground": "#18181B"
+    },
+    "terminal": {
+        "background": "#080D08",
+        "surface": "#122012",
+        "accent": "#39FF14",
+        "foreground": "#D7FFD0"
+    }
+}

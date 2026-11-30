@@ -1,0 +1,30 @@
+window#waybar {
+    color: #F4F4F5;
+}
+
+.modules-left,
+.modules-center,
+.modules-right {
+    background: #09090B;
+    border-color: #18181B;
+}
+
+#clock,
+#custom-ghost {
+    color: #A78BFA;
+}
+
+#workspaces button {
+    color: #F4F4F5;
+}
+
+#workspaces button.active {
+    background: #A78BFA;
+    color: #09090B;
+}
+
+tooltip {
+    background: #18181B;
+    color: #F4F4F5;
+    border-color: #A78BFA;
+}

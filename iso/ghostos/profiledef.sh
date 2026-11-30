@@ -2,10 +2,10 @@
 # shellcheck disable=SC2034
 
 iso_name="ghostos"
-iso_label="GHOSTOS_022"
+iso_label="GHOSTOS_030"
 iso_publisher="GhostOS Project"
-iso_application="GhostOS Phantom Live ISO"
-iso_version="0.2.2"
+iso_application="GhostOS Spectre Live ISO"
+iso_version="0.3.0"
 install_dir="arch"
 bootmodes=('bios.syslinux'
            'uefi.systemd-boot')
@@ -26,3 +26,5 @@ file_permissions=(
 file_permissions["/usr/local/bin/ghostos-init"]="0:0:755"
 file_permissions["/usr/local/bin/ghostos-diagnostics"]="0:0:755"
 file_permissions["/usr/local/bin/ghost-power"]="0:0:755"
+file_permissions["/usr/local/bin/ghost-theme"]="0:0:755"
+file_permissions["/usr/local/bin/ghost-shell"]="0:0:755"

@@ -1,0 +1,301 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ ! -f /etc/ghostos-release ]] &&
+   [[ "${1:-}" != "--prepare" ]]; then
+    echo "Run this utility inside GhostOS."
+    exit 1
+fi
+
+if [[ "${1:-}" == "--prepare" ]]; then
+    CONFIG="${2:?Missing configuration directory}"
+    shift 2
+    PREPARE=1
+else
+    CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+    PREPARE=0
+fi
+
+DIR="$CONFIG/ghostos"
+FILE="$DIR/themes.json"
+ACTIVE="$DIR/active-theme"
+
+mkdir -p "$DIR"
+
+test -f "$FILE"
+
+current=$(cat "$ACTIVE" 2>/dev/null || echo phantom)
+
+mapfile -t themes < <(jq -r 'keys[]' "$FILE")
+
+case "${1:-menu}" in
+    list)
+        printf '%s\n' "${themes[@]}"
+        exit 0
+        ;;
+
+    current)
+        echo "$current"
+        exit 0
+        ;;
+
+    menu)
+        theme=$(
+            printf '%s\n' "${themes[@]}" |
+            rofi -dmenu -i -p "GhostTheme"
+        ) || exit 0
+        ;;
+
+    next|prev)
+        index=0
+
+        for i in "${!themes[@]}"; do
+            if [[ "${themes[$i]}" == "$current" ]]; then
+                index=$i
+                break
+            fi
+        done
+
+        count=${#themes[@]}
+
+        if [[ "$1" == "next" ]]; then
+            index=$(( (index + 1) % count ))
+        else
+            index=$(( (index + count - 1) % count ))
+        fi
+
+        theme="${themes[$index]}"
+        ;;
+
+    random)
+        theme=$(printf '%s\n' "${themes[@]}" | shuf -n 1)
+        ;;
+
+    reset)
+        theme="phantom"
+        ;;
+
+    *)
+        theme="$1"
+        ;;
+esac
+
+[[ -n "$theme" ]] || exit 0
+
+if ! jq -e --arg t "$theme" 'has($t)' "$FILE" >/dev/null; then
+    echo "Unknown theme: $theme"
+    exit 1
+fi
+
+BG=$(jq -r --arg t "$theme" '.[$t].background' "$FILE")
+SURFACE=$(jq -r --arg t "$theme" '.[$t].surface' "$FILE")
+ACCENT=$(jq -r --arg t "$theme" '.[$t].accent' "$FILE")
+FG=$(jq -r --arg t "$theme" '.[$t].foreground' "$FILE")
+
+mkdir -p "$CONFIG"/{kitty,rofi,waybar,dunst,hypr/modules}
+
+# KITTY
+
+cat > "$CONFIG/kitty/ghost-theme.conf" <<KITTY
+background $BG
+foreground $FG
+cursor $ACCENT
+selection_background $ACCENT
+selection_foreground $BG
+KITTY
+
+touch "$CONFIG/kitty/kitty.conf"
+
+grep -Fxq 'include ghost-theme.conf' \
+    "$CONFIG/kitty/kitty.conf" ||
+    echo 'include ghost-theme.conf' \
+    >> "$CONFIG/kitty/kitty.conf"
+
+# ROFI
+
+cat > "$CONFIG/rofi/ghost-theme.rasi" <<ROFI
+* {
+    background-color: $BG;
+    text-color: $FG;
+}
+
+window {
+    border-color: $ACCENT;
+}
+
+inputbar {
+    background-color: $SURFACE;
+}
+
+element selected {
+    background-color: $ACCENT;
+    text-color: $BG;
+}
+ROFI
+
+touch "$CONFIG/rofi/config.rasi"
+
+grep -Fxq '@import "ghost-theme.rasi"' \
+    "$CONFIG/rofi/config.rasi" ||
+    echo '@import "ghost-theme.rasi"' \
+    >> "$CONFIG/rofi/config.rasi"
+
+# WAYBAR
+
+cat > "$CONFIG/waybar/ghost-theme.css" <<CSS
+window#waybar {
+    color: $FG;
+}
+
+.modules-left,
+.modules-center,
+.modules-right {
+    background: $BG;
+    border-color: $SURFACE;
+}
+
+#clock,
+#custom-ghost {
+    color: $ACCENT;
+}
+
+#workspaces button {
+    color: $FG;
+}
+
+#workspaces button.active {
+    background: $ACCENT;
+    color: $BG;
+}
+
+tooltip {
+    background: $SURFACE;
+    color: $FG;
+    border-color: $ACCENT;
+}
+CSS
+
+# GTK CSS imports must precede style rules.
+
+python - "$CONFIG/waybar/style.css" <<'PY'
+from pathlib import Path
+import sys
+
+p = Path(sys.argv[1])
+s = p.read_text() if p.exists() else ""
+
+line = '@import "ghost-theme.css";'
+
+s = s.replace(line, "").strip()
+
+p.write_text(s + "\n")
+PY
+
+# Append generated rules so they override the base styles.
+
+python - "$CONFIG/waybar" <<'PY'
+from pathlib import Path
+import sys
+
+d = Path(sys.argv[1])
+p = d / "style.css"
+s = p.read_text()
+
+marker = "/* BEGIN GHOSTTHEME */"
+s = s.split(marker)[0].rstrip()
+
+p.write_text(
+    s + "\n\n" + marker + "\n" +
+    (d / "ghost-theme.css").read_text() +
+    "\n/* END GHOSTTHEME */\n"
+)
+PY
+
+# DUNST
+
+cat > "$CONFIG/dunst/dunstrc" <<DUNST
+[global]
+    width = 340
+    origin = top-right
+    offset = (16, 60)
+    padding = 14
+    horizontal_padding = 16
+    corner_radius = 12
+    frame_width = 2
+    frame_color = "$ACCENT"
+    font = JetBrainsMono Nerd Font 11
+
+[urgency_low]
+    background = "$SURFACE"
+    foreground = "$FG"
+    timeout = 3
+
+[urgency_normal]
+    background = "$SURFACE"
+    foreground = "$FG"
+    timeout = 5
+
+[urgency_critical]
+    background = "$SURFACE"
+    foreground = "$FG"
+    frame_color = "#EF4444"
+    timeout = 0
+DUNST
+
+# HYPRLAND
+
+cat > "$CONFIG/hypr/modules/theme.lua" <<LUA
+hl.config({
+    general = {
+        col = {
+            active_border = "rgba(${ACCENT#\#}ff)",
+            inactive_border = "rgba(${SURFACE#\#}ff)",
+        },
+    },
+})
+LUA
+
+# WALLPAPER
+
+WALL="/usr/share/backgrounds/ghostos/themes/$theme.png"
+
+cat > "$CONFIG/hypr/hyprpaper.conf" <<PAPER
+wallpaper {
+    monitor =
+    path = $WALL
+    fit_mode = cover
+}
+
+splash = false
+PAPER
+
+printf '%s\n' "$theme" > "$ACTIVE"
+
+if [[ "$PREPARE" == 1 ]]; then
+    echo "[OK] Default theme prepared: $theme"
+    exit 0
+fi
+
+# REFRESH RUNNING DESKTOP
+
+hyprctl reload >/dev/null 2>&1 || true
+
+pkill -USR1 -x -u "$(id -u)" kitty || true
+pkill -USR2 -x -u "$(id -u)" waybar || true
+
+if pgrep -x -u "$(id -u)" dunst >/dev/null; then
+    pkill -x -u "$(id -u)" dunst || true
+    nohup dunst >/dev/null 2>&1 </dev/null &
+fi
+
+if [[ -f "$WALL" ]]; then
+    hyprctl hyprpaper wallpaper ",$WALL,cover" \
+        >/dev/null 2>&1 || {
+        pkill -x -u "$(id -u)" hyprpaper || true
+        nohup hyprpaper >/dev/null 2>&1 </dev/null &
+    }
+fi
+
+notify-send "GhostTheme" "Activated: $theme" || true
+
+echo "[OK] Active theme: $theme"

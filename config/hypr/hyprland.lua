@@ -38,7 +38,7 @@ hl.monitor({
 -- Startup applications
 
 hl.on("hyprland.start", function()
-    hl.exec_cmd("waybar")
+    hl.exec_cmd("ghost-shell start")
     hl.exec_cmd("dunst")
     hl.exec_cmd("hyprpaper")
     hl.exec_cmd("kitty")
@@ -117,4 +117,34 @@ hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("ghost-power"))
 
 -- GhostMotion animation engine
 dofile(os.getenv("HOME") .. "/.config/hypr/modules/motion.lua")
+
+
+
+-- Spectre integration
+hl.bind("SUPER + T",
+    hl.dsp.exec_cmd("ghost-theme menu"))
+
+hl.bind("SUPER + SHIFT + B",
+    hl.dsp.exec_cmd("ghost-shell fallback"))
+
+
+-- BEGIN GHOSTTHEME 2
+
+dofile((os.getenv("XDG_CONFIG_HOME") or
+    (os.getenv("HOME") .. "/.config")) ..
+    "/hypr/modules/theme.lua")
+
+hl.bind("SUPER + ALT + RIGHT",
+    hl.dsp.exec_cmd("ghost-theme next"))
+
+hl.bind("SUPER + ALT + LEFT",
+    hl.dsp.exec_cmd("ghost-theme prev"))
+
+hl.bind("SUPER + ALT + R",
+    hl.dsp.exec_cmd("ghost-theme random"))
+
+hl.bind("SUPER + ALT + T",
+    hl.dsp.exec_cmd("ghost-theme menu"))
+
+-- END GHOSTTHEME 2
 

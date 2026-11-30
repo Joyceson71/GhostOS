@@ -6,8 +6,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO="$ROOT/repo/x86_64"
 
 echo "================================"
-echo " GhostOS Phantom Build System"
-echo " Version 0.2.2"
+echo " GhostOS Spectre Build System"
+echo " Version 0.3.0"
 echo "================================"
 
 if grep -qi microsoft /proc/sys/kernel/osrelease; then
@@ -52,7 +52,7 @@ REPOCONF
 
 sudo mkarchiso -v \
     -C "$CONF" \
-    -w "$ROOT/work-phantom-022" \
+    -w "$ROOT/work-spectre-030" \
     -o "$ROOT/out" \
     "$ROOT/iso/ghostos"
 

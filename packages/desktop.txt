@@ -36,3 +36,7 @@ playerctl
 spice-vdagent
 qemu-guest-agent
 quickshell
+qt6-declarative
+firefox
+jq
+python

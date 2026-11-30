@@ -1,18 +1,13 @@
 [global]
-    monitor = 0
-    follow = mouse
     width = 340
     origin = top-right
-    offset = (16, 52)
-    notification_limit = 5
+    offset = (16, 60)
     padding = 14
     horizontal_padding = 16
+    corner_radius = 12
     frame_width = 2
     frame_color = "#A78BFA"
-    corner_radius = 12
     font = JetBrainsMono Nerd Font 11
-    markup = full
-    word_wrap = yes
 
 [urgency_low]
     background = "#18181B"

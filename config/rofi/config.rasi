@@ -39,3 +39,4 @@ element selected {
     background-color: #27272A;
     text-color: #A78BFA;
 }
+@import "ghost-theme.rasi"

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/ghostos/shell.qml"
+
+case "${1:-start}" in
+    start)
+        if command -v qs >/dev/null 2>&1; then
+            qs -p "$CONFIG"
+        elif command -v quickshell >/dev/null 2>&1; then
+            quickshell -p "$CONFIG"
+        fi
+
+        # Recovery bar if GhostShell exits.
+        exec waybar
+        ;;
+
+    fallback)
+        exec waybar
+        ;;
+
+    *)
+        echo "Usage: ghost-shell start|fallback"
+        exit 1
+        ;;
+esac
