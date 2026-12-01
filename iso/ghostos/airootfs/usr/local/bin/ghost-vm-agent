@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+
+test -f /etc/ghostos-release || exit 1
+
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/ghostos"
+mkdir -p "$STATE"
+
+exec >> "$STATE/vm-agent.log" 2>&1
+
+echo "=== $(date -Is) ==="
+
+VM=$(systemd-detect-virt || true)
+
+echo "Virtualization: $VM"
+
+case "$VM" in
+
+    oracle)
+        if command -v VBoxClient >/dev/null; then
+            VBoxClient --clipboard
+        fi
+        ;;
+
+    qemu|kvm)
+        if command -v spice-vdagent >/dev/null; then
+            if ! pgrep -x -u "$(id -u)" spice-vdagent >/dev/null; then
+                spice-vdagent
+            fi
+        fi
+        ;;
+
+    *)
+        echo "No supported VM integration required."
+        ;;
+esac

@@ -184,3 +184,33 @@ hl.bind("SUPER + ALT + B",
     hl.dsp.exec_cmd("kitty ghost-backup create"))
 
 -- END GHOST MAINTENANCE
+
+
+-- BEGIN GHOST VM INTEGRATION
+
+hl.on("hyprland.start", function()
+    hl.exec_cmd("ghost-vm-agent")
+end)
+
+hl.bind("CTRL + ALT + T",
+    hl.dsp.exec_cmd("kitty"))
+
+hl.bind("CTRL + ALT + A",
+    hl.dsp.exec_cmd("rofi -show drun"))
+
+hl.bind("CTRL + ALT + F",
+    hl.dsp.exec_cmd("dolphin"))
+
+hl.bind("CTRL + ALT + Y",
+    hl.dsp.exec_cmd("ghost-theme menu"))
+
+hl.bind("CTRL + ALT + R",
+    hl.dsp.exec_cmd("hyprctl reload"))
+
+hl.bind("CTRL + ALT + H",
+    hl.dsp.exec_cmd("kitty ghost-health"))
+
+hl.bind("CTRL + ALT + W",
+    hl.dsp.exec_cmd("ghost-shell fallback"))
+
+-- END GHOST VM INTEGRATION

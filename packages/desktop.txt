@@ -41,3 +41,6 @@ firefox
 jq
 python
 util-linux
+virtualbox-guest-utils
+xclip
+xsel

@@ -7,7 +7,7 @@ REPO="$ROOT/repo/x86_64"
 
 echo "================================"
 echo " GhostOS Obsidian Build System"
-echo " Version 0.5.0-alpha"
+echo " Version 0.5.1-alpha"
 echo "================================"
 
 if grep -qi microsoft /proc/sys/kernel/osrelease; then

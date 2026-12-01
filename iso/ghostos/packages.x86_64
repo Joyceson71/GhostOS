@@ -116,7 +116,6 @@ usb_modeswitch
 usbmuxd
 usbutils
 vim
-virtualbox-guest-utils-nox
 vpnc
 wireless-regdb
 wireless_tools
@@ -197,3 +196,6 @@ polkit
 pacman-contrib
 coreutils
 ttf-dejavu
+virtualbox-guest-utils
+xclip
+xsel

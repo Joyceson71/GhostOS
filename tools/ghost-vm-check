@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+
+echo "=== Virtualization ==="
+systemd-detect-virt
+
+echo "=== Guest integration packages ==="
+pacman -Q virtualbox-guest-utils \
+    spice-vdagent qemu-guest-agent \
+    wl-clipboard 2>/dev/null
+
+echo "=== Guest integration processes ==="
+pgrep -af 'VBoxClient|VBoxService|spice-vdagent|qemu-ga' || true
+
+echo "=== VirtualBox service ==="
+systemctl status vboxservice --no-pager || true
+
+echo "=== Clipboard tools ==="
+command -v wl-copy
+command -v wl-paste
+
+echo "=== Session ==="
+echo "$XDG_SESSION_TYPE"
+
+echo "=== VM agent log ==="
+cat "${XDG_STATE_HOME:-$HOME/.local/state}/ghostos/vm-agent.log" \
+    2>/dev/null || true
+
+echo "=== Hyprland errors ==="
+hyprctl configerrors

@@ -50,3 +50,11 @@ done
 
 echo
 echo "=== GhostOS profile prepared ==="
+
+
+# BEGIN VIRTUALBOX PACKAGE CONFLICT FIX
+
+sed -i '/^[[:space:]]*virtualbox-guest-utils-nox[[:space:]]*$/d' \
+    "$ROOT/iso/ghostos/packages.x86_64"
+
+# END VIRTUALBOX PACKAGE CONFLICT FIX
