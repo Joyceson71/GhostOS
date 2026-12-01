@@ -75,7 +75,7 @@ hl.animation({
     leaf = "windowsIn",
     enabled = true,
     speed = 4,
-    curve = "ghostSmooth",
+    bezier = "ghostSmooth",
     style = "popin 85%"
 })
 
@@ -83,7 +83,7 @@ hl.animation({
     leaf = "windowsOut",
     enabled = true,
     speed = 3,
-    curve = "ghostSmooth",
+    bezier = "ghostSmooth",
     style = "popin 85%"
 })
 
@@ -91,14 +91,14 @@ hl.animation({
     leaf = "windowsMove",
     enabled = true,
     speed = 4,
-    curve = "ghostSmooth"
+    bezier = "ghostSmooth"
 })
 
 hl.animation({
     leaf = "workspaces",
     enabled = true,
     speed = 5,
-    curve = "ghostWorkspace",
+    bezier = "ghostWorkspace",
     style = "slidefade"
 })
 
@@ -106,14 +106,14 @@ hl.animation({
     leaf = "fade",
     enabled = true,
     speed = 3,
-    curve = "ghostSmooth"
+    bezier = "ghostSmooth"
 })
 
 hl.animation({
     leaf = "border",
     enabled = true,
     speed = 5,
-    curve = "ghostSmooth"
+    bezier = "ghostSmooth"
 })
 EOF
 

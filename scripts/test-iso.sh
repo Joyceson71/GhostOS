@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+ISO="$ROOT/out/ghostos-0.5.0-alpha-x86_64.iso"
+TEST="$ROOT/testing"
+DISK="$TEST/ghostos-test.qcow2"
+
+MODE="${1:-uefi}"
+RAM=3072
+CPUS=2
+
+mkdir -p "$TEST"
+
+test -s "$ISO" || {
+    echo "[ERROR] GhostOS ISO not found."
+    exit 1
+}
+
+if [[ ! -f "$DISK" ]]; then
+    qemu-img create -f qcow2 "$DISK" 40G
+fi
+
+ACCEL=(-accel tcg -cpu max)
+
+if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+    ACCEL=(-enable-kvm -cpu host)
+fi
+
+COMMON=(
+    "${ACCEL[@]}"
+    -machine q35
+    -m "$RAM"
+    -smp "$CPUS"
+    -drive "file=$DISK,format=qcow2,if=virtio"
+    -device virtio-vga
+    -device virtio-net-pci,netdev=net0
+    -netdev user,id=net0
+    -device virtio-rng-pci
+    -device qemu-xhci
+    -device usb-tablet
+    -display gtk
+)
+
+case "$MODE" in
+
+    uefi|installed)
+        CODE="/usr/share/edk2/x64/OVMF_CODE.4m.fd"
+        VARS="/usr/share/edk2/x64/OVMF_VARS.4m.fd"
+
+        test -f "$CODE"
+        test -f "$VARS"
+
+        if [[ ! -f "$TEST/OVMF_VARS.fd" ]]; then
+            cp "$VARS" "$TEST/OVMF_VARS.fd"
+        fi
+
+        COMMON+=(
+            -drive "if=pflash,format=raw,readonly=on,file=$CODE"
+            -drive "if=pflash,format=raw,file=$TEST/OVMF_VARS.fd"
+        )
+        ;;
+
+    bios)
+        ;;
+
+    *)
+        echo "Usage: $0 uefi|bios|installed"
+        exit 1
+        ;;
+esac
+
+if [[ "$MODE" != installed ]]; then
+    COMMON+=(
+        -cdrom "$ISO"
+        -boot once=d
+    )
+fi
+
+echo "================================"
+echo " GhostOS Virtual Machine Test"
+echo " Mode: $MODE"
+echo " Memory: ${RAM}MB"
+echo " CPUs: $CPUS"
+echo "================================"
+
+exec qemu-system-x86_64 "${COMMON[@]}"

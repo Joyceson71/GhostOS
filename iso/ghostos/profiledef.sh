@@ -4,11 +4,11 @@
 iso_name="ghostos"
 iso_label="GHOSTOS_050_ALPHA"
 iso_publisher="GhostOS Project"
-iso_application="GhostOS Obsidian Live Environment"
+iso_application="GhostOS Obsidian"
 iso_version="0.5.0-alpha"
 install_dir="arch"
 bootmodes=('bios.syslinux'
-           'uefi.systemd-boot')
+           'uefi.grub')
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"
 airootfs_image_tool_options=('-comp' 'xz' '-Xbcj' 'x86,arm64' '-b' '1M' '-Xdict-size' '1M')

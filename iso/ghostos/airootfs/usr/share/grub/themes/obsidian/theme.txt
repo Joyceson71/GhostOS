@@ -1,0 +1,80 @@
+title-text: ""
+desktop-image: "background.png"
+desktop-color: "#09090B"
+
+terminal-font: "GhostOS Regular 16"
+
++ label {
+    top = 25%
+    left = 0
+    width = 100%
+    height = 45
+    align = "center"
+    text = "G H O S T O S"
+    font = "GhostOS Regular 32"
+    color = "#F4F4F5"
+}
+
++ label {
+    top = 30%
+    left = 0
+    width = 100%
+    height = 32
+    align = "center"
+    text = "OBSIDIAN | 0.5.0 ALPHA"
+    font = "GhostOS Regular 16"
+    color = "#A78BFA"
+}
+
++ boot_menu {
+    left = 23%
+    top = 38%
+    width = 54%
+    height = 36%
+
+    item_font = "GhostOS Regular 20"
+    item_color = "#D4D4D8"
+    selected_item_color = "#FFFFFF"
+
+    item_height = 48
+    item_padding = 12
+    item_spacing = 6
+
+    selected_item_pixmap_style = "select_*.png"
+
+    scrollbar = false
+}
+
++ label {
+    id = "__timeout__"
+    top = 81%
+    left = 0
+    width = 100%
+    height = 32
+    align = "center"
+    text = "Booting in %d seconds"
+    color = "#A78BFA"
+    font = "GhostOS Regular 20"
+}
+
++ label {
+    top = 91%
+    left = 0
+    width = 100%
+    height = 26
+    align = "center"
+    text = "UP / DOWN: Select    ENTER: Boot    E: Edit    C: Console"
+    color = "#A1A1AA"
+    font = "GhostOS Regular 16"
+}
+
++ label {
+    top = 96%
+    left = 0
+    width = 100%
+    height = 24
+    align = "center"
+    text = "GHOSTOS PROJECT"
+    color = "#71717A"
+    font = "GhostOS Regular 16"
+}
