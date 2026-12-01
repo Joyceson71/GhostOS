@@ -3,7 +3,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-ISO="$ROOT/out/ghostos-0.5.0-alpha-x86_64.iso"
+source "$ROOT/scripts/release-profile.sh"
+ISO="$ROOT/out/$ISO"
 TEST="$ROOT/testing"
 DISK="$TEST/ghostos-test.qcow2"
 
@@ -13,7 +14,7 @@ CPUS=2
 
 mkdir -p "$TEST"
 
-test -s "$ISO" || {
+[[ "$MODE" == installed || -s "$ISO" ]] || {
     echo "[ERROR] GhostOS ISO not found."
     exit 1
 }

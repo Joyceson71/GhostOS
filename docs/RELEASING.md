@@ -1,0 +1,53 @@
+# GhostOS releases
+
+## Recover the existing 0.5.1 alpha download
+
+The signed SHA256PARTS manifest identifies the original part-00 by SHA-256
+`533595fe4a6a3c02123ef4be9a32b1c9bd294cacd0ef3357f55e578e12adb40d`.
+Use the original release directory on the signing machine. From that directory:
+
+```bash
+printf '%s  %s\n' 533595fe4a6a3c02123ef4be9a32b1c9bd294cacd0ef3357f55e578e12adb40d ghostos-0.5.1-alpha-x86_64.iso.part-00 | sha256sum -c - &&
+gh release upload v0.5.1-alpha ghostos-0.5.1-alpha-x86_64.iso.part-00 -R Joyceson71/GhostOS
+```
+
+Download both parts into a fresh directory and perform the signature,
+parts and reconstructed-image checks below. If only the original ISO survives,
+verify its signed SHA256SUMS and split it with `split -b 1900M -d -a 2`
+using the original filename followed by `.part-` as the output prefix.
+A fresh rolling build needs its own version and tag.
+
+## Build a new candidate
+
+1. On a native x86_64 Arch host, initialize the pinned installer packaging with
+   `git submodule update --init pkgbuilds/calamares`. Review both PKGBUILDs,
+   install their build dependencies and run `makepkg` in each package directory
+   as a regular user. Place the resulting packages in `repo/x86_64/`.
+2. Use the project signing machine and the fingerprint in SIGNING-KEYS.md.
+   Run `scripts/sign-packages.sh FINGERPRINT` on fresh package artifacts.
+   The builder's pacman keyring must trust this verified project key.
+   Install archiso, GnuPG, jq, Lua, GRUB, Python with PyYAML and QEMU with OVMF.
+3. Update the archiso profile version, label and live release identity for the
+   candidate. Commit the prepared profile. Run `scripts/prepare-release.sh`
+   for read-only validation, then `scripts/build-iso.sh`. The build records its
+   source commit and image digest in out/. Packages come from rolling mirrors.
+4. Run `scripts/test-iso.sh bios`, `scripts/test-iso.sh uefi`, then test the
+   installer on the disposable virtual disk and boot it with
+   `scripts/test-iso.sh installed`. Record results in RELEASE-CHECKLIST.md for
+   the candidate. Commit test records separately from the tagged build source.
+
+## Stage a GitHub draft
+
+From the clean build checkout, run `scripts/release.sh prepare`. It writes
+signed manifests, numbered parts, the public key and download instructions in
+releases/VERSION/. Push the build commit and its annotated vVERSION tag to the
+project repository. Run `scripts/release.sh upload` with an authenticated
+GitHub CLI. An interrupted upload can be resumed with that same command and
+the same release directory. Review any conflicting asset on the draft before
+retrying. The command checks remote asset names, sizes, state and SHA-256.
+
+Before publishing, download the draft assets to an empty directory using
+`gh release download vVERSION -R Joyceson71/GhostOS`. Follow
+DOWNLOAD-INSTRUCTIONS.txt to authenticate both manifests, verify each part
+and reconstruct the ISO. Publish the draft after completing the candidate's
+runtime checks.
