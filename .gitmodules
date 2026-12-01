@@ -1,0 +1,3 @@
+[submodule "pkgbuilds/calamares"]
+	path = pkgbuilds/calamares
+	url = https://aur.archlinux.org/calamares.git

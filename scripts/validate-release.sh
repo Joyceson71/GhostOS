@@ -171,10 +171,15 @@ PY
 
 # 9. SIGNING KEY VALIDATION
 
-KEY="EC8BD28334A48E3115C43FF2925C7CC07B4B013E"
+source "$ROOT/scripts/release-profile.sh"
+check "Version matches live system" grep -Fxq "VERSION_ID=\"$iso_version\"" "$AIROOT/etc/ghostos-release"
+check "System metadata matches" cmp "$AIROOT/etc/ghostos-release" "$AIROOT/etc/os-release"
+keyring=$(mktemp -d) || exit 1
+trap 'rm -rf -- "$keyring"' EXIT
+check "Import project public key" gpg --batch --dearmor --output "$keyring/public.gpg" "$ROOT/keys/ghostos-release-v2.asc"
 
 verify_signature() {
-    gpg --status-fd 1 --verify "$1" "$2" |
+    gpgv --keyring "$keyring/public.gpg" --status-fd 1 "$1" "$2" |
         awk -v key="$KEY" '
             $2=="VALIDSIG" &&
             ($3==key || $NF==key) {valid=1}

@@ -3,40 +3,23 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+source "$ROOT/scripts/release-profile.sh"
 REPO="$ROOT/repo/x86_64"
-
-echo "================================"
-echo " GhostOS Obsidian Build System"
-echo " Version 0.5.1-alpha"
-echo "================================"
 
 if grep -qi microsoft /proc/sys/kernel/osrelease; then
     echo "Use a native Linux build environment."
     exit 1
 fi
-
-echo "[+] Verifying repository"
-
-gpg --verify "$REPO/ghostos.db.tar.gz.sig" \
-    "$REPO/ghostos.db.tar.gz"
-
-echo "[+] Verifying packages"
-
-shopt -s nullglob
-packages=("$REPO"/*.pkg.tar.zst)
-
-if (( ${#packages[@]} == 0 )); then
-    echo "No packages found."
-    exit 1
-fi
-
-for pkg in "${packages[@]}"; do
-    gpg --verify "$pkg.sig" "$pkg"
-done
-
-"$ROOT/scripts/prepare-iso.sh"
-
 mkdir -p "$ROOT/out" "$ROOT/build"
+exec 9>"$ROOT/build/release.lock"
+flock -n 9 || { echo "Another build or preparation is running."; exit 1; }
+
+test -z "$(git status --porcelain)" || { echo "Commit source changes before building."; exit 1; }
+"$ROOT/scripts/prepare-iso.sh"
+test -z "$(git status --porcelain)" || { echo "Review and commit the prepared profile."; exit 1; }
+"$ROOT/scripts/validate-release.sh"
+commit=$(git rev-parse HEAD)
 
 CONF="$ROOT/build/pacman.conf"
 
@@ -50,11 +33,21 @@ SigLevel = Required TrustedOnly
 Server = file://$REPO
 REPOCONF
 
+output=$(mktemp -d "$ROOT/out/.build-XXXXXXXX")
+trap 'rm -rf -- "$output"' EXIT
+work=$(mktemp -d "$ROOT/work-XXXXXXXX")
 sudo mkarchiso -v \
     -C "$CONF" \
-    -w "$ROOT/work-obsidian-$(date +%Y%m%d-%H%M%S)" \
-    -o "$ROOT/out" \
+    -w "$work" \
+    -o "$output" \
     "$ROOT/iso/ghostos"
 
-echo "=== BUILD COMPLETE ==="
-ls -lh "$ROOT/out"
+test "$(git rev-parse HEAD)" = "$commit" && test -z "$(git status --porcelain)" || {
+    echo "Source changed during build. Discarding output."
+    exit 1
+}
+test -s "$output/$ISO"
+(cd "$output" && sha256sum "$ISO" > "$ISO.sha256")
+printf '%s\n' "$commit" > "$output/$ISO.commit"
+mv -- "$output/$ISO" "$output/$ISO.sha256" "$output/$ISO.commit" "$ROOT/out/"
+echo "Built $ISO from $commit"
