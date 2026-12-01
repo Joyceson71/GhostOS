@@ -1,80 +1,69 @@
+# GhostGRUB Obsidian: resolution-independent layout, compact nine-slice selection.
 title-text: ""
 desktop-image: "background.png"
-desktop-color: "#09090B"
-
+desktop-color: "#0B1220"
 terminal-font: "GhostOS Regular 16"
 
 + label {
-    top = 7%
     left = 0
+    top = 50%-216
     width = 100%
-    height = 45
+    height = 42
     align = "center"
     text = "G H O S T O S"
     font = "GhostOS Regular 32"
-    color = "#F4F4F5"
+    color = "#F1F5F9"
 }
 
 + label {
-    top = 15%
     left = 0
+    top = 50%-168
     width = 100%
-    height = 32
+    height = 24
     align = "center"
-    text = "OBSIDIAN | 0.5.2 ALPHA"
+    text = "OBSIDIAN / 0.5.2 ALPHA"
     font = "GhostOS Regular 16"
     color = "#66D9E8"
 }
 
 + boot_menu {
-    left = 10%
-    top = 24%
-    width = 80%
-    height = 56%
-
-    item_font = "GhostOS Regular 16"
-    item_color = "#D4D4D8"
+    left = 50%-230
+    top = 50%-130
+    width = 460
+    height = 286
+    item_font = "GhostOS Regular 20"
+    selected_item_font = "GhostOS Regular 20"
+    item_color = "#C4D1E0"
     selected_item_color = "#FFFFFF"
-
-    item_height = 34
-    item_padding = 6
+    item_height = 28
+    item_padding = 5
     item_spacing = 3
-
+    icon_width = 0
+    icon_height = 0
+    item_icon_space = 0
     selected_item_pixmap_style = "select_*.png"
-
     scrollbar = false
 }
 
 + label {
     id = "__timeout__"
-    top = 81%
     left = 0
-    width = 100%
-    height = 32
-    align = "center"
-    text = "Booting in %d seconds"
-    color = "#66D9E8"
-    font = "GhostOS Regular 20"
-}
-
-+ label {
-    top = 88%
-    left = 0
-    width = 100%
-    height = 26
-    align = "center"
-    text = "Arrows: select   Enter: boot   E: edit   C: console"
-    color = "#A1A1AA"
-    font = "GhostOS Regular 16"
-}
-
-+ label {
-    top = 94%
-    left = 0
+    top = 50%+160
     width = 100%
     height = 24
     align = "center"
-    text = "GHOSTOS PROJECT"
-    color = "#71717A"
+    text = "Booting in %d seconds"
     font = "GhostOS Regular 16"
+    color = "#66D9E8"
+}
+
++ label {
+    left = 0
+    top = 50%+196
+    width = 100%
+    height = 22
+    align = "center"
+    text = "ARROWS  Select    ENTER  Boot    E  Edit"
+    font = "GhostOS Regular 16"
+    color = "#9BAEC5"
 }

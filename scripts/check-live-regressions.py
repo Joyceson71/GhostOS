@@ -17,6 +17,14 @@ same(root / "tools/ghost-install-finalize", a / "usr/local/lib/ghostos/install-f
 same(root / "branding/sddm/ghostos/Main.qml", a / "usr/share/sddm/themes/ghostos/Main.qml")
 same(root / "branding/grub/obsidian/theme.txt", profile / "grub/themes/obsidian/theme.txt")
 same(root / "branding/grub/obsidian/theme.txt", a / "usr/share/grub/themes/obsidian/theme.txt")
+# Prevent stale or oversized boot-selection assets from returning.
+from PIL import Image
+for artwork in (root / "branding/grub/obsidian").glob("*.png"):
+    same(artwork, profile / "grub/themes/obsidian" / artwork.name)
+    same(artwork, a / "usr/share/grub/themes/obsidian" / artwork.name)
+    if artwork.name.startswith("select_"):
+        with Image.open(artwork) as tile:
+            assert tile.height == 2, "Selection border must not consume the row height"
 for p in (root / "installer/calamares").rglob("*.conf"):
     yaml.safe_load(read(p))
     same(p, a / "etc/calamares" / p.relative_to(root / "installer/calamares"))
