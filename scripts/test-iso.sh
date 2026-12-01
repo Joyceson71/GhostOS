@@ -13,6 +13,15 @@ RAM=3072
 CPUS=2
 
 mkdir -p "$TEST"
+# Local-only test control sockets; do not expose these to network clients.
+umask 077
+CONTROL="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ghostos-testbench"
+install -d -m 0700 "$CONTROL"
+exec 9>"$CONTROL/lock"
+flock -n 9 || { echo "A GhostOS testbench is already running." >&2; exit 1; }
+for sock in "$CONTROL/qmp.sock" "$CONTROL/agent.sock"; do
+    if [[ -S "$sock" ]]; then rm -- "$sock"; fi
+done
 
 [[ "$MODE" == installed || -s "$ISO" ]] || {
     echo "[ERROR] GhostOS ISO not found."
@@ -45,7 +54,10 @@ COMMON=(
     -device virtio-serial-pci,id=ghostos-serial
     -chardev qemu-vdagent,id=ghostos-clipboard,clipboard=on
     -device virtserialport,bus=ghostos-serial.0,chardev=ghostos-clipboard,name=com.redhat.spice.0
-    -display gtk,clipboard=on
+    -chardev "socket,id=ghostos-agent,path=$CONTROL/agent.sock,server=on,wait=off"
+    -device virtserialport,bus=ghostos-serial.0,chardev=ghostos-agent,name=org.qemu.guest_agent.0
+    -qmp "unix:$CONTROL/qmp.sock,server=on,wait=off"
+    -display gtk,clipboard=on,grab-on-hover=on
 )
 
 case "$MODE" in
