@@ -1,24 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
-if [[ ! -f /etc/ghostos-release ]]; then
-    echo "GhostInstall requires GhostOS."
+if [[ ! -f /etc/ghostos-release || -e /etc/ghostos-install-state ]]; then
+    echo "GhostInstall requires a GhostOS live session." >&2
     exit 1
 fi
-
-if [[ -f /etc/ghostos-install-state ]]; then
-    echo "GhostOS is already installed."
-    exit 1
-fi
-
-IMAGE="/run/archiso/bootmnt/arch/x86_64/airootfs.sfs"
-
-if [[ ! -f "$IMAGE" ]]; then
-    echo "Live installation image not found."
-    exit 1
-fi
-
-echo "GhostInstall experimental installer"
-echo "Back up all important data before proceeding."
-
-exec pkexec /usr/bin/calamares
+IMAGE=/run/archiso/bootmnt/arch/x86_64/airootfs.sfs
+[[ -f "$IMAGE" ]] || { echo "Live installation image not found." >&2; exit 1; }
+[[ "$(id -un)" == ghost && -n "${DISPLAY:-}" ]] || {
+    echo "Open GhostInstall from the ghost graphical live session." >&2; exit 1;
+}
+# Allow only local root to access this XWayland display while the installer runs.
+# Never disable global X access control; keep normal Polkit authentication.
+command -v xhost >/dev/null
+xhost +SI:localuser:root >/dev/null
+trap 'xhost -SI:localuser:root >/dev/null 2>&1 || true' EXIT
+echo "GhostInstall experimental installer: use an empty virtual disk."
+echo "When prompted, use the live password from: cat /run/ghostos/live-password"
+pkexec /usr/bin/calamares -platform xcb

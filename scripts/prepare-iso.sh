@@ -1,5 +1,3 @@
-
-
 #!/usr/bin/env bash
 
 set -euo pipefail
@@ -35,7 +33,14 @@ mkdir -p "$AIROOT/etc/skel/.config"
 
 cp -a "$ROOT/config/." "$AIROOT/etc/skel/.config/"
 
-echo "[+] Deploying Phantom theme"
+echo "[+] Synchronizing installer and branding"
+cp -a "$ROOT/installer/calamares/." "$AIROOT/etc/calamares/"
+install -Dm755 "$ROOT/tools/ghost-install" "$AIROOT/usr/local/bin/ghost-install"
+install -Dm755 "$ROOT/tools/ghost-install-finalize" "$AIROOT/usr/local/lib/ghostos/install-finalize"
+cp -a "$ROOT/branding/sddm/ghostos/." "$AIROOT/usr/share/sddm/themes/ghostos/"
+cp -a "$ROOT/branding/grub/obsidian/." "$PROFILE/grub/themes/obsidian/"
+cp -a "$ROOT/branding/grub/obsidian/." "$AIROOT/usr/share/grub/themes/obsidian/"
+echo "[+] Deploying base theme"
 
 install -Dm644 "$ROOT/branding/themes/phantom.json" \
     "$AIROOT/usr/share/ghostos/themes/phantom.json"

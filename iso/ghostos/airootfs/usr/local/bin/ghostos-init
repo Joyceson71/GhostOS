@@ -1,10 +1,24 @@
 #!/usr/bin/env bash
-
 set -euo pipefail
-
+[[ -f /run/archiso/bootmnt/arch/x86_64/airootfs.sfs && ! -e /etc/ghostos-install-state ]] || exit 0
 if ! id ghost >/dev/null 2>&1; then
-    useradd -m -s /bin/bash ghost
-    passwd -l ghost
+    useradd -m -U -s /bin/bash ghost
+    install -m 0644 -o ghost -g ghost /usr/share/ghostos/live-bashrc /home/ghost/.bashrc
 fi
-
+usermod -aG wheel ghost
+install -d -m 0750 -o root -g ghost /run/ghostos
+if [[ ! -s /run/ghostos/live-password ]]; then
+    umask 077
+    secret="$(openssl rand -hex 8)"
+    printf '%s:%s\n' ghost "$secret" | chpasswd
+    printf '%s\n' "$secret" > /run/ghostos/live-password
+    chown root:ghost /run/ghostos/live-password
+    chmod 0640 /run/ghostos/live-password
+    unset secret
+fi
+# Normal password-authenticated administration, scoped to the live account.
+install -d -m 0750 /etc/sudoers.d
+printf '%s\n' 'ghost ALL=(ALL:ALL) ALL' > /etc/sudoers.d/90-ghostos-live
+chmod 0440 /etc/sudoers.d/90-ghostos-live
+visudo -cf /etc/sudoers.d/90-ghostos-live
 echo "GhostOS live user initialized."

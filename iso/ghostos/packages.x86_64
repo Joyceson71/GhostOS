@@ -199,3 +199,6 @@ ttf-dejavu
 virtualbox-guest-utils
 xclip
 xsel
+xorg-xhost
+xorg-xauth
+openssl

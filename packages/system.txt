@@ -36,3 +36,6 @@ util-linux
 coreutils
 jq
 ttf-dejavu
+xorg-xhost
+xorg-xauth
+openssl

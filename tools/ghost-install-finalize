@@ -16,6 +16,11 @@ echo "Finalizing installed GhostOS"
 # Remove live startup behavior.
 
 systemctl disable ghostos-init.service || true
+rm -f /etc/systemd/system/sddm.service.d/10-ghostos-live.conf
+rm -f /etc/systemd/system/getty@tty1.service.d/autologin.conf
+rm -f /etc/sudoers.d/90-ghostos-live
+rm -f /usr/share/applications/ghostos-installer.desktop
+
 systemctl disable choose-mirror.service || true
 systemctl disable pacman-init.service || true
 systemctl disable livecd-talk.service || true
@@ -129,6 +134,15 @@ GRUB
 
 # Verify kernel availability.
 
+if [[ ! -s /boot/vmlinuz-linux ]]; then
+    kernels=()
+    for kernel in /usr/lib/modules/*/vmlinuz; do
+        [[ -s "$kernel" && -f "$(dirname "$kernel")/pkgbase" ]] || continue
+        if [[ "$(cat "$(dirname "$kernel")/pkgbase")" == linux ]]; then kernels+=("$kernel"); fi
+    done
+    (( ${#kernels[@]} == 1 )) || { echo "Expected one packaged linux kernel"; exit 1; }
+    install -Dm644 "${kernels[0]}" /boot/vmlinuz-linux
+fi
 test -s /boot/vmlinuz-linux
 
 mkinitcpio -P

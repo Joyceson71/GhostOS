@@ -4,9 +4,9 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
-    width: 1920
-    height: 1080
-    color: "#09090B"
+    width: 1280
+    height: 720
+    color: "#0B1220"
 
     
     // GhostOS animation system
@@ -20,6 +20,7 @@ Rectangle {
     }
 
     property string statusMessage: ""
+    property real uiScale: Math.min(1, height / 740)
 
     property var currentTime: new Date()
 
@@ -54,11 +55,11 @@ Rectangle {
 
     Text {
         anchors.top: parent.top
-        anchors.topMargin: 40
+        anchors.topMargin: 18 * root.uiScale
         anchors.horizontalCenter: parent.horizontalCenter
 
         text: Qt.formatTime(root.currentTime, "HH:mm")
-        font.pixelSize: 58
+        font.pixelSize: 42 * root.uiScale
         font.weight: Font.Light
         color: "#F4F4F5"
     }
@@ -79,21 +80,21 @@ Rectangle {
                 easing.type: Easing.OutCubic
             }
         }
-        width: Math.min(380, parent.width - 40)
-        spacing: 16
+        width: Math.min(420, parent.width - 40)
+        spacing: 10 * root.uiScale
 
         Image {
             Layout.alignment: Qt.AlignHCenter
             source: "logo.png"
-            Layout.preferredWidth: 280
-            Layout.preferredHeight: 174
+            Layout.preferredWidth: 220 * root.uiScale
+            Layout.preferredHeight: 110 * root.uiScale
             fillMode: Image.PreserveAspectFit
         }
 
         Text {
             Layout.alignment: Qt.AlignHCenter
             text: "Welcome to GhostOS"
-            font.pixelSize: 22
+            font.pixelSize: 22 * root.uiScale
             color: "#F4F4F5"
         }
 
@@ -101,16 +102,17 @@ Rectangle {
             id: username
 
             Layout.fillWidth: true
-            Layout.preferredHeight: 48
+            Layout.preferredHeight: 44 * root.uiScale
 
             text: userModel.lastUser || ""
             placeholderText: "Username"
+            placeholderTextColor: "#A3B5CD"
             color: "#F4F4F5"
 
             background: Rectangle {
                 radius: 10
-                color: "#18181B"
-                border.color: "#3F3F46"
+                color: "#17263B"
+                border.color: "#415673"
             }
 
             onAccepted: password.forceActiveFocus()
@@ -120,16 +122,17 @@ Rectangle {
             id: password
 
             Layout.fillWidth: true
-            Layout.preferredHeight: 48
+            Layout.preferredHeight: 44 * root.uiScale
 
             placeholderText: "Password"
+            placeholderTextColor: "#A3B5CD"
             echoMode: TextInput.Password
             color: "#F4F4F5"
 
             background: Rectangle {
                 radius: 10
-                color: "#18181B"
-                border.color: "#A78BFA"
+                color: "#17263B"
+                border.color: "#66D9E8"
             }
 
             onAccepted: root.authenticate()
@@ -138,6 +141,14 @@ Rectangle {
         ComboBox {
             id: sessions
             Layout.fillWidth: true
+            Layout.preferredHeight: 42 * root.uiScale
+            palette.base: "#17263B"
+            palette.window: "#17263B"
+            palette.button: "#17263B"
+            palette.text: "#F1F5FA"
+            palette.buttonText: "#F1F5FA"
+            palette.highlight: "#217F90"
+            palette.highlightedText: "#FFFFFF"
             model: sessionModel
             textRole: "name"
             currentIndex: sessionModel.lastIndex >= 0
@@ -146,12 +157,12 @@ Rectangle {
 
         Button {
             Layout.fillWidth: true
-            Layout.preferredHeight: 48
+            Layout.preferredHeight: 44 * root.uiScale
             text: "Enter GhostOS"
 
             contentItem: Text {
                 text: parent.text
-                color: "#09090B"
+                color: "#0B1220"
                 font.bold: true
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -159,8 +170,8 @@ Rectangle {
 
             background: Rectangle {
                 radius: 10
-                color: parent.down ? "#8B5CF6" :
-                parent.hovered ? "#C4B5FD" : "#A78BFA"
+                color: parent.down ? "#35B6C9" :
+                parent.hovered ? "#A5F3FC" : "#66D9E8"
 
                 Behavior on color {
                     ColorAnimation {
@@ -181,7 +192,7 @@ Rectangle {
 
     RowLayout {
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 30
+        anchors.bottomMargin: 18 * root.uiScale
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: 20
 
@@ -203,8 +214,8 @@ Rectangle {
         anchors.right: parent.right
         anchors.margins: 20
 
-        text: "GhostOS 0.2.2 | Phantom"
-        color: "#71717A"
+        text: "GhostOS 0.5.2 Alpha | Obsidian"
+        color: "#A3B5CD"
         font.pixelSize: 12
     }
 }

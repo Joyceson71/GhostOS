@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Static regression checks for the GhostOS 0.5.2 live-boot repair."""
+from pathlib import Path
+import configparser
+import re
+import subprocess
+import yaml
+
+root = Path(__file__).resolve().parents[1]
+profile = root / "iso/ghostos"
+a = profile / "airootfs"
+def read(p): return p.read_text()
+def same(p, q): assert p.read_bytes() == q.read_bytes(), f"Overlay drift: {q}"
+for rel in ("ghost-install",):
+    same(root / "tools" / rel, a / "usr/local/bin" / rel)
+same(root / "tools/ghost-install-finalize", a / "usr/local/lib/ghostos/install-finalize")
+same(root / "branding/sddm/ghostos/Main.qml", a / "usr/share/sddm/themes/ghostos/Main.qml")
+same(root / "branding/grub/obsidian/theme.txt", profile / "grub/themes/obsidian/theme.txt")
+same(root / "branding/grub/obsidian/theme.txt", a / "usr/share/grub/themes/obsidian/theme.txt")
+for p in (root / "installer/calamares").rglob("*.conf"):
+    yaml.safe_load(read(p))
+    same(p, a / "etc/calamares" / p.relative_to(root / "installer/calamares"))
+version = re.search(r'^iso_version="([^"]+)"', read(profile / "profiledef.sh"), re.M)[1]
+assert f'VERSION_ID="{version}"' in read(a / "etc/ghostos-release")
+same(a / "etc/ghostos-release", a / "etc/os-release")
+assert version in read(a / "etc/motd")
+for p in (profile / "grub/grub.cfg", profile / "grub/loopback.cfg"):
+    subprocess.run(["grub-script-check", str(p)], check=True)
+    assert "Text recovery" in read(p) and "systemd.unit=multi-user.target" in read(p)
+assert "Text recovery" in read(profile / "syslinux/archiso_sys-linux.cfg")
+desktop = configparser.ConfigParser(interpolation=None)
+desktop.read(a / "usr/share/wayland-sessions/ghostos.desktop")
+session = desktop["Desktop Entry"]
+assert session["Exec"] == "/usr/local/bin/ghostos-session"
+assert "Session=ghostos.desktop" in read(a / "etc/sddm.conf.d/ghostos.conf")
+for p in (a / "usr/local/bin/ghostos-session", a / "usr/local/bin/ghostos-init",
+          a / "usr/share/ghostos/live-bashrc", root / "tools/ghost-install",
+          root / "tools/ghost-install-finalize"):
+    subprocess.run(["bash", "-n", str(p)], check=True)
+init = read(a / "usr/local/bin/ghostos-init")
+assert "/run/archiso/bootmnt/arch/x86_64/airootfs.sfs" in init
+assert "openssl rand" in init and "NOPASSWD" not in init
+assert not (a / "etc/skel/.bashrc").exists(), "Avoid conflicting with the bash package"
+assert read(a / "etc/shadow").split(":")[1] == "!"
+finalizer = read(root / "tools/ghost-install-finalize")
+for live_only in ("90-ghostos-live", "10-ghostos-live.conf", "getty@tty1.service.d/autologin.conf"):
+    assert live_only in finalizer
+assert "/usr/lib/modules/*/vmlinuz" in finalizer
+jobs = [j for stage in yaml.safe_load(read(root / "installer/calamares/settings.conf"))["sequence"] for j in stage.get("exec", [])]
+assert "removeuser" not in jobs
+assert jobs.index("unpackfs") < jobs.index("users") < jobs.index("shellprocess@ghostos-finalize") < jobs.index("bootloader")
+packages = read(profile / "packages.x86_64").splitlines()
+for p in ("xorg-xhost", "xorg-xauth", "openssl"): assert p in packages
+print("Live-boot regression checks passed (static only).")

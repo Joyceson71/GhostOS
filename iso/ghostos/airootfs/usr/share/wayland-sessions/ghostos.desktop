@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=GhostOS (Hyprland)
+Comment=GhostOS Obsidian desktop
+Exec=/usr/local/bin/ghostos-session
+TryExec=/usr/local/bin/ghostos-session
+Type=Application
+DesktopNames=Hyprland

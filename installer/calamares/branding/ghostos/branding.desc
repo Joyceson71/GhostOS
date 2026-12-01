@@ -4,15 +4,15 @@ componentName: ghostos
 strings:
     productName: GhostOS
     shortProductName: GhostOS
-    version: 0.1.0
-    shortVersion: "0.1"
-    versionedName: GhostOS Genesis
-    shortVersionedName: GhostOS Genesis
+    version: 0.5.2-alpha
+    shortVersion: "0.5.2"
+    versionedName: GhostOS Obsidian
+    shortVersionedName: GhostOS Obsidian
     bootloaderEntryName: GhostOS
 
 style:
-    sidebarBackground: "#09090B"
+    sidebarBackground: "#0B1220"
     sidebarText: "#F4F4F5"
-    sidebarTextSelect: "#A78BFA"
+    sidebarTextSelect: "#66D9E8"
     sidebarTextHighlight: "#FFFFFF"
     sidebarSelect: "#27272A"

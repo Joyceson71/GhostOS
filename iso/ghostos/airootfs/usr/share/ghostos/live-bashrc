@@ -1,0 +1,7 @@
+# GhostOS interactive Bash defaults
+[[ $- == *i* ]] || return
+case ":$PATH:" in *:/usr/local/bin:*) ;; *) export PATH="/usr/local/bin:$PATH";; esac
+if [[ -t 0 && -r /dev/tty && -w /dev/tty ]]; then
+    export GPG_TTY="$(tty 2>/dev/null)" || true
+fi
+PS1='\u@\h:\w\$ '

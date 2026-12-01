@@ -1,4 +1,4 @@
--- GhostOS 0.5.0 Alpha Obsidian
+-- GhostOS 0.5.2 Alpha Obsidian
 -- Desktop configuration
 
 hl.config({
@@ -94,7 +94,7 @@ bindcmd("Print", "grim - | wl-copy")
 bindcmd("SUPER + SHIFT + S", "grim -g \"$(slurp)\" - | wl-copy")
 
 
--- GhostOS Phantom visual identity
+-- GhostOS Obsidian visual identity
 
 hl.config({
     general = {

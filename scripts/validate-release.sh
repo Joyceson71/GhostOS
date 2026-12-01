@@ -169,6 +169,8 @@ if missing:
 print("Required installation jobs present")
 PY
 
+check "Live-boot regression checks" python scripts/check-live-regressions.py
+
 # 9. SIGNING KEY VALIDATION
 
 source "$ROOT/scripts/release-profile.sh"
