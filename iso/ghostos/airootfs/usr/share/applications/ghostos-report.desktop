@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GhostReport
+Comment=Generate GhostOS diagnostic report
+Exec=ghost-report
+Icon=utilities-system-monitor
+Terminal=true
+Categories=System;

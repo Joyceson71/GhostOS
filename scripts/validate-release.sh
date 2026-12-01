@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+AIROOT="$ROOT/iso/ghostos/airootfs"
+PROFILE="$ROOT/iso/ghostos"
+REPO="$ROOT/repo/x86_64"
+
+PASS=0
+FAIL=0
+
+check() {
+    local name="$1"
+    shift
+
+    if "$@"; then
+        echo "[PASS] $name"
+        ((PASS+=1))
+    else
+        echo "[FAIL] $name"
+        ((FAIL+=1))
+    fi
+}
+
+echo "=================================="
+echo " GhostOS Release Validation"
+echo "=================================="
+
+# 1. SYSTEM IDENTITY
+
+check "GhostOS identity" \
+    grep -Fxq 'ID=ghostos' "$AIROOT/etc/os-release"
+
+check "Release metadata" \
+    test -s "$AIROOT/etc/ghostos-release"
+
+check "No os-release package conflict" \
+    test ! -e "$AIROOT/usr/lib/os-release"
+
+# 2. DESKTOP COMPONENTS
+
+for tool in \
+    ghost-shell \
+    ghost-theme \
+    ghost-health \
+    ghost-install \
+    ghost-update \
+    ghost-backup \
+    ghost-recovery \
+    ghost-doctor \
+    ghost-maintenance \
+    ghost-report \
+    ghost-vm-agent \
+    ghost-vm-check; do
+
+    check "Utility: $tool" \
+        test -x "$AIROOT/usr/local/bin/$tool"
+
+done
+
+# 3. SHELL SCRIPT VALIDATION
+
+while IFS= read -r -d '' file; do
+    check "Bash: $file" bash -n "$file"
+done < <(find scripts -name '*.sh' -print0)
+
+for file in tools/ghost-*; do
+    if [[ -f "$file" ]]; then
+        check "Utility syntax: $file" bash -n "$file"
+    fi
+done
+
+# 4. HYPRLAND CONFIGURATION
+
+while IFS= read -r -d '' file; do
+    check "Lua: $file" luac -p "$file"
+done < <(find config/hypr -name '*.lua' -print0)
+
+if grep -q 'curve = ' config/hypr/modules/motion.lua; then
+    echo "[FAIL] Obsolete animation parameter"
+    ((FAIL+=1))
+else
+    echo "[PASS] GhostMotion parameter correction"
+    ((PASS+=1))
+fi
+
+# 5. THEME ENGINE
+
+check "Theme JSON" \
+    python -m json.tool config/ghostos/themes.json
+
+check "16 theme definitions" \
+    jq -e 'length >= 16' config/ghostos/themes.json
+
+for theme in $(jq -r 'keys[]' config/ghostos/themes.json); do
+
+    check "Wallpaper: $theme" \
+        test -s "$AIROOT/usr/share/backgrounds/ghostos/themes/$theme.png"
+
+done
+
+# 6. VIRTUALBOX PACKAGE CONFLICT
+
+if grep -Fxq 'virtualbox-guest-utils-nox' \
+    "$PROFILE/packages.x86_64" &&
+   grep -Fxq 'virtualbox-guest-utils' \
+    "$PROFILE/packages.x86_64"; then
+
+    echo "[FAIL] Conflicting VirtualBox packages"
+    ((FAIL+=1))
+else
+    echo "[PASS] No VirtualBox package conflict"
+    ((PASS+=1))
+fi
+
+# 7. GRUB
+
+check "GRUB configuration" \
+    grub-script-check "$PROFILE/grub/grub.cfg"
+
+check "GhostGRUB theme" \
+    test -s "$PROFILE/grub/themes/obsidian/theme.txt"
+
+check "Installed GRUB theme" \
+    test -s "$AIROOT/usr/share/grub/themes/obsidian/theme.txt"
+
+# 8. INSTALLER
+
+check "Installer settings" \
+    test -s "$AIROOT/etc/calamares/settings.conf"
+
+check "Installer finalizer" \
+    test -x "$AIROOT/usr/local/lib/ghostos/install-finalize"
+
+check "Finalizer syntax" \
+    bash -n tools/ghost-install-finalize
+
+check "Installer module sequence" python - <<'PY'
+from pathlib import Path
+import yaml
+
+settings = yaml.safe_load(
+    Path("installer/calamares/settings.conf").read_text()
+)
+
+jobs = []
+
+for stage in settings["sequence"]:
+    jobs.extend(stage.get("exec", []))
+
+required = [
+    "partition",
+    "mount",
+    "unpackfs",
+    "fstab",
+    "users",
+    "bootloader",
+    "umount"
+]
+
+missing = [job for job in required if job not in jobs]
+
+if missing:
+    print("Missing installation jobs:", missing)
+    raise SystemExit(1)
+
+print("Required installation jobs present")
+PY
+
+# 9. SIGNING KEY VALIDATION
+
+KEY="EC8BD28334A48E3115C43FF2925C7CC07B4B013E"
+
+verify_signature() {
+    gpg --status-fd 1 --verify "$1" "$2" |
+        awk -v key="$KEY" '
+            $2=="VALIDSIG" &&
+            ($3==key || $NF==key) {valid=1}
+            END {exit !valid}
+        '
+}
+
+check "Repository signature" \
+    verify_signature \
+    "$REPO/ghostos.db.tar.gz.sig" \
+    "$REPO/ghostos.db.tar.gz"
+
+shopt -s nullglob
+
+packages=("$REPO"/*.pkg.tar.zst)
+
+check "Local packages exist" \
+    test "${#packages[@]}" -gt 0
+
+for pkg in "${packages[@]}"; do
+    check "Signature: $(basename "$pkg")" \
+        verify_signature "$pkg.sig" "$pkg"
+done
+
+# 10. RELEASE SUMMARY
+
+echo ""
+echo "=================================="
+echo " Release Validation Results"
+echo "=================================="
+echo "Passed: $PASS"
+echo "Failed: $FAIL"
+
+if (( FAIL > 0 )); then
+    echo "[BLOCKED] Resolve failed checks before building."
+    exit 1
+fi
+
+echo "[SUCCESS] Source validation passed."
+echo "Runtime installation testing remains required."
