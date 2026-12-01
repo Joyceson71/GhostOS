@@ -41,7 +41,11 @@ COMMON=(
     -device virtio-rng-pci
     -device qemu-xhci
     -device usb-tablet
-    -display gtk
+    # Connect the installed guest clipboard agent to the local GTK viewer.
+    -device virtio-serial-pci,id=ghostos-serial
+    -chardev qemu-vdagent,id=ghostos-clipboard,clipboard=on
+    -device virtserialport,bus=ghostos-serial.0,chardev=ghostos-clipboard,name=com.redhat.spice.0
+    -display gtk,clipboard=on
 )
 
 case "$MODE" in
@@ -84,6 +88,7 @@ echo " GhostOS Virtual Machine Test"
 echo " Mode: $MODE"
 echo " Memory: ${RAM}MB"
 echo " CPUs: $CPUS"
+echo " Clipboard: guest agent enabled"
 echo "================================"
 
 exec qemu-system-x86_64 "${COMMON[@]}"
