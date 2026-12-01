@@ -35,3 +35,4 @@ pacman-contrib
 util-linux
 coreutils
 jq
+ttf-dejavu
