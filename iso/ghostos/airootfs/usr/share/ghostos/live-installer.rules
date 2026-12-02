@@ -1,0 +1,8 @@
+// Deployed by ghostos-init only in the verified live overlay.
+polkit.addRule(function(action, subject) {
+    if (action.id == "io.calamares.calamares.pkexec.run" &&
+        action.lookup("program") == "/usr/bin/calamares" &&
+        subject.user == "ghost" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

@@ -26,7 +26,7 @@ TOOLS = (
     "ghost-backup", "ghost-doctor", "ghost-health", "ghost-install",
     "ghost-maintenance", "ghostos-diagnostics", "ghost-power", "ghost-recovery",
     "ghost-report", "ghost-shell", "ghost-theme", "ghost-update",
-    "ghost-vm-agent", "ghost-vm-check",
+    "ghost-vm-agent", "ghost-vm-check", "ghost-hyde-session", "ghost-hyde-return",
 )
 FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
          for name in TOOLS] + [

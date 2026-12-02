@@ -7,4 +7,14 @@ case "$(systemd-detect-virt --vm 2>/dev/null || true)" in
         export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
         ;;
 esac
+if [[ "${1:-}" == --hyde ]]; then
+    rc=0
+    /usr/local/bin/ghost-hyde-session || rc=$?
+    if [[ -e "$XDG_RUNTIME_DIR/ghostos-return-obsidian" || "$rc" != 0 ]]; then
+        rm -f -- "$XDG_RUNTIME_DIR/ghostos-return-obsidian"
+        # The alternate profile's XDG variables were confined to the child.
+        exec /usr/bin/start-hyprland
+    fi
+    exit "$rc"
+fi
 exec /usr/bin/start-hyprland

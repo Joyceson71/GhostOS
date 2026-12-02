@@ -10,8 +10,7 @@ a=profile/"airootfs"
 packages=set((profile/"packages.x86_64").read_text().splitlines())
 required={"network-manager-applet","nm-connection-editor","bluez","bluez-utils","blueman",
           "upower","power-profiles-daemon","pipewire-alsa","wpa_supplicant","linux-firmware",
-          "caelestia-shell","caelestia-cli","quickshell","qt6-m3shapes-git","libcava",
-          "ttf-rubik-vf","python-materialyoucolor"}
+          "quickshell","lua","lua-filesystem","lua-dkjson","imagemagick","qt6ct","uwsm"}
 assert required<=packages, required-packages
 cfg=configparser.ConfigParser()
 cfg.read(a/"etc/NetworkManager/conf.d/20-ghostos.conf")
@@ -25,20 +24,24 @@ assert "nmtui" in bar["network"]["on-click"]
 assert bar["pulseaudio"]["on-click"]=="pavucontrol"
 hypr=(root/"config/hypr/hyprland.lua").read_text()
 assert "nm-applet --indicator" in hypr and "blueman-applet" in hypr
-assert 'ghost-shell caelestia' in hypr and 'ghost-shell menu' in hypr
+assert 'ghost-shell menu' in hypr
 shell=(root/"tools/ghost-shell").read_text()
-assert "qs -n -c caelestia" in shell and "flock -n 9" in shell and "Recovering with Waybar" in shell
+assert "caelestia" not in shell and "flock -n 9" in shell and "Recovering with Waybar" in shell
 subprocess.run(["bash","-n",str(root/"tools/ghost-shell")],check=True)
 subprocess.run(["luac","-p",str(root/"config/hypr/hyprland.lua")],check=True)
-cael=json.loads((root/"config/caelestia/shell.json").read_text())
-assert cael["general"]["apps"]["terminal"]==["kitty"]
-assert not cael["background"]["enabled"]
+assert not (root/"config/caelestia/shell.json").exists()
+assert not any(p.startswith("caelestia") for p in packages)
 assert (root/"config/ghostos/safe-mode").is_file()
-vendor=json.loads((root/"packages/vendor/caelestia.json").read_text())
-assert {x["name"] for x in vendor}=={"caelestia-shell","caelestia-cli","qt6-m3shapes-git","libcava","ttf-rubik-vf","python-materialyoucolor"}
-for item in vendor:
-    assert item["name"] in packages
-    assert len(item["sha256"])==64 and len(item["upstream_signature_sha256"])==64
-    assert item["primary_key"]=="67BF8CA6DA181643C9723B4ED6C9442437365605"
-    assert item["url"].startswith("https://geo-mirror.chaotic.cx/chaotic-aur/x86_64/")
-print("Hardware and Caelestia integration invariants passed (static only).")
+import hashlib
+v=a/"usr/share/ghostos/hyde-profile"
+manifest=json.loads((root/"packages/vendor/hyde.json").read_text())
+assert manifest["commit"]=="cc824554ac63417d58253ea6764dc0045d963dce"
+actual={str(p.relative_to(v)):hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in v.rglob("*") if p.is_file()}
+assert actual==manifest["files"],"HyDE source payload drift"
+assert (v/"UPSTREAM-LICENSE").is_file()
+assert (v/".local/share/hypr/hyde.lua").is_file()
+for p in ("ghost-hyde-session","ghost-hyde-return"):
+    subprocess.run(["bash","-n",str(root/"tools"/p)],check=True)
+subprocess.run(["luac","-p",str(v/".config/hypr/hyprland.lua")],check=True)
+print("Hardware and pinned HyDE integration invariants passed (static only).")

@@ -18,7 +18,7 @@ selection() {
         local value
         value=$(cat "$MODE" 2>/dev/null || echo ghostos)
         case "$value" in
-            classic|ghostos|caelestia) echo "$value" ;;
+            classic|ghostos) echo "$value" ;;
             *) echo classic ;;
         esac
     fi
@@ -26,13 +26,6 @@ selection() {
 
 set_mode() {
     local requested="$1" tmp
-    if [[ "$requested" == caelestia ]]; then
-        command -v caelestia >/dev/null &&
-        command -v qs >/dev/null &&
-        [[ -s /etc/xdg/quickshell/caelestia/shell.qml ]] || {
-            echo "Caelestia packages are not installed."; return 1;
-        }
-    fi
     tmp=$(mktemp "$DIR/.shell-mode.XXXXXXXX") || return 1
     printf '%s\n' "$requested" > "$tmp" || { rm -f -- "$tmp"; return 1; }
     mv -f -- "$tmp" "$MODE" || { rm -f -- "$tmp"; return 1; }
@@ -67,12 +60,6 @@ case "${1:-start}" in
             chosen=$(selection)
             echo "Starting $chosen"
             case "$chosen" in
-                caelestia)
-                    # Caelestia owns notification surfaces; keep GhostOS's
-                    # existing shared-memory wallpaper and Hyprland settings.
-                    pkill -x -u "$(id -u)" dunst 2>/dev/null || true
-                    qs -n -c caelestia 9>&- &
-                    ;;
                 ghostos)
                     if ! pgrep -x -u "$(id -u)" dunst >/dev/null; then
                         dunst 9>&- &
@@ -107,15 +94,14 @@ case "${1:-start}" in
         done
         ;;
     menu)
-        mode=$(printf '%s\n' classic caelestia ghostos | rofi -dmenu -i -p "GhostOS Desktop") || exit 0
-        case "$mode" in classic|caelestia|ghostos) ;; *) exit 0 ;; esac
+        mode=$(printf '%s\n' classic ghostos | rofi -dmenu -i -p "GhostOS Desktop") || exit 0
+        case "$mode" in classic|ghostos) ;; *) exit 0 ;; esac
         "$0" "$mode"
         ;;
-    classic|fallback|safe|normal|ghostos|caelestia)
+    classic|fallback|safe|normal|ghostos)
         case "$1" in
             classic|fallback|safe) mode=classic ;;
             normal|ghostos) mode=ghostos ;;
-            caelestia) mode=caelestia ;;
         esac
         set_mode "$mode" || exit 1
         # Existing supervisor observes the choice; if absent, start one.
@@ -130,7 +116,7 @@ case "${1:-start}" in
         tail -n 100 "$LOG"
         ;;
     *)
-        echo "Usage: ghost-shell start|menu|classic|caelestia|ghostos|fallback|safe|normal|status|logs"
+        echo "Usage: ghost-shell start|menu|classic|ghostos|fallback|safe|normal|status|logs"
         exit 1
         ;;
 esac

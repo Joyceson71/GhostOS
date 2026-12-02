@@ -2,41 +2,7 @@ configuration {
     modi: "drun,run";
     show-icons: true;
     font: "JetBrainsMono Nerd Font 12";
-    display-drun: "Applications";
-    display-run: "Command";
-}
-
-* {
-    background-color: #09090B;
-    text-color: #F4F4F5;
-}
-
-window {
-    width: 520px;
-    border: 2px;
-    border-color: #A78BFA;
-    border-radius: 16px;
-    padding: 20px;
-}
-
-inputbar {
-    background-color: #18181B;
-    padding: 12px;
-    border-radius: 8px;
-}
-
-listview {
-    lines: 8;
-    spacing: 6px;
-}
-
-element {
-    padding: 10px;
-    border-radius: 8px;
-}
-
-element selected {
-    background-color: #27272A;
-    text-color: #A78BFA;
+    display-drun: "Apps";
+    display-run: "Run";
 }
 @import "ghost-theme.rasi"

@@ -10,10 +10,9 @@ IMAGE=/run/archiso/bootmnt/arch/x86_64/airootfs.sfs
     echo "Open GhostInstall from the ghost graphical live session." >&2; exit 1;
 }
 # Allow only local root to access this XWayland display while the installer runs.
-# Never disable global X access control; keep normal Polkit authentication.
+# The live-only Polkit rule permits only the packaged Calamares action.
 command -v xhost >/dev/null
 xhost +SI:localuser:root >/dev/null
 trap 'xhost -SI:localuser:root >/dev/null 2>&1 || true' EXIT
 echo "GhostInstall experimental installer: use an empty virtual disk."
-echo "When prompted, use the live password from: cat /run/ghostos/live-password"
 pkexec /usr/bin/calamares -platform xcb

@@ -28,6 +28,9 @@ with tempfile.TemporaryDirectory() as temp:
         assert (config/"ghostos/active-theme").read_text().strip()==name
         assert (config/"hypr/hyprpaper.conf").read_text().find("/themes/"+name+".png")>=0
         kitty=dict(line.split(maxsplit=1) for line in (config/"kitty/ghost-theme.conf").read_text().splitlines() if line.strip())
+        rofi=(config/"rofi/ghost-theme.rasi").read_text()
+        assert "element selected.normal" in rofi and "element alternate.normal" in rofi
+        assert "text-color: inherit" in rofi and theme["surface"] in rofi
         assert kitty["background"]==theme["background"]
         assert kitty["foreground"]==theme["foreground"]
         assert contrast(kitty["selection_foreground"],kitty["selection_background"])>=4.5
