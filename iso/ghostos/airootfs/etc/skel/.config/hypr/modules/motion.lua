@@ -1,6 +1,12 @@
+-- GhostOS motion profile. Missing or invalid preferences retain the default.
+local config = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
+local file = io.open(config .. "/ghostos/performance-mode", "r")
+local mode = file and file:read("*l") or "balanced"
+if file then file:close() end
+
 hl.config({
     animations = {
-        enabled = true,
+        enabled = mode ~= "lightweight",
     },
 })
 

@@ -15,7 +15,7 @@ ShellRoot {
 
     SystemClock {
         id: clock
-        precision: SystemClock.Seconds
+        precision: SystemClock.Minutes
     }
 
     function launch(args) {
@@ -48,7 +48,7 @@ ShellRoot {
     }
 
     Timer {
-        interval: 2000
+        interval: 5000
         running: true
         repeat: true
         triggeredOnStart: true
@@ -141,7 +141,7 @@ ShellRoot {
                 Text {
                     text: Qt.formatDateTime(
                         clock.date,
-                        "ddd dd MMM | HH:mm:ss"
+                        "ddd dd MMM | HH:mm"
                     )
                     color: shell.foreground
                     font.pixelSize: 14
@@ -158,8 +158,7 @@ ShellRoot {
 
                 GhostButton {
                     label: "Settings"
-                    onClicked: shell.centerOpen =
-                        !shell.centerOpen
+                    onClicked: shell.launch(["ghost-control"])
                 }
 
                 GhostButton {

@@ -12,6 +12,7 @@ if grep -qi microsoft /proc/sys/kernel/osrelease; then
     echo "Use a native Linux build environment."
     exit 1
 fi
+"$ROOT/scripts/check-build-host.sh"
 mkdir -p "$ROOT/out" "$ROOT/build"
 exec 9>"$ROOT/build/release.lock"
 flock -n 9 || { echo "Another build or preparation is running."; exit 1; }

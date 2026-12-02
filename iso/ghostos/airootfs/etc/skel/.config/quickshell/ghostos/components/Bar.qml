@@ -23,7 +23,7 @@ PanelWindow {
 
     SystemClock {
         id: clock
-        precision: SystemClock.Seconds
+        precision: SystemClock.Minutes
     }
 
     Rectangle {
@@ -56,7 +56,7 @@ PanelWindow {
 
             Text {
                 text: Qt.formatDateTime(
-                    clock.date, "ddd, dd MMM | HH:mm:ss"
+                    clock.date, "ddd, dd MMM | HH:mm"
                 )
                 color: "#f4f4f5"
                 font.pixelSize: 13

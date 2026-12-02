@@ -25,7 +25,7 @@ def run_case(failure):
         target.write_text(script)
         originals = {
             "etc/ghostos-install-state": "installed\n",
-            "etc/default/grub": "GRUB_TIMEOUT=3\nGRUB_CMDLINE_LINUX=quiet\n",
+            "etc/default/grub": "GRUB_TIMEOUT=3\nGRUB_TIMEOUT_STYLE=hidden\nGRUB_DISABLE_BOOTNEXT=false\nGRUB_CMDLINE_LINUX=quiet\n",
             "boot/grub/grub.cfg": "original grub\n",
             "boot/vmlinuz-linux": "kernel\n",
             "usr/share/grub/themes/obsidian/theme.txt": "original theme\n",
@@ -70,6 +70,9 @@ def run_case(failure):
         else:
             assert "OBSIDIAN_SYSTEM_UPDATE_OK" in result.stdout
             assert "GRUB_TIMEOUT=8" in (system / "etc/default/grub").read_text()
+            assert "GRUB_TIMEOUT_STYLE=menu" in (system / "etc/default/grub").read_text()
+            assert "GRUB_DISABLE_BOOTNEXT=true" in (system / "etc/default/grub").read_text()
+            assert "GRUB_DISABLE_BOOTNEXT=false" not in (system / "etc/default/grub").read_text()
             assert "GRUB_CMDLINE_LINUX=quiet" in (system / "etc/default/grub").read_text()
             assert (system / "usr/local/bin/ghost-control").is_file()
             assert not (system / "usr/share/ghostos/hyde-profile").exists()

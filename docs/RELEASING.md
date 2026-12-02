@@ -19,6 +19,8 @@ A fresh rolling build needs its own version and tag.
 
 ## Build a new candidate
 
+Run `scripts/check-build-host.sh` first. It reports missing build tools and signed local package inputs without installing anything or changing the system. QEMU is needed for the later runtime tests.
+
 1. On a native x86_64 Arch host, initialize the pinned installer packaging with
    `git submodule update --init pkgbuilds/calamares`. Review both PKGBUILDs,
    install their build dependencies and run `makepkg` in each package directory

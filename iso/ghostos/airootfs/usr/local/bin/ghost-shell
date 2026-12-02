@@ -16,7 +16,7 @@ selection() {
         echo classic
     else
         local value
-        value=$(cat "$MODE" 2>/dev/null || echo ghostos)
+        if [[ ! -f "$MODE" ]] || ! IFS= read -r value < "$MODE"; then value=ghostos; fi
         case "$value" in
             classic|ghostos) echo "$value" ;;
             *) echo classic ;;
@@ -40,6 +40,10 @@ case "${1:-start}" in
     start)
         exec 9>"$RUNTIME/ghost-shell.lock"
         flock -n 9 || exit 0
+        # Rotate at supervisor startup; retain one previous log.
+        if [[ -f "$LOG" ]] && (( $(stat -c %s "$LOG") > 1048576 )); then
+            mv -f -- "$LOG" "$LOG.1"
+        fi
         exec >>"$LOG" 2>&1
         child=""
         stop_child() {
@@ -75,7 +79,7 @@ case "${1:-start}" in
             esac
             child=$!
             while kill -0 "$child" 2>/dev/null; do
-                sleep 1
+                sleep 2
                 [[ "$(selection)" == "$chosen" ]] || break
             done
             if [[ "$(selection)" != "$chosen" ]]; then

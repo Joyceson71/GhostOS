@@ -1,17 +1,64 @@
 #!/usr/bin/env bash
 set -euo pipefail
-choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Themes and wallpaper" "Desktop mode" "System health" "Check updates" "Backups" "Power menu" | rofi -dmenu -i -p "GhostControl") || exit 0
+umask 077
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+dir="$config/ghostos"
+pref="$dir/performance-mode"
+
+performance_status() {
+    local value=balanced
+    if [[ -f "$pref" ]]; then IFS= read -r value < "$pref" || true; fi
+    case "$value" in lightweight|balanced) echo "$value" ;; *) echo balanced ;; esac
+}
+
+performance_set() {
+    local requested="$1" tmp
+    case "$requested" in balanced|lightweight) ;; *) echo "Invalid performance profile." >&2; return 2 ;; esac
+    mkdir -p "$dir"
+    tmp=$(mktemp "$dir/.performance.XXXXXXXX")
+    if ! printf '%s\n' "$requested" > "$tmp" || ! mv -fT -- "$tmp" "$pref"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+    # Persist the user preference even outside a running Hyprland session.
+    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+        hyprctl reload || { echo "Profile saved; reload Hyprland manually." >&2; return 1; }
+    fi
+    echo "Motion profile: $requested"
+}
+
+case "${1:-menu}" in
+    status) printf 'Motion profile: %s\n' "$(performance_status)"; exit 0 ;;
+    performance)
+        if [[ $# != 2 ]]; then echo "Usage: ghost-control performance balanced|lightweight" >&2; exit 2; fi
+        performance_set "$2"; exit ;;
+    menu) ;;
+    *) echo "Usage: ghost-control [menu|status|performance balanced|lightweight]" >&2; exit 2 ;;
+esac
+choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Performance and motion" "Themes and wallpaper" "Desktop mode" "System health" "Check updates" "Backups and recovery" "Power menu" | rofi -dmenu -i -p "GhostControl") || exit 0
 case "$choice" in
     Network) exec nm-connection-editor ;;
     Bluetooth) exec blueman-manager ;;
     Audio) exec pavucontrol ;;
     "Power profiles")
-        profile=$(printf '%s\n' power-saver balanced performance | rofi -dmenu -i -p "Power profile") || exit 0
-        case "$profile" in power-saver|balanced|performance) powerprofilesctl set "$profile" ;; esac ;;
+        available=$(powerprofilesctl list | sed -nE 's/^[[:space:]*]*(power-saver|balanced|performance):.*/\1/p')
+        [[ -n "$available" ]] || exit 1
+        profile=$(printf '%s\n' "$available" | rofi -dmenu -i -p "Power profile") || exit 0
+        if grep -Fxq -- "$profile" <<< "$available"; then powerprofilesctl set "$profile"; fi ;;
+    "Performance and motion")
+        profile=$(printf '%s\n' balanced lightweight | rofi -dmenu -i -p "Motion: $(performance_status)") || exit 0
+        performance_set "$profile" ;;
     "Themes and wallpaper") exec ghost-theme menu ;;
     "Desktop mode") exec ghost-shell menu ;;
     "System health") exec kitty --hold ghost-health ;;
     "Check updates") exec kitty --hold ghost-update check ;;
-    Backups) exec kitty --hold ghost-backup list ;;
+    "Backups and recovery")
+        action=$(printf '%s\n' "Create backup" "List backups" "Safe desktop" "Factory desktop reset" | rofi -dmenu -i -p "Recovery") || exit 0
+        case "$action" in
+            "Create backup") exec kitty --hold ghost-backup create ;;
+            "List backups") exec kitty --hold ghost-backup list ;;
+            "Safe desktop") exec ghost-recovery safe ;;
+            "Factory desktop reset") exec kitty --hold ghost-recovery reset ;;
+        esac ;;
     "Power menu") exec ghost-power ;;
 esac

@@ -48,6 +48,8 @@ echo "Wi-Fi settings: nmtui (Ctrl+Alt+N)"
 echo "Bluetooth settings: blueman-manager (Ctrl+Alt+B)"
 echo "Audio settings: pavucontrol (Ctrl+Alt+P)"
 
+echo "=== PERFORMANCE PROFILE ==="
+ghost-control status || true
 echo "=== SHELL MODE ==="
 ghost-shell status || true
 echo "=== AUDIO ==="

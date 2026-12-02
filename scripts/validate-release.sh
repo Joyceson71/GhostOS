@@ -183,6 +183,7 @@ check "Guest control regression" python scripts/check-vm-control.py
 check "Release architecture regression" python scripts/check-release-architecture.py
 check "Hardware and desktop integration" python scripts/check-hardware-desktop.py
 check "Obsidian migration rollback fixtures" python scripts/check-obsidian-migration.py
+check "GhostControl motion fixtures" python scripts/check-ghost-control.py
 
 # 9. SIGNING KEY VALIDATION
 
