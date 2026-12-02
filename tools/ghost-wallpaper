@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/ghostos/wallpapers/hyde"
+config="${XDG_CONFIG_HOME:-$HOME/.config}/ghostos"
+pref="$config/wallpaper-override"
+upstream=https://raw.githubusercontent.com/HyDE-Project/hyde-themes
+# Pinned upstream Git blob identities; downloaded images stay in user storage.
+manifest() {
+    cat <<'WALLS'
+tokyo-cat-lofi-cafe.jpg|4c4bda0ce67385fe865dc42be75b8931608793c6|Tokyo%20Night|cat_lofi_cafe.jpg|7d062874d3cf11929c6dc3ced63e51e55eeb26fe
+tokyo-lucy-neon.jpg|4c4bda0ce67385fe865dc42be75b8931608793c6|Tokyo%20Night|edger_lucy_neon.jpg|78f0d0474e3ff2a2dbcdff89230f30cd5fb574f4
+tokyo-lowpoly-street.png|4c4bda0ce67385fe865dc42be75b8931608793c6|Tokyo%20Night|lowpoly_street.png|2baf4dcf6325c71089584e79816ae96838b31243
+tokyo-pink.png|4c4bda0ce67385fe865dc42be75b8931608793c6|Tokyo%20Night|tokyo_pink.png|599c5714daf1dbaae1329388b39e2bd4f11f9314
+synth-beach.jpg|e42e1a10da90f74afda663af122fff996e6585b9|Synth%20Wave|beach.jpg|4a802f4a2fdfe064b68b4cdd2b428de03d70ff08
+synth-palm-trees.jpg|e42e1a10da90f74afda663af122fff996e6585b9|Synth%20Wave|palm%20trees.jpg|f0ef930656fc4b9d8722fda0aa91d07f5df3fbc3
+WALLS
+}
+list() {
+    local name ref theme path hash
+    while IFS='|' read -r name ref theme path hash; do
+        [[ -s "$dir/$name" ]] && printf '%s\n' "$name"
+    done < <(manifest)
+    return 0
+}
+resolve() {
+    local name
+    [[ -f "$pref" ]] || return 1
+    IFS= read -r name < "$pref" || return 1
+    list | grep -Fxq -- "$name" || return 1
+    printf '%s\n' "$dir/$name"
+}
+apply_wall() {
+    local wall="$1"
+    if [[ -z "${WAYLAND_DISPLAY:-}" || -z "${XDG_RUNTIME_DIR:-}" ]]; then
+        echo "Wallpaper saved; apply it inside the Wayland session."
+        return 0
+    fi
+    command -v swaybg >/dev/null
+    pkill -x -u "$(id -u)" hyprpaper || true
+    pkill -x -u "$(id -u)" swaybg || true
+    nohup swaybg -m fill -i "$wall" 9>&- >"$XDG_RUNTIME_DIR/ghost-wallpaper.log" 2>&1 </dev/null &
+    local pid=$!
+    sleep .4
+    kill -0 "$pid" 2>/dev/null || { echo "Wallpaper renderer failed." >&2; return 1; }
+}
+select_wall() {
+    local name="$1" tmp
+    list | grep -Fxq -- "$name" || { echo "Unknown wallpaper: $name" >&2; return 1; }
+    mkdir -p "$config"
+    exec 9>"$config/.theme.lock"
+    flock -x 9
+    tmp=$(mktemp "$config/.wallpaper.XXXXXXXX")
+    printf '%s\n' "$name" > "$tmp"
+    mv -fT -- "$tmp" "$pref"
+    apply_wall "$dir/$name"
+    echo "Wallpaper: $name"
+}
+case "${1:-menu}" in
+    import-hyde)
+        mkdir -p "$dir"
+        tmp=""
+        trap '[[ -z "$tmp" ]] || rm -f -- "$tmp"' EXIT
+        while IFS='|' read -r name ref theme path hash; do
+            if [[ -f "$dir/$name" && "$(git hash-object "$dir/$name")" == "$hash" ]]; then
+                echo "[OK] $name (already imported)"
+                continue
+            fi
+            tmp=$(mktemp "$dir/.download.XXXXXXXX")
+            curl --fail --location --silent --show-error --retry 2 --max-time 90 -o "$tmp" "$upstream/$ref/Configs/.config/hyde/themes/$theme/wallpapers/$path"
+            [[ "$(git hash-object "$tmp")" == "$hash" ]] || { echo "Image hash mismatch: $name" >&2; exit 1; }
+            mv -fT -- "$tmp" "$dir/$name"
+            tmp=""
+            echo "[OK] $name"
+        done < <(manifest)
+        ;;
+    list) list ;;
+    resolve) resolve ;;
+    set) [[ $# == 2 ]] || exit 2; select_wall "$2" ;;
+    menu)
+        choice=$( { list; printf '%s\n' 'Use theme wallpaper'; } | rofi -dmenu -i -p 'GhostWallpaper') || exit 0
+        if [[ "$choice" == 'Use theme wallpaper' ]]; then
+            "$0" reset
+        elif [[ -n "$choice" ]]; then
+            select_wall "$choice"
+        fi ;;
+    reset)
+        rm -f -- "$pref"
+        ghost-theme wallpaper ;;
+    *) echo 'Usage: ghost-wallpaper import-hyde|list|menu|set NAME|reset|resolve' >&2; exit 2 ;;
+esac
+

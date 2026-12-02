@@ -51,6 +51,7 @@ for tool in \
     ghost-theme \
     ghost-health \
     ghost-control \
+    ghost-wallpaper \
     ghost-install \
     ghost-update \
     ghost-backup \
@@ -184,6 +185,7 @@ check "Release architecture regression" python scripts/check-release-architectur
 check "Hardware and desktop integration" python scripts/check-hardware-desktop.py
 check "Obsidian migration rollback fixtures" python scripts/check-obsidian-migration.py
 check "GhostControl motion fixtures" python scripts/check-ghost-control.py
+check "GhostWallpaper selection fixtures" python scripts/check-ghost-wallpaper.py
 
 # 9. SIGNING KEY VALIDATION
 

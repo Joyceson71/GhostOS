@@ -105,6 +105,9 @@ for color in "$BG" "$SURFACE" "$ACCENT" "$FG"; do
     [[ "$color" =~ ^#[0-9a-fA-F]{6}$ ]] || { echo "Invalid theme color"; exit 1; }
 done
 WALL="/usr/share/backgrounds/ghostos/themes/$theme.png"
+if [[ "$PREPARE" == 0 ]] && command -v ghost-wallpaper >/dev/null; then
+    WALL=$(ghost-wallpaper resolve) || WALL="/usr/share/backgrounds/ghostos/themes/$theme.png"
+fi
 if [[ "$PREPARE" == 0 && ! -s "$WALL" ]]; then
     echo "Missing theme wallpaper: $WALL" >&2; exit 1
 fi
@@ -355,8 +358,6 @@ hl.config({
 LUA
 
 # WALLPAPER
-
-WALL="/usr/share/backgrounds/ghostos/themes/$theme.png"
 
 cat > "$CONFIG/hypr/hyprpaper.conf" <<PAPER
 wallpaper {

@@ -222,3 +222,5 @@ bindcmd("CTRL + ALT + B", "blueman-manager")
 bindcmd("CTRL + ALT + P", "pavucontrol")
 bindcmd("CTRL + ALT + C", "ghost-shell menu")
 bindcmd("SUPER + ALT + C", "ghost-control")
+
+bindcmd("SUPER + ALT + W", "ghost-wallpaper menu")
