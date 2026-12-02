@@ -50,6 +50,7 @@ for tool in \
     ghost-shell \
     ghost-theme \
     ghost-health \
+    ghost-control \
     ghost-install \
     ghost-update \
     ghost-backup \

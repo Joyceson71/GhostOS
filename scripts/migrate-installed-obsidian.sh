@@ -6,11 +6,18 @@ set -euo pipefail
 [[ -s /boot/grub/grub.cfg && -s /boot/vmlinuz-linux ]] || exit 1
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 a="$repo/iso/ghostos/airootfs"
+# Arch does not necessarily provide /var/backups on a fresh install.
+if [[ ! -e /var/backups ]]; then
+    install -d -m 0755 /var/backups
+fi
+[[ -d /var/backups && ! -L /var/backups ]] || { echo "Unsafe backup directory." >&2; exit 1; }
+[[ "$(stat -c %u /var/backups)" == 0 ]] || { echo "Backup directory must be root-owned." >&2; exit 1; }
 backup=$(mktemp -d /var/backups/ghostos-obsidian.XXXXXXXX)
 chmod 700 "$backup"
 paths=(/etc/default/grub /boot/grub/grub.cfg /usr/share/grub/themes/obsidian/theme.txt
        /usr/local/bin/ghostos-session /usr/local/bin/ghost-health
-       /usr/local/bin/ghost-control /usr/local/bin/ghost-hyde-session
+       /usr/local/bin/ghost-control /usr/share/applications/ghostos-control.desktop
+       /usr/local/bin/ghost-hyde-session
        /usr/local/bin/ghost-hyde-return /usr/share/wayland-sessions/ghostos-hyde.desktop
        /usr/share/ghostos/hyde-profile)
 for p in "${paths[@]}"; do
@@ -24,7 +31,9 @@ rollback() {
         for p in "${paths[@]}"; do
             if [[ -e "$backup$p" ]]; then cp -a "$backup$p" "$(dirname "$p")/"; fi
         done
-        if [[ ! -e "$backup/usr/local/bin/ghost-control" ]]; then rm -f /usr/local/bin/ghost-control; fi
+        for p in /usr/local/bin/ghost-control /usr/share/applications/ghostos-control.desktop; do
+            if [[ ! -e "$backup$p" ]]; then rm -f "$p"; fi
+        done
         echo "Update failed; restored original files from $backup" >&2
     fi
     rm -f "$candidate"
@@ -43,6 +52,7 @@ for name in ghostos-session ghost-health ghost-control; do
     bash -n "$a/usr/local/bin/$name"
     install -m 0755 "$a/usr/local/bin/$name" "/usr/local/bin/$name"
 done
+install -m 0644 "$a/usr/share/applications/ghostos-control.desktop" /usr/share/applications/ghostos-control.desktop
 # The old profile is already backed up; keep personal home directories intact.
 rm -f /usr/local/bin/ghost-hyde-session /usr/local/bin/ghost-hyde-return /usr/share/wayland-sessions/ghostos-hyde.desktop
 if [[ -d /usr/share/ghostos/hyde-profile ]]; then mv /usr/share/ghostos/hyde-profile "$backup/retired-hyde-profile"; fi

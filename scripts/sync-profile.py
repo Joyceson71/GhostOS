@@ -32,6 +32,7 @@ FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
          for name in TOOLS] + [
     (ROOT / "tools/ghost-install-finalize", OVERLAY / "usr/local/lib/ghostos/install-finalize", True),
     (ROOT / "installer/desktop/ghostos-installer.desktop", OVERLAY / "usr/share/applications/ghostos-installer.desktop", False),
+    (ROOT / "installer/desktop/ghostos-control.desktop", OVERLAY / "usr/share/applications/ghostos-control.desktop", False),
     (ROOT / "tools/ghostctl", ROOT / "pkgbuilds/ghostctl/ghostctl", True),
 ]
 

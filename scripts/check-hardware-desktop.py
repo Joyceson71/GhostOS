@@ -37,4 +37,12 @@ assert not (a/"usr/share/wayland-sessions/ghostos-hyde.desktop").exists()
 assert not (root/"packages/vendor/hyde.json").exists()
 assert "ghost-control" in hypr
 subprocess.run(["bash","-n",str(root/"tools/ghost-control")],check=True)
+launcher=configparser.ConfigParser(interpolation=None)
+launcher.read(a/"usr/share/applications/ghostos-control.desktop")
+assert launcher["Desktop Entry"]["Exec"] == "/usr/local/bin/ghost-control"
+migration=(root/"scripts/migrate-installed-obsidian.sh").read_text()
+assert migration.index("install -d -m 0755 /var/backups") < migration.index("mktemp -d /var/backups/")
+assert "ghostos-control.desktop" in migration
+assert bar["cpu"]["interval"] >= 5 and bar["memory"]["interval"] >= 10
+assert bar["custom/ghost"]["on-click-right"] == "ghost-control"
 print("Obsidian-only desktop and hardware source invariants passed (static only).")
