@@ -21,7 +21,16 @@ if [[ ! -e /etc/ghostos-install-state && -d /run/archiso && "$(tty)" == /dev/tty
     printf '\nDesktop exited. Run ghostos-session to retry; text recovery is available.\n'
 fi
 LIVEPROFILE
-usermod -aG wheel ghost
+usermod -aG wheel,video ghost
+# Only the ephemeral live account skips the Caelestia lock and idle actions.
+# Installed user skeleton retains normal locking.
+cael_config=/home/ghost/.config/caelestia/shell.json
+if [[ -f "$cael_config" ]]; then
+    temp_config=$(mktemp)
+    jq '.lock.enabled=false | .general.idle=[]' "$cael_config" > "$temp_config"
+    install -m 0644 -o ghost -g ghost "$temp_config" "$cael_config"
+    rm -f -- "$temp_config"
+fi
 install -d -m 0750 -o root -g ghost /run/ghostos
 if [[ ! -s /run/ghostos/live-password ]]; then
     umask 077

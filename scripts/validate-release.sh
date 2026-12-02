@@ -180,6 +180,7 @@ check "Theme configuration regressions" python scripts/check-themes.py
 check "ISO publication regression" bash scripts/test-publish-iso.sh
 check "Guest control regression" python scripts/check-vm-control.py
 check "Release architecture regression" python scripts/check-release-architecture.py
+check "Hardware and desktop integration" python scripts/check-hardware-desktop.py
 
 # 9. SIGNING KEY VALIDATION
 

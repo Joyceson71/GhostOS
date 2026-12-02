@@ -39,7 +39,18 @@ cat "$CONFIG/ghostos/active-theme"
 
 echo "=== NETWORK ==="
 nmcli general status || true
+nmcli radio || true
+nmcli -f DEVICE,TYPE,STATE device status || true
+rfkill list || true
+lspci -nnk | grep -A3 -Ei 'network controller|wireless|ethernet' || true
+systemctl is-active NetworkManager.service systemd-resolved.service bluetooth.service || true
+echo "Wi-Fi settings: nmtui (Ctrl+Alt+N)"
+echo "Bluetooth settings: blueman-manager (Ctrl+Alt+B)"
+echo "Audio settings: pavucontrol (Ctrl+Alt+P)"
+echo "Desktop selector: ghost-shell menu (Ctrl+Alt+C)"
 
+echo "=== SHELL MODE ==="
+ghost-shell status || true
 echo "=== AUDIO ==="
 wpctl status || true
 

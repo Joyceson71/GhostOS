@@ -2,6 +2,7 @@
 """Verify signed local repository inventory and package-to-source consistency."""
 import base64
 import hashlib
+import json
 from pathlib import Path
 import subprocess
 import tarfile
@@ -30,6 +31,10 @@ with tarfile.open(repo/"ghostos.db.tar.gz","r:gz") as db:
         assert base64.b64decode(fields["PGPSIG"][0],validate=True)==Path(str(path)+".sig").read_bytes(), f"Database signature mismatch: {filename}"
         entries[name]=filename
 assert {"calamares","ghostctl"} <= entries.keys(), "Missing required custom packages"
+vendor=json.loads((root/"packages/vendor/caelestia.json").read_text())
+for item in vendor:
+    assert entries.get(item["name"])==item["filename"], f'Missing pinned vendor package: {item["name"]}'
+    assert digest(repo/item["filename"])==item["sha256"], f'Vendor digest mismatch: {item["name"]}'
 assert set(entries.values())=={p.name for p in repo.glob("*.pkg.tar.zst")}, "Local repo inventory differs from its database"
 binary=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostctl"]),"usr/bin/ghostctl"])
 assert binary==(root/"tools/ghostctl").read_bytes(),"Signed ghostctl package is stale; rebuild and sign it"

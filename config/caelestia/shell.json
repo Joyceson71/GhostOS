@@ -1,0 +1,25 @@
+{
+    "background": {
+        "enabled": false
+    },
+    "general": {
+        "apps": {
+            "terminal": [
+                "kitty"
+            ],
+            "explorer": [
+                "dolphin"
+            ]
+        }
+    },
+    "lock": {
+        "enabled": true,
+        "enableFprint": false
+    },
+    "paths": {
+        "wallpaperDir": "/usr/share/backgrounds/ghostos"
+    },
+    "services": {
+        "smartScheme": false
+    }
+}
