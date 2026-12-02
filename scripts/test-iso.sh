@@ -6,9 +6,22 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/scripts/release-profile.sh"
 ISO="$ROOT/out/$ISO"
 TEST="$ROOT/testing"
-DISK="$TEST/ghostos-test.qcow2"
-
 MODE="${1:-uefi}"
+# Keep the BIOS and UEFI install tests on separate disposable files.
+case "$MODE" in
+    installed) MODE=installed-uefi ;;
+    uefi|bios|installed-uefi|installed-bios) ;;
+    *) echo "Usage: $0 uefi|bios|installed-uefi|installed-bios" >&2; exit 2 ;;
+esac
+FIRMWARE=uefi
+[[ "$MODE" == bios || "$MODE" == installed-bios ]] && FIRMWARE=bios
+if [[ "$FIRMWARE" == uefi ]]; then
+    DISK="$TEST/ghostos-test.qcow2"
+else
+    DISK="$TEST/ghostos-test-bios.qcow2"
+fi
+LIVE=true
+[[ "$MODE" == installed-* ]] && LIVE=false
 RAM=3072
 CPUS=2
 
@@ -23,14 +36,19 @@ for sock in "$CONTROL/qmp.sock" "$CONTROL/agent.sock"; do
     if [[ -S "$sock" ]]; then rm -- "$sock"; fi
 done
 
-[[ "$MODE" == installed || -s "$ISO" ]] || {
+[[ "$LIVE" == false || -s "$ISO" ]] || {
     echo "[ERROR] GhostOS ISO not found."
     exit 1
 }
 
-if [[ "$MODE" != installed ]]; then
+if [[ "$LIVE" == true ]]; then
     if [[ -s "$ISO.sha256" ]]; then
         (cd "$(dirname "$ISO")" && sha256sum --strict -c "$(basename "$ISO").sha256")
+        if [[ -f "$ISO.build.json" ]]; then
+            python "$ROOT/scripts/build-provenance.py" verify "$ISO"
+        else
+            echo "Warning: legacy build without provenance record." >&2
+        fi
     else
         echo "Warning: legacy ISO without checksum sidecar; not release-verified." >&2
     fi
@@ -39,9 +57,16 @@ if [[ "$MODE" != installed ]]; then
     fi
 fi
 
+[[ ! -L "$DISK" ]] || { echo "Refusing a symlink test disk" >&2; exit 1; }
+if [[ "$LIVE" == false && ! -f "$DISK" ]]; then
+    echo "Install GhostOS onto the $FIRMWARE test disk first." >&2
+    exit 1
+fi
 if [[ ! -f "$DISK" ]]; then
     qemu-img create -f qcow2 "$DISK" 40G
 fi
+
+qemu-img info --output=json "$DISK" | jq -e ' .format == "qcow2" and (has("backing-filename") | not) ' >/dev/null || { echo "Test disk must be a standalone qcow2 image." >&2; exit 1; }
 
 ACCEL=(-accel tcg -cpu max)
 
@@ -71,15 +96,16 @@ COMMON=(
     -display gtk,clipboard=on,grab-on-hover=on
 )
 
-case "$MODE" in
+case "$FIRMWARE" in
 
-    uefi|installed)
+    uefi)
         CODE="/usr/share/edk2/x64/OVMF_CODE.4m.fd"
         VARS="/usr/share/edk2/x64/OVMF_VARS.4m.fd"
 
         test -f "$CODE"
         test -f "$VARS"
 
+        [[ ! -L "$TEST/OVMF_VARS.fd" ]] || exit 1
         if [[ ! -f "$TEST/OVMF_VARS.fd" ]]; then
             cp "$VARS" "$TEST/OVMF_VARS.fd"
         fi
@@ -94,12 +120,12 @@ case "$MODE" in
         ;;
 
     *)
-        echo "Usage: $0 uefi|bios|installed"
+        echo "Invalid firmware mode"
         exit 1
         ;;
 esac
 
-if [[ "$MODE" != installed ]]; then
+if [[ "$LIVE" == true ]]; then
     COMMON+=(
         -cdrom "$ISO"
         -boot once=d
@@ -109,6 +135,7 @@ fi
 echo "================================"
 echo " GhostOS Virtual Machine Test"
 echo " Mode: $MODE"
+echo " Disposable disk: $DISK"
 echo " Memory: ${RAM}MB"
 echo " CPUs: $CPUS"
 echo " Clipboard: guest agent enabled"

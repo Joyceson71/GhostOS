@@ -8,6 +8,8 @@ AIROOT="$ROOT/iso/ghostos/airootfs"
 PROFILE="$ROOT/iso/ghostos"
 REPO="$ROOT/repo/x86_64"
 
+MODE="${1:---full}"
+case "$MODE" in --source-only|--full) ;; *) echo "Usage: $0 [--source-only|--full]" >&2; exit 2 ;; esac
 PASS=0
 FAIL=0
 
@@ -27,6 +29,9 @@ check() {
 echo "=================================="
 echo " GhostOS Release Validation"
 echo "=================================="
+
+check "Managed profile consistency" python scripts/sync-profile.py
+check "Build inputs" python scripts/check-build-inputs.py
 
 # 1. SYSTEM IDENTITY
 
@@ -173,12 +178,14 @@ check "Live-boot regression checks" python scripts/check-live-regressions.py
 
 check "ISO publication regression" bash scripts/test-publish-iso.sh
 check "Guest control regression" python scripts/check-vm-control.py
+check "Release architecture regression" python scripts/check-release-architecture.py
 
 # 9. SIGNING KEY VALIDATION
 
 source "$ROOT/scripts/release-profile.sh"
 check "Version matches live system" grep -Fxq "VERSION_ID=\"$iso_version\"" "$AIROOT/etc/ghostos-release"
 check "System metadata matches" cmp "$AIROOT/etc/ghostos-release" "$AIROOT/etc/os-release"
+if [[ "$MODE" == --full ]]; then
 keyring=$(mktemp -d) || exit 1
 trap 'rm -rf -- "$keyring"' EXIT
 check "Import project public key" gpg --batch --dearmor --output "$keyring/public.gpg" "$ROOT/keys/ghostos-release-v2.asc"
@@ -201,6 +208,8 @@ shopt -s nullglob
 
 packages=("$REPO"/*.pkg.tar.zst)
 
+check "Local repository inventory" python scripts/check-local-repo.py
+
 check "Local packages exist" \
     test "${#packages[@]}" -gt 0
 
@@ -208,6 +217,10 @@ for pkg in "${packages[@]}"; do
     check "Signature: $(basename "$pkg")" \
         verify_signature "$pkg.sig" "$pkg"
 done
+
+else
+    echo "[SKIP] Local package signatures: source-only validation (not a release gate)."
+fi
 
 # 10. RELEASE SUMMARY
 
@@ -223,5 +236,5 @@ if (( FAIL > 0 )); then
     exit 1
 fi
 
-echo "[SUCCESS] Source validation passed."
+echo "[SUCCESS] Validation passed ($MODE)."
 echo "Runtime installation testing remains required."

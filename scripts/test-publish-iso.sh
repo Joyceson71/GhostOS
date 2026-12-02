@@ -11,6 +11,18 @@ chmod 0444 "$tmp/out/$iso"
 printf 'new image\n' > "$tmp/stage/$iso"
 printf '%040d\n' 1 > "$tmp/stage/$iso.commit"
 (cd "$tmp/stage" && sha256sum "$iso" > "$iso.sha256")
+python - "$tmp/stage/$iso" <<'PYTEST'
+from pathlib import Path
+import json,sys
+p=Path(sys.argv[1])
+Path(str(p)+".build.json").write_text(json.dumps({
+    "schema":1,"iso":p.name,
+    "sha256":Path(str(p)+".sha256").read_text().split()[0],
+    "inputs":{"commit":Path(str(p)+".commit").read_text().strip()},
+    "packages":{p:"test" for p in ("linux","calamares","ghostctl","grub","hyprland")},
+}))
+PYTEST
+
 bash "$root/scripts/publish-iso.sh" "$tmp/stage" "$tmp/out" "$iso" </dev/null
 grep -Fxq 'new image' "$tmp/out/$iso"
 (cd "$tmp/out" && sha256sum --strict -c "$iso.sha256")
@@ -19,6 +31,7 @@ grep -Fxq 'old image' "$tmp/out"/.previous-*/"$iso"
 printf 'corrupt image\n' > "$tmp/stage/$iso"
 printf '%040d\n' 2 > "$tmp/stage/$iso.commit"
 cp "$tmp/out/$iso.sha256" "$tmp/stage/$iso.sha256"
+cp "$tmp/out/$iso.build.json" "$tmp/stage/$iso.build.json"
 if bash "$root/scripts/publish-iso.sh" "$tmp/stage" "$tmp/out" "$iso" >/dev/null 2>&1; then
     echo 'Corrupt candidate was accepted' >&2
     exit 1

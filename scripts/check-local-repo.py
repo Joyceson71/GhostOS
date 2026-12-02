@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Verify signed local repository inventory and package-to-source consistency."""
+import base64
+import hashlib
+from pathlib import Path
+import subprocess
+import tarfile
+
+root=Path(__file__).resolve().parents[1]
+repo=root/"repo/x86_64"
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
+entries={}
+with tarfile.open(repo/"ghostos.db.tar.gz","r:gz") as db:
+    for member in db:
+        if not member.isfile() or not member.name.endswith("/desc"):
+            continue
+        raw=db.extractfile(member).read().decode()
+        fields={}
+        for section in raw.strip().split("\n\n"):
+            lines=section.splitlines()
+            fields[lines[0].strip("%")]=lines[1:]
+        name,filename=fields["NAME"][0],fields["FILENAME"][0]
+        assert name not in entries, f"Duplicate package {name}"
+        assert Path(filename).name==filename and filename.endswith(".pkg.tar.zst")
+        path=repo/filename
+        assert path.is_file() and not path.is_symlink()
+        assert digest(path)==fields["SHA256SUM"][0], f"Database digest mismatch: {filename}"
+        assert base64.b64decode(fields["PGPSIG"][0],validate=True)==Path(str(path)+".sig").read_bytes(), f"Database signature mismatch: {filename}"
+        entries[name]=filename
+assert {"calamares","ghostctl"} <= entries.keys(), "Missing required custom packages"
+assert set(entries.values())=={p.name for p in repo.glob("*.pkg.tar.zst")}, "Local repo inventory differs from its database"
+binary=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostctl"]),"usr/bin/ghostctl"])
+assert binary==(root/"tools/ghostctl").read_bytes(),"Signed ghostctl package is stale; rebuild and sign it"
+print(f"Signed repository inventory verified: {len(entries)} packages; ghostctl matches source.")

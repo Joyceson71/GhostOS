@@ -74,4 +74,15 @@ for p in ("xorg-xhost", "xorg-xauth", "openssl"): assert p in packages
 assert not (a / "etc/systemd/system/sysinit.target.wants/systemd-time-wait-sync.service").is_symlink()
 assert "time-sync.target" not in read(a / "etc/systemd/system/pacman-init.service")
 assert "MENU HSHIFT 7" in read(profile / "syslinux/archiso_head.cfg")
+partition = yaml.safe_load(read(root / "installer/calamares/modules/partition.conf"))
+assert partition["availableFileSystemTypes"] == ["ext4"]
+assert partition["allowManualPartitioning"] is False
+assert partition["enableLuksAutomatedPartitioning"] is False
+assert partition["lvm"]["enable"] is False
+assert partition["initialPartitioningChoice"] == "none"
+assert "Expected a mounted ext4 installation target" in finalizer
+assert "Only plain disk partitions are supported" in finalizer
+assert "/etc/sudoers.d/10-installer" in finalizer
+assert "systemctl --root=/ disable" in finalizer
+assert "for p in Path(\"/etc/sudoers.d\")" not in finalizer
 print("Live-boot regression checks passed (static only).")

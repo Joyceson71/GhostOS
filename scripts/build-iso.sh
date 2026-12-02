@@ -7,6 +7,7 @@ cd "$ROOT"
 source "$ROOT/scripts/release-profile.sh"
 REPO="$ROOT/repo/x86_64"
 
+[[ $(uname -m) == x86_64 ]] || { echo "An x86_64 build host is required." >&2; exit 1; }
 if grep -qi microsoft /proc/sys/kernel/osrelease; then
     echo "Use a native Linux build environment."
     exit 1
@@ -43,6 +44,7 @@ cleanup() {
     fi
 }
 trap cleanup EXIT
+python "$ROOT/scripts/build-provenance.py" snapshot "$output/.inputs.json"
 work=$(mktemp -d "$ROOT/work-XXXXXXXX")
 sudo mkarchiso -v \
     -C "$CONF" \
@@ -57,5 +59,7 @@ test "$(git rev-parse HEAD)" = "$commit" && test -z "$(git status --porcelain)" 
 test -s "$output/$ISO"
 (cd "$output" && sha256sum "$ISO" > "$ISO.sha256")
 printf '%s\n' "$commit" > "$output/$ISO.commit"
+python "$ROOT/scripts/build-provenance.py" finish "$output/$ISO" "$output/.inputs.json"
+rm -- "$output/.inputs.json"
 bash "$ROOT/scripts/publish-iso.sh" "$output" "$ROOT/out" "$ISO"
 echo "Built $ISO from $commit"

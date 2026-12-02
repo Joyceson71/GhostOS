@@ -3,11 +3,21 @@ set -euo pipefail
 
 test "$(id -u)" -eq 0
 test -f /etc/ghostos-release
+test ! -e /etc/ghostos-install-state
 
-# Never execute on the running live filesystem.
-
-if findmnt -n -o FSTYPE / | grep -Eq '^(overlay|squashfs)$'; then
-    echo "Refusing to finalize live environment."
+# Refuse live filesystems and unsupported root layouts before changing files.
+if [[ -e /run/archiso/bootmnt/arch/x86_64/airootfs.sfs ]]; then
+    echo "Refusing to finalize live environment." >&2
+    exit 1
+fi
+root_type=$(findmnt -n -o FSTYPE --target /)
+root_device=$(findmnt --fstab --evaluate --mountpoint / -n -o SOURCE)
+[[ "$root_type" == ext4 && -b "$root_device" ]] || { echo "Expected a mounted ext4 installation target" >&2; exit 1; }
+[[ $(lsblk -dn -o TYPE "$root_device") == part ]] || { echo "Only plain disk partitions are supported" >&2; exit 1; }
+[[ $(findmnt --fstab --mountpoint / -n -o FSTYPE) == ext4 ]] || exit 1
+[[ $(stat -c %d /) == $(stat -Lc %r "$root_device") ]] || { echo "Mounted root and fstab device do not match" >&2; exit 1; }
+if [[ -s /etc/crypttab ]] && grep -Eq "^[[:space:]]*[^#[:space:]]" /etc/crypttab; then
+    echo "Encrypted installations are not supported by this alpha." >&2
     exit 1
 fi
 
@@ -15,18 +25,18 @@ echo "Finalizing installed GhostOS"
 
 # Remove live startup behavior.
 
-systemctl disable ghostos-init.service || true
+systemctl --root=/ disable ghostos-init.service
 rm -f /etc/systemd/system/sddm.service.d/10-ghostos-live.conf
 rm -f /etc/systemd/system/getty@tty1.service.d/autologin.conf
 rm -f /etc/sudoers.d/90-ghostos-live
 rm -f /usr/share/applications/ghostos-installer.desktop
 
-systemctl disable choose-mirror.service || true
-systemctl disable pacman-init.service || true
-systemctl disable livecd-talk.service || true
-systemctl disable livecd-alsa-unmuter.service || true
+systemctl --root=/ disable choose-mirror.service
+systemctl --root=/ disable pacman-init.service
+systemctl --root=/ disable livecd-talk.service
+systemctl --root=/ disable livecd-alsa-unmuter.service
 # Offline installed boots must not wait indefinitely for NTP.
-systemctl disable systemd-time-wait-sync.service || true
+systemctl --root=/ disable systemd-time-wait-sync.service
 # The live keyring mount is intentionally temporary; installed trust persists.
 rm -f /etc/systemd/system/etc-pacman.d-gnupg.mount
 
@@ -55,33 +65,9 @@ Relogin=false
 Current=ghostos
 SDDM
 
-# Remove any sudo configuration created
-# specifically for the temporary live user.
-
-if [[ -d /etc/sudoers.d ]]; then
-    python - <<'PY'
-from pathlib import Path
-import re
-
-for p in Path("/etc/sudoers.d").iterdir():
-    if not p.is_file():
-        continue
-
-    try:
-        lines = p.read_text().splitlines()
-    except UnicodeError:
-        continue
-
-    cleaned = [
-        line for line in lines
-        if not re.match(r"^\s*ghost\s+", line)
-    ]
-
-    if cleaned != lines:
-        p.write_text("\n".join(cleaned) + "\n")
-PY
-fi
-
+# Keep the authenticated administrator rule created by Calamares.
+# Only the exact live-user drop-in was removed above; do not strip user names.
+test -s /etc/sudoers.d/10-installer
 visudo -c
 
 # Initialize the installed package trust database.
@@ -153,10 +139,10 @@ mkinitcpio -P
 
 # Enable installed system services.
 
-systemctl enable NetworkManager.service
-systemctl enable sddm.service
+systemctl --root=/ enable NetworkManager.service
+systemctl --root=/ enable sddm.service
 
-systemctl set-default graphical.target
+systemctl --root=/ set-default graphical.target
 
 echo "installed" > /etc/ghostos-install-state
 

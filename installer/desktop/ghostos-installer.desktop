@@ -2,8 +2,7 @@
 Type=Application
 Name=Install GhostOS (Experimental)
 Comment=Install GhostOS Obsidian
-Exec=ghost-install
+Exec=/usr/local/bin/ghost-install
 Icon=ghostos
-Terminal=false
+Terminal=true
 Categories=System;
-NoDisplay=true

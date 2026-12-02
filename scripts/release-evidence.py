@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Require explicit, candidate-bound test evidence before staging releases.
+
+A completed report is a maintainer attestation, not an automated runtime test.
+"""
+import argparse
+import json
+from pathlib import Path
+import re
+
+GATES=(
+    "uefi_live_boot","bios_live_boot","desktop_and_terminal",
+    "native_clipboard","installer_authentication","uefi_installation",
+    "uefi_installed_boot","bios_installation","bios_installed_boot",
+    "installed_user_authentication","installed_admin_access",
+    "installed_package_trust","installed_update","recovery",
+)
+def identity(iso):
+    digest,name=Path(str(iso)+".sha256").read_text().strip().split()
+    commit=Path(str(iso)+".commit").read_text().strip()
+    if name!=iso.name or not re.fullmatch("[0-9a-f]{64}",digest) or not re.fullmatch("[0-9a-f]{40}",commit):
+        raise ValueError("Invalid ISO identity")
+    return {"schema":1,"iso":iso.name,"sha256":digest,"commit":commit}
+def template(iso):
+    return {**identity(iso),"tests":{gate:{"status":"pending","evidence":""} for gate in GATES}}
+def validate(iso,report):
+    data=json.loads(report.read_text())
+    for key,value in identity(iso).items():
+        if data.get(key)!=value:
+            raise ValueError(f"Runtime report does not match candidate: {key}")
+    tests=data.get("tests",{})
+    if set(tests)!=set(GATES):
+        raise ValueError("Runtime report is missing required test gates")
+    pending=[]
+    for gate in GATES:
+        test=tests[gate]
+        if test.get("status")!="pass" or not isinstance(test.get("evidence"),str) or not test["evidence"].strip():
+            pending.append(gate)
+    if pending:
+        raise ValueError("Release blocked by runtime gates: "+", ".join(pending))
+    print("Runtime attestation complete for this exact ISO. Review evidence before publication.")
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("action",choices=["template","verify"])
+    p.add_argument("iso",type=Path)
+    p.add_argument("report",type=Path)
+    args=p.parse_args()
+    try:
+        if args.action=="template":
+            args.report.parent.mkdir(parents=True,exist_ok=True)
+            with args.report.open("x") as out:
+                json.dump(template(args.iso),out,indent=2)
+                out.write("\n")
+            print(f"Created pending test report: {args.report}")
+        else:
+            validate(args.iso,args.report)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError) as err:
+        p.exit(1,f"Release evidence: {err}\n")
+if __name__=="__main__":
+    main()

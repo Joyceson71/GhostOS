@@ -15,7 +15,10 @@ prepare() {
     flock -n 9 || die "Another build or preparation is running."
     test ! -e "$DIST" || die "Release directory exists. Use upload to resume."
     test "$(cat "$OUTPUT/$ISO.commit")" = "$(git rev-parse HEAD)" || die "Rebuild this checkout."
-    (cd "$OUTPUT" && sha256sum --check "$ISO.sha256")
+    (cd "$OUTPUT" && sha256sum --strict --check "$ISO.sha256")
+    python "$ROOT/scripts/build-provenance.py" verify "$OUTPUT/$ISO"
+    report="$ROOT/testing/release-evidence/$ISO.json"
+    python "$ROOT/scripts/release-evidence.py" verify "$OUTPUT/$ISO" "$report"
     mkdir -p "$ROOT/releases"
     stage=$(mktemp -d "$ROOT/releases/.stage-XXXXXXXX")
     trap 'rm -rf -- "$stage"' EXIT
@@ -27,17 +30,22 @@ prepare() {
     test "$(cat reconstructed)" = "$(cut -d' ' -f1 SHA256SUMS)" || die "Split image mismatch."
     rm reconstructed
     cp "$ROOT/keys/ghostos-release-v2.asc" ghostos-release-key.asc
-    for manifest in SHA256SUMS SHA256PARTS; do
+    cp "$OUTPUT/$ISO.build.json" BUILD-PROVENANCE.json
+    cp "$report" RUNTIME-REPORT.json
+    sha256sum BUILD-PROVENANCE.json RUNTIME-REPORT.json > SHA256METADATA
+    for manifest in SHA256SUMS SHA256PARTS SHA256METADATA; do
         gpg --armor --local-user "$KEY" --detach-sign "$manifest"
     done
     cat > DOWNLOAD-INSTRUCTIONS.txt <<TEXT
 GhostOS $iso_version (x86_64)
-Download all numbered parts, both manifests, signatures and public key into an empty folder.
+Download all numbered parts, three manifests, signatures, build and runtime reports, and public key into an empty folder.
 Confirm the primary fingerprint against docs/SIGNING-KEYS.md at the release tag: $KEY
 gpg --show-keys --fingerprint ghostos-release-key.asc
 gpg --import ghostos-release-key.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 gpg --verify SHA256PARTS.asc SHA256PARTS
+gpg --verify SHA256METADATA.asc SHA256METADATA
+sha256sum -c SHA256METADATA
 Linux: sha256sum -c SHA256PARTS && cat $ISO.part-* > $ISO && sha256sum -c SHA256SUMS
 Windows CMD: copy /b $(printf '%s\n' "$ISO".part-* | paste -sd+) $ISO
 Windows PowerShell: (Get-FileHash $ISO -Algorithm SHA256).Hash
@@ -58,10 +66,14 @@ upload() {
     keyring=$(mktemp -d)
     trap 'rm -rf -- "$keyring"' EXIT
     gpg --batch --dearmor --output "$keyring/public.gpg" ghostos-release-key.asc
-    for manifest in SHA256SUMS SHA256PARTS; do
+    for manifest in SHA256SUMS SHA256PARTS SHA256METADATA; do
         gpgv --keyring "$keyring/public.gpg" --status-fd 1 "$manifest.asc" "$manifest" |
             awk -v key="$KEY" '$2=="VALIDSIG" && ($3==key || $NF==key) {ok=1} END {exit !ok}'
     done
+    sha256sum BUILD-PROVENANCE.json RUNTIME-REPORT.json | cmp - SHA256METADATA
+    hash=$(cut -d' ' -f1 SHA256SUMS)
+    jq -e --arg sha "$hash" --arg commit "$commit" '.sha256==$sha and .inputs.commit==$commit' BUILD-PROVENANCE.json >/dev/null
+    jq -e --arg sha "$hash" --arg commit "$commit" '.sha256==$sha and .commit==$commit' RUNTIME-REPORT.json >/dev/null
     sha256sum "$ISO".part-* | cmp - SHA256PARTS
     cat "$ISO".part-* | sha256sum | sed "s/  -$/  $ISO/" | cmp - SHA256SUMS
     if ! gh release view "$TAG" -R "$REPO" >/dev/null; then
@@ -73,7 +85,7 @@ upload() {
     [[ $(jq -r .isDraft <<< "$remote") == true ]] || die "This release is already public."
     endpoint="$(jq -r .apiUrl <<< "$remote")/assets"
     inventory() { gh api --paginate "$endpoint" | jq -s 'add'; }
-    assets=("$ISO".part-* SHA256SUMS SHA256SUMS.asc SHA256PARTS SHA256PARTS.asc ghostos-release-key.asc DOWNLOAD-INSTRUCTIONS.txt)
+    assets=("$ISO".part-* SHA256SUMS SHA256SUMS.asc SHA256PARTS SHA256PARTS.asc SHA256METADATA SHA256METADATA.asc BUILD-PROVENANCE.json RUNTIME-REPORT.json ghostos-release-key.asc DOWNLOAD-INSTRUCTIONS.txt)
     snapshot=$(inventory)
     for file in "${assets[@]}"; do
         if ! jq -e --arg f "$file" 'any(.[]; .name == $f)' <<< "$snapshot" >/dev/null; then

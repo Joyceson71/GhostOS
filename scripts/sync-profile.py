@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Synchronize declared GhostOS-owned paths, or check them without writing.
+
+Only these specific repository paths are managed. The rest of the Archiso
+overlay is intentionally not deleted or overwritten.
+"""
+import argparse
+from pathlib import Path
+import shutil
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+PROFILE = ROOT / "iso/ghostos"
+OVERLAY = PROFILE / "airootfs"
+TREES = (
+    ("config", OVERLAY / "etc/skel/.config"),
+    ("installer/calamares", OVERLAY / "etc/calamares"),
+    ("branding/grub/obsidian", PROFILE / "grub/themes/obsidian"),
+    ("branding/grub/obsidian", OVERLAY / "usr/share/grub/themes/obsidian"),
+    ("branding/sddm/ghostos", OVERLAY / "usr/share/sddm/themes/ghostos"),
+    ("branding/plymouth/ghostos", OVERLAY / "usr/share/plymouth/themes/ghostos"),
+    ("branding/wallpapers", OVERLAY / "usr/share/backgrounds/ghostos"),
+    ("branding/themes", OVERLAY / "usr/share/ghostos/themes"),
+)
+TOOLS = (
+    "ghost-backup", "ghost-doctor", "ghost-health", "ghost-install",
+    "ghost-maintenance", "ghostos-diagnostics", "ghost-power", "ghost-recovery",
+    "ghost-report", "ghost-shell", "ghost-theme", "ghost-update",
+    "ghost-vm-agent", "ghost-vm-check",
+)
+FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
+         for name in TOOLS] + [
+    (ROOT / "tools/ghost-install-finalize", OVERLAY / "usr/local/lib/ghostos/install-finalize", True),
+    (ROOT / "installer/desktop/ghostos-installer.desktop", OVERLAY / "usr/share/applications/ghostos-installer.desktop", False),
+    (ROOT / "tools/ghostctl", ROOT / "pkgbuilds/ghostctl/ghostctl", True),
+]
+
+def safe_path(path):
+    """Never follow symlinks when updating a managed path."""
+    for item in (path, *path.parents):
+        if item == ROOT:
+            return
+        if item.is_symlink():
+            raise ValueError(f"Symlink in managed path: {item}")
+    raise ValueError(f"Outside checkout: {path}")
+
+def inventory(directory):
+    safe_path(directory)
+    if not directory.exists():
+        return {}
+    if not directory.is_dir():
+        raise ValueError(f"Expected directory: {directory}")
+    result = {}
+    for path in directory.rglob("*"):
+        safe_path(path)
+        if path.is_file():
+            result[path.relative_to(directory)] = path
+        elif not path.is_dir():
+            raise ValueError(f"Unsupported file type: {path}")
+    return result
+
+def sync_file(src, dst, executable, apply, changes):
+    safe_path(src)
+    safe_path(dst)
+    if not src.is_file():
+        raise ValueError(f"Missing source: {src}")
+    if (dst.is_file() and src.read_bytes() == dst.read_bytes()
+            and bool(dst.stat().st_mode & 0o111) == executable):
+        return
+    changes.append(f"update {dst.relative_to(ROOT)}")
+    if apply:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        dst.chmod(0o755 if executable else 0o644)
+
+def synchronize(apply=False):
+    changes = []
+    for source, dest in TREES:
+        src = ROOT / source
+        expected = inventory(src)
+        if not expected:
+            raise ValueError(f"Empty managed source tree: {src}")
+        actual = inventory(dest)
+        for rel in sorted(expected):
+            f = expected[rel]
+            sync_file(f, dest / rel, bool(f.stat().st_mode & 0o111), apply, changes)
+        for rel in sorted(actual.keys() - expected.keys()):
+            changes.append(f"remove stale {actual[rel].relative_to(ROOT)}")
+            if apply:
+                actual[rel].unlink()
+    for src, dst, executable in FILES:
+        sync_file(src, dst, executable, apply, changes)
+    for item in changes:
+        print(item)
+    return changes
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply", action="store_true", help="write only the declared managed paths")
+    args = parser.parse_args()
+    try:
+        changes = synchronize(args.apply)
+    except (OSError, ValueError) as err:
+        print(err, file=sys.stderr)
+        return 1
+    if changes and not args.apply:
+        print("Managed profile drift; run python scripts/sync-profile.py --apply and review git diff.", file=sys.stderr)
+        return 1
+    print("Managed profile synchronized." if args.apply else "Managed profile is current.")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

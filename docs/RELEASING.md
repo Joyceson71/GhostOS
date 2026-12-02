@@ -26,20 +26,38 @@ A fresh rolling build needs its own version and tag.
 2. Use the project signing machine and the fingerprint in SIGNING-KEYS.md.
    Run `scripts/sign-packages.sh FINGERPRINT` on fresh package artifacts.
    The builder's pacman keyring must trust this verified project key.
-   Install archiso, GnuPG, jq, Lua, GRUB, Python with PyYAML and QEMU with OVMF.
+   Install archiso, GnuPG, jq, Lua, GRUB, libarchive, libisoburn, squashfs-tools, Python with PyYAML and Pillow, and QEMU with OVMF.
 3. Update the archiso profile version, label and live release identity for the
-   candidate. Commit the prepared profile. Run `scripts/prepare-release.sh`
+   candidate. Run the explicit profile sync, review the resulting changes, and commit the prepared profile. Run `scripts/prepare-release.sh`
    for read-only validation, then `scripts/build-iso.sh`. The build records its
-   source commit and image digest in out/. Packages come from rolling mirrors.
+   source commit, image digest, exact resolved package inventory, builder versions and local signed-package hashes in out/. Packages still come from rolling mirrors: this is traceability, not bit-for-bit reproducibility.
 4. Run `scripts/test-iso.sh bios`, `scripts/test-iso.sh uefi`, then test the
-   installer on the disposable virtual disk and boot it with
-   `scripts/test-iso.sh installed`. Record results in RELEASE-CHECKLIST.md for
-   the candidate. Commit test records separately from the tagged build source.
+   installer on each disposable virtual disk and boot with `scripts/test-iso.sh installed-uefi` and `scripts/test-iso.sh installed-bios`. Use only disposable disks. Create and complete the candidate-bound evidence report below.
+
+## Candidate evidence
+
+From the root of the clean build checkout:
+
+```bash
+ROOT="$PWD"
+source scripts/release-profile.sh
+python scripts/release-evidence.py template "out/$ISO" "testing/release-evidence/$ISO.json"
+```
+
+Complete each test only after observing success on that exact ISO. Record
+specific commands, logs and screenshots in the evidence descriptions. A pending,
+failed, missing or mismatched report blocks release preparation. This report is
+a maintainer attestation, not a substitute for running the tests.
+
+The alpha installer currently supports ordinary ext4 partitions only. LUKS,
+LVM and manual partitioning are disabled pending end-to-end support. Do not
+attempt dual-boot or installation on real disks until the install path is
+validated.
 
 ## Stage a GitHub draft
 
 From the clean build checkout, run `scripts/release.sh prepare`. It writes
-signed manifests, numbered parts, the public key and download instructions in
+signed manifests, numbered parts, build provenance, runtime report, the public key and download instructions in
 releases/VERSION/. Push the build commit and its annotated vVERSION tag to the
 project repository. Run `scripts/release.sh upload` with an authenticated
 GitHub CLI. An interrupted upload can be resumed with that same command and
@@ -48,6 +66,6 @@ retrying. The command checks remote asset names, sizes, state and SHA-256.
 
 Before publishing, download the draft assets to an empty directory using
 `gh release download vVERSION -R Joyceson71/GhostOS`. Follow
-DOWNLOAD-INSTRUCTIONS.txt to authenticate both manifests, verify each part
+DOWNLOAD-INSTRUCTIONS.txt to authenticate all three manifests, verify each part
 and reconstruct the ISO. Publish the draft after completing the candidate's
 runtime checks.
