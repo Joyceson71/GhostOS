@@ -12,6 +12,10 @@ if [[ ! -e /var/backups ]]; then
 fi
 [[ -d /var/backups && ! -L /var/backups ]] || { echo "Unsafe backup directory." >&2; exit 1; }
 [[ "$(stat -c %u /var/backups)" == 0 ]] || { echo "Backup directory must be root-owned." >&2; exit 1; }
+mode=$(stat -c %a /var/backups)
+(( (8#$mode & 0022) == 0 )) || { echo "Backup directory must not be group/world-writable." >&2; exit 1; }
+exec 9>/var/backups/.ghostos-obsidian.lock
+flock -n 9 || { echo "Another Obsidian migration is running." >&2; exit 1; }
 backup=$(mktemp -d /var/backups/ghostos-obsidian.XXXXXXXX)
 chmod 700 "$backup"
 paths=(/etc/default/grub /boot/grub/grub.cfg /usr/share/grub/themes/obsidian/theme.txt
@@ -21,42 +25,83 @@ paths=(/etc/default/grub /boot/grub/grub.cfg /usr/share/grub/themes/obsidian/the
        /usr/local/bin/ghost-hyde-return /usr/share/wayland-sessions/ghostos-hyde.desktop
        /usr/share/ghostos/hyde-profile)
 for p in "${paths[@]}"; do
-    if [[ -e "$p" ]]; then cp -a --parents "$p" "$backup"; fi
+    if [[ "$p" != /usr/share/ghostos/hyde-profile && -d "$p" && ! -L "$p" ]]; then
+        echo "Expected a file at $p" >&2; exit 1
+    fi
+    if [[ -e "$p" || -L "$p" ]]; then cp -a --parents "$p" "$backup"; fi
 done
+for name in ghostos-session ghost-health ghost-control; do
+    bash -n "$a/usr/local/bin/$name"
+done
+test -s "$a/usr/share/applications/ghostos-control.desktop"
+test -s "$repo/branding/grub/obsidian/theme.txt"
 candidate=$(mktemp /boot/grub/.ghostos-cfg.XXXXXXXX)
+# Restore only paths this invocation attempted to change, in reverse order.
+touched=()
 rollback() {
     rc=$?
     trap - EXIT
+    trap '' INT TERM
     if (( rc != 0 )); then
-        for p in "${paths[@]}"; do
-            if [[ -e "$backup$p" ]]; then cp -a "$backup$p" "$(dirname "$p")/"; fi
+        failed=0
+        for ((i=${#touched[@]}-1; i>=0; i--)); do
+            p=${touched[i]}
+            if [[ "$p" == /usr/share/ghostos/hyde-profile ]]; then
+                # The directory is moved, never recursively deleted.
+                retired="$backup/retired-hyde-profile"
+                if [[ -e "$retired" || -L "$retired" ]]; then
+                    if [[ -e "$p" || -L "$p" ]] || ! mv -T -- "$retired" "$p"; then
+                        echo "Could not restore $p" >&2
+                        failed=1
+                    fi
+                fi
+            elif [[ -e "$backup$p" || -L "$backup$p" ]]; then
+                if ! rm -f -- "$p" || ! cp -aT -- "$backup$p" "$p"; then
+                    echo "Could not restore $p" >&2
+                    failed=1
+                fi
+            elif ! rm -f -- "$p"; then
+                echo "Could not remove newly created $p" >&2
+                failed=1
+            fi
         done
-        for p in /usr/local/bin/ghost-control /usr/share/applications/ghostos-control.desktop; do
-            if [[ ! -e "$backup$p" ]]; then rm -f "$p"; fi
-        done
-        echo "Update failed; restored original files from $backup" >&2
+        if (( failed )); then
+            echo "Rollback incomplete; recover from $backup" >&2
+        else
+            echo "Update failed; restored original files from $backup" >&2
+        fi
     fi
-    rm -f "$candidate"
+    rm -f -- "$candidate"
     exit "$rc"
 }
 trap rollback EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 # Preserve all unrelated GRUB options, including root and device discovery.
+touched+=(/etc/default/grub)
 sed -E -i '/^GRUB_TIMEOUT=/d; /^GRUB_DISABLE_RECOVERY=/d; /^(export )?GRUB_CMDLINE_LINUX_RECOVERY=/d' /etc/default/grub
 printf '\nGRUB_TIMEOUT=8\nGRUB_DISABLE_RECOVERY=false\nexport GRUB_CMDLINE_LINUX_RECOVERY="systemd.unit=multi-user.target"\n' >> /etc/default/grub
+touched+=(/usr/share/grub/themes/obsidian/theme.txt)
 install -m 0644 "$repo/branding/grub/obsidian/theme.txt" /usr/share/grub/themes/obsidian/theme.txt
 grub-mkconfig -o "$candidate"
 grub-script-check "$candidate"
 grep -Eq '^[[:space:]]*linux[[:space:]].*vmlinuz-linux.*root=' "$candidate"
 grep -q 'systemd.unit=multi-user.target' "$candidate"
 for name in ghostos-session ghost-health ghost-control; do
-    bash -n "$a/usr/local/bin/$name"
+    touched+=("/usr/local/bin/$name")
     install -m 0755 "$a/usr/local/bin/$name" "/usr/local/bin/$name"
 done
+touched+=(/usr/share/applications/ghostos-control.desktop)
 install -m 0644 "$a/usr/share/applications/ghostos-control.desktop" /usr/share/applications/ghostos-control.desktop
 # The old profile is already backed up; keep personal home directories intact.
+touched+=(/usr/local/bin/ghost-hyde-session /usr/local/bin/ghost-hyde-return /usr/share/wayland-sessions/ghostos-hyde.desktop)
 rm -f /usr/local/bin/ghost-hyde-session /usr/local/bin/ghost-hyde-return /usr/share/wayland-sessions/ghostos-hyde.desktop
-if [[ -d /usr/share/ghostos/hyde-profile ]]; then mv /usr/share/ghostos/hyde-profile "$backup/retired-hyde-profile"; fi
+if [[ -d /usr/share/ghostos/hyde-profile || -L /usr/share/ghostos/hyde-profile ]]; then
+    touched+=(/usr/share/ghostos/hyde-profile)
+    mv /usr/share/ghostos/hyde-profile "$backup/retired-hyde-profile"
+fi
 chmod --reference=/boot/grub/grub.cfg "$candidate"
+touched+=(/boot/grub/grub.cfg)
 mv -f "$candidate" /boot/grub/grub.cfg
 sync
 echo "OBSIDIAN_SYSTEM_UPDATE_OK: $backup"
