@@ -22,38 +22,57 @@
         "battery"
     ],
     "custom/ghost": {
-        "format": "GHOST",
-        "tooltip": false,
+        "format": "󰊠",
+        "tooltip": true,
         "on-click": "rofi -show drun",
-        "on-click-right": "ghost-control"
+        "on-click-right": "ghost-control",
+        "tooltip-format": "GhostOS • Left: apps | Right: GhostControl"
     },
     "clock": {
-        "format": "{:%H:%M | %d %b}"
+        "format": "  {:%H:%M | %d %b}"
     },
     "cpu": {
-        "format": "CPU {usage}%",
+        "format": "  {usage}%",
         "interval": 5
     },
     "memory": {
-        "format": "RAM {percentage}%",
+        "format": "  {percentage}%",
         "interval": 10
     },
     "network": {
-        "format-wifi": "WiFi {signalStrength}%",
-        "format-ethernet": "LAN",
-        "format-disconnected": "Offline",
+        "format-wifi": "  {signalStrength}%",
+        "format-ethernet": "",
+        "format-disconnected": "",
         "on-click": "kitty nmtui",
         "on-click-right": "nm-connection-editor",
         "tooltip-format-wifi": "{essid} | {signalStrength}%",
         "tooltip-format-disconnected": "Wi-Fi settings: click to connect",
-        "interval": 5
+        "interval": 5,
+        "format-linked": ""
     },
     "pulseaudio": {
-        "format": "VOL {volume}%",
-        "on-click": "pavucontrol"
+        "format": "{icon}  {volume}%",
+        "on-click": "pavucontrol",
+        "format-muted": "",
+        "format-icons": {
+            "default": [
+                "",
+                "",
+                ""
+            ]
+        }
     },
     "battery": {
-        "format": "BAT {capacity}%"
+        "format": "{icon}  {capacity}%",
+        "format-charging": "  {capacity}%",
+        "format-plugged": "  {capacity}%",
+        "format-icons": [
+            "",
+            "",
+            "",
+            "",
+            ""
+        ]
     },
     "tray": {
         "icon-size": 16,
