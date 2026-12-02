@@ -1,0 +1,68 @@
+[
+  {
+    "name": "caelestia-shell",
+    "version": "2.5.0-1.2",
+    "filename": "caelestia-shell-2.5.0-1.2-x86_64.pkg.tar.zst",
+    "url": "https://geo-mirror.chaotic.cx/chaotic-aur/x86_64/caelestia-shell-2.5.0-1.2-x86_64.pkg.tar.zst",
+    "sha256": "dc7a76af419c32e2fe4dd7f0133520b125175711a15ad4156c9a8eb516cdc126",
+    "upstream_signature_sha256": "262b67f47c4e841537733d0a4fc4115cad67d495c20c9b3abe67a6e134139d46",
+    "signer": "42FE8BA5A050BED98873B256349BC7808577C592",
+    "primary_key": "67BF8CA6DA181643C9723B4ED6C9442437365605",
+    "source": "https://github.com/caelestia-dots/shell"
+  },
+  {
+    "name": "caelestia-cli",
+    "version": "1.1.3-1",
+    "filename": "caelestia-cli-1.1.3-1-any.pkg.tar.zst",
+    "url": "https://geo-mirror.chaotic.cx/chaotic-aur/x86_64/caelestia-cli-1.1.3-1-any.pkg.tar.zst",
+    "sha256": "eb46f6cc240ff60fa91e1b1bbaa13008c2869ed21f29268231f8857ff4d9fec9",
+    "upstream_signature_sha256": "4300ef4b725afde53d3386933b9fd4557a29efc6df1b19a6f73bc5b389fa51ac",
+    "signer": "42FE8BA5A050BED98873B256349BC7808577C592",
+    "primary_key": "67BF8CA6DA181643C9723B4ED6C9442437365605",
+    "source": "https://github.com/caelestia-dots/cli"
+  },
+  {
+    "name": "qt6-m3shapes-git",
+    "version": "r50.8a6fe89-1",
+    "filename": "qt6-m3shapes-git-r50.8a6fe89-1-x86_64.pkg.tar.zst",
+    "url": "https://geo-mirror.chaotic.cx/chaotic-aur/x86_64/qt6-m3shapes-git-r50.8a6fe89-1-x86_64.pkg.tar.zst",
+    "sha256": "0bdb3e5ce2f6975e73c21aa8b1dceb428e03cf695f46ade591359e91d12f6e4e",
+    "upstream_signature_sha256": "0a782cd9026aee8e5170b7a50af6b5b7de4e6fdac613afd881d6245c15819361",
+    "signer": "42FE8BA5A050BED98873B256349BC7808577C592",
+    "primary_key": "67BF8CA6DA181643C9723B4ED6C9442437365605",
+    "source": "https://github.com/soramanew/m3shapes"
+  },
+  {
+    "name": "libcava",
+    "version": "1.0.0-1.1",
+    "filename": "libcava-1.0.0-1.1-x86_64.pkg.tar.zst",
+    "url": "https://geo-mirror.chaotic.cx/chaotic-aur/x86_64/libcava-1.0.0-1.1-x86_64.pkg.tar.zst",
+    "sha256": "1193ad3ca03f48af94728aca24fc01f643b8fe385e7b418a52ddece9b880fc88",
+    "upstream_signature_sha256": "ed95558602403c34cd9750f10d594d97e00b7e74d7ca0ef89a41704cd46d42dd",
+    "signer": "42FE8BA5A050BED98873B256349BC7808577C592",
+    "primary_key": "67BF8CA6DA181643C9723B4ED6C9442437365605",
+    "source": "https://github.com/LukashonakV/cava"
+  },
+  {
+    "name": "ttf-rubik-vf",
+    "version": "2.3.0-3",
+    "filename": "ttf-rubik-vf-2.3.0-3-any.pkg.tar.zst",
+    "url": "https://geo-mirror.chaotic.cx/chaotic-aur/x86_64/ttf-rubik-vf-2.3.0-3-any.pkg.tar.zst",
+    "sha256": "f7c8c210f591ad0326ef5e7a3c47b0bf72a328dbb3c91a41cb2aa70c9f66d2c2",
+    "upstream_signature_sha256": "d6e207f0bb7631771279407441eda2f8f2823a765e4bd69085b8189e24421f88",
+    "signer": "42FE8BA5A050BED98873B256349BC7808577C592",
+    "primary_key": "67BF8CA6DA181643C9723B4ED6C9442437365605",
+    "source": "https://github.com/googlefonts/rubik"
+  },
+  {
+    "name": "python-materialyoucolor",
+    "version": "3.0.4-1",
+    "filename": "python-materialyoucolor-3.0.4-1-any.pkg.tar.zst",
+    "url": "https://geo-mirror.chaotic.cx/chaotic-aur/x86_64/python-materialyoucolor-3.0.4-1-any.pkg.tar.zst",
+    "sha256": "d2f98be4cfdce18d14a37cc722fb60cf2792050466eefc7c938611be3ada524f",
+    "upstream_signature_sha256": "cd2dcf532570acb23670fd2115aaaa93a8e599a3fb69aa6a3ae5e3be88552ddf",
+    "signer": "42FE8BA5A050BED98873B256349BC7808577C592",
+    "primary_key": "67BF8CA6DA181643C9723B4ED6C9442437365605",
+    "source": "https://github.com/T-Dynamos/materialyoucolor-python"
+  }
+]

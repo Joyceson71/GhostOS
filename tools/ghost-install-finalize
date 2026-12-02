@@ -141,7 +141,8 @@ mkinitcpio -P
 
 # Enable installed system services.
 
-systemctl --root=/ enable NetworkManager.service
+systemctl --root=/ disable iwd.service
+systemctl --root=/ enable NetworkManager.service systemd-resolved.service bluetooth.service
 systemctl --root=/ enable sddm.service
 
 systemctl --root=/ set-default graphical.target

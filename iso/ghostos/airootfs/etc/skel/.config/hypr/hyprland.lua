@@ -39,7 +39,8 @@ hl.monitor({
 
 hl.on("hyprland.start", function()
     hl.exec_cmd("ghost-shell start")
-    hl.exec_cmd("dunst")
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE; nm-applet --indicator")
+    hl.exec_cmd("blueman-applet")
     hl.exec_cmd("ghost-theme wallpaper")
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
@@ -214,3 +215,10 @@ hl.bind("CTRL + ALT + W",
     hl.dsp.exec_cmd("ghost-shell fallback"))
 
 -- END GHOST VM INTEGRATION
+
+-- GhostOS connectivity and desktop controls
+bindcmd("CTRL + ALT + N", "kitty nmtui")
+bindcmd("CTRL + ALT + B", "blueman-manager")
+bindcmd("CTRL + ALT + P", "pavucontrol")
+bindcmd("CTRL + ALT + C", "ghost-shell menu")
+bindcmd("SUPER + ALT + C", "ghost-shell caelestia")
