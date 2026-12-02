@@ -1,6 +1,6 @@
 [Unit]
 Description=GhostOS Live Environment Initialization
-ConditionPathExists=/run/archiso/bootmnt/arch/x86_64/airootfs.sfs
+ConditionPathIsDirectory=/run/archiso
 ConditionPathExists=!/etc/ghostos-install-state
 After=local-fs.target systemd-sysusers.service
 Before=sddm.service getty@tty1.service

@@ -1,10 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ -f /run/archiso/bootmnt/arch/x86_64/airootfs.sfs && ! -e /etc/ghostos-install-state ]] || exit 0
+# Archiso's boot medium may be unmounted after copying to RAM.
+[[ ! -e /etc/ghostos-install-state ]] || exit 0
+[[ -d /run/archiso && "$(findmnt -n -o FSTYPE --target /)" == overlay ]] || {
+    echo "Expected an Archiso live overlay; refusing initialization." >&2
+    exit 1
+}
 if ! id ghost >/dev/null 2>&1; then
     useradd -m -U -s /bin/bash ghost
     install -m 0644 -o ghost -g ghost /usr/share/ghostos/live-bashrc /home/ghost/.bashrc
 fi
+# This login profile exists only in the writable live overlay, never in the ISO's
+# installed-user skeleton. Launch on tty1 only for the explicit direct boot.
+install -m 0644 -o ghost -g ghost /usr/share/ghostos/live-bashrc /home/ghost/.bashrc
+install -m 0644 -o ghost -g ghost /dev/stdin /home/ghost/.bash_profile <<'LIVEPROFILE'
+[[ -f ~/.bashrc ]] && . ~/.bashrc
+if [[ ! -e /etc/ghostos-install-state && -d /run/archiso && "$(tty)" == /dev/tty1 ]] &&
+   grep -qw 'ghostos.direct=1' /proc/cmdline; then
+    /usr/local/bin/ghostos-session
+    printf '\nDesktop exited. Run ghostos-session to retry; text recovery is available.\n'
+fi
+LIVEPROFILE
 usermod -aG wheel ghost
 install -d -m 0750 -o root -g ghost /run/ghostos
 if [[ ! -s /run/ghostos/live-password ]]; then
@@ -21,4 +37,5 @@ install -d -m 0750 /etc/sudoers.d
 printf '%s\n' 'ghost ALL=(ALL:ALL) ALL' > /etc/sudoers.d/90-ghostos-live
 chmod 0440 /etc/sudoers.d/90-ghostos-live
 visudo -cf /etc/sudoers.d/90-ghostos-live
+getent passwd ghost >/dev/null
 echo "GhostOS live user initialized."
