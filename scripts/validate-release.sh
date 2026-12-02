@@ -52,6 +52,7 @@ for tool in \
     ghost-health \
     ghost-control \
     ghost-wallpaper \
+    ghost-fetch \
     ghost-install \
     ghost-update \
     ghost-backup \
@@ -186,6 +187,7 @@ check "Hardware and desktop integration" python scripts/check-hardware-desktop.p
 check "Obsidian migration rollback fixtures" python scripts/check-obsidian-migration.py
 check "GhostControl motion fixtures" python scripts/check-ghost-control.py
 check "GhostWallpaper selection fixtures" python scripts/check-ghost-wallpaper.py
+check "GhostFetch terminal fixtures" python scripts/check-ghost-fetch.py
 
 # 9. SIGNING KEY VALIDATION
 

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Show the selected wallpaper using Kitty's native graphics protocol.
+set -euo pipefail
+if (( $# )); then exec fastfetch "$@"; fi
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+data="${XDG_DATA_HOME:-$HOME/.local/share}"
+wall=""
+name=""
+if [[ -r "$config/ghostos/wallpaper-override" ]]; then
+    IFS= read -r name < "$config/ghostos/wallpaper-override" || true
+    if [[ "$name" =~ ^[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp)$ && -s "$data/ghostos/wallpapers/hyde/$name" ]]; then
+        wall="$data/ghostos/wallpapers/hyde/$name"
+    fi
+fi
+if [[ -z "$wall" ]]; then
+    theme=obsidian
+    if [[ -r "$config/ghostos/active-theme" ]]; then
+        IFS= read -r theme < "$config/ghostos/active-theme" || true
+    fi
+    if [[ "$theme" =~ ^[a-zA-Z0-9_-]+$ && -s "/usr/share/backgrounds/ghostos/themes/$theme.png" ]]; then
+        wall="/usr/share/backgrounds/ghostos/themes/$theme.png"
+    fi
+fi
+# Avoid sending graphics escapes to pipes, remote terminals or narrow splits.
+cols=$(tput cols 2>/dev/null || echo 80)
+if [[ -t 1 && "${TERM:-}" == xterm-kitty && -n "${KITTY_WINDOW_ID:-}" && -z "${SSH_CONNECTION:-}" && "$cols" =~ ^[0-9]+$ && -n "$wall" ]] && (( cols >= 64 )); then
+    width=$(( cols / 3 ))
+    if (( cols < 90 )); then width=18; fi
+    (( width <= 36 )) || width=36
+    exec fastfetch --logo "$wall" --logo-type kitty-direct --logo-width "$width"
+fi
+exec fastfetch

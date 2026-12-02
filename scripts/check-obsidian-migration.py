@@ -65,7 +65,7 @@ def run_case(failure):
                 assert (system / name).read_text() == contents, name
             assert dangling.is_symlink() and os.readlink(dangling) == "missing-target"
             for name in ("usr/local/bin/ghost-health", "usr/local/bin/ghost-control",
-                         "usr/local/bin/ghost-theme", "usr/local/bin/ghost-shell", "usr/local/bin/ghost-wallpaper",
+                         "usr/local/bin/ghost-theme", "usr/local/bin/ghost-shell", "usr/local/bin/ghost-wallpaper", "usr/local/bin/ghost-fetch",
                          "usr/share/applications/ghostos-control.desktop"):
                 assert not (system / name).exists(), name
         else:
