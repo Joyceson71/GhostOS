@@ -41,7 +41,19 @@ with tempfile.TemporaryDirectory() as tmp:
     run("menu")
     assert run("resolve") == str(library / others[0])
     run("set", wall.name)
+    for _ in range(20):
+        before = run("resolve")
+        run("random")
+        after = run("resolve")
+        assert before != after, (before, after)
+        assert Path(after).is_file()
+    for name in others:
+        (library / name).unlink()
+    run("set", wall.name)
+    run("random")
+    assert run("resolve") == str(wall)
     wall.unlink()
+    run("random", expected=1)
     run("resolve", expected=1)
 print("GhostWallpaper selection fixtures passed.")
 

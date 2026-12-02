@@ -86,6 +86,21 @@ case "${1:-menu}" in
     list) list ;;
     resolve) resolve ;;
     set) [[ $# == 2 ]] || exit 2; select_wall "$2" ;;
+    random)
+        mapfile -t available < <(list)
+        if (( ${#available[@]} == 0 )); then
+            echo "No wallpapers imported. Run ghost-wallpaper import-hyde." >&2
+            exit 1
+        fi
+        current=""
+        if [[ -f "$pref" ]]; then IFS= read -r current < "$pref" || true; fi
+        choices=()
+        for name in "${available[@]}"; do
+            if [[ "$name" != "$current" ]]; then choices+=("$name"); fi
+        done
+        if (( ${#choices[@]} == 0 )); then choices=("${available[@]}"); fi
+        select_wall "$(printf '%s\n' "${choices[@]}" | shuf -n 1)"
+        ;;
     menu)
         choice=$( { list; printf '%s\n' 'Use theme wallpaper'; } | env LC_ALL=C.UTF-8 rofi -dmenu -i -p 'GhostWallpaper') || exit 0
         if [[ "$choice" == 'Use theme wallpaper' ]]; then
@@ -96,6 +111,6 @@ case "${1:-menu}" in
     reset)
         rm -f -- "$pref"
         ghost-theme wallpaper ;;
-    *) echo 'Usage: ghost-wallpaper import-hyde|list|menu|set NAME|reset|resolve' >&2; exit 2 ;;
+    *) echo 'Usage: ghost-wallpaper import-hyde|list|menu|random|set NAME|reset|resolve' >&2; exit 2 ;;
 esac
 
