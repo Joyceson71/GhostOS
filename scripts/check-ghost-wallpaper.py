@@ -18,12 +18,29 @@ with tempfile.TemporaryDirectory() as tmp:
     library.mkdir(parents=True)
     wall = library / "tokyo-pink.png"
     wall.write_bytes(b"fixture")
-    assert run("list") == wall.name
+    others = ["tokyo-cat-lofi-cafe.jpg", "tokyo-lucy-neon.jpg",
+              "tokyo-lowpoly-street.png", "synth-beach.jpg", "synth-palm-trees.jpg"]
+    for name in others:
+        (library / name).write_bytes(b"fixture")
+    assert set(run("list").splitlines()) == {wall.name, *others}
     run("resolve", expected=1)
+    for name in others:
+        run("set", name)
+        assert run("resolve") == str(library / name)
     run("set", wall.name)
     assert run("resolve") == str(wall)
     run("set", "../unknown", expected=1)
     assert run("resolve") == str(wall)
+    # Simulate the picker choosing an early entry in the full library.
+    bin_dir = base / "bin"
+    bin_dir.mkdir()
+    rofi = bin_dir / "rofi"
+    rofi.write_text('#!/bin/bash\ncat >/dev/null\nprintf "%s\\n" tokyo-cat-lofi-cafe.jpg\n')
+    rofi.chmod(0o755)
+    env["PATH"] = str(bin_dir) + ":" + env["PATH"]
+    run("menu")
+    assert run("resolve") == str(library / others[0])
+    run("set", wall.name)
     wall.unlink()
     run("resolve", expected=1)
 print("GhostWallpaper selection fixtures passed.")

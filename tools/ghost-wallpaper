@@ -23,11 +23,20 @@ list() {
     done < <(manifest)
     return 0
 }
+has_wallpaper() {
+    local wanted="$1" name ref theme path hash
+    while IFS='|' read -r name ref theme path hash; do
+        if [[ "$name" == "$wanted" && -s "$dir/$name" ]]; then
+            return 0
+        fi
+    done < <(manifest)
+    return 1
+}
 resolve() {
     local name
     [[ -f "$pref" ]] || return 1
     IFS= read -r name < "$pref" || return 1
-    list | grep -Fxq -- "$name" || return 1
+    has_wallpaper "$name" || return 1
     printf '%s\n' "$dir/$name"
 }
 apply_wall() {
@@ -46,7 +55,7 @@ apply_wall() {
 }
 select_wall() {
     local name="$1" tmp
-    list | grep -Fxq -- "$name" || { echo "Unknown wallpaper: $name" >&2; return 1; }
+    has_wallpaper "$name" || { echo "Unknown wallpaper: $name" >&2; return 1; }
     mkdir -p "$config"
     exec 9>"$config/.theme.lock"
     flock -x 9
@@ -78,7 +87,7 @@ case "${1:-menu}" in
     resolve) resolve ;;
     set) [[ $# == 2 ]] || exit 2; select_wall "$2" ;;
     menu)
-        choice=$( { list; printf '%s\n' 'Use theme wallpaper'; } | rofi -dmenu -i -p 'GhostWallpaper') || exit 0
+        choice=$( { list; printf '%s\n' 'Use theme wallpaper'; } | env LC_ALL=C.UTF-8 rofi -dmenu -i -p 'GhostWallpaper') || exit 0
         if [[ "$choice" == 'Use theme wallpaper' ]]; then
             "$0" reset
         elif [[ -n "$choice" ]]; then
