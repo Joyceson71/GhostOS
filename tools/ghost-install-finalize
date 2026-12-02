@@ -29,6 +29,8 @@ systemctl --root=/ disable ghostos-init.service
 rm -f /etc/systemd/system/sddm.service.d/10-ghostos-live.conf
 rm -f /etc/systemd/system/getty@tty1.service.d/autologin.conf
 rm -f /etc/sudoers.d/90-ghostos-live
+rm -f /etc/polkit-1/rules.d/49-ghostos-live-installer.rules
+rm -f /usr/share/ghostos/live-installer.rules
 rm -f /usr/share/applications/ghostos-installer.desktop
 
 systemctl --root=/ disable choose-mirror.service

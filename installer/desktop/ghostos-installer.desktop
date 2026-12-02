@@ -4,5 +4,5 @@ Name=Install GhostOS (Experimental)
 Comment=Install GhostOS Obsidian
 Exec=/usr/local/bin/ghost-install
 Icon=ghostos
-Terminal=true
+Terminal=false
 Categories=System;

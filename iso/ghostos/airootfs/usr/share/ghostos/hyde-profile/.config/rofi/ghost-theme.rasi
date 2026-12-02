@@ -1,0 +1,50 @@
+* {
+    background-color: transparent;
+    text-color: #C0CAF5;
+    border-color: transparent;
+}
+window {
+    location: center;
+    anchor: center;
+    width: 560px;
+    border: 1px;
+    border-color: #7AA2F7;
+    border-radius: 18px;
+    padding: 16px;
+    background-color: #1A1B26;
+}
+mainbox {
+    background-color: #1A1B26;
+    spacing: 10px;
+    children: [ inputbar, listview, message ];
+}
+inputbar {
+    background-color: #24283B;
+    text-color: #C0CAF5;
+    border-radius: 10px;
+    padding: 12px;
+    spacing: 8px;
+    children: [ prompt, entry ];
+}
+prompt { background-color: transparent; text-color: #7AA2F7; }
+entry { background-color: transparent; text-color: #C0CAF5; placeholder: "Search applications"; placeholder-color: #C0CAF5; }
+listview {
+    background-color: #1A1B26;
+    lines: 8;
+    columns: 1;
+    spacing: 5px;
+    scrollbar: false;
+    fixed-height: false;
+}
+element { padding: 10px; spacing: 12px; border-radius: 9px; background-color: #24283B; text-color: #C0CAF5; }
+element normal.normal, element alternate.normal, element normal.active, element alternate.active, element normal.urgent, element alternate.urgent {
+    background-color: #24283B;
+    text-color: #C0CAF5;
+}
+element selected.normal, element selected.active, element selected.urgent {
+    background-color: #7AA2F7;
+    text-color: #1A1B26;
+}
+element-icon { background-color: transparent; size: 26px; }
+element-text { background-color: transparent; text-color: inherit; highlight: inherit; vertical-align: 0.5; }
+message, textbox, error-message { background-color: #1A1B26; text-color: #C0CAF5; }

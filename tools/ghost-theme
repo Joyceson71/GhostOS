@@ -166,22 +166,55 @@ grep -Fxq 'include ghost-theme.conf' \
 
 cat > "$CONFIG/rofi/ghost-theme.rasi" <<ROFI
 * {
-    background-color: $BG;
+    background-color: transparent;
     text-color: $FG;
+    border-color: transparent;
 }
-
 window {
+    location: center;
+    anchor: center;
+    width: 560px;
+    border: 1px;
     border-color: $ACCENT;
+    border-radius: 18px;
+    padding: 16px;
+    background-color: $BG;
 }
-
+mainbox {
+    background-color: $BG;
+    spacing: 10px;
+    children: [ inputbar, listview, message ];
+}
 inputbar {
     background-color: $SURFACE;
+    text-color: $FG;
+    border-radius: 10px;
+    padding: 12px;
+    spacing: 8px;
+    children: [ prompt, entry ];
 }
-
-element selected {
+prompt { background-color: transparent; text-color: $ACCENT; }
+entry { background-color: transparent; text-color: $FG; placeholder: "Search applications"; placeholder-color: $FG; }
+listview {
+    background-color: $BG;
+    lines: 8;
+    columns: 1;
+    spacing: 5px;
+    scrollbar: false;
+    fixed-height: false;
+}
+element { padding: 10px; spacing: 12px; border-radius: 9px; background-color: $SURFACE; text-color: $FG; }
+element normal.normal, element alternate.normal, element normal.active, element alternate.active, element normal.urgent, element alternate.urgent {
+    background-color: $SURFACE;
+    text-color: $FG;
+}
+element selected.normal, element selected.active, element selected.urgent {
     background-color: $ACCENT;
     text-color: $SELECT;
 }
+element-icon { background-color: transparent; size: 26px; }
+element-text { background-color: transparent; text-color: inherit; highlight: inherit; vertical-align: 0.5; }
+message, textbox, error-message { background-color: $BG; text-color: $FG; }
 ROFI
 
 touch "$CONFIG/rofi/config.rasi"
