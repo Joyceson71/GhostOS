@@ -10,7 +10,7 @@ a=profile/"airootfs"
 packages=set((profile/"packages.x86_64").read_text().splitlines())
 required={"network-manager-applet","nm-connection-editor","bluez","bluez-utils","blueman",
           "upower","power-profiles-daemon","pipewire-alsa","wpa_supplicant","linux-firmware",
-          "quickshell","lua","lua-filesystem","lua-dkjson","imagemagick","qt6ct","uwsm"}
+          "quickshell","lua","imagemagick","qt6ct","uwsm"}
 assert required<=packages, required-packages
 cfg=configparser.ConfigParser()
 cfg.read(a/"etc/NetworkManager/conf.d/20-ghostos.conf")
@@ -32,16 +32,9 @@ subprocess.run(["luac","-p",str(root/"config/hypr/hyprland.lua")],check=True)
 assert not (root/"config/caelestia/shell.json").exists()
 assert not any(p.startswith("caelestia") for p in packages)
 assert (root/"config/ghostos/safe-mode").is_file()
-import hashlib
-v=a/"usr/share/ghostos/hyde-profile"
-manifest=json.loads((root/"packages/vendor/hyde.json").read_text())
-assert manifest["commit"]=="cc824554ac63417d58253ea6764dc0045d963dce"
-actual={str(p.relative_to(v)):hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in v.rglob("*") if p.is_file()}
-assert actual==manifest["files"],"HyDE source payload drift"
-assert (v/"UPSTREAM-LICENSE").is_file()
-assert (v/".local/share/hypr/hyde.lua").is_file()
-for p in ("ghost-hyde-session","ghost-hyde-return"):
-    subprocess.run(["bash","-n",str(root/"tools"/p)],check=True)
-subprocess.run(["luac","-p",str(v/".config/hypr/hyprland.lua")],check=True)
-print("Hardware and pinned HyDE integration invariants passed (static only).")
+assert not (a/"usr/share/ghostos/hyde-profile").exists()
+assert not (a/"usr/share/wayland-sessions/ghostos-hyde.desktop").exists()
+assert not (root/"packages/vendor/hyde.json").exists()
+assert "ghost-control" in hypr
+subprocess.run(["bash","-n",str(root/"tools/ghost-control")],check=True)
+print("Obsidian-only desktop and hardware source invariants passed (static only).")

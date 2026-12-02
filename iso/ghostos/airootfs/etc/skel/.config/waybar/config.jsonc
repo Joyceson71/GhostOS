@@ -24,16 +24,19 @@
     "custom/ghost": {
         "format": "GHOST",
         "tooltip": false,
-        "on-click": "rofi -show drun"
+        "on-click": "rofi -show drun",
+        "on-click-right": "ghost-control"
     },
     "clock": {
         "format": "{:%H:%M | %d %b}"
     },
     "cpu": {
-        "format": "CPU {usage}%"
+        "format": "CPU {usage}%",
+        "interval": 5
     },
     "memory": {
-        "format": "RAM {percentage}%"
+        "format": "RAM {percentage}%",
+        "interval": 10
     },
     "network": {
         "format-wifi": "WiFi {signalStrength}%",
@@ -42,7 +45,8 @@
         "on-click": "kitty nmtui",
         "on-click-right": "nm-connection-editor",
         "tooltip-format-wifi": "{essid} | {signalStrength}%",
-        "tooltip-format-disconnected": "Wi-Fi settings: click to connect"
+        "tooltip-format-disconnected": "Wi-Fi settings: click to connect",
+        "interval": 5
     },
     "pulseaudio": {
         "format": "VOL {volume}%",

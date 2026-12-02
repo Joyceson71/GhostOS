@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Themes and wallpaper" "Desktop mode" "System health" "Check updates" "Backups" "Power menu" | rofi -dmenu -i -p "GhostControl") || exit 0
+case "$choice" in
+    Network) exec nm-connection-editor ;;
+    Bluetooth) exec blueman-manager ;;
+    Audio) exec pavucontrol ;;
+    "Power profiles")
+        profile=$(printf '%s\n' power-saver balanced performance | rofi -dmenu -i -p "Power profile") || exit 0
+        case "$profile" in power-saver|balanced|performance) powerprofilesctl set "$profile" ;; esac ;;
+    "Themes and wallpaper") exec ghost-theme menu ;;
+    "Desktop mode") exec ghost-shell menu ;;
+    "System health") exec kitty --hold ghost-health ;;
+    "Check updates") exec kitty --hold ghost-update check ;;
+    Backups) exec kitty --hold ghost-backup list ;;
+    "Power menu") exec ghost-power ;;
+esac

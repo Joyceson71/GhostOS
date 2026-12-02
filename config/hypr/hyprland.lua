@@ -221,4 +221,4 @@ bindcmd("CTRL + ALT + N", "kitty nmtui")
 bindcmd("CTRL + ALT + B", "blueman-manager")
 bindcmd("CTRL + ALT + P", "pavucontrol")
 bindcmd("CTRL + ALT + C", "ghost-shell menu")
--- HyDE is available as a separate boot and login session.
+bindcmd("SUPER + ALT + C", "ghost-control")

@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-[[ -f /etc/ghostos-release && -n "$GHOSTOS_HYDE_LIB" ]] || exit 1
-touch "$XDG_RUNTIME_DIR/ghostos-return-obsidian"
-hyprctl dispatch 'hl.dsp.exit()'

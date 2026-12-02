@@ -42,5 +42,4 @@ file_permissions["/usr/local/bin/ghost-report"]="0:0:755"
 
 file_permissions["/usr/local/bin/ghostos-session"]="0:0:755"
 
-file_permissions["/usr/local/bin/ghost-hyde-session"]="0:0:755"
-file_permissions["/usr/local/bin/ghost-hyde-return"]="0:0:755"
+file_permissions["/usr/local/bin/ghost-control"]="0:0:755"

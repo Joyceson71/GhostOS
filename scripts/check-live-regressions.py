@@ -62,8 +62,8 @@ assert 'findmnt -n -o FSTYPE --target /' in init
 assert 'ConditionPathIsDirectory=/run/archiso' in read(a / "etc/systemd/system/ghostos-init.service")
 assert 'ghostos.direct=1' in init and '/home/ghost/.bash_profile' in init
 for boot in (profile / "grub/grub.cfg", profile / "grub/loopback.cfg", profile / "syslinux/archiso_sys-linux.cfg"):
-    assert read(boot).count("ghostos.direct=1") == 2
-    assert read(boot).count("ghostos.desktop=hyde") == 1
+    assert read(boot).count("ghostos.direct=1") == 1
+    assert read(boot).count("ghostos.desktop=hyde") == 0
     assert "systemd.unit=multi-user.target ghostos.direct=1 copytoram=n" in read(boot)
 assert not (a / "etc/skel/.bash_profile").exists(), "Live startup must not leak to installed users"
 assert "openssl rand" in init and "NOPASSWD" not in init

@@ -35,11 +35,7 @@ for process in Hyprland quickshell qs waybar \
 done
 
 echo "=== ACTIVE THEME ==="
-if [[ -n "${GHOSTOS_HYDE_LIB:-}" ]]; then
-    echo "HyDE / Tokyo Night"
-else
-    cat "$CONFIG/ghostos/active-theme"
-fi
+cat "$CONFIG/ghostos/active-theme"
 
 echo "=== NETWORK ==="
 nmcli general status || true
@@ -51,14 +47,9 @@ systemctl is-active NetworkManager.service systemd-resolved.service bluetooth.se
 echo "Wi-Fi settings: nmtui (Ctrl+Alt+N)"
 echo "Bluetooth settings: blueman-manager (Ctrl+Alt+B)"
 echo "Audio settings: pavucontrol (Ctrl+Alt+P)"
-echo "HyDE: select GhostOS Live (HyDE) at boot or GhostOS (HyDE) at login"
 
 echo "=== SHELL MODE ==="
-if [[ -n "${GHOSTOS_HYDE_LIB:-}" ]]; then
-    echo "Mode: HyDE"
-else
-    ghost-shell status || true
-fi
+ghost-shell status || true
 echo "=== AUDIO ==="
 wpctl status || true
 
@@ -67,9 +58,7 @@ systemctl --failed --no-pager || true
 systemctl --user --failed --no-pager || true
 
 echo "=== DESKTOP LOG ==="
-if [[ -z "${GHOSTOS_HYDE_LIB:-}" ]]; then
-    ghost-shell logs || true
-fi
+ghost-shell logs || true
 
 echo "=== RESOURCE USAGE ==="
 free -h

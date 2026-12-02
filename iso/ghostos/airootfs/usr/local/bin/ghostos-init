@@ -17,11 +17,7 @@ install -m 0644 -o ghost -g ghost /dev/stdin /home/ghost/.bash_profile <<'LIVEPR
 [[ -f ~/.bashrc ]] && . ~/.bashrc
 if [[ ! -e /etc/ghostos-install-state && -d /run/archiso && "$(tty)" == /dev/tty1 ]] &&
    grep -qw 'ghostos.direct=1' /proc/cmdline; then
-    if grep -qw 'ghostos.desktop=hyde' /proc/cmdline; then
-        /usr/local/bin/ghostos-session --hyde
-    else
-        /usr/local/bin/ghostos-session
-    fi
+    /usr/local/bin/ghostos-session
     printf '\nDesktop exited. Run ghostos-session to retry; text recovery is available.\n'
 fi
 LIVEPROFILE

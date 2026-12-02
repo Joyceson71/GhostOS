@@ -114,13 +114,15 @@ mkdir -p /etc/default
 
 cat > /etc/default/grub <<'GRUB'
 GRUB_DEFAULT=0
-GRUB_TIMEOUT=5
+GRUB_TIMEOUT=8
 GRUB_DISTRIBUTOR="GhostOS"
 GRUB_TIMEOUT_STYLE=menu
 GRUB_GFXMODE=1920x1080,1280x800,1280x720,1024x768,800x600,640x480,auto
 GRUB_THEME="/usr/share/grub/themes/obsidian/theme.txt"
 GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3"
 GRUB_CMDLINE_LINUX=""
+GRUB_DISABLE_RECOVERY=false
+export GRUB_CMDLINE_LINUX_RECOVERY="systemd.unit=multi-user.target"
 GRUB_DISABLE_OS_PROBER=true
 # Keep the installed menu focused on GhostOS and firmware settings.
 GRUB_DISABLE_BOOTNEXT=true

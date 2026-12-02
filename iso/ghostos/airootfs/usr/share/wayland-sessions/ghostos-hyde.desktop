@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=GhostOS (HyDE)
-Comment=GhostOS with the upstream HyDE desktop
-Exec=/usr/local/bin/ghostos-session --hyde
-TryExec=/usr/local/bin/ghostos-session
-Type=Application
-DesktopNames=Hyprland
