@@ -120,6 +120,8 @@ GRUB_THEME="/usr/share/grub/themes/obsidian/theme.txt"
 GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3"
 GRUB_CMDLINE_LINUX=""
 GRUB_DISABLE_OS_PROBER=true
+# Keep the installed menu focused on GhostOS and firmware settings.
+GRUB_DISABLE_BOOTNEXT=true
 GRUB
 
 # Verify kernel availability.

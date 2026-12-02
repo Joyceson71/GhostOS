@@ -22,7 +22,7 @@ fi
     systemctl status sddm --no-pager
 
     echo "=== Desktop processes ==="
-    pgrep -ax 'Hyprland|waybar|hyprpaper|dunst'
+    pgrep -ax 'Hyprland|waybar|swaybg|dunst'
 
     echo "=== Network ==="
     nmcli device status

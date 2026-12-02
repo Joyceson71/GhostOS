@@ -40,7 +40,7 @@ hl.monitor({
 hl.on("hyprland.start", function()
     hl.exec_cmd("ghost-shell start")
     hl.exec_cmd("dunst")
-    hl.exec_cmd("hyprpaper")
+    hl.exec_cmd("ghost-theme wallpaper")
     hl.exec_cmd("/usr/lib/polkit-kde-authentication-agent-1")
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
@@ -98,8 +98,8 @@ bindcmd("SUPER + SHIFT + S", "grim -g \"$(slurp)\" - | wl-copy")
 
 hl.config({
     general = {
-        ["col.active_border"] = "rgba(a78bfaff)",
-        ["col.inactive_border"] = "rgba(27272aff)",
+        ["col.active_border"] = "rgba(66d9e8ff)",
+        ["col.inactive_border"] = "rgba(172638ff)",
     },
 
     decoration = {

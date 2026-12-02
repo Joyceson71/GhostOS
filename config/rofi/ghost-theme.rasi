@@ -1,17 +1,17 @@
 * {
-    background-color: #09090B;
-    text-color: #F4F4F5;
+    background-color: #0B1220;
+    text-color: #F1F5F9;
 }
 
 window {
-    border-color: #A78BFA;
+    border-color: #66D9E8;
 }
 
 inputbar {
-    background-color: #18181B;
+    background-color: #172638;
 }
 
 element selected {
-    background-color: #A78BFA;
-    text-color: #09090B;
+    background-color: #66D9E8;
+    text-color: #000000;
 }

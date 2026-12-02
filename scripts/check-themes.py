@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Exercise all desktop palettes without touching the user's desktop."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+root=Path(__file__).resolve().parents[1]
+themes=json.loads((root/"config/ghostos/themes.json").read_text())
+assert len(themes)==16 and "obsidian" in themes
+assert (root/"config/ghostos/active-theme").read_text().strip()=="obsidian"
+def luminance(color):
+    c=[int(color[i:i+2],16)/255 for i in (1,3,5)]
+    return sum(x*y for x,y in zip((v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in c),(.2126,.7152,.0722)))
+def contrast(a,b):
+    x,y=sorted((luminance(a),luminance(b)))
+    return (y+.05)/(x+.05)
+with tempfile.TemporaryDirectory() as temp:
+    config=Path(temp)/"config"
+    shutil.copytree(root/"config",config)
+    css=config/"waybar/style.css"
+    sentinel="/* Custom rule after generated block */"
+    css.write_text(css.read_text()+"\n"+sentinel+"\n")
+    for name,theme in themes.items():
+        assert (root/"branding/wallpapers/themes"/(name+".png")).is_file()
+        subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),name],check=True,stdout=subprocess.DEVNULL)
+        assert (config/"ghostos/active-theme").read_text().strip()==name
+        assert (config/"hypr/hyprpaper.conf").read_text().find("/themes/"+name+".png")>=0
+        kitty=dict(line.split(maxsplit=1) for line in (config/"kitty/ghost-theme.conf").read_text().splitlines() if line.strip())
+        assert kitty["background"]==theme["background"]
+        assert kitty["foreground"]==theme["foreground"]
+        assert contrast(kitty["selection_foreground"],kitty["selection_background"])>=4.5
+        assert css.read_text().count("/* BEGIN GHOSTTHEME */")==1 and sentinel in css.read_text()
+        subprocess.run(["luac","-p",str(config/"hypr/modules/theme.lua")],check=True)
+    subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),"reset"],check=True,stdout=subprocess.DEVNULL)
+    assert (config/"ghostos/active-theme").read_text().strip()=="obsidian"
+    assert not (config/"ghostos/.theme.lock").exists()
+assert 'hl.exec_cmd("ghost-theme wallpaper")' in (root/"config/hypr/hyprland.lua").read_text()
+assert "swaybg" in (root/"iso/ghostos/packages.x86_64").read_text().splitlines()
+print("All 16 theme configurations and wallpaper assets passed; selected-text contrast >= 4.5:1.")

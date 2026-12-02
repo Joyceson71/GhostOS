@@ -21,10 +21,15 @@ FILE="$DIR/themes.json"
 ACTIVE="$DIR/active-theme"
 
 mkdir -p "$DIR"
+# Serialize theme writes and refreshes across keybindings.
+if [[ "$PREPARE" == 0 ]]; then
+    exec 9>"$DIR/.theme.lock"
+    flock -x 9
+fi
 
 test -f "$FILE"
 
-current=$(cat "$ACTIVE" 2>/dev/null || echo phantom)
+current=$(cat "$ACTIVE" 2>/dev/null || echo obsidian)
 
 mapfile -t themes < <(jq -r 'keys[]' "$FILE")
 
@@ -71,8 +76,12 @@ case "${1:-menu}" in
         theme=$(printf '%s\n' "${themes[@]}" | shuf -n 1)
         ;;
 
+    wallpaper)
+        theme="$current"
+        ;;
+
     reset)
-        theme="phantom"
+        theme="obsidian"
         ;;
 
     *)
@@ -92,6 +101,40 @@ SURFACE=$(jq -r --arg t "$theme" '.[$t].surface' "$FILE")
 ACCENT=$(jq -r --arg t "$theme" '.[$t].accent' "$FILE")
 FG=$(jq -r --arg t "$theme" '.[$t].foreground' "$FILE")
 
+for color in "$BG" "$SURFACE" "$ACCENT" "$FG"; do
+    [[ "$color" =~ ^#[0-9a-fA-F]{6}$ ]] || { echo "Invalid theme color"; exit 1; }
+done
+WALL="/usr/share/backgrounds/ghostos/themes/$theme.png"
+if [[ "$PREPARE" == 0 && ! -s "$WALL" ]]; then
+    echo "Missing theme wallpaper: $WALL" >&2; exit 1
+fi
+# Use a shared-memory wallpaper renderer instead of requiring a GPU swapchain.
+refresh_wallpaper() {
+    command -v swaybg >/dev/null || { echo "swaybg is required" >&2; return 1; }
+    # All wallpaper processes are confined to this GhostOS desktop user.
+    pkill -x -u "$(id -u)" hyprpaper || true
+    pkill -x -u "$(id -u)" swaybg || true
+    nohup swaybg -m fill -i "$WALL" 9>&- >"${XDG_RUNTIME_DIR:?}/ghost-wallpaper.log" 2>&1 </dev/null &
+    local pid=$!
+    sleep 0.4
+    kill -0 "$pid" 2>/dev/null || { echo "Wallpaper renderer failed; see $XDG_RUNTIME_DIR/ghost-wallpaper.log" >&2; return 1; }
+}
+if [[ "$PREPARE" == 0 && "${1:-}" == wallpaper ]]; then
+    refresh_wallpaper
+    exit
+fi
+# Choose readable selected text and ANSI colors for light/dark themes.
+read -r SELECT RED GREEN YELLOW BLUE MAGENTA CYAN < <(python - "$BG" "$ACCENT" <<'COLORS'
+import sys
+def lum(s):
+    rgb=[int(s[i:i+2],16)/255 for i in (1,3,5)]
+    return sum(v*w for v,w in zip([(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4) for x in rgb],(.2126,.7152,.0722)))
+bg,accent=map(lum,sys.argv[1:])
+sel="#FFFFFF" if (1.05/(accent+.05))>((accent+.05)/.05) else "#000000"
+colors="#B91C1C #166534 #854D0E #1D4ED8 #86198F #155E75" if bg>.4 else "#F87171 #4ADE80 #FACC15 #93C5FD #D8B4FE #67E8F9"
+print(sel,colors)
+COLORS
+)
 mkdir -p "$CONFIG"/{kitty,rofi,waybar,dunst,hypr/modules}
 
 # KITTY
@@ -101,7 +144,15 @@ background $BG
 foreground $FG
 cursor $ACCENT
 selection_background $ACCENT
-selection_foreground $BG
+selection_foreground $SELECT
+color0 $BG
+color1 $RED
+color2 $GREEN
+color3 $YELLOW
+color4 $BLUE
+color5 $MAGENTA
+color6 $CYAN
+color7 $FG
 KITTY
 
 touch "$CONFIG/kitty/kitty.conf"
@@ -129,7 +180,7 @@ inputbar {
 
 element selected {
     background-color: $ACCENT;
-    text-color: $BG;
+    text-color: $SELECT;
 }
 ROFI
 
@@ -155,7 +206,12 @@ window#waybar {
 }
 
 #clock,
-#custom-ghost {
+#custom-ghost,
+#cpu,
+#memory,
+#network,
+#pulseaudio,
+#battery {
     color: $ACCENT;
 }
 
@@ -165,8 +221,12 @@ window#waybar {
 
 #workspaces button.active {
     background: $ACCENT;
-    color: $BG;
+    color: $SELECT;
 }
+
+#battery.critical { color: $RED; }
+
+#workspaces button:hover { background: $SURFACE; color: $FG; }
 
 tooltip {
     background: $SURFACE;
@@ -202,7 +262,15 @@ p = d / "style.css"
 s = p.read_text()
 
 marker = "/* BEGIN GHOSTTHEME */"
-s = s.split(marker)[0].rstrip()
+end = "/* END GHOSTTHEME */"
+if marker in s:
+    before, sep, after = s.partition(marker)
+    _, closing, remainder = after.partition(end)
+    if not closing:
+        raise SystemExit("Incomplete generated Waybar block")
+    s = (before + remainder).rstrip()
+else:
+    s = s.rstrip()
 
 p.write_text(
     s + "\n\n" + marker + "\n" +
@@ -276,23 +344,17 @@ fi
 
 # REFRESH RUNNING DESKTOP
 
-hyprctl reload >/dev/null 2>&1 || true
+hyprctl reload >/dev/null
 
 pkill -USR1 -x -u "$(id -u)" kitty || true
 pkill -USR2 -x -u "$(id -u)" waybar || true
 
 if pgrep -x -u "$(id -u)" dunst >/dev/null; then
     pkill -x -u "$(id -u)" dunst || true
-    nohup dunst >/dev/null 2>&1 </dev/null &
+    nohup dunst 9>&- >/dev/null 2>&1 </dev/null &
 fi
 
-if [[ -f "$WALL" ]]; then
-    hyprctl hyprpaper wallpaper ",$WALL,cover" \
-        >/dev/null 2>&1 || {
-        pkill -x -u "$(id -u)" hyprpaper || true
-        nohup hyprpaper >/dev/null 2>&1 </dev/null &
-    }
-fi
+refresh_wallpaper
 
 notify-send "GhostTheme" "Activated: $theme" || true
 

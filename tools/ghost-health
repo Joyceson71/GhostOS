@@ -25,7 +25,7 @@ hyprctl monitors || true
 echo "=== DESKTOP PROCESSES ==="
 
 for process in Hyprland quickshell qs waybar \
-    dunst hyprpaper pipewire wireplumber; do
+    dunst swaybg pipewire wireplumber; do
 
     if pgrep -x -u "$(id -u)" "$process" >/dev/null; then
         echo "[RUNNING] $process"

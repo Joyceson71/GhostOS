@@ -1,30 +1,39 @@
 window#waybar {
-    color: #F4F4F5;
+    color: #F1F5F9;
 }
 
 .modules-left,
 .modules-center,
 .modules-right {
-    background: #09090B;
-    border-color: #18181B;
+    background: #0B1220;
+    border-color: #172638;
 }
 
 #clock,
-#custom-ghost {
-    color: #A78BFA;
+#custom-ghost,
+#cpu,
+#memory,
+#network,
+#pulseaudio,
+#battery {
+    color: #66D9E8;
 }
 
 #workspaces button {
-    color: #F4F4F5;
+    color: #F1F5F9;
 }
 
 #workspaces button.active {
-    background: #A78BFA;
-    color: #09090B;
+    background: #66D9E8;
+    color: #000000;
 }
 
+#battery.critical { color: #F87171; }
+
+#workspaces button:hover { background: #172638; color: #F1F5F9; }
+
 tooltip {
-    background: #18181B;
-    color: #F4F4F5;
-    border-color: #A78BFA;
+    background: #172638;
+    color: #F1F5F9;
+    border-color: #66D9E8;
 }

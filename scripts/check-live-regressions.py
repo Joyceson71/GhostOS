@@ -85,4 +85,10 @@ assert "Only plain disk partitions are supported" in finalizer
 assert "/etc/sudoers.d/10-installer" in finalizer
 assert "systemctl --root=/ disable" in finalizer
 assert "for p in Path(\"/etc/sudoers.d\")" not in finalizer
+assert "GRUB_DISABLE_BOOTNEXT=true" in finalizer
+bootloader = yaml.safe_load(read(root / "installer/calamares/modules/bootloader.conf"))
+assert bootloader["efiBootLoader"] == "grub"
+assert bootloader["installEFIFallback"] is True
+assert bootloader["installHybridGRUB"] is False
+assert "bootloaderEntryName" not in bootloader
 print("Live-boot regression checks passed (static only).")

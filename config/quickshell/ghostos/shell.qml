@@ -8,10 +8,10 @@ ShellRoot {
     id: shell
 
     property bool centerOpen: false
-    property color background: "#09090B"
-    property color surface: "#18181B"
-    property color accent: "#A78BFA"
-    property color foreground: "#F4F4F5"
+    property color background: "#0B1220"
+    property color surface: "#172638"
+    property color accent: "#66D9E8"
+    property color foreground: "#F1F5F9"
 
     SystemClock {
         id: clock
@@ -28,7 +28,7 @@ ShellRoot {
         command: [
             "bash", "-c",
             "d=${XDG_CONFIG_HOME:-$HOME/.config}/ghostos; " +
-            "t=$(cat \"$d/active-theme\" 2>/dev/null || echo phantom); " +
+            "t=$(cat \"$d/active-theme\" 2>/dev/null || echo obsidian); " +
             "jq -c --arg t \"$t\" '.[$t]' \"$d/themes.json\""
         ]
 

@@ -6,21 +6,21 @@
     horizontal_padding = 16
     corner_radius = 12
     frame_width = 2
-    frame_color = "#A78BFA"
+    frame_color = "#66D9E8"
     font = JetBrainsMono Nerd Font 11
 
 [urgency_low]
-    background = "#18181B"
-    foreground = "#F4F4F5"
+    background = "#172638"
+    foreground = "#F1F5F9"
     timeout = 3
 
 [urgency_normal]
-    background = "#18181B"
-    foreground = "#F4F4F5"
+    background = "#172638"
+    foreground = "#F1F5F9"
     timeout = 5
 
 [urgency_critical]
-    background = "#18181B"
-    foreground = "#F4F4F5"
+    background = "#172638"
+    foreground = "#F1F5F9"
     frame_color = "#EF4444"
     timeout = 0

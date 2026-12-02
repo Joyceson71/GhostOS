@@ -175,6 +175,7 @@ print("Required installation jobs present")
 PY
 
 check "Live-boot regression checks" python scripts/check-live-regressions.py
+check "Theme configuration regressions" python scripts/check-themes.py
 
 check "ISO publication regression" bash scripts/test-publish-iso.sh
 check "Guest control regression" python scripts/check-vm-control.py
