@@ -28,6 +28,17 @@ for artwork in (root / "branding/grub/obsidian").glob("*.png"):
 for p in (root / "installer/calamares").rglob("*.conf"):
     yaml.safe_load(read(p))
     same(p, a / "etc/calamares" / p.relative_to(root / "installer/calamares"))
+# Calamares 3.4 requires an explicit slideshow and a complete branding descriptor.
+brand = root / "installer/calamares/branding/ghostos"
+branding = yaml.safe_load(read(brand / "branding.desc"))
+settings = yaml.safe_load(read(root / "installer/calamares/settings.conf"))
+assert settings["hide-back-and-next-during-exec"] is True
+assert branding["slideshow"], "Calamares will exit when slideshow is missing"
+slides = branding["slideshow"] if isinstance(branding["slideshow"], list) else [branding["slideshow"]]
+for asset in list(branding["images"].values()) + slides:
+    assert (brand / asset).is_file(), f"Missing Calamares asset: {asset}"
+    same(brand / asset, a / "etc/calamares/branding/ghostos" / asset)
+same(brand / "branding.desc", a / "etc/calamares/branding/ghostos/branding.desc")
 version = re.search(r'^iso_version="([^"]+)"', read(profile / "profiledef.sh"), re.M)[1]
 assert f'VERSION_ID="{version}"' in read(a / "etc/ghostos-release")
 same(a / "etc/ghostos-release", a / "etc/os-release")
@@ -59,4 +70,8 @@ assert "removeuser" not in jobs
 assert jobs.index("unpackfs") < jobs.index("users") < jobs.index("shellprocess@ghostos-finalize") < jobs.index("bootloader")
 packages = read(profile / "packages.x86_64").splitlines()
 for p in ("xorg-xhost", "xorg-xauth", "openssl"): assert p in packages
+# Offline boots must not block graphical.target on successful NTP.
+assert not (a / "etc/systemd/system/sysinit.target.wants/systemd-time-wait-sync.service").is_symlink()
+assert "time-sync.target" not in read(a / "etc/systemd/system/pacman-init.service")
+assert "MENU HSHIFT 7" in read(profile / "syslinux/archiso_head.cfg")
 print("Live-boot regression checks passed (static only).")

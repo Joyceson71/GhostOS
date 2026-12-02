@@ -34,7 +34,15 @@ Server = file://$REPO
 REPOCONF
 
 output=$(mktemp -d "$ROOT/out/.build-XXXXXXXX")
-trap 'rm -rf -- "$output"' EXIT
+cleanup() {
+    local rc=$?
+    if (( rc == 0 )); then
+        rmdir -- "$output" 2>/dev/null || true
+    else
+        echo "Build failed; staging preserved at $output" >&2
+    fi
+}
+trap cleanup EXIT
 work=$(mktemp -d "$ROOT/work-XXXXXXXX")
 sudo mkarchiso -v \
     -C "$CONF" \
@@ -49,5 +57,5 @@ test "$(git rev-parse HEAD)" = "$commit" && test -z "$(git status --porcelain)" 
 test -s "$output/$ISO"
 (cd "$output" && sha256sum "$ISO" > "$ISO.sha256")
 printf '%s\n' "$commit" > "$output/$ISO.commit"
-mv -- "$output/$ISO" "$output/$ISO.sha256" "$output/$ISO.commit" "$ROOT/out/"
+bash "$ROOT/scripts/publish-iso.sh" "$output" "$ROOT/out" "$ISO"
 echo "Built $ISO from $commit"

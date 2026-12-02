@@ -171,6 +171,9 @@ PY
 
 check "Live-boot regression checks" python scripts/check-live-regressions.py
 
+check "ISO publication regression" bash scripts/test-publish-iso.sh
+check "Guest control regression" python scripts/check-vm-control.py
+
 # 9. SIGNING KEY VALIDATION
 
 source "$ROOT/scripts/release-profile.sh"

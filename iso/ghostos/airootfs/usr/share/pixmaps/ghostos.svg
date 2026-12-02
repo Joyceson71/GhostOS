@@ -2,11 +2,11 @@
      width="256" height="256"
      viewBox="0 0 256 256">
   <rect width="256" height="256"
-        rx="48" fill="#09090B"/>
+        rx="48" fill="#0B1220"/>
   <path d="M128 24 L232 128 L128 232 L24 128 Z"
         fill="none"
-        stroke="#A78BFA"
+        stroke="#66D9E8"
         stroke-width="8"/>
   <path d="M128 72 L184 128 L128 184 L72 128 Z"
-        fill="#A78BFA"/>
+        fill="#66D9E8"/>
 </svg>

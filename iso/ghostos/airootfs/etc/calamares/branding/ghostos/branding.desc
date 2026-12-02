@@ -1,5 +1,12 @@
 ---
 componentName: ghostos
+welcomeStyleCalamares: false
+welcomeExpandingLogo: false
+windowExpanding: normal
+windowSize: 800px,520px
+windowPlacement: center
+sidebar: widget,left
+navigation: widget,bottom
 
 strings:
     productName: GhostOS
@@ -9,10 +16,19 @@ strings:
     versionedName: GhostOS Obsidian
     shortVersionedName: GhostOS Obsidian
     bootloaderEntryName: GhostOS
+    productUrl: https://github.com/Joyceson71/GhostOS
+
+images:
+    productIcon: logo.png
+    productLogo: logo.png
+    productWelcome: logo.png
 
 style:
-    sidebarBackground: "#0B1220"
-    sidebarText: "#F4F4F5"
-    sidebarTextSelect: "#66D9E8"
-    sidebarTextHighlight: "#FFFFFF"
-    sidebarSelect: "#27272A"
+    SidebarBackground: "#0B1220"
+    SidebarText: "#F4F4F5"
+    SidebarTextCurrent: "#FFFFFF"
+    SidebarBackgroundCurrent: "#204052"
+
+slideshow: [logo.png]
+uploadServer:
+    type: none

@@ -28,6 +28,17 @@ done
     exit 1
 }
 
+if [[ "$MODE" != installed ]]; then
+    if [[ -s "$ISO.sha256" ]]; then
+        (cd "$(dirname "$ISO")" && sha256sum --strict -c "$(basename "$ISO").sha256")
+    else
+        echo "Warning: legacy ISO without checksum sidecar; not release-verified." >&2
+    fi
+    if [[ -s "$ISO.commit" && $(cat "$ISO.commit") != $(git -C "$ROOT" rev-parse HEAD) ]]; then
+        echo "Testing a previously built commit: $(cat "$ISO.commit")." >&2
+    fi
+fi
+
 if [[ ! -f "$DISK" ]]; then
     qemu-img create -f qcow2 "$DISK" 40G
 fi

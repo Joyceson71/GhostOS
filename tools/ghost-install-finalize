@@ -25,6 +25,10 @@ systemctl disable choose-mirror.service || true
 systemctl disable pacman-init.service || true
 systemctl disable livecd-talk.service || true
 systemctl disable livecd-alsa-unmuter.service || true
+# Offline installed boots must not wait indefinitely for NTP.
+systemctl disable systemd-time-wait-sync.service || true
+# The live keyring mount is intentionally temporary; installed trust persists.
+rm -f /etc/systemd/system/etc-pacman.d-gnupg.mount
 
 # Disable inherited live autologin.
 
