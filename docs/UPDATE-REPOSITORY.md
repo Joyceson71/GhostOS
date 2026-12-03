@@ -1,4 +1,4 @@
-# GhostOS update repository: phase 3
+# GhostOS update repository: phase 4
 
 Status: development staging only. No public update endpoint is configured,
 and no unsigned packages should be installed. Existing GhostOS installations
@@ -42,7 +42,7 @@ memory pressure.
 
 ## Desktop package and migration
 
-The staging pipeline also builds ghostos-desktop 0.2.0-1. It contains
+The staging pipeline also builds ghostos-desktop 0.3.0-1. It contains
 desktop and maintenance tools in /usr/bin and profile templates under
 /usr/share/ghostos/desktop-defaults/config. Installation does not modify
 /etc/skel, existing user configurations, wallpaper libraries, or legacy

@@ -4,6 +4,11 @@ local file = io.open(config .. "/ghostos/performance-mode", "r")
 local mode = file and file:read("*l") or "balanced"
 if file then file:close() end
 
+if mode == "auto" then
+    local effective = io.open(config .. "/ghostos/performance-effective", "r")
+    mode = effective and effective:read("*l") or "balanced"
+    if effective then effective:close() end
+end
 local light = mode == "lightweight"
 -- Opaque windows and no blur/shadow reduce unnecessary compositing.
 hl.config({

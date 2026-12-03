@@ -50,6 +50,7 @@ echo "Audio settings: pavucontrol (Ctrl+Alt+P)"
 
 echo "=== PERFORMANCE PROFILE ==="
 ghost-control status || true
+ghost-hardware || true
 echo "=== SHELL MODE ==="
 ghost-shell status || true
 echo "=== AUDIO ==="

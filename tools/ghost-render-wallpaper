@@ -21,7 +21,11 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
     effect=wipe
     fps=40
     config="${XDG_CONFIG_HOME:-$HOME/.config}"
-    if [[ -r "$config/ghostos/performance-mode" && "$(cat "$config/ghostos/performance-mode")" == lightweight ]]; then
+    mode=$(cat "$config/ghostos/performance-mode" 2>/dev/null || echo balanced)
+    if [[ "$mode" == auto ]]; then
+        mode=$(cat "$config/ghostos/performance-effective" 2>/dev/null || echo balanced)
+    fi
+    if [[ "$mode" == lightweight ]]; then
         fps=30
     fi
     helper="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

@@ -19,7 +19,7 @@ TOOLS = (
     "ghost-backup", "ghost-control", "ghost-doctor", "ghost-fetch", "ghost-health",
     "ghost-maintenance", "ghost-palette", "ghost-power", "ghost-recovery",
     "ghost-render-wallpaper", "ghost-report", "ghost-shell", "ghost-theme",
-    "ghost-update", "ghost-vm-check", "ghost-wallpaper", "ghost-wallpaper-cache",
+    "ghost-update", "ghost-vm-check", "ghost-wallpaper", "ghost-wallpaper-cache", "ghost-hardware",
 )
 PACKAGE = "ghostos-desktop"
 ID = re.compile(r"migration-[a-zA-Z0-9_-]+")

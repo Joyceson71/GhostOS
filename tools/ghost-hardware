@@ -1,0 +1,93 @@
+#!/bin/bash
+# Read-only hardware and power-state inventory; no serial numbers or network access.
+exec /usr/bin/python -I - "$@" <<'PYTHON'
+import argparse
+import json
+import os
+import re
+from pathlib import Path
+
+VENDORS={"0x1002":"AMD","0x8086":"Intel","0x10de":"NVIDIA",
+         "0x1af4":"Virtio","0x15ad":"VMware","0x80ee":"VirtualBox","0x1414":"Microsoft"}
+VIRTUAL={"virtio_gpu","vmwgfx","vboxvideo","hyperv_drm","bochs","qxl","simpledrm","simple-framebuffer","vgem","vkms"}
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+def detect(sysroot=Path("/sys"), procroot=Path("/proc")):
+    match=re.search(r"^MemTotal:\s+(\d+)\s+kB",read(procroot/"meminfo"),re.M)
+    ram=int(match[1])//1024 if match else None
+    cpu=re.search(r"^model name\s*:\s*(.+)$",read(procroot/"cpuinfo"),re.M)
+    gpus=[]
+    for card in sorted((sysroot/"class/drm").glob("card*")):
+        if not re.fullmatch(r"card\d+",card.name):
+            continue
+        device=card/"device"
+        if not device.exists():
+            continue
+        vendor=read(device/"vendor")
+        driver=device/"driver"
+        name=driver.resolve().name if driver.is_symlink() else ""
+        gpus.append({"card":card.name,"vendor":VENDORS.get(vendor,vendor or "unknown"),
+                     "device":read(device/"device") or None,"driver":name or None})
+    batteries=[]
+    ac=[]
+    for supply in (sysroot/"class/power_supply").glob("*"):
+        kind=read(supply/"type")
+        if kind=="Battery":
+            if read(supply/"present")!="0":
+                batteries.append(read(supply/"status"))
+        elif kind in ("Mains","USB","USB_C","USB_PD","USB_PD_DRP","Wireless"):
+            value=read(supply/"online")
+            if value in ("0","1"):
+                ac.append(value=="1")
+    if any(ac) or any(x in ("Charging","Full","Not charging") for x in batteries) and not ac:
+        power="ac"
+    elif "Discharging" in batteries or (batteries and ac and not any(ac)):
+        power="battery"
+    else:
+        power="desktop" if not batteries and ac==[] else "unknown"
+    return {"cpu":cpu[1] if cpu else None,"logical_cpus":os.cpu_count(),"ram_mib":ram,
+            "gpus":gpus,"power":power}
+
+def recommend(info):
+    if info["ram_mib"] is not None and info["ram_mib"]<6144:
+        return "lightweight","Less than 6 GiB usable RAM"
+    if info["power"]=="battery":
+        return "lightweight","Running on battery"
+    drivers=[gpu["driver"] for gpu in info["gpus"] if gpu["driver"]]
+    if drivers and all(driver in VIRTUAL for driver in drivers):
+        return "lightweight","Only virtual or basic framebuffer graphics detected"
+    if not drivers:
+        return "lightweight","No active graphics driver identified"
+    return "balanced","AC/desktop or unknown power; graphics driver detected"
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command",nargs="?",default="report",choices=("report","json","recommend"))
+    args=parser.parse_args()
+    info=detect()
+    mode,reason=recommend(info)
+    info.update(recommended_profile=mode,reason=reason)
+    if args.command=="recommend":
+        print(mode)
+    elif args.command=="json":
+        print(json.dumps(info,indent=2))
+    else:
+        print("=== GhostOS hardware ===")
+        print("CPU:",info["cpu"] or "Unknown")
+        print("Usable RAM:",str(info["ram_mib"])+" MiB" if info["ram_mib"] is not None else "Unknown")
+        for gpu in info["gpus"]:
+            print("GPU:",gpu["vendor"],gpu["device"] or "", "| driver:",gpu["driver"] or "unknown")
+        if not info["gpus"]:
+            print("GPU: No DRM device identified")
+        print("Power:",info["power"])
+        print("Recommended profile:",mode)
+        print("Reason:",reason)
+
+if __name__=="__main__":
+    main()
+PYTHON

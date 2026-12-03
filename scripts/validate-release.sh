@@ -51,6 +51,7 @@ for tool in \
     ghost-theme \
     ghost-health \
     ghost-control \
+    ghost-hardware \
     ghost-wallpaper \
     ghost-fetch \
     ghost-render-wallpaper \
@@ -194,6 +195,7 @@ check "GhostFetch terminal fixtures" python scripts/check-ghost-fetch.py
 check "Wallpaper palette and renderer fixtures" python scripts/check-ghost-palette.py
 check "Desktop update package staging" python scripts/check-desktop-package.py
 check "Desktop migration and rollback fixtures" python scripts/check-desktop-migration.py
+check "Hardware and adaptive performance fixtures" python scripts/check-ghost-hardware.py
 
 # 9. SIGNING KEY VALIDATION
 

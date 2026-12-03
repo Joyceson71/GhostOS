@@ -5,37 +5,127 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}"
 dir="$config/ghostos"
 pref="$dir/performance-mode"
 
+effective="$dir/performance-effective"
+helper="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+timer=ghostos-adaptive-performance.timer
+
 performance_status() {
     local value=balanced
     if [[ -f "$pref" ]]; then IFS= read -r value < "$pref" || true; fi
-    case "$value" in lightweight|balanced) echo "$value" ;; *) echo balanced ;; esac
+    case "$value" in auto|lightweight|balanced) echo "$value" ;; *) echo balanced ;; esac
 }
 
-performance_set() {
-    local requested="$1" tmp
-    case "$requested" in balanced|lightweight) ;; *) echo "Invalid performance profile." >&2; return 2 ;; esac
-    mkdir -p "$dir"
+effective_status() {
+    local value
+    value=$(performance_status)
+    if [[ "$value" == auto ]]; then
+        value=balanced
+        if [[ -f "$effective" ]]; then IFS= read -r value < "$effective" || true; fi
+    fi
+    case "$value" in balanced|lightweight) echo "$value" ;; *) echo balanced ;; esac
+}
+
+save_value() {
+    local path="$1" value="$2" tmp
     tmp=$(mktemp "$dir/.performance.XXXXXXXX")
-    if ! printf '%s\n' "$requested" > "$tmp" || ! mv -fT -- "$tmp" "$pref"; then
+    if ! printf '%s\n' "$value" > "$tmp" || ! mv -fT -- "$tmp" "$path"; then
         rm -f -- "$tmp"
         return 1
     fi
-    # Persist the user preference even outside a running Hyprland session.
+}
+
+session_present() {
+    [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" && -n "${WAYLAND_DISPLAY:-}" ]] &&
+        hyprctl version >/dev/null 2>&1
+}
+
+stop_timer() {
+    if command -v systemctl >/dev/null && systemctl --user is-active --quiet "$timer"; then
+        systemctl --user stop "$timer" || true
+    fi
+}
+
+start_timer() {
+    session_present || return 0
+    if systemctl --user is-active --quiet "$timer"; then return 0; fi
+    if ! systemd-run --user --unit=ghostos-adaptive-performance --collect \
+            --on-active=60s --on-unit-active=60s --timer-property=AccuracySec=5s \
+            --setenv="XDG_CONFIG_HOME=$config" \
+            --setenv="HYPRLAND_INSTANCE_SIGNATURE=$HYPRLAND_INSTANCE_SIGNATURE" \
+            --setenv="WAYLAND_DISPLAY=$WAYLAND_DISPLAY" \
+            "$helper/ghost-control" performance-refresh; then
+        echo "Auto profile applied; periodic power detection could not start." >&2
+        return 1
+    fi
+}
+
+performance_refresh() {
+    [[ "$(performance_status)" == auto ]] || return 0
+    mkdir -p "$dir"
+    exec 8>"$dir/.performance.lock"
+    flock -x 8
+    [[ "$(performance_status)" == auto ]] || return 0
+    local previous recommended
+    previous=$(effective_status)
+    recommended=$("$helper/ghost-hardware" recommend)
+    case "$recommended" in balanced|lightweight) ;; *) return 1 ;; esac
+    if [[ ! -f "$effective" || "$previous" != "$recommended" ]]; then
+        save_value "$effective" "$recommended"
+        if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && ! hyprctl reload; then
+            save_value "$effective" "$previous"
+            return 1
+        fi
+        echo "Adaptive profile: $recommended"
+    fi
+}
+
+performance_set() {
+    local requested="$1"
+    case "$requested" in auto|balanced|lightweight) ;; *) echo "Invalid performance profile." >&2; return 2 ;; esac
+    mkdir -p "$dir"
+    exec 8>"$dir/.performance.lock"
+    flock -x 8
+    if [[ "$requested" == auto ]]; then
+        local recommended
+        recommended=$("$helper/ghost-hardware" recommend)
+        case "$recommended" in balanced|lightweight) ;; *) return 1 ;; esac
+        save_value "$effective" "$recommended"
+    fi
+    save_value "$pref" "$requested"
+    exec 8>&-
     if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
         hyprctl reload || { echo "Profile saved; reload Hyprland manually." >&2; return 1; }
     fi
-    echo "Motion profile: $requested"
+    if [[ "$requested" == auto ]]; then
+        start_timer
+    elif [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+        stop_timer
+    fi
+    echo "Motion profile: $requested (effective: $(effective_status))"
 }
 
 case "${1:-menu}" in
-    status) printf 'Motion profile: %s\n' "$(performance_status)"; exit 0 ;;
+    status) printf 'Motion profile: %s (effective: %s)\n' "$(performance_status)" "$(effective_status)"; exit 0 ;;
+    hardware) exec "$helper/ghost-hardware" ;;
+    performance-refresh)
+        if [[ "$(performance_status)" != auto ]]; then stop_timer; exit 0; fi
+        if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && ! session_present; then stop_timer; exit 0; fi
+        performance_refresh; exit ;;
+    performance-start)
+        if [[ "$(performance_status)" == auto ]]; then
+            stop_timer
+            performance_refresh
+            exec 8>&-
+            start_timer
+        fi
+        exit ;;
     performance)
-        if [[ $# != 2 ]]; then echo "Usage: ghost-control performance balanced|lightweight" >&2; exit 2; fi
+        if [[ $# != 2 ]]; then echo "Usage: ghost-control performance auto|balanced|lightweight" >&2; exit 2; fi
         performance_set "$2"; exit ;;
     menu) ;;
-    *) echo "Usage: ghost-control [menu|status|performance balanced|lightweight]" >&2; exit 2 ;;
+    *) echo "Usage: ghost-control [menu|status|performance auto|balanced|lightweight]" >&2; exit 2 ;;
 esac
-choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Performance and motion" "Themes and wallpaper" "Wallpaper library" "Desktop mode" "System health" "Check updates" "Backups and recovery" "Power menu" | rofi -dmenu -i -p "GhostControl") || exit 0
+choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Performance and motion" "Hardware information" "Themes and wallpaper" "Wallpaper library" "Desktop mode" "System health" "Check updates" "Backups and recovery" "Power menu" | rofi -dmenu -i -p "GhostControl") || exit 0
 case "$choice" in
     Network) exec nm-connection-editor ;;
     Bluetooth) exec blueman-manager ;;
@@ -46,8 +136,9 @@ case "$choice" in
         profile=$(printf '%s\n' "$available" | rofi -dmenu -i -p "Power profile") || exit 0
         if grep -Fxq -- "$profile" <<< "$available"; then powerprofilesctl set "$profile"; fi ;;
     "Performance and motion")
-        profile=$(printf '%s\n' balanced lightweight | rofi -dmenu -i -p "Motion: $(performance_status)") || exit 0
+        profile=$(printf '%s\n' auto balanced lightweight | rofi -dmenu -i -p "Motion: $(performance_status)") || exit 0
         performance_set "$profile" ;;
+    "Hardware information") exec kitty --hold "$helper/ghost-hardware" ;;
     "Themes and wallpaper") exec ghost-theme menu ;;
     "Wallpaper library") exec ghost-wallpaper menu ;;
     "Desktop mode") exec ghost-shell menu ;;

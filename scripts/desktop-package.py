@@ -8,7 +8,7 @@ TOOLS = (
     "ghost-maintenance", "ghost-palette", "ghost-power", "ghost-recovery",
     "ghost-render-wallpaper", "ghost-report", "ghost-shell", "ghost-theme",
     "ghost-update", "ghost-vm-check", "ghost-wallpaper", "ghost-wallpaper-cache",
-    "ghost-desktop-status", "ghost-desktop-migrate",
+    "ghost-desktop-status", "ghost-desktop-migrate", "ghost-hardware",
 )
 DEFAULTS = Path("usr/share/ghostos/desktop-defaults")
 
