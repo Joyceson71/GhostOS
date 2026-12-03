@@ -90,7 +90,7 @@ trap 'exit 143' TERM
 # Preserve all unrelated GRUB options, including root and device discovery.
 touched+=(/etc/default/grub)
 sed -E -i '/^GRUB_TIMEOUT=/d; /^GRUB_TIMEOUT_STYLE=/d; /^GRUB_DISABLE_BOOTNEXT=/d; /^GRUB_DISABLE_RECOVERY=/d; /^(export )?GRUB_CMDLINE_LINUX_RECOVERY=/d' /etc/default/grub
-printf '\nGRUB_TIMEOUT=8\nGRUB_TIMEOUT_STYLE=menu\nGRUB_DISABLE_BOOTNEXT=true\nGRUB_DISABLE_RECOVERY=false\nexport GRUB_CMDLINE_LINUX_RECOVERY="systemd.unit=multi-user.target"\n' >> /etc/default/grub
+printf '\nGRUB_TIMEOUT=3\nGRUB_TIMEOUT_STYLE=menu\nGRUB_DISABLE_BOOTNEXT=true\nGRUB_DISABLE_RECOVERY=false\nexport GRUB_CMDLINE_LINUX_RECOVERY="systemd.unit=multi-user.target"\n' >> /etc/default/grub
 for asset in "${theme_assets[@]}"; do
     touched+=("/usr/share/grub/themes/obsidian/$asset")
     install -m 0644 "$repo/branding/grub/obsidian/$asset" "/usr/share/grub/themes/obsidian/$asset"

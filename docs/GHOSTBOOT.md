@@ -54,3 +54,7 @@ a mounted root filesystem.
 
 Runtime testing is pending: QEMU and the current ISO are absent from the
 development host. Signing and native package deployment remain pending.
+
+## Fastboot
+
+New installations and Obsidian migrations use a visible three-second GRUB countdown. For an existing stock installation, review and run `ghost /usr/bin/python -I scripts/ghost-fastboot.py`. The helper backs up the GRUB defaults and generated configuration, checks the candidate syntax and requires the existing menu entries and kernel/initrd commands to remain identical before replacement. It refuses unexpected settings and restores the prior files on handled failure. No kernel or service changes. The backup is not power-loss atomic. Keep rescue media available. After reboot, compare `systemd-analyze time` with the previous boot.

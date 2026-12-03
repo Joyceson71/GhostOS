@@ -74,7 +74,7 @@ def run_case(failure):
             assert "OBSIDIAN_SYSTEM_UPDATE_OK" in result.stdout
             for asset in (repo / "branding/grub/obsidian").glob("*.png"):
                 assert (system / "usr/share/grub/themes/obsidian" / asset.name).read_bytes() == asset.read_bytes()
-            assert "GRUB_TIMEOUT=8" in (system / "etc/default/grub").read_text()
+            assert "GRUB_TIMEOUT=3" in (system / "etc/default/grub").read_text()
             assert "GRUB_TIMEOUT_STYLE=menu" in (system / "etc/default/grub").read_text()
             assert "GRUB_DISABLE_BOOTNEXT=true" in (system / "etc/default/grub").read_text()
             assert "GRUB_DISABLE_BOOTNEXT=false" not in (system / "etc/default/grub").read_text()
