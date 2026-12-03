@@ -11,8 +11,13 @@ cd "$stage/x86_64"
 python "$ROOT/scripts/verify-update-repo.py" "$PWD" --candidate
 shopt -s nullglob
 packages=(*.pkg.tar.zst)
-[[ ${#packages[@]} == 1 && ! -e "${packages[0]}.sig" && ! -e ghostos.db.tar.gz && ! -L ghostos.db ]] || { echo "Expected a fresh unsigned candidate." >&2; exit 1; }
-gpg --local-user "$KEY" --detach-sign --output "${packages[0]}.sig" "${packages[0]}"
+[[ ${#packages[@]} == 2 && ! -e ghostos.db.tar.gz && ! -L ghostos.db ]] || { echo "Expected a fresh unsigned candidate." >&2; exit 1; }
+for package in "${packages[@]}"; do
+    [[ ! -e "$package.sig" && ! -L "$package.sig" ]] || exit 1
+done
+for package in "${packages[@]}"; do
+    gpg --local-user "$KEY" --detach-sign --output "$package.sig" "$package"
+done
 repo-add --sign --key "$KEY" --include-sigs ghostos.db.tar.gz "${packages[@]}"
 # Static HTTPS hosts require ordinary files, not local symbolic links.
 for alias in ghostos.db ghostos.db.sig; do

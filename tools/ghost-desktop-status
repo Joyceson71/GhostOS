@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Read-only ownership and path audit for migration to package-managed tools.
+set -u
+names=(ghost-backup ghost-control ghost-doctor ghost-fetch ghost-health ghost-maintenance ghost-palette ghost-power ghost-recovery ghost-render-wallpaper ghost-report ghost-shell ghost-theme ghost-update ghost-vm-check ghost-wallpaper ghost-wallpaper-cache ghost-desktop-status)
+printf '=== Desktop package ===\n'
+pacman -Q ghostos-desktop 2>/dev/null || echo 'Desktop package not installed.'
+printf '\n=== Command resolution ===\n'
+shadow=0
+for name in "${names[@]}"; do
+    active=$(command -v "$name" || true)
+    case "$active" in
+        /usr/bin/"$name") printf '[PACKAGE PATH] %s\n' "$active" ;;
+        '') printf '[MISSING] %s\n' "$name" ;;
+        *) printf '[LEGACY/OVERRIDE] %s -> %s\n' "$name" "$active"; shadow=$((shadow+1)) ;;
+    esac
+done
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+printf '\n=== User configuration references ===\n'
+for file in "$config/hypr/hyprland.lua" "$config/ghostos/terminal.bash"; do
+    if [[ -f "$file" ]]; then
+        grep -nE 'GhostOS/tools/|/usr/local/bin/ghost-|\.local/bin/ghost-' "$file" || true
+    fi
+done
+printf '\n%d commands resolve outside /usr/bin. No files modified.\n' "$shadow"
+echo 'Review legacy overrides and package ownership before migration.'

@@ -1,4 +1,4 @@
-# GhostOS update repository: phase 1
+# GhostOS update repository: phase 2
 
 Status: development staging only. No public update endpoint is configured,
 and no unsigned packages should be installed. Existing GhostOS installations
@@ -40,14 +40,36 @@ When migrating to the packaged defaults, review and remove the redundant
 administrator override only when safe. Do not swapoff a busy system under
 memory pressure.
 
-## Prepare the first update candidate
+## Desktop package and migration
+
+The staging pipeline also builds ghostos-desktop 0.1.0-1. It contains
+desktop and maintenance tools in /usr/bin and profile templates under
+/usr/share/ghostos/desktop-defaults/config. Installation does not modify
+/etc/skel, existing user configurations, wallpaper libraries, or legacy
+/usr/local/bin files. The package currently targets installed GhostOS,
+whose branding and base desktop assets already exist.
+
+Before enrollment, run the read-only migration audit from the source checkout:
+
+    bash tools/ghost-desktop-status
+
+It reports which commands resolve to local overrides rather than /usr/bin
+and highlights checkout-specific Hyprland bindings. After installing signed
+packages on disposable VMs, verify the packaged commands by absolute path.
+A later reviewed migration must back up and retire the legacy unowned
+copies, update checkout-specific bindings and migrate user templates without
+overwriting custom settings. Until that migration passes runtime testing,
+do not enroll production systems. Existing ISO overlay paths remain intact
+and ghostos-desktop is not yet a required ISO package.
+
+## Prepare an update candidate
 
 From a clean committed checkout on a native Arch build host with base-devel:
 
     bash scripts/build-update-repo.sh
 
 The script archives the committed recipe, runs makepkg as a regular user and
-checks the archive metadata and exact configuration bytes. Its output under
+checks both archives, dependency metadata, every payload path, mode and exact source bytes. Its output under
 work/update-repo is an **unsigned candidate**; it is not a release.
 
 Transfer the candidate to the authorized project signing machine through a
@@ -58,7 +80,7 @@ verification.
 
     bash scripts/sign-update-repo.sh /path/to/candidate
 
-This signs the package and database, embeds the package signature in the
+This signs both packages and the database, embeds the package signatures in the
 database, creates regular database aliases for static HTTPS hosting, and
 checks signatures against the pinned public key. It does not publish.
 
@@ -74,7 +96,8 @@ Before enabling a repository on real machines:
 - Package the desktop and core utilities with an explicit ownership migration
   from existing unowned /usr/local/bin and user configuration files.
 
-The initial package intentionally changes only ZRAM vendor defaults. A
-signed candidate is not a public repository, and this work does not yet
-deliver desktop updates or atomic rollback. GhostUpdate's status command
+The memory package changes only ZRAM vendor defaults. The desktop package
+ships tools and templates, but does not yet activate them on existing
+systems. A signed candidate is not a public repository, and this work
+does not yet deliver automatic updates or atomic rollback. GhostUpdate's status command
 reports repository configuration but does not assert that it is trustworthy.
