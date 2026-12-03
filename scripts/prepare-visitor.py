@@ -1,5 +1,5 @@
 from pathlib import Path
-from io import BytesIO
+import argparse
 import cv2
 import numpy as np
 from PIL import Image
@@ -7,7 +7,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "branding/visitor"
 
-def prepare(number, destination, regions, indexed=False):
+def prepare(number, destination, regions, grub=False):
     image = cv2.imread(str(SOURCE / f"{number}.png"))
 
     if image is None:
@@ -26,24 +26,22 @@ def prepare(number, destination, regions, indexed=False):
 
     destination.parent.mkdir(parents=True, exist_ok=True)
 
-    if indexed:
+    if grub:
         result = result.resize(
             (960, 540), Image.Resampling.LANCZOS
         )
-        for colors in (128, 96, 64, 48, 32, 24, 16):
-            buffer = BytesIO()
-            result.quantize(colors=colors, dither=Image.Dither.NONE).save(
-                buffer, format="PNG", optimize=True
-            )
-            if len(buffer.getvalue()) < 200 * 1024:
-                destination.write_bytes(buffer.getvalue())
-                print(f"Created: {destination}")
-                return
-        raise RuntimeError("GRUB background exceeds size budget")
+        # GRUB's PNG decoder has rejected packed 4-bit palette images.
+        # Keep full RGB detail, with 8 bits per channel and no interlace.
+        result = result.convert("RGB")
 
     result.save(destination, optimize=True)
     print(f"Created: {destination}")
 
+
+parser = argparse.ArgumentParser(description="Prepare Visitor runtime artwork")
+parser.add_argument("--grub-only", action="store_true",
+                    help="Leave working Plymouth and SDDM assets untouched")
+args = parser.parse_args()
 
 prepare(
     1,
@@ -54,26 +52,28 @@ prepare(
         (85, 595, 470, 655),
         (75, 980, 960, 1040),
     ],
-    indexed=True,
+    grub=True,
 )
 
-prepare(
-    2,
-    ROOT / "branding/plymouth/ghostos/visitor.png",
-    [
-        (200, 540, 455, 630),
-        (195, 935, 1725, 980),
-    ],
-)
+if not args.grub_only:
 
-prepare(
-    3,
-    ROOT / "branding/sddm/ghostos/visitor.png",
-    [
-        (80, 175, 390, 315),
-        (80, 315, 550, 445),
-        (80, 440, 655, 980),
-    ],
-)
+    prepare(
+        2,
+        ROOT / "branding/plymouth/ghostos/visitor.png",
+        [
+            (200, 540, 455, 630),
+            (195, 935, 1725, 980),
+        ],
+    )
 
-print("Visitor runtime backgrounds prepared.")
+    prepare(
+        3,
+        ROOT / "branding/sddm/ghostos/visitor.png",
+        [
+            (80, 175, 390, 315),
+            (80, 315, 550, 445),
+            (80, 440, 655, 980),
+        ],
+    )
+
+    print("Visitor runtime backgrounds prepared.")

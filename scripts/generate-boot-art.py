@@ -14,5 +14,9 @@ for src,dst in zip(paths,("usr/share/sddm/themes/ghostos/logo.png","usr/share/pl
     shutil.copyfile(root/src,a/dst)
 shutil.copyfile(brand/"logo.svg",a/"usr/share/pixmaps/ghostos.svg")
 shutil.copyfile(root/"config/fastfetch/ghostos.txt",a/"usr/share/ghostos/branding/logo.txt")
-runpy.run_path(str(root/"scripts/generate-celestial.py"),run_name="__main__")
+# The Visitor is independently maintained; do not overwrite working theme art.
+if not (root/"branding/visitor/1.png").is_file():
+    runpy.run_path(str(root/"scripts/generate-celestial.py"),run_name="__main__")
+else:
+    print("Retaining Visitor artwork; use prepare-visitor.py for regeneration.")
 print("GhostOS brand assets generated; run sync-profile.py --apply.")

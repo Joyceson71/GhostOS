@@ -6,11 +6,33 @@ from PIL import Image
 root=Path(__file__).resolve().parents[1]
 theme=root/"branding/grub/obsidian"
 text=(theme/"theme.txt").read_text()
+def check_png_header(data, background=False):
+    # PNG IHDR: bit depth, color type, compression, filter, interlace.
+    assert data[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+    assert data[24] == 8, "GRUB needs 8-bit channels; packed palettes are unsafe"
+    assert data[25] in ((2,) if background else (2,6)), "GRUB requires RGB/RGBA"
+    assert data[26:29] == bytes(3), "Use standard compression/filter, no interlace"
+
+for png in theme.glob("*.png"):
+    data=png.read_bytes()
+    check_png_header(data, png.name=="background.png")
+    with Image.open(png) as img:
+        img.verify()
+
 with Image.open(theme/"background.png") as img:
-    assert img.size==(960,540) and img.mode=="P"
-    assert len(img.getcolors(256))<=256
+    assert img.size==(960,540) and img.mode=="RGB"
     img.load()
-assert (theme/"background.png").stat().st_size < 200*1024
+# RGB detail matters more than the obsolete indexed-image byte budget.
+assert (theme/"background.png").stat().st_size < 2*1024*1024
+# Regression: reject the exact 4-bit indexed IHDR that broke hardware boot.
+bad=bytearray((theme/"background.png").read_bytes())
+bad[24:26]=bytes((4,3))
+try:
+    check_png_header(bad, True)
+except AssertionError:
+    pass
+else:
+    raise AssertionError("Packed indexed PNG accepted")
 for prefix in ("panel","select"):
     for slice in ("nw","n","ne","w","c","e","sw","s","se"):
         with Image.open(theme/f"{prefix}_{slice}.png") as img:

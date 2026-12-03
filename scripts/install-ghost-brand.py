@@ -66,6 +66,13 @@ def write_file(p,data,mode,gid):
 def deploy(root,repo,writer=write_file):
     # Caller supplies only trusted paths; root entrypoint uses fixed /.
     targets={k:v.read_bytes() for k,v in files(repo).items()}
+    # Refuse the incompatible packed PNG encoding before touching installed files.
+    for name,data in targets.items():
+        if name.startswith("usr/share/grub/themes/") and name.endswith(".png"):
+            if (data[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+                    or data[24] != 8 or data[25] not in (2,6)
+                    or data[26:29] != bytes(3)):
+                raise ValueError(f"Unsafe GRUB PNG encoding: {name}")
     if any(not v for v in targets.values()):
         raise ValueError("Empty branding source")
     targets["etc/sddm.conf.d/98-ghostos-cursor.conf"]=b"[Theme]\nCursorTheme=GhostOS\nCursorSize=24\n"
