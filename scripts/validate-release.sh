@@ -198,6 +198,7 @@ check "Desktop migration and rollback fixtures" python scripts/check-desktop-mig
 check "Hardware and adaptive performance fixtures" python scripts/check-ghost-hardware.py
 check "Ghostctl core diagnostics fixtures" python scripts/check-ghostctl.py
 check "GhostKernel configuration fixtures" python scripts/check-ghostkernel.py
+check "GhostInitramfs profile fixtures" python scripts/check-ghost-initramfs.py
 
 # 9. SIGNING KEY VALIDATION
 

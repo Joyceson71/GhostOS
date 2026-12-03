@@ -80,3 +80,7 @@ in this repository or CI.
 This phase does not enroll a kernel repository, alter bootloader settings,
 modify the running kernel, or install dependencies. Any package release
 requires the normal signing and runtime validation gates.
+
+## Initramfs comparison
+
+Use the independent [initramfs lab](INITRAMFS.md) to compare compression profiles without replacing the installed kernel or boot images. These archive checks complement, but do not replace, the kernel boot test gates.
