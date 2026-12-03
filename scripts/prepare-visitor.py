@@ -1,4 +1,5 @@
 from pathlib import Path
+from io import BytesIO
 import cv2
 import numpy as np
 from PIL import Image
@@ -28,7 +29,17 @@ def prepare(number, destination, regions, indexed=False):
     if indexed:
         result = result.resize(
             (960, 540), Image.Resampling.LANCZOS
-        ).quantize(colors=128)
+        )
+        for colors in (128, 96, 64, 48, 32, 24, 16):
+            buffer = BytesIO()
+            result.quantize(colors=colors, dither=Image.Dither.NONE).save(
+                buffer, format="PNG", optimize=True
+            )
+            if len(buffer.getvalue()) < 200 * 1024:
+                destination.write_bytes(buffer.getvalue())
+                print(f"Created: {destination}")
+                return
+        raise RuntimeError("GRUB background exceeds size budget")
 
     result.save(destination, optimize=True)
     print(f"Created: {destination}")
