@@ -33,6 +33,8 @@ assert {"calamares","ghostctl","ghostos-memory"} <= entries.keys(), "Missing req
 assert set(entries.values())=={p.name for p in repo.glob("*.pkg.tar.zst")}, "Local repo inventory differs from its database"
 binary=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostctl"]),"usr/bin/ghostctl"])
 assert binary==(root/"tools/ghostctl").read_bytes(),"Signed ghostctl package is stale; rebuild and sign it"
+fs=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostctl"]),"usr/bin/ghost-fs"])
+assert fs==(root/"tools/ghost-fs").read_bytes(),"Signed ghost-fs is stale"
 print(f"Signed repository inventory verified: {len(entries)} packages; ghostctl matches source.")
 
 config=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostos-memory"]),"usr/lib/systemd/zram-generator.conf.d/50-ghostos.conf"])

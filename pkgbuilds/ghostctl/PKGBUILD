@@ -1,13 +1,14 @@
 pkgname=ghostctl
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="GhostOS system management utility"
 arch=('any')
-depends=('bash' 'coreutils' 'procps-ng' 'pacman' 'sudo' 'systemd' 'util-linux' 'sed')
-source=('ghostctl')
+depends=('bash' 'coreutils' 'procps-ng' 'pacman' 'sudo' 'systemd' 'util-linux' 'sed' 'python')
+source=('ghostctl' 'ghost-fs')
 
 package() {
     install -Dm755 "$srcdir/ghostctl" \
         "$pkgdir/usr/bin/ghostctl"
+    install -Dm755 "$srcdir/ghost-fs" "$pkgdir/usr/bin/ghost-fs"
 }
-sha256sums=('6ef048b5011ded54fa87aab2bfe73c8c9287c2b2a7e23332e1ed769f9624fc0f')
+sha256sums=('933cb54f37e9ae83f3a6508fbde82c2df44d3779b4b1d0141d1a25f516bd0fa4' 'f8792be702071c99d3803e875bd38b87674746395409c8466dd193ead8503098')

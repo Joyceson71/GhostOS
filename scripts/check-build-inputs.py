@@ -24,8 +24,8 @@ assert not re.search(r"^\s*SigLevel\s*=.*(?:Never|TrustAll)",conf,re.M), "Insecu
 # The custom package is a separately signed build input. Detect stale source
 # hashes before requesting new signatures, without requiring a private key.
 recipe=root/"pkgbuilds/ghostctl/PKGBUILD"
-expected=re.search(r"sha256sums=\('([0-9a-f]{64})'\)",recipe.read_text())[1]
-actual=hashlib.sha256((recipe.parent/"ghostctl").read_bytes()).hexdigest()
+expected=re.findall(r"'([0-9a-f]{64})'",re.search(r"sha256sums=\(([^\n]+)\)",recipe.read_text())[1])
+actual=[hashlib.sha256((recipe.parent/name).read_bytes()).hexdigest() for name in ("ghostctl","ghost-fs")]
 assert expected==actual,"ghostctl recipe source checksum mismatch"
 # The AUR recipe must be pinned in the superproject; source checks do not
 # download or execute an arbitrary remote packaging script.

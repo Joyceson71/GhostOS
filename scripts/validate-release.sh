@@ -199,6 +199,7 @@ check "Hardware and adaptive performance fixtures" python scripts/check-ghost-ha
 check "Ghostctl core diagnostics fixtures" python scripts/check-ghostctl.py
 check "GhostKernel configuration fixtures" python scripts/check-ghostkernel.py
 check "GhostInitramfs profile fixtures" python scripts/check-ghost-initramfs.py
+check "GhostFS recovery inventory fixtures" python scripts/check-ghost-fs.py
 
 # 9. SIGNING KEY VALIDATION
 
