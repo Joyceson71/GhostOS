@@ -26,7 +26,7 @@ paths=(/etc/default/grub /boot/grub/grub.cfg /usr/share/grub/themes/obsidian/the
        /usr/local/bin/ghost-hyde-return /usr/share/wayland-sessions/ghostos-hyde.desktop
        /usr/share/ghostos/hyde-profile)
 # The theme uses additional styled-box assets. Back up each touched file.
-theme_assets=(background.png)
+theme_assets=(background.png celestial-emblem.png)
 for slice in nw n ne w c e sw s se; do
     theme_assets+=("select_$slice.png" "panel_$slice.png" "scroll_track_$slice.png" "scroll_thumb_$slice.png")
 done

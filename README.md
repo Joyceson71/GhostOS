@@ -35,7 +35,7 @@ GhostOS does not replace these components or claim to ship its own kernel.
 | --- | --- |
 | Desktop | Hyprland, Waybar, Rofi, Kitty, Dunst; optional GhostShell with Waybar fallback |
 | Appearance | Obsidian themes, adaptive wallpaper palettes and original ghost branding |
-| Boot | Obsidian Aurora Lite GRUB theme, Plymouth splash, visible three-second countdown on new installations |
+| Boot | Obsidian Celestial GRUB theme, Plymouth splash, visible three-second countdown on new installations |
 | Login | SDDM with matching GhostOS branding |
 | Cursor | Ghost-shaped Xcursor in 24, 32, 48 and 64 px; Adwaita fallback for specialist cursors |
 | Performance | Lightweight, balanced and hardware-aware automatic motion profiles |
@@ -50,7 +50,7 @@ an explicit migration on existing installations.
 
 ### The Obsidian experience
 
-<img src="branding/grub/obsidian/background.png" alt="Original violet and cyan Obsidian Aurora Lite boot background" width="720">
+<img src="branding/grub/obsidian/background.png" alt="Original celestial boot background" width="720">
 
 *Actual boot-theme background asset. This is not a screenshot of the running desktop.*
 
@@ -145,7 +145,7 @@ individual test observations, not system requirements or universal results.
 | Metric | Before | After / current |
 | --- | ---: | ---: |
 | Waybar and resident network/Bluetooth applet memory (PSS) | 109.67 MiB | 36.28 MiB |
-| GRUB background asset | 627,601 bytes | 167,108 bytes |
+| GRUB background asset | 627,601 bytes | 61,723 bytes |
 | Installed GRUB countdown | 8 s | 3 s (new source default) |
 | Source testbench | — | 126 passed, 0 failed |
 

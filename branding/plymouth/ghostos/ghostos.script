@@ -1,7 +1,7 @@
-Window.SetBackgroundTopColor(0.035, 0.035, 0.043);
-Window.SetBackgroundBottomColor(0.035, 0.035, 0.043);
+Window.SetBackgroundTopColor(0.020, 0.020, 0.035);
+Window.SetBackgroundBottomColor(0.020, 0.020, 0.035);
 
-logo_image = Image("logo.png");
+logo_image = Image("celestial-emblem.png");
 logo_sprite = Sprite(logo_image);
 logo_sprite.SetOpacity(0);
 
@@ -17,7 +17,7 @@ global.frame = 0;
 fun refresh_callback() {
     global.frame++;
 
-    fade = Math.Min(global.frame / 45.0, 1.0);
+    fade = Math.Min(global.frame / 20.0, 1.0);
 
     center_x = Window.GetWidth() / 2;
     center_y = Window.GetHeight() / 2;
@@ -27,7 +27,7 @@ fun refresh_callback() {
     logo_sprite.SetOpacity(fade);
 
     for (i = 0; i < 5; i++) {
-        phase = Math.Sin(global.frame * 0.12 - i * 0.8);
+        phase = Math.Sin(global.frame * 0.08 - i * 0.8);
 
         dots[i].SetX(center_x - 67 + i * 30);
         dots[i].SetY(center_y + 150);

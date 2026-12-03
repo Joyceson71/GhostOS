@@ -14,5 +14,5 @@ for src,dst in zip(paths,("usr/share/sddm/themes/ghostos/logo.png","usr/share/pl
     shutil.copyfile(root/src,a/dst)
 shutil.copyfile(brand/"logo.svg",a/"usr/share/pixmaps/ghostos.svg")
 shutil.copyfile(root/"config/fastfetch/ghostos.txt",a/"usr/share/ghostos/branding/logo.txt")
-runpy.run_path(str(root/"scripts/generate-grub-artwork.py"),run_name="__main__")
+runpy.run_path(str(root/"scripts/generate-celestial.py"),run_name="__main__")
 print("GhostOS brand assets generated; run sync-profile.py --apply.")

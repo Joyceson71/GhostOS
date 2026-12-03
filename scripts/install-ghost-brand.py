@@ -18,7 +18,10 @@ def files(repo):
         "usr/share/sddm/themes/ghostos/logo.png":brand/"sddm/ghostos/logo.png",
         "usr/share/plymouth/themes/ghostos/logo.png":brand/"plymouth/ghostos/logo.png",
     }
-    for name in ("background.png","theme.txt",*(f"{prefix}_{slice}.png" for prefix in ("panel","select","scroll_track","scroll_thumb") for slice in ("nw","n","ne","w","c","e","sw","s","se"))):
+    for component, names in (("sddm", ("Main.qml","celestial.png","celestial-emblem.png")), ("plymouth", ("ghostos.script","celestial-emblem.png"))):
+        for name in names:
+            result[f"usr/share/{component}/themes/ghostos/{name}"]=brand/component/"ghostos"/name
+    for name in ("background.png","theme.txt","celestial-emblem.png",*(f"{prefix}_{slice}.png" for prefix in ("panel","select","scroll_track","scroll_thumb") for slice in ("nw","n","ne","w","c","e","sw","s","se"))):
         result["usr/share/grub/themes/obsidian/"+name]=brand/"grub/obsidian"/name
     for name in ("index.theme",*("cursors/"+n for n in ("left_ptr","default","arrow","top_left_arrow"))):
         result["usr/share/icons/GhostOS/"+name]=brand/"cursors/GhostOS"/name

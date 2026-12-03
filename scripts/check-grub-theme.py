@@ -22,14 +22,18 @@ for prefix in ("scroll_track","scroll_thumb"):
         with Image.open(theme/f"{prefix}_{slice}.png") as img:
             assert img.mode=="RGBA" and img.size==(2,2)
             img.load()
-for f in ("GhostOS Regular 16","GhostOS Regular 20","GhostOS Regular 32"):
-    assert f.encode() in (theme/f"ghostos-{f.split()[-1]}.pf2").read_bytes()
-    assert f in text
+
+for size in (16, 20, 32):
+    data = (theme / f"ghostos-{size}.pf2").read_bytes()
+    offset = data.index(b"NAME")
+    length = int.from_bytes(data[offset+4:offset+8], "big")
+    name = data[offset+8:offset+8+length].rstrip(bytes([0]))
+    assert name.decode("ascii") in text
 blocks=[]
 for kind,body in re.findall(r"\+ (\w+)\s*\{([^}]+)\}",text):
     props=dict(re.findall(r'^\s*(\w+)\s*=\s*(.*?)\s*$',body,re.M))
     blocks.append((kind,props))
-assert [kind for kind,_ in blocks]==["label","label","boot_menu","label","progress_bar","label"]
+assert [kind for kind,_ in blocks]==["image","label","label","boot_menu","label","progress_bar","label"]
 def size(value,dimension):
     if "%" in value:
         percent,extra=value.split("%")
@@ -42,15 +46,15 @@ for w,h in ((640,480),(800,600),(1024,768),(1366,768),(1920,1080),(2560,1440)):
         assert 0<=x and x+ww<=w and 0<=y and y+hh<=h,(kind,w,h)
         assert y>=last,(kind,w,h)
         last=y+hh
-    menu=blocks[2][1]
+    menu=blocks[3][1]
     assert int(menu["item_height"])>2*2
-assert blocks[2][1]["menu_pixmap_style"]=='"panel_*.png"'
-assert blocks[2][1]["selected_item_pixmap_style"]=='"select_*.png"'
-assert blocks[2][1]["scrollbar"]=="true"
-assert blocks[2][1]["scrollbar_width"]=="8"
-assert blocks[2][1]["scrollbar_frame"]=='"scroll_track_*.png"'
-assert blocks[2][1]["scrollbar_thumb"]=='"scroll_thumb_*.png"'
-assert blocks[4][1]["id"]=='"__timeout__"'
+assert blocks[3][1]["menu_pixmap_style"]=='"panel_*.png"'
+assert blocks[3][1]["selected_item_pixmap_style"]=='"select_*.png"'
+assert blocks[3][1]["scrollbar"]=="true"
+assert blocks[3][1]["scrollbar_width"]=="8"
+assert blocks[3][1]["scrollbar_frame"]=='"scroll_track_*.png"'
+assert blocks[3][1]["scrollbar_thumb"]=='"scroll_thumb_*.png"'
+assert blocks[5][1]["id"]=='"__timeout__"'
 # Keep real boot entries separate from styling and avoid image-baked text.
 for target in (root/"iso/ghostos/grub/themes/obsidian",root/"iso/ghostos/airootfs/usr/share/grub/themes/obsidian"):
     for file in theme.iterdir():

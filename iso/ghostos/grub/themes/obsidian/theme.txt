@@ -1,40 +1,48 @@
-# GhostGRUB / Obsidian Aurora Lite. Fixed centered content fits 640x480 and larger.
+# GhostGRUB / Obsidian Eclipse. Fixed centered content fits 640x480 and larger.
 title-text: ""
 desktop-image: "background.png"
-desktop-color: "#090D19"
+desktop-color: "#050509"
 terminal-font: "GhostOS Regular 16"
 
-+ label {
-    left = 0
-    top = 50%-217
-    width = 100%
-    height = 44
-    align = "center"
-    text = "G H O S T O S"
-    font = "GhostOS Regular 32"
-    color = "#F4F0FF"
++ image {
+    left = 50%-34
+    top = 50%-230
+    width = 68
+    height = 68
+    file = "celestial-emblem.png"
 }
 
 + label {
     left = 0
-    top = 50%-170
+    top = 50%-157
+    width = 100%
+    height = 38
+    align = "center"
+    text = "GhostOS"
+    font = "GhostOS Regular 32"
+    color = "#E2E8F0"
+}
+
++ label {
+    left = 0
+    top = 50%-117
     width = 100%
     height = 24
     align = "center"
-    text = "O B S I D I A N   /   B O O T   M A N A G E R"
+    text = "OBSIDIAN ECLIPSE / BOOT MANAGER"
     font = "GhostOS Regular 16"
-    color = "#C3B2FF"
+    color = "#8B7AB8"
 }
 
 + boot_menu {
     left = 50%-300
-    top = 50%-132
+    top = 50%-90
     width = 600
-    height = 270
+    height = 220
     menu_pixmap_style = "panel_*.png"
     item_font = "GhostOS Regular 20"
     selected_item_font = "GhostOS Regular 20"
-    item_color = "#D0D9EB"
+    item_color = "#B8B8C5"
     selected_item_color = "#FFFFFF"
     item_height = 30
     item_padding = 5
@@ -58,7 +66,7 @@ terminal-font: "GhostOS Regular 16"
     align = "center"
     text = "Automatic boot in %d seconds"
     font = "GhostOS Regular 16"
-    color = "#9FE0E8"
+    color = "#A5A1B5"
 }
 
 + progress_bar {
@@ -67,9 +75,9 @@ terminal-font: "GhostOS Regular 16"
     top = 50%+176
     width = 600
     height = 6
-    fg_color = "#A78BFA"
-    bg_color = "#252C42"
-    border_color = "#252C42"
+    fg_color = "#8B7AB8"
+    bg_color = "#191820"
+    border_color = "#191820"
     text = ""
 }
 
@@ -81,5 +89,5 @@ terminal-font: "GhostOS Regular 16"
     align = "center"
     text = "ARROWS Select   ENTER Boot   E Edit   C Console"
     font = "GhostOS Regular 16"
-    color = "#B4BFD5"
+    color = "#858391"
 }
