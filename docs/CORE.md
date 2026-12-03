@@ -43,7 +43,7 @@ Swap is absent, so activate and test the existing ZRAM policy separately.
 
 ## Core package and updates
 
-ghostctl 0.3.0-1 is included in the staged update repository alongside
+ghostctl 0.4.0-1 is included in the staged update repository alongside
 ghostos-memory and ghostos-desktop. Its update command delegates to
 GhostUpdate's confirmed full-upgrade workflow. It does not refresh the
 package database or perform partial upgrades on its own.
@@ -68,3 +68,7 @@ See [GHOSTKERNEL.md](GHOSTKERNEL.md) for the pinned experimental kernel profile,
 ## Filesystem diagnostics
 
 Use ghostctl fs health, json, inventory and verify. See [GHOSTFS.md](GHOSTFS.md) for safe usage and recovery limitations.
+
+## Security
+
+See [GHOSTSECURITY.md](GHOSTSECURITY.md). Use ghostctl security audit, json or packages for non-mutating diagnostics.

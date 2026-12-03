@@ -1,0 +1,119 @@
+#!/bin/bash
+# Read-only local security audit. Never changes sysctl, firewall or packages.
+exec /usr/bin/python -I - "$@" <<'PYTHON'
+import argparse
+import json
+import os
+import stat
+import subprocess
+from pathlib import Path
+
+POLICY={
+    "kernel.randomize_va_space":(2,),
+    "kernel.kptr_restrict":(1,2),
+    "kernel.dmesg_restrict":(1,),
+    "kernel.yama.ptrace_scope":(1,2,3),
+    "kernel.unprivileged_bpf_disabled":(1,2),
+    "fs.protected_hardlinks":(1,),
+    "fs.protected_symlinks":(1,),
+    "fs.protected_fifos":(1,2),
+    "fs.protected_regular":(1,2),
+}
+SERVICES=("nftables.service","firewalld.service","ufw.service","sshd.service")
+PERMISSIONS={"/etc/shadow":0o640,"/etc/sudoers":0o440,"/etc/sudoers.d":0o750,"/etc/pacman.conf":0o644}
+PACKAGES=("linux","systemd","pacman","ghostctl")
+
+def cmd(*args):
+    try:
+        r=subprocess.run(args,capture_output=True,text=True,timeout=30,env=dict(os.environ,LC_ALL="C"))
+        return {"exit":r.returncode,"output":r.stdout.strip(),"error":r.stderr.strip()}
+    except (OSError,subprocess.TimeoutExpired) as exc:
+        return {"exit":None,"output":"","error":str(exc)}
+
+def kernel_checks(root=Path("/proc/sys")):
+    results={}
+    for key,allowed in POLICY.items():
+        try:
+            value=int((root/key.replace(".","/")).read_text().strip())
+        except (OSError,ValueError):
+            value=None
+        results[key]={"value":value,"accepted":list(allowed),
+                      "status":"UNKNOWN" if value is None else "PASS" if value in allowed else "REVIEW"}
+    return results
+
+def permission_check(path,maximum):
+    try:
+        s=path.lstat()
+    except OSError:
+        return {"status":"UNKNOWN"}
+    mode=stat.S_IMODE(s.st_mode)
+    expected_type=stat.S_ISDIR(s.st_mode) if path.name=="sudoers.d" else stat.S_ISREG(s.st_mode)
+    return {"mode":oct(mode),"uid":s.st_uid,
+            "status":"PASS" if expected_type and s.st_uid==0 and not mode & ~maximum else "REVIEW"}
+
+def signature_check(result):
+    if result["exit"]!=0 or not result["output"]:
+        return "UNKNOWN"
+    tokens=set(result["output"].split())
+    if {"PackageRequired","PackageTrustedOnly"}<=tokens and not tokens.intersection({"PackageNever","PackageOptional","PackageTrustAll"}):
+        return "PASS"
+    return "REVIEW"
+
+def collect():
+    repositories=cmd("pacman-conf","--repo-list")
+    signatures={}
+    global_policy=cmd("pacman-conf","SigLevel")
+    if repositories["exit"]==0:
+        for repo in repositories["output"].splitlines():
+            result=cmd("pacman-conf","--repo",repo,"SigLevel")
+            inherited=result["exit"]==0 and not result["output"]
+            effective=global_policy if inherited else result
+            # Explicit repository overrides may be partial; do not infer missing tokens.
+            status=signature_check(effective)
+            if not inherited and status=="REVIEW" and not set(result["output"].split()).intersection({"PackageNever","PackageOptional","PackageTrustAll"}):
+                status="UNKNOWN"
+            signatures[repo]={"status":status,"policy":effective["output"],"inherited":inherited}
+    return {
+        "kernel":kernel_checks(),
+        "permissions":{p:permission_check(Path(p),m) for p,m in PERMISSIONS.items()},
+        "services":{s:cmd("systemctl","show",s,"-p","LoadState","-p","ActiveState","-p","UnitFileState") for s in SERVICES},
+        "signatures":signatures,
+        "repository_query_ok":repositories["exit"]==0,
+        "listeners":cmd("ss","-lntu"),
+    }
+
+def display(report):
+    for name in ("kernel","permissions","signatures"):
+        print("\n=== "+name.capitalize()+" ===")
+        for key,value in report[name].items():
+            print("["+value["status"]+"]",key,json.dumps({k:v for k,v in value.items() if k!="status"}))
+    if not report["repository_query_ok"] or not report["signatures"]:
+        print("[UNKNOWN] Repository signature policy unavailable")
+    print("\n=== Firewall and SSH services ===")
+    for key,value in report["services"].items():
+        print(key, value["output"].replace("\n","; ") or "unavailable")
+    print("Service state does not establish the effective packet-filter rules.")
+    print("\n=== Local listening sockets ===")
+    print(report["listeners"]["output"] or "Unavailable or empty")
+    print("\nRead-only audit. PASS indicates the selected check only, not complete system security.")
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("action",nargs="?",default="audit",choices=("audit","json","packages"))
+    args=p.parse_args()
+    if args.action=="packages":
+        failed=False
+        for package in PACKAGES:
+            result=cmd("pacman","-Qk",package)
+            print(package+":",result["output"] or result["error"] or "unavailable")
+            failed |= result["exit"]!=0
+        print("Pacman -Qk checks file presence, not cryptographic content integrity.")
+        raise SystemExit(1 if failed else 0)
+    report=collect()
+    if args.action=="json":
+        print(json.dumps(report,indent=2))
+    else:
+        display(report)
+if __name__=="__main__":
+    main()
+PYTHON

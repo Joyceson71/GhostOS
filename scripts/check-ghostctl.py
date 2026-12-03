@@ -30,7 +30,7 @@ esac
     env=dict(os.environ, PATH=str(bindir)+":"+os.environ["PATH"],GHOST_TEST_LOG=str(log))
     def run(*args):
         return subprocess.check_output(["bash",str(tool),*args],env=env,text=True)
-    assert "Ghostctl v0.3.0" in run("version")
+    assert "Ghostctl v0.4.0" in run("version")
     assert "Core Management" in run("help")
     report=run("boot")
     assert "unit-15" in report and "unit-16" not in report
