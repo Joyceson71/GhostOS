@@ -202,6 +202,7 @@ check "GhostInitramfs profile fixtures" python scripts/check-ghost-initramfs.py
 check "GhostFS recovery inventory fixtures" python scripts/check-ghost-fs.py
 check "GhostSecurity policy fixtures" python scripts/check-ghost-security.py
 check "GhostBoot recovery audit fixtures" python scripts/check-ghost-boot.py
+check "Obsidian Aurora GRUB assets and layout" python scripts/check-grub-theme.py
 
 # 9. SIGNING KEY VALIDATION
 

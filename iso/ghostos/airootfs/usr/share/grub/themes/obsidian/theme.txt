@@ -1,43 +1,44 @@
-# GhostGRUB Obsidian: resolution-independent layout, compact nine-slice selection.
+# GhostGRUB / Obsidian Aurora. Fixed centered content fits 640x480 and larger.
 title-text: ""
 desktop-image: "background.png"
-desktop-color: "#0B1220"
+desktop-color: "#090D19"
 terminal-font: "GhostOS Regular 16"
 
 + label {
     left = 0
-    top = 50%-216
+    top = 50%-217
     width = 100%
-    height = 42
+    height = 44
     align = "center"
     text = "G H O S T O S"
     font = "GhostOS Regular 32"
-    color = "#F1F5F9"
+    color = "#F4F0FF"
 }
 
 + label {
     left = 0
-    top = 50%-168
+    top = 50%-170
     width = 100%
     height = 24
     align = "center"
-    text = "O B S I D I A N   /   G H O S T G R U B"
+    text = "O B S I D I A N   /   B O O T   M A N A G E R"
     font = "GhostOS Regular 16"
-    color = "#66D9E8"
+    color = "#C3B2FF"
 }
 
 + boot_menu {
-    left = 50%-270
-    top = 50%-130
-    width = 540
-    height = 286
+    left = 50%-280
+    top = 50%-132
+    width = 560
+    height = 270
+    menu_pixmap_style = "panel_*.png"
     item_font = "GhostOS Regular 20"
     selected_item_font = "GhostOS Regular 20"
-    item_color = "#C4D1E0"
+    item_color = "#D0D9EB"
     selected_item_color = "#FFFFFF"
-    item_height = 28
+    item_height = 30
     item_padding = 5
-    item_spacing = 5
+    item_spacing = 4
     icon_width = 0
     icon_height = 0
     item_icon_space = 0
@@ -48,22 +49,34 @@ terminal-font: "GhostOS Regular 16"
 + label {
     id = "__timeout__"
     left = 0
-    top = 50%+160
+    top = 50%+145
     width = 100%
     height = 24
     align = "center"
-    text = "Booting in %d seconds"
+    text = "Automatic boot in %d seconds"
     font = "GhostOS Regular 16"
-    color = "#66D9E8"
+    color = "#9FE0E8"
+}
+
++ progress_bar {
+    id = "__timeout__"
+    left = 50%-280
+    top = 50%+176
+    width = 560
+    height = 4
+    fg_color = "#A78BFA"
+    bg_color = "#252C42"
+    border_color = "#252C42"
+    text = ""
 }
 
 + label {
     left = 0
-    top = 50%+196
+    top = 50%+194
     width = 100%
-    height = 22
+    height = 24
     align = "center"
     text = "ARROWS  Select    ENTER  Boot    E  Edit    C  Console"
     font = "GhostOS Regular 16"
-    color = "#9BAEC5"
+    color = "#B4BFD5"
 }

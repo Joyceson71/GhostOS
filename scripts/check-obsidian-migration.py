@@ -29,6 +29,7 @@ def run_case(failure):
             "boot/grub/grub.cfg": "original grub\n",
             "boot/vmlinuz-linux": "kernel\n",
             "usr/share/grub/themes/obsidian/theme.txt": "original theme\n",
+            "usr/share/grub/themes/obsidian/background.png": "original background\n",
             "usr/local/bin/ghostos-session": "original session\n",
             "usr/local/bin/ghost-hyde-session": "original hyde\n",
             "usr/share/ghostos/hyde-profile/config": "original profile\n",
@@ -63,6 +64,7 @@ def run_case(failure):
             assert "restored original files" in result.stderr, result.stderr
             for name, contents in originals.items():
                 assert (system / name).read_text() == contents, name
+            assert not (system / "usr/share/grub/themes/obsidian/panel_c.png").exists()
             assert dangling.is_symlink() and os.readlink(dangling) == "missing-target"
             for name in ("usr/local/bin/ghost-health", "usr/local/bin/ghost-control",
                          "usr/local/bin/ghost-theme", "usr/local/bin/ghost-shell", "usr/local/bin/ghost-wallpaper", "usr/local/bin/ghost-fetch", "usr/local/bin/ghost-render-wallpaper", "usr/local/bin/ghost-palette", "usr/local/bin/ghost-wallpaper-cache",
@@ -70,6 +72,8 @@ def run_case(failure):
                 assert not (system / name).exists(), name
         else:
             assert "OBSIDIAN_SYSTEM_UPDATE_OK" in result.stdout
+            for asset in (repo / "branding/grub/obsidian").glob("*.png"):
+                assert (system / "usr/share/grub/themes/obsidian" / asset.name).read_bytes() == asset.read_bytes()
             assert "GRUB_TIMEOUT=8" in (system / "etc/default/grub").read_text()
             assert "GRUB_TIMEOUT_STYLE=menu" in (system / "etc/default/grub").read_text()
             assert "GRUB_DISABLE_BOOTNEXT=true" in (system / "etc/default/grub").read_text()

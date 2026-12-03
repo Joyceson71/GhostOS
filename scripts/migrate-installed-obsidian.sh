@@ -25,6 +25,15 @@ paths=(/etc/default/grub /boot/grub/grub.cfg /usr/share/grub/themes/obsidian/the
        /usr/local/bin/ghost-hyde-session
        /usr/local/bin/ghost-hyde-return /usr/share/wayland-sessions/ghostos-hyde.desktop
        /usr/share/ghostos/hyde-profile)
+# The theme uses additional styled-box assets. Back up each touched file.
+theme_assets=(background.png)
+for slice in nw n ne w c e sw s se; do
+    theme_assets+=("select_$slice.png" "panel_$slice.png")
+done
+for asset in "${theme_assets[@]}"; do
+    test -s "$repo/branding/grub/obsidian/$asset"
+    paths+=("/usr/share/grub/themes/obsidian/$asset")
+done
 for p in "${paths[@]}"; do
     if [[ "$p" != /usr/share/ghostos/hyde-profile && -d "$p" && ! -L "$p" ]]; then
         echo "Expected a file at $p" >&2; exit 1
@@ -82,6 +91,10 @@ trap 'exit 143' TERM
 touched+=(/etc/default/grub)
 sed -E -i '/^GRUB_TIMEOUT=/d; /^GRUB_TIMEOUT_STYLE=/d; /^GRUB_DISABLE_BOOTNEXT=/d; /^GRUB_DISABLE_RECOVERY=/d; /^(export )?GRUB_CMDLINE_LINUX_RECOVERY=/d' /etc/default/grub
 printf '\nGRUB_TIMEOUT=8\nGRUB_TIMEOUT_STYLE=menu\nGRUB_DISABLE_BOOTNEXT=true\nGRUB_DISABLE_RECOVERY=false\nexport GRUB_CMDLINE_LINUX_RECOVERY="systemd.unit=multi-user.target"\n' >> /etc/default/grub
+for asset in "${theme_assets[@]}"; do
+    touched+=("/usr/share/grub/themes/obsidian/$asset")
+    install -m 0644 "$repo/branding/grub/obsidian/$asset" "/usr/share/grub/themes/obsidian/$asset"
+done
 touched+=(/usr/share/grub/themes/obsidian/theme.txt)
 install -m 0644 "$repo/branding/grub/obsidian/theme.txt" /usr/share/grub/themes/obsidian/theme.txt
 grub-mkconfig -o "$candidate"
