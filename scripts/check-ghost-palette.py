@@ -36,6 +36,29 @@ with tempfile.TemporaryDirectory() as tmp:
     assert colors[0]!=colors[1]
     subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),"reset"],check=True)
     assert not (config/"ghostos/wallpaper-palette.json").exists()
+    # Exercise the display-sized cache against a fake monitor, not the live session.
+    bin_dir=base/"monitor-bin"
+    bin_dir.mkdir()
+    monitor=bin_dir/"hyprctl"
+    monitor.write_text('#!/bin/bash\nprintf "%s\\n" "$MONITORS"\n')
+    monitor.chmod(0o755)
+    large=base/"large.png"
+    Image.new("RGB",(2400,1600),(30,80,180)).save(large)
+    m={"width":800,"height":600,"transform":0,"disabled":False}
+    cache_env=dict(os.environ,PATH=str(bin_dir)+":"+os.environ["PATH"],
+                   XDG_CACHE_HOME=str(base/"cache"),HYPRLAND_INSTANCE_SIGNATURE="fixture",MONITORS=json.dumps([m]))
+    def cached(**overrides):
+        return Path(subprocess.check_output([str(root/"tools/ghost-wallpaper-cache"),str(large)],
+                        env=dict(cache_env,**overrides),text=True).strip())
+    first=cached()
+    assert first!=large and first.is_file()
+    with Image.open(first) as im:
+        assert im.size==(800,600)
+    stamp=first.stat().st_mtime_ns
+    assert cached()==first and first.stat().st_mtime_ns==stamp
+    assert cached(MONITORS=json.dumps([m,m]))==large
+    assert cached(HYPRLAND_INSTANCE_SIGNATURE="")==large
+    assert cached(MONITORS=json.dumps([dict(m,transform=1)]))!=first
     # Fake awww to verify no restart on an existing daemon and ordering.
     bin_dir=base/"bin"
     bin_dir.mkdir()
@@ -49,6 +72,8 @@ with tempfile.TemporaryDirectory() as tmp:
         p.write_text(body)
         p.chmod(0o755)
     env=dict(os.environ,PATH=str(bin_dir)+":"+os.environ["PATH"],WAYLAND_DISPLAY="fixture",XDG_RUNTIME_DIR=tmp,EVENTS=str(log),READY=str(base/"ready"))
+    env.pop("HYPRLAND_INSTANCE_SIGNATURE",None)
+    env["XDG_CONFIG_HOME"]=str(config)
     render=[str(root/"tools/ghost-render-wallpaper"),str(img)]
     subprocess.run(render,env=env,check=True)
     lines=log.read_text().splitlines()
@@ -58,7 +83,11 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(render,env=env,check=True)
     lines=log.read_text().splitlines()
     assert "daemon" not in lines
-    assert any("--transition-type fade" in s and "--transition-duration 0.85" in s for s in lines)
+    assert any("--transition-type wipe" in s and "--transition-angle 35" in s and "--transition-fps 45" in s for s in lines)
+    (config/"ghostos/performance-mode").write_text("lightweight\n")
+    log.write_text("")
+    subprocess.run(render,env=env,check=True)
+    assert "--transition-fps 30" in log.read_text()
     log.write_text("")
     result=subprocess.run(render,env=dict(env,FAIL_IMG="1"))
     assert result.returncode!=0 and "retire" not in log.read_text()

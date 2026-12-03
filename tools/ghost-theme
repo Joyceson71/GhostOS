@@ -120,7 +120,11 @@ fi
 if (( AUTO )); then
     # Explicit image path is accepted only for isolated preparation tests.
     if (( PREPARE )); then WALL="${2:?Image required for auto preparation}"; fi
-    palette=$("$HELPER/ghost-palette" "$WALL")
+    sample="$WALL"
+    if (( ! PREPARE )); then
+        sample=$("$HELPER/ghost-wallpaper-cache" "$WALL") || sample="$WALL"
+    fi
+    palette=$("$HELPER/ghost-palette" "$sample")
 else
     palette=$(jq -c --arg t "$theme" '.[$t]' "$FILE")
 fi

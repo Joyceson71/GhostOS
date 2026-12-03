@@ -18,10 +18,17 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
         done
         (( ready )) || { echo "Wallpaper daemon failed; see $log" >&2; exit 1; }
     fi
-    effect=fade
+    effect=wipe
+    fps=45
+    config="${XDG_CONFIG_HOME:-$HOME/.config}"
+    if [[ -r "$config/ghostos/performance-mode" && "$(cat "$config/ghostos/performance-mode")" == lightweight ]]; then
+        fps=30
+    fi
+    helper="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+    display_wall=$("$helper/ghost-wallpaper-cache" "$wall") || display_wall="$wall"
     # First handover is immediate; subsequent changes crossfade in place.
     (( fresh == 0 )) || effect=none
-    awww img --resize crop --transition-type "$effect" --transition-duration 0.85 --transition-fps 60 "$wall"
+    awww img --resize crop --filter Bilinear --transition-type "$effect" --transition-angle 35 --transition-duration 0.8 --transition-fps "$fps" --transition-bezier .25,.1,.25,1 "$display_wall"
     pkill -x -u "$uid" swaybg || true
     pkill -x -u "$uid" hyprpaper || true
     exit 0

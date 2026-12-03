@@ -55,6 +55,7 @@ for tool in \
     ghost-fetch \
     ghost-render-wallpaper \
     ghost-palette \
+    ghost-wallpaper-cache \
     ghost-install \
     ghost-update \
     ghost-backup \

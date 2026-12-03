@@ -21,7 +21,7 @@ chmod 700 "$backup"
 paths=(/etc/default/grub /boot/grub/grub.cfg /usr/share/grub/themes/obsidian/theme.txt
        /usr/local/bin/ghostos-session /usr/local/bin/ghost-health
        /usr/local/bin/ghost-control /usr/local/bin/ghost-theme /usr/local/bin/ghost-shell
-       /usr/local/bin/ghost-wallpaper /usr/local/bin/ghost-fetch /usr/local/bin/ghost-render-wallpaper /usr/local/bin/ghost-palette /usr/share/applications/ghostos-control.desktop
+       /usr/local/bin/ghost-wallpaper /usr/local/bin/ghost-fetch /usr/local/bin/ghost-render-wallpaper /usr/local/bin/ghost-palette /usr/local/bin/ghost-wallpaper-cache /usr/share/applications/ghostos-control.desktop
        /usr/local/bin/ghost-hyde-session
        /usr/local/bin/ghost-hyde-return /usr/share/wayland-sessions/ghostos-hyde.desktop
        /usr/share/ghostos/hyde-profile)
@@ -31,7 +31,7 @@ for p in "${paths[@]}"; do
     fi
     if [[ -e "$p" || -L "$p" ]]; then cp -a --parents "$p" "$backup"; fi
 done
-for name in ghostos-session ghost-health ghost-control ghost-theme ghost-shell ghost-wallpaper ghost-fetch ghost-render-wallpaper ghost-palette; do
+for name in ghostos-session ghost-health ghost-control ghost-theme ghost-shell ghost-wallpaper ghost-fetch ghost-render-wallpaper ghost-palette ghost-wallpaper-cache; do
     bash -n "$a/usr/local/bin/$name"
 done
 test -s "$a/usr/share/applications/ghostos-control.desktop"
@@ -88,7 +88,7 @@ grub-mkconfig -o "$candidate"
 grub-script-check "$candidate"
 grep -Eq '^[[:space:]]*linux[[:space:]].*vmlinuz-linux.*root=' "$candidate"
 grep -q 'systemd.unit=multi-user.target' "$candidate"
-for name in ghostos-session ghost-health ghost-control ghost-theme ghost-shell ghost-wallpaper ghost-fetch ghost-render-wallpaper ghost-palette; do
+for name in ghostos-session ghost-health ghost-control ghost-theme ghost-shell ghost-wallpaper ghost-fetch ghost-render-wallpaper ghost-palette ghost-wallpaper-cache; do
     touched+=("/usr/local/bin/$name")
     install -m 0755 "$a/usr/local/bin/$name" "/usr/local/bin/$name"
 done
