@@ -51,6 +51,7 @@ window#waybar {
 #cpu,
 #memory,
 #network,
+#bluetooth,
 #pulseaudio,
 #battery {
     padding: 0 10px;
@@ -99,6 +100,7 @@ window#waybar {
 #cpu,
 #memory,
 #network,
+#bluetooth,
 #pulseaudio,
 #battery {
     color: #66D9E8;

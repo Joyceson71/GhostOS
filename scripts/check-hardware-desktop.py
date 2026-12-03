@@ -23,7 +23,11 @@ assert "tray" in bar["modules-right"]
 assert "nmtui" in bar["network"]["on-click"]
 assert bar["pulseaudio"]["on-click"]=="pavucontrol"
 hypr=(root/"config/hypr/hyprland.lua").read_text()
-assert "nm-applet --indicator" in hypr and "blueman-applet" in hypr
+assert "nm-applet --indicator" not in hypr and "blueman-applet" not in hypr
+assert "dbus-update-activation-environment" in hypr
+assert "bluetooth" in bar["modules-right"] and bar["bluetooth"]["on-click"]=="blueman-manager"
+assert bar["network"]["on-click-right"]=="nm-connection-editor"
+assert "blueman-manager" in hypr
 assert 'ghost-shell menu' in hypr
 shell=(root/"tools/ghost-shell").read_text()
 assert "caelestia" not in shell and "flock -n 9" in shell and "Recovering with Waybar" in shell

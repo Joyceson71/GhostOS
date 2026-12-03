@@ -252,6 +252,7 @@ window#waybar {
 #cpu,
 #memory,
 #network,
+#bluetooth,
 #pulseaudio,
 #battery {
     color: $ACCENT;
