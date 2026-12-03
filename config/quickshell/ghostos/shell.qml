@@ -29,7 +29,7 @@ ShellRoot {
             "bash", "-c",
             "d=${XDG_CONFIG_HOME:-$HOME/.config}/ghostos; " +
             "t=$(cat \"$d/active-theme\" 2>/dev/null || echo obsidian); " +
-            "jq -c --arg t \"$t\" '.[$t]' \"$d/themes.json\""
+            "if [ -s \"$d/wallpaper-palette.json\" ]; then cat \"$d/wallpaper-palette.json\"; else jq -c --arg t \"$t\" '.[$t]' \"$d/themes.json\"; fi"
         ]
 
         stdout: StdioCollector {

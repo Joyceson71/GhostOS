@@ -63,19 +63,9 @@ resolve() {
     has_wallpaper "$name" || return 1
     printf '%s\n' "$dir/$name"
 }
+helper="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 apply_wall() {
-    local wall="$1"
-    if [[ -z "${WAYLAND_DISPLAY:-}" || -z "${XDG_RUNTIME_DIR:-}" ]]; then
-        echo "Wallpaper saved; apply it inside the Wayland session."
-        return 0
-    fi
-    command -v swaybg >/dev/null
-    pkill -x -u "$(id -u)" hyprpaper || true
-    pkill -x -u "$(id -u)" swaybg || true
-    nohup swaybg -m fill -i "$wall" 9>&- >"$XDG_RUNTIME_DIR/ghost-wallpaper.log" 2>&1 </dev/null &
-    local pid=$!
-    sleep .4
-    kill -0 "$pid" 2>/dev/null || { echo "Wallpaper renderer failed." >&2; return 1; }
+    "$helper/ghost-render-wallpaper" "$1"
 }
 select_wall() {
     local name="$1" tmp
@@ -85,8 +75,16 @@ select_wall() {
     flock -x 9
     tmp=$(mktemp "$config/.wallpaper.XXXXXXXX")
     printf '%s\n' "$name" > "$tmp"
+    if ! apply_wall "$dir/$name"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
     mv -fT -- "$tmp" "$pref"
-    apply_wall "$dir/$name"
+    # Release the shared lock before the theme engine takes it.
+    exec 9>&-
+    if [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
+        "$helper/ghost-theme" auto
+    fi
     echo "Wallpaper: $name"
 }
 case "${1:-menu}" in
@@ -134,7 +132,7 @@ case "${1:-menu}" in
         fi ;;
     reset)
         rm -f -- "$pref"
-        ghost-theme wallpaper ;;
+        "$helper/ghost-theme" "$(cat "$config/active-theme" 2>/dev/null || echo obsidian)" ;;
     *) echo 'Usage: ghost-wallpaper import-hyde|list|menu|random|set NAME|reset|resolve' >&2; exit 2 ;;
 esac
 

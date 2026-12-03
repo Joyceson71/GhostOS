@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Keep the current wallpaper alive until its replacement is ready.
+set -euo pipefail
+wall="${1:?Wallpaper path required}"
+[[ -s "$wall" ]] || { echo "Missing wallpaper: $wall" >&2; exit 1; }
+[[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]] || exit 0
+log="$XDG_RUNTIME_DIR/ghost-wallpaper.log"
+uid=$(id -u)
+if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
+    fresh=0
+    if ! awww query >/dev/null 2>&1; then
+        nohup awww-daemon 9>&- >"$log" 2>&1 </dev/null &
+        fresh=1
+        ready=0
+        for _ in {1..40}; do
+            if awww query >/dev/null 2>&1; then ready=1; break; fi
+            sleep .1
+        done
+        (( ready )) || { echo "Wallpaper daemon failed; see $log" >&2; exit 1; }
+    fi
+    effect=fade
+    # First handover is immediate; subsequent changes crossfade in place.
+    (( fresh == 0 )) || effect=none
+    awww img --resize crop --transition-type "$effect" --transition-duration 0.85 --transition-fps 60 "$wall"
+    pkill -x -u "$uid" swaybg || true
+    pkill -x -u "$uid" hyprpaper || true
+    exit 0
+fi
+# Static fallback: map the replacement before retiring earlier wallpaper layers.
+command -v swaybg >/dev/null || { echo "swaybg is required." >&2; exit 1; }
+mapfile -t old < <(pgrep -x -u "$uid" swaybg || true)
+nohup swaybg -m fill -i "$wall" 9>&- >"$log" 2>&1 </dev/null &
+pid=$!
+sleep .8
+kill -0 "$pid" 2>/dev/null || { echo "Wallpaper renderer failed; see $log" >&2; exit 1; }
+for previous in "${old[@]}"; do
+    [[ "$previous" == "$pid" ]] || kill "$previous" 2>/dev/null || true
+done
+pkill -x -u "$uid" hyprpaper || true

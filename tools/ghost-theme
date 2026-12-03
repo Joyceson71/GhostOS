@@ -19,6 +19,9 @@ fi
 DIR="$CONFIG/ghostos"
 FILE="$DIR/themes.json"
 ACTIVE="$DIR/active-theme"
+PALETTE="$DIR/wallpaper-palette.json"
+HELPER="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+AUTO=0
 
 mkdir -p "$DIR"
 # Serialize theme writes and refreshes across keybindings.
@@ -76,6 +79,10 @@ case "${1:-menu}" in
         theme=$(printf '%s\n' "${themes[@]}" | shuf -n 1)
         ;;
 
+    auto)
+        AUTO=1
+        theme="$current"
+        ;;
     wallpaper)
         theme="$current"
         ;;
@@ -96,36 +103,31 @@ if ! jq -e --arg t "$theme" 'has($t)' "$FILE" >/dev/null; then
     exit 1
 fi
 
-BG=$(jq -r --arg t "$theme" '.[$t].background' "$FILE")
-SURFACE=$(jq -r --arg t "$theme" '.[$t].surface' "$FILE")
-ACCENT=$(jq -r --arg t "$theme" '.[$t].accent' "$FILE")
-FG=$(jq -r --arg t "$theme" '.[$t].foreground' "$FILE")
-
-for color in "$BG" "$SURFACE" "$ACCENT" "$FG"; do
-    [[ "$color" =~ ^#[0-9a-fA-F]{6}$ ]] || { echo "Invalid theme color"; exit 1; }
-done
 WALL="/usr/share/backgrounds/ghostos/themes/$theme.png"
-if [[ "$PREPARE" == 0 ]] && command -v ghost-wallpaper >/dev/null; then
-    WALL=$(ghost-wallpaper resolve) || WALL="/usr/share/backgrounds/ghostos/themes/$theme.png"
+if [[ "$PREPARE" == 0 ]]; then
+    WALL=$("$HELPER/ghost-wallpaper" resolve) || WALL="/usr/share/backgrounds/ghostos/themes/$theme.png"
 fi
 if [[ "$PREPARE" == 0 && ! -s "$WALL" ]]; then
     echo "Missing theme wallpaper: $WALL" >&2; exit 1
 fi
-# Use a shared-memory wallpaper renderer instead of requiring a GPU swapchain.
 refresh_wallpaper() {
-    command -v swaybg >/dev/null || { echo "swaybg is required" >&2; return 1; }
-    # All wallpaper processes are confined to this GhostOS desktop user.
-    pkill -x -u "$(id -u)" hyprpaper || true
-    pkill -x -u "$(id -u)" swaybg || true
-    nohup swaybg -m fill -i "$WALL" 9>&- >"${XDG_RUNTIME_DIR:?}/ghost-wallpaper.log" 2>&1 </dev/null &
-    local pid=$!
-    sleep 0.4
-    kill -0 "$pid" 2>/dev/null || { echo "Wallpaper renderer failed; see $XDG_RUNTIME_DIR/ghost-wallpaper.log" >&2; return 1; }
+    "$HELPER/ghost-render-wallpaper" "$WALL"
 }
 if [[ "$PREPARE" == 0 && "${1:-}" == wallpaper ]]; then
     refresh_wallpaper
     exit
 fi
+if (( AUTO )); then
+    # Explicit image path is accepted only for isolated preparation tests.
+    if (( PREPARE )); then WALL="${2:?Image required for auto preparation}"; fi
+    palette=$("$HELPER/ghost-palette" "$WALL")
+else
+    palette=$(jq -c --arg t "$theme" '.[$t]' "$FILE")
+fi
+read -r BG SURFACE ACCENT FG < <(jq -r '[.background,.surface,.accent,.foreground]|join(" ")' <<<"$palette")
+for color in "$BG" "$SURFACE" "$ACCENT" "$FG"; do
+    [[ "$color" =~ ^#[0-9a-fA-F]{6}$ ]] || { echo "Invalid theme color" >&2; exit 1; }
+done
 # Choose readable selected text and ANSI colors for light/dark themes.
 read -r SELECT RED GREEN YELLOW BLUE MAGENTA CYAN < <(python - "$BG" "$ACCENT" <<'COLORS'
 import sys
@@ -369,7 +371,14 @@ wallpaper {
 splash = false
 PAPER
 
-printf '%s\n' "$theme" > "$ACTIVE"
+if (( AUTO )); then
+    tmp=$(mktemp "$DIR/.palette.XXXXXXXX")
+    printf '%s\n' "$palette" > "$tmp"
+    mv -fT -- "$tmp" "$PALETTE"
+else
+    rm -f -- "$PALETTE"
+    printf '%s\n' "$theme" > "$ACTIVE"
+fi
 
 if [[ "$PREPARE" == 1 ]]; then
     echo "[OK] Default theme prepared: $theme"
@@ -388,8 +397,10 @@ if pgrep -x -u "$(id -u)" dunst >/dev/null; then
     nohup dunst 9>&- >/dev/null 2>&1 </dev/null &
 fi
 
-refresh_wallpaper
-
-notify-send "GhostTheme" "Activated: $theme" || true
-
-echo "[OK] Active theme: $theme"
+if (( AUTO )); then
+    echo "[OK] Wallpaper palette applied"
+else
+    refresh_wallpaper
+    notify-send "GhostTheme" "Activated: $theme" || true
+    echo "[OK] Active theme: $theme"
+fi
