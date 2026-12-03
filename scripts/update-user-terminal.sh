@@ -17,11 +17,12 @@ updates = {
     config / "fastfetch/config.jsonc": (root / "config/fastfetch/config.jsonc").read_text(),
     config / "ghostos/terminal.bash": (root / "config/ghostos/terminal.bash").read_text(),
     home / ".local/bin/ghost-fetch": (root / "tools/ghost-fetch").read_text(),
+    home / ".local/bin/ghost-wallpaper-cache": (root / "tools/ghost-wallpaper-cache").read_text(),
 }
 kitty = config / "kitty/kitty.conf"
 text = kitty.read_text() if kitty.exists() else (root / "config/kitty/kitty.conf").read_text()
-for name, value in {"background_opacity":"0.92", "window_padding_width":"14", "cursor_blink_interval":"0",
-                    "scrollback_lines":"10000", "tab_bar_style":"powerline", "tab_bar_edge":"bottom"}.items():
+for name, value in {"background_opacity":"1.0", "window_padding_width":"14", "cursor_blink_interval":"0",
+                    "scrollback_lines":"3000", "tab_bar_style":"powerline", "tab_bar_edge":"bottom"}.items():
     pattern = re.compile(r"^\s*" + re.escape(name) + r"\s+[^\n]*$", re.M)
     text = pattern.sub("", text).rstrip() + "\n" + name + " " + value + "\n"
 updates[kitty] = text
@@ -44,7 +45,7 @@ for i, (p, text) in enumerate(updates.items()):
     with tempfile.NamedTemporaryFile(mode="w", dir=p.parent, delete=False) as f:
         f.write(text)
         tmp = Path(f.name)
-    tmp.chmod(0o755 if p.name == "ghost-fetch" else (p.stat().st_mode & 0o777 if p.exists() else 0o644))
+    tmp.chmod(0o755 if p.name in ("ghost-fetch", "ghost-wallpaper-cache") else (p.stat().st_mode & 0o777 if p.exists() else 0o644))
     tmp.replace(p)
 (backup / "paths.txt").write_text("\n".join(f"{i}: {p}" for i,p in enumerate(updates)) + "\n")
 print("Terminal configuration installed. Backup:", backup)

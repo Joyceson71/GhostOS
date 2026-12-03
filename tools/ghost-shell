@@ -16,7 +16,7 @@ selection() {
         echo classic
     else
         local value
-        if [[ ! -f "$MODE" ]] || ! IFS= read -r value < "$MODE"; then value=ghostos; fi
+        if [[ ! -f "$MODE" ]] || ! IFS= read -r value < "$MODE"; then value=classic; fi
         case "$value" in
             classic|ghostos) echo "$value" ;;
             *) echo classic ;;

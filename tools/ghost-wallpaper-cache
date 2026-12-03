@@ -1,29 +1,40 @@
 #!/usr/bin/env bash
 # Cache display-sized wallpaper copies for single-monitor desktops.
 set -euo pipefail
+mode=display
+if [[ "${1:-}" == --thumbnail ]]; then mode=thumbnail; shift; fi
 wall="${1:?Image path required}"
 # Non-graphical sessions and multi-monitor layouts retain the original image.
-if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then printf '%s\n' "$wall"; exit 0; fi
-monitors=$(hyprctl monitors -j 2>/dev/null) || { printf '%s\n' "$wall"; exit 0; }
-exec python - "$wall" "$monitors" <<'PYTHON'
+monitors='[]'
+if [[ "$mode" == display ]]; then
+    if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then printf '%s\n' "$wall"; exit 0; fi
+    monitors=$(hyprctl monitors -j 2>/dev/null) || { printf '%s\n' "$wall"; exit 0; }
+fi
+exec python - "$wall" "$monitors" "$mode" <<'PYTHON'
 import hashlib, json, os, sys, tempfile
 from pathlib import Path
 from PIL import Image, ImageOps
 
 original = Path(sys.argv[1]).resolve()
 def preview():
-    monitors = [m for m in json.loads(sys.argv[2]) if not m.get("disabled", False)]
-    if len(monitors) != 1:
-        return original
-    m = monitors[0]
-    width, height = int(m["width"]), int(m["height"])
-    if m.get("transform", 0) in (1, 3, 5, 7):
-        width, height = height, width
+    mode = sys.argv[3]
+    if mode == "thumbnail":
+        width, height = 640, 360
+    else:
+        monitors = [m for m in json.loads(sys.argv[2]) if not m.get("disabled", False)]
+        if len(monitors) != 1:
+            return original
+        m = monitors[0]
+        width, height = int(m["width"]), int(m["height"])
+        if m.get("transform", 0) in (1, 3, 5, 7):
+            width, height = height, width
     if not (0 < width <= 8192 and 0 < height <= 8192):
         return original
     stat = original.stat()
-    token = hashlib.sha256(f"v1:{original}:{stat.st_size}:{stat.st_mtime_ns}:{width}x{height}".encode()).hexdigest()
+    version = "v1" if mode == "display" else "thumb-v1"
+    token = hashlib.sha256(f"{version}:{original}:{stat.st_size}:{stat.st_mtime_ns}:{width}x{height}".encode()).hexdigest()
     cache = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home()/".cache")) / "ghostos/wallpapers"
+    if mode == "thumbnail": cache = cache / "thumbnails"
     target = cache / (token + ".png")
     if target.is_file() and target.stat().st_size:
         return target
@@ -32,8 +43,12 @@ def preview():
         if im.width <= width and im.height <= height:
             return original
         im.draft("RGB", (width, height))
-        im = ImageOps.exif_transpose(im)
-        image = ImageOps.fit(im.convert("RGB"), (width, height), Image.Resampling.LANCZOS)
+        ImageOps.exif_transpose(im, in_place=True)
+        if mode == "thumbnail":
+            im.thumbnail((width, height), Image.Resampling.LANCZOS)
+            image = im.convert("RGB")
+        else:
+            image = ImageOps.fit(im, (width, height), Image.Resampling.LANCZOS).convert("RGB")
         cache.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=cache, suffix=".png", delete=False) as f:
             temp = Path(f.name)

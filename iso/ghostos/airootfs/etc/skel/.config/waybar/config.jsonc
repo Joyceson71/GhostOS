@@ -33,11 +33,11 @@
     },
     "cpu": {
         "format": "  {usage}%",
-        "interval": 5
+        "interval": 10
     },
     "memory": {
         "format": "  {percentage}%",
-        "interval": 10
+        "interval": 20
     },
     "network": {
         "format-wifi": "  {signalStrength}%",
@@ -47,7 +47,7 @@
         "on-click-right": "nm-connection-editor",
         "tooltip-format-wifi": "{essid} | {signalStrength}%",
         "tooltip-format-disconnected": "Wi-Fi settings: click to connect",
-        "interval": 5,
+        "interval": 15,
         "format-linked": ""
     },
     "pulseaudio": {
@@ -72,7 +72,8 @@
             "",
             "",
             ""
-        ]
+        ],
+        "interval": 60
     },
     "tray": {
         "icon-size": 16,

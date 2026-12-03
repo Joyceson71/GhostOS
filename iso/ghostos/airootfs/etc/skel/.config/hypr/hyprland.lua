@@ -12,7 +12,7 @@ hl.config({
     decoration = {
         rounding = 12,
         active_opacity = 1.0,
-        inactive_opacity = 0.95,
+        inactive_opacity = 1.0,
         blur = {
             enabled = false,
         },
@@ -53,7 +53,7 @@ local function bindcmd(key, command)
     hl.bind(key, hl.dsp.exec_cmd(command))
 end
 
-bindcmd("SUPER + RETURN", "kitty")
+bindcmd("SUPER + RETURN", "kitty --single-instance --instance-group ghostos")
 bindcmd("SUPER + D", "rofi -show drun")
 bindcmd("SUPER + E", "dolphin")
 bindcmd("SUPER + B", "firefox")
@@ -106,7 +106,7 @@ hl.config({
     decoration = {
         rounding = 14,
         active_opacity = 1.0,
-        inactive_opacity = 0.96,
+        inactive_opacity = 1.0,
     },
 })
 
@@ -153,7 +153,7 @@ hl.bind("SUPER + ALT + T",
 -- BEGIN GHOSTOS RECOVERY
 
 hl.bind("SUPER + SHIFT + T",
-    hl.dsp.exec_cmd("kitty"))
+    hl.dsp.exec_cmd("kitty --single-instance --instance-group ghostos"))
 
 hl.bind("SUPER + SHIFT + R",
     hl.dsp.exec_cmd("hyprctl reload"))
@@ -194,7 +194,7 @@ hl.on("hyprland.start", function()
 end)
 
 hl.bind("CTRL + ALT + T",
-    hl.dsp.exec_cmd("kitty"))
+    hl.dsp.exec_cmd("kitty --single-instance --instance-group ghostos"))
 
 hl.bind("CTRL + ALT + A",
     hl.dsp.exec_cmd("rofi -show drun"))

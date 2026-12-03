@@ -27,6 +27,13 @@ if [[ -t 1 && "${TERM:-}" == xterm-kitty && -n "${KITTY_WINDOW_ID:-}" && -z "${S
     width=$(( cols / 3 ))
     if (( cols < 90 )); then width=18; fi
     (( width <= 36 )) || width=36
+    helper="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/ghost-wallpaper-cache"
+    if [[ -x "$helper" ]]; then
+        # Reuse display-sized cached artwork before making a small texture.
+        display=$("$helper" "$wall") || display="$wall"
+        thumb=$("$helper" --thumbnail "$display") || thumb=""
+        if [[ -n "$thumb" && -s "$thumb" ]]; then wall="$thumb"; fi
+    fi
     exec fastfetch --logo "$wall" --logo-type kitty-direct --logo-width "$width"
 fi
 exec fastfetch

@@ -6,6 +6,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import tempfile
+from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="ghost-fetch-") as tmp:
@@ -16,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="ghost-fetch-") as tmp:
     for d in (config, library, bin_dir):
         d.mkdir(parents=True)
     wall = library / "tokyo-pink.png"
-    wall.write_bytes(b"fixture")
+    Image.new("RGB",(1600,900),(100,80,150)).save(wall)
     (config / "wallpaper-override").write_text(wall.name + "\n")
     for name, body in {
         "fastfetch": '#!/bin/bash\npython3 -c \'import json,sys;print(json.dumps(sys.argv[1:]))\' "$@"\n',
@@ -26,16 +27,23 @@ with tempfile.TemporaryDirectory(prefix="ghost-fetch-") as tmp:
         p.write_text(body)
         p.chmod(0o755)
     env = dict(os.environ, PATH=str(bin_dir) + ":" + os.environ["PATH"],
-               XDG_CONFIG_HOME=str(base / "config"), XDG_DATA_HOME=str(base / "data"),
+               XDG_CONFIG_HOME=str(base / "config"), XDG_DATA_HOME=str(base / "data"), XDG_CACHE_HOME=str(base / "cache"),
                TERM="xterm-kitty", KITTY_WINDOW_ID="1", TEST_COLS="120")
     env.pop("SSH_CONNECTION", None)
+    env.pop("HYPRLAND_INSTANCE_SIGNATURE",None)
     fetch = ["bash", str(root / "tools/ghost-fetch")]
     def run(tty=True, **overrides):
         e = dict(env, **overrides)
         args = ["script", "-qec", shlex.join(fetch), "/dev/null"] if tty else fetch
         return json.loads(subprocess.check_output(args, env=e, text=True).strip())
     args = run()
-    assert args == ["--logo", str(wall), "--logo-type", "kitty-direct", "--logo-width", "36"], args
+    assert args[0]=="--logo" and args[2:]==["--logo-type","kitty-direct","--logo-width","36"], args
+    thumb=Path(args[1])
+    assert thumb!=wall and thumb.is_relative_to(base/"cache")
+    with Image.open(thumb) as im:
+        assert im.size==(640,360)
+    stamp=thumb.stat().st_mtime_ns
+    assert run()[1]==str(thumb) and thumb.stat().st_mtime_ns==stamp
     assert run(TEST_COLS="70")[-1] == "18"
     assert run(TEST_COLS="50") == []
     assert run(tty=False) == []

@@ -22,7 +22,13 @@ with tempfile.TemporaryDirectory(prefix="ghostos-control-") as tmp:
     def lua_state():
         script = """
 hl = {
-    config = function(config) print(config.animations.enabled) end,
+    config = function(config)
+        assert(config.decoration.active_opacity == 1.0)
+        assert(config.decoration.inactive_opacity == 1.0)
+        assert(config.decoration.shadow.enabled == false)
+        assert(config.decoration.blur.enabled == false)
+        print(config.animations.enabled)
+    end,
     curve = function() end,
     animation = function() end
 }

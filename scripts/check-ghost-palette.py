@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(render,env=env,check=True)
     lines=log.read_text().splitlines()
     assert "daemon" not in lines
-    assert any("--transition-type wipe" in s and "--transition-angle 35" in s and "--transition-fps 45" in s for s in lines)
+    assert any("--transition-type wipe" in s and "--transition-angle 35" in s and "--transition-fps 40" in s for s in lines)
     (config/"ghostos/performance-mode").write_text("lightweight\n")
     log.write_text("")
     subprocess.run(render,env=env,check=True)

@@ -4,9 +4,17 @@ local file = io.open(config .. "/ghostos/performance-mode", "r")
 local mode = file and file:read("*l") or "balanced"
 if file then file:close() end
 
+local light = mode == "lightweight"
+-- Opaque windows and no blur/shadow reduce unnecessary compositing.
 hl.config({
+    decoration = {
+        active_opacity = 1.0,
+        inactive_opacity = 1.0,
+        blur = { enabled = false },
+        shadow = { enabled = false },
+    },
     animations = {
-        enabled = mode ~= "lightweight",
+        enabled = not light,
     },
 })
 
@@ -23,7 +31,7 @@ hl.curve("ghostWorkspace", {
 hl.animation({
     leaf = "windowsIn",
     enabled = true,
-    speed = 4,
+    speed = 2.8,
     bezier = "ghostSmooth",
     style = "popin 85%"
 })
@@ -31,7 +39,7 @@ hl.animation({
 hl.animation({
     leaf = "windowsOut",
     enabled = true,
-    speed = 3,
+    speed = 2.4,
     bezier = "ghostSmooth",
     style = "popin 85%"
 })
@@ -39,28 +47,28 @@ hl.animation({
 hl.animation({
     leaf = "windowsMove",
     enabled = true,
-    speed = 4,
+    speed = 2.8,
     bezier = "ghostSmooth"
 })
 
 hl.animation({
     leaf = "workspaces",
     enabled = true,
-    speed = 5,
+    speed = 3,
     bezier = "ghostWorkspace",
-    style = "slidefade"
+    style = "slide"
 })
 
 hl.animation({
     leaf = "fade",
-    enabled = true,
-    speed = 3,
+    enabled = false,
+    speed = 2.4,
     bezier = "ghostSmooth"
 })
 
 hl.animation({
     leaf = "border",
-    enabled = true,
-    speed = 5,
+    enabled = false,
+    speed = 3,
     bezier = "ghostSmooth"
 })

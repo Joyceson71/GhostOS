@@ -19,7 +19,7 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
         (( ready )) || { echo "Wallpaper daemon failed; see $log" >&2; exit 1; }
     fi
     effect=wipe
-    fps=45
+    fps=40
     config="${XDG_CONFIG_HOME:-$HOME/.config}"
     if [[ -r "$config/ghostos/performance-mode" && "$(cat "$config/ghostos/performance-mode")" == lightweight ]]; then
         fps=30
