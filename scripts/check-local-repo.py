@@ -39,6 +39,8 @@ security=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostctl"]),
 assert security==(root/"tools/ghost-security").read_bytes(),"Signed ghost-security is stale"
 boot=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostctl"]),"usr/bin/ghost-boot"])
 assert boot==(root/"tools/ghost-boot").read_bytes(),"Signed ghost-boot is stale"
+privilege=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostctl"]),"usr/bin/ghost"])
+assert privilege==(root/"tools/ghost").read_bytes(),"Signed ghost wrapper is stale"
 print(f"Signed repository inventory verified: {len(entries)} packages; ghostctl matches source.")
 
 config=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostos-memory"]),"usr/lib/systemd/zram-generator.conf.d/50-ghostos.conf"])

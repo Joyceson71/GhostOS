@@ -39,3 +39,7 @@ The SVG and ASCII mark are hand-authored companion assets.
 
 Run python scripts/check-ghost-brand.py and the full source-only testbench.
 Native Hyprland, SDDM and Plymouth rendering and boot tests remain required.
+
+## System-wide branding update
+
+After reviewing the checkout, run `ghost /usr/bin/python -I scripts/install-ghost-brand.py` (or the original sudo command). This installs the fixed branding asset list, SDDM cursor settings and the known session wrapper with a private backup and rollback on handled failures. It does not restart the login manager or alter the existing initramfs. Plymouth changes appear only after a separately validated rebuild.

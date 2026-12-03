@@ -1,0 +1,3 @@
+#!/bin/sh
+# Brand the command, not the privilege boundary. sudo remains the policy engine.
+exec /usr/bin/sudo "$@"

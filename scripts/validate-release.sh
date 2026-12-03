@@ -204,6 +204,8 @@ check "GhostSecurity policy fixtures" python scripts/check-ghost-security.py
 check "GhostBoot recovery audit fixtures" python scripts/check-ghost-boot.py
 check "Obsidian Aurora GRUB assets and layout" python scripts/check-grub-theme.py
 check "Ghost emblem and cursor assets" python scripts/check-ghost-brand.py
+check "Ghost privilege command fixtures" python scripts/check-ghost-command.py
+check "Brand installation rollback fixtures" python scripts/check-brand-install.py
 
 # 9. SIGNING KEY VALIDATION
 

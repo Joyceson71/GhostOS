@@ -40,6 +40,7 @@ FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
     (ROOT / "tools/ghost-fs", ROOT / "pkgbuilds/ghostctl/ghost-fs", True),
     (ROOT / "tools/ghost-security", ROOT / "pkgbuilds/ghostctl/ghost-security", True),
     (ROOT / "tools/ghost-boot", ROOT / "pkgbuilds/ghostctl/ghost-boot", True),
+    (ROOT / "tools/ghost", ROOT / "pkgbuilds/ghostctl/ghost", True),
 ]
 
 def safe_path(path):

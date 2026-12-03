@@ -43,7 +43,7 @@ Swap is absent, so activate and test the existing ZRAM policy separately.
 
 ## Core package and updates
 
-ghostctl 0.5.0-1 is included in the staged update repository alongside
+ghostctl 0.6.0-1 is included in the staged update repository alongside
 ghostos-memory and ghostos-desktop. Its update command delegates to
 GhostUpdate's confirmed full-upgrade workflow. It does not refresh the
 package database or perform partial upgrades on its own.
@@ -76,3 +76,7 @@ See [GHOSTSECURITY.md](GHOSTSECURITY.md). Use ghostctl security audit, json or p
 ## Boot recovery
 
 Use ghostctl recovery audit or json. See [GHOSTBOOT.md](GHOSTBOOT.md) for recovery image testing and limitations.
+
+## Ghost privilege command
+
+Use `ghost pacman -Syu` exactly as `sudo pacman -Syu`. The ordinary executable delegates to /usr/bin/sudo with unchanged arguments. Authentication, sudoers and logs remain unchanged. Do not rename or remove sudo.
