@@ -193,6 +193,7 @@ check "GhostWallpaper selection fixtures" python scripts/check-ghost-wallpaper.p
 check "GhostFetch terminal fixtures" python scripts/check-ghost-fetch.py
 check "Wallpaper palette and renderer fixtures" python scripts/check-ghost-palette.py
 check "Desktop update package staging" python scripts/check-desktop-package.py
+check "Desktop migration and rollback fixtures" python scripts/check-desktop-migration.py
 
 # 9. SIGNING KEY VALIDATION
 

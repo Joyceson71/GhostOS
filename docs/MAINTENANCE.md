@@ -52,3 +52,7 @@ Configuration backups do not provide atomic system rollback.
 ## Memory pressure
 
 The ghostos-memory package supplies ZRAM defaults for future images: half RAM, capped at 4096 MiB, LZ4, priority 100. Existing installed systems can use the reviewed config as an administrator override; see UPDATE-REPOSITORY.md. ZRAM consumes physical memory as data is swapped and is not extra physical RAM.
+
+## Desktop package migration recovery
+
+After installing the verified desktop package, use the separate system and user migration plans in DESKTOP-MIGRATION.md. The rollback command restores only the files belonging to that migration, rejects later edits, and preserves backup directories. It does not roll back Pacman transactions, kernels, or the filesystem.

@@ -1,4 +1,4 @@
-# GhostOS update repository: phase 2
+# GhostOS update repository: phase 3
 
 Status: development staging only. No public update endpoint is configured,
 and no unsigned packages should be installed. Existing GhostOS installations
@@ -42,7 +42,7 @@ memory pressure.
 
 ## Desktop package and migration
 
-The staging pipeline also builds ghostos-desktop 0.1.0-1. It contains
+The staging pipeline also builds ghostos-desktop 0.2.0-1. It contains
 desktop and maintenance tools in /usr/bin and profile templates under
 /usr/share/ghostos/desktop-defaults/config. Installation does not modify
 /etc/skel, existing user configurations, wallpaper libraries, or legacy
@@ -56,10 +56,12 @@ Before enrollment, run the read-only migration audit from the source checkout:
 It reports which commands resolve to local overrides rather than /usr/bin
 and highlights checkout-specific Hyprland bindings. After installing signed
 packages on disposable VMs, verify the packaged commands by absolute path.
-A later reviewed migration must back up and retire the legacy unowned
-copies, update checkout-specific bindings and migrate user templates without
-overwriting custom settings. Until that migration passes runtime testing,
-do not enroll production systems. Existing ISO overlay paths remain intact
+Use the explicit migration procedure in DESKTOP-MIGRATION.md after installing
+the verified package in a disposable VM. The tool archives unowned legacy
+copies, updates only known checkout bindings, and supports checksum-checked
+rollback. Existing configuration templates are not overwritten. Until the
+migration passes installed-system runtime testing, do not enroll production
+systems. Existing ISO overlay paths remain intact
 and ghostos-desktop is not yet a required ISO package.
 
 ## Prepare an update candidate
@@ -93,8 +95,7 @@ Before enabling a repository on real machines:
 - Require package **and database** signatures (SigLevel = Required TrustedOnly)
   and trust only the independently verified project key. Do not use TrustAll.
 - Add channel enrollment and update/rollback tests; preserve admin configuration.
-- Package the desktop and core utilities with an explicit ownership migration
-  from existing unowned /usr/local/bin and user configuration files.
+- Complete end-to-end testing of the explicit ownership migration in DESKTOP-MIGRATION.md.
 
 The memory package changes only ZRAM vendor defaults. The desktop package
 ships tools and templates, but does not yet activate them on existing

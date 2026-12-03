@@ -82,6 +82,14 @@ case "${1:-help}" in
         restore_configs "/etc/skel/.config"
         ;;
 
+    migration-list)
+        test -x /usr/bin/ghost-desktop-migrate || { echo "Install the verified desktop package first." >&2; exit 1; }
+        exec /usr/bin/ghost-desktop-migrate user list
+        ;;
+    migration-rollback)
+        test -x /usr/bin/ghost-desktop-migrate || { echo "Install the verified desktop package first." >&2; exit 1; }
+        exec /usr/bin/ghost-desktop-migrate user rollback "${2:?Specify a migration backup name}"
+        ;;
     diagnostics)
         ghost-health
         ;;
@@ -93,6 +101,8 @@ case "${1:-help}" in
         echo "  list"
         echo "  restore BACKUP_NAME"
         echo "  reset"
+        echo "  migration-list"
+        echo "  migration-rollback BACKUP_NAME"
         echo "  diagnostics"
         ;;
 esac
