@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Static logo, multi-size Xcursor and integration checks."""
+from pathlib import Path
+import configparser
+import struct
+from PIL import Image
+root=Path(__file__).resolve().parents[1]
+a=root/"iso/ghostos/airootfs"
+brand=root/"branding/identity"
+logo=brand/"logo.png"
+with Image.open(logo) as im:
+    assert im.mode=="RGBA" and im.size==(256,256)
+    im.load()
+    assert im.getpixel((0,0))[3]==0
+    assert im.getpixel((128,100))[3]==255
+for rel in ("branding/sddm/ghostos/logo.png","branding/plymouth/ghostos/logo.png","installer/calamares/branding/ghostos/logo.png","iso/ghostos/airootfs/usr/share/sddm/themes/ghostos/logo.png","iso/ghostos/airootfs/usr/share/plymouth/themes/ghostos/logo.png","iso/ghostos/airootfs/etc/calamares/branding/ghostos/logo.png"):
+    assert (root/rel).read_bytes()==logo.read_bytes(),rel
+assert (a/"usr/share/pixmaps/ghostos.svg").read_bytes()==(brand/"logo.svg").read_bytes()
+assert (a/"usr/share/ghostos/branding/logo.txt").read_bytes()==(root/"config/fastfetch/ghostos.txt").read_bytes()
+theme=root/"branding/cursors/GhostOS"
+cfg=configparser.ConfigParser()
+cfg.read(theme/"index.theme")
+assert cfg["Icon Theme"]["Inherits"]=="Adwaita"
+raw=(theme/"cursors/left_ptr").read_bytes()
+magic,header,version,count=struct.unpack_from("<4I",raw)
+assert (magic,header,version,count)==(0x72756358,16,0x10000,4)
+end=header+count*12
+for i,size in enumerate((24,32,48,64)):
+    typ,sub,pos=struct.unpack_from("<3I",raw,header+12*i)
+    assert typ==0xfffd0002 and sub==size and pos==end
+    h,t,s,v,w,y,xh,yh,delay=struct.unpack_from("<9I",raw,pos)
+    assert (h,t,s,v,w,y,delay)==(36,typ,size,1,size,size,0)
+    assert 0<=xh<size and 0<=yh<size
+    pixels=struct.unpack_from(f"<{size*size}I",raw,pos+h)
+    assert pixels[yh*size+xh]>>24
+    assert any(p==0 for p in pixels)
+    assert all(max((p>>16)&255,(p>>8)&255,p&255)<=p>>24 for p in pixels)
+    end=pos+h+size*size*4
+assert end==len(raw)
+for name in ("left_ptr","default","arrow","top_left_arrow"):
+    assert (theme/"cursors"/name).read_bytes()==raw
+for f in theme.rglob("*"):
+    if f.is_file():
+        assert (a/"usr/share/icons/GhostOS"/f.relative_to(theme)).read_bytes()==f.read_bytes()
+assert 'enable_hyprcursor = false' in (root/"config/hypr/hyprland.lua").read_text()
+assert 'XCURSOR_THEME' in (a/"usr/local/bin/ghostos-session").read_text()
+assert 'CursorTheme=GhostOS' in (a/"etc/sddm.conf.d/ghostos.conf").read_text()
+assert 'CursorTheme=GhostOS' in (root/"tools/ghost-install-finalize").read_text()
+print("Ghost emblem PNG, SVG, text, four Xcursor sizes, hotspots, premultiplied pixels and asset mirrors verified; live rendering pending.")

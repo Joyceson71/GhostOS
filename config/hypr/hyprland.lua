@@ -35,6 +35,12 @@ hl.monitor({
     scale = 1,
 })
 
+-- Use the native Xcursor artwork when the GhostOS session selects it.
+-- Keep other user-selected Hyprcursor themes and cursor behavior intact.
+if os.getenv("XCURSOR_THEME") == "GhostOS" then
+    hl.config({ cursor = { enable_hyprcursor = false } })
+end
+
 -- Startup applications
 
 hl.on("hyprland.start", function()

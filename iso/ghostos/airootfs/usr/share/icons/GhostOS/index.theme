@@ -1,0 +1,4 @@
+[Icon Theme]
+Name=GhostOS
+Comment=Spectral ghost pointer; Adwaita fallback for specialist cursors
+Inherits=Adwaita

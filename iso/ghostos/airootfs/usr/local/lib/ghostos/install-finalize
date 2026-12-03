@@ -65,6 +65,8 @@ Relogin=false
 
 [Theme]
 Current=ghostos
+CursorTheme=GhostOS
+CursorSize=24
 SDDM
 
 # Keep the authenticated administrator rule created by Calamares.

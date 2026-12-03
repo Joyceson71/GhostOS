@@ -21,6 +21,7 @@ TREES = (
     ("branding/plymouth/ghostos", OVERLAY / "usr/share/plymouth/themes/ghostos"),
     ("branding/wallpapers", OVERLAY / "usr/share/backgrounds/ghostos"),
     ("branding/themes", OVERLAY / "usr/share/ghostos/themes"),
+    ("branding/cursors/GhostOS", OVERLAY / "usr/share/icons/GhostOS"),
 )
 TOOLS = (
     "ghost-backup", "ghost-doctor", "ghost-health", "ghost-install",
@@ -30,6 +31,8 @@ TOOLS = (
 )
 FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
          for name in TOOLS] + [
+    (ROOT / "branding/identity/logo.svg", OVERLAY / "usr/share/pixmaps/ghostos.svg", False),
+    (ROOT / "config/fastfetch/ghostos.txt", OVERLAY / "usr/share/ghostos/branding/logo.txt", False),
     (ROOT / "tools/ghost-install-finalize", OVERLAY / "usr/local/lib/ghostos/install-finalize", True),
     (ROOT / "installer/desktop/ghostos-installer.desktop", OVERLAY / "usr/share/applications/ghostos-installer.desktop", False),
     (ROOT / "installer/desktop/ghostos-control.desktop", OVERLAY / "usr/share/applications/ghostos-control.desktop", False),
