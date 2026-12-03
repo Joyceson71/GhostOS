@@ -1,35 +1,25 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 Rectangle {
     id: root
-    width: 1280
-    height: 720
-    color: "#050509"
+    width: 1920
+    height: 1080
+    color: "#171124"
 
-    
+    property color accent: "#886DB9"
+    property color foreground: "#B9A5DC"
+    property real s: Math.min(width / 1920, height / 1080)
+    property string statusMessage: ""
+    property var currentTime: new Date()
+
     Image {
         anchors.fill: parent
-        source: "celestial.png"
-        fillMode: Image.PreserveAspectCrop
-        cache: true
+        source: "visitor.png"
+        fillMode: Image.Stretch
     }
-
-    // GhostOS animation system
-    opacity: 0
-
-    NumberAnimation on opacity {
-        from: 0
-        to: 1
-        duration: 350
-        easing.type: Easing.OutCubic
-    }
-
-    property string statusMessage: ""
-    property real uiScale: Math.min(1, height / 740)
-
-    property var currentTime: new Date()
 
     Timer {
         interval: 1000
@@ -41,7 +31,7 @@ Rectangle {
     function authenticate() {
         if (username.text.length > 0 &&
             sessions.currentIndex >= 0) {
-            root.statusMessage = "Authenticating..."
+            statusMessage = "Authenticating..."
             sddm.login(
                 username.text,
                 password.text,
@@ -60,216 +50,151 @@ Rectangle {
         }
     }
 
-    Text {
-        anchors.top: parent.top
-        anchors.topMargin: 18 * root.uiScale
-        anchors.horizontalCenter: parent.horizontalCenter
+    component VisitorField: TextField {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 70 * root.s
 
-        text: Qt.formatTime(root.currentTime, "HH:mm")
-        font.family: "JetBrainsMono Nerd Font"
-        font.pixelSize: 36 * root.uiScale
-        font.weight: Font.Light
-        color: "#F4F4F5"
+        font.family: "Noto Sans"
+        font.pixelSize: 25 * root.s
+
+        color: root.foreground
+        placeholderTextColor: root.accent
+        leftPadding: 24 * root.s
+
+        background: Rectangle {
+            radius: 9 * root.s
+            color: "#E6171124"
+            border.width: 1
+            border.color: parent.activeFocus
+                ? root.foreground : root.accent
+        }
     }
 
-    Rectangle {
-        anchors.fill: loginPanel
-        anchors.margins: -18 * root.uiScale
-        radius: 22
-        color: "#F00D0D13"
-        border.color: "#302E3C"
+    component VisitorButton: Button {
+        property bool primary: false
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: 70 * root.s
+
+        font.family: "Noto Sans"
+        font.pixelSize: 25 * root.s
+
+        contentItem: Text {
+            text: parent.text
+            font: parent.font
+
+            color: parent.primary
+                ? "#251E31" : root.foreground
+
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+
+        background: Rectangle {
+            radius: 9 * root.s
+
+            color: parent.primary
+                ? "#B9A5DC" : "#E6171124"
+
+            border.color: root.accent
+            opacity: parent.down ? 0.7 : 1
+        }
     }
 
     ColumnLayout {
-        id: loginPanel
+        x: root.width * 0.047
+        y: root.height * 0.16
+        width: root.width * 0.286
+        spacing: 12 * root.s
 
-        anchors.centerIn: parent
+        Text {
+            text: Qt.formatTime(
+                root.currentTime, "HH:mm"
+            )
 
-        transform: Translate {
-            id: entrance
-            y: 35
-
-            NumberAnimation on y {
-                from: 35
-                to: 0
-                duration: 350
-                easing.type: Easing.OutCubic
-            }
-        }
-        width: Math.min(460, parent.width - 64)
-        spacing: 10 * root.uiScale
-
-        Image {
-            Layout.alignment: Qt.AlignHCenter
-            source: "celestial-emblem.png"
-            Layout.preferredWidth: 220 * root.uiScale
-            Layout.preferredHeight: 110 * root.uiScale
-            fillMode: Image.PreserveAspectFit
+            font.family: "Noto Sans"
+            font.pixelSize: 100 * root.s
+            color: root.accent
         }
 
         Text {
-            Layout.alignment: Qt.AlignHCenter
             text: "GhostOS"
             font.family: "Noto Sans"
-            font.weight: Font.Medium
-            font.pixelSize: 28 * root.uiScale
-            color: "#F4F4F5"
+            font.pixelSize: 96 * root.s
+            color: root.accent
         }
 
-        TextField {
-            font.family: "JetBrainsMono Nerd Font"
-
+        VisitorField {
             id: username
-
-            Layout.fillWidth: true
-            Layout.preferredHeight: 44 * root.uiScale
 
             text: userModel.lastUser || ""
             placeholderText: "Username"
-            placeholderTextColor: "#9593A2"
-            color: "#F4F4F5"
-
-            background: Rectangle {
-                radius: 10
-                color: "#111118"
-                border.color: username.activeFocus ? "#8B7AB8" : "#34323F"
-            }
 
             onAccepted: password.forceActiveFocus()
         }
 
-        TextField {
-            font.family: "JetBrainsMono Nerd Font"
-
+        VisitorField {
             id: password
 
-            Layout.fillWidth: true
-            Layout.preferredHeight: 44 * root.uiScale
-
             placeholderText: "Password"
-            placeholderTextColor: "#9593A2"
             echoMode: TextInput.Password
-            color: "#F4F4F5"
-
-            background: Rectangle {
-                radius: 10
-                color: "#111118"
-                border.color: password.activeFocus ? "#8B7AB8" : "#34323F"
-            }
+            focus: true
 
             onAccepted: root.authenticate()
         }
 
         ComboBox {
-            font.family: "JetBrainsMono Nerd Font"
-
             id: sessions
+
             Layout.fillWidth: true
-            Layout.preferredHeight: 42 * root.uiScale
-            palette.base: "#15151D"
-            palette.window: "#15151D"
-            palette.button: "#15151D"
-            palette.text: "#F1F5FA"
-            palette.buttonText: "#F1F5FA"
-            palette.highlight: "#514666"
-            palette.highlightedText: "#FFFFFF"
+            Layout.preferredHeight: 70 * root.s
+
             model: sessionModel
             textRole: "name"
+
             currentIndex: sessionModel.lastIndex >= 0
                 ? sessionModel.lastIndex : 0
-        }
 
-        Button {
-            font.family: "JetBrainsMono Nerd Font"
+            font.family: "Noto Sans"
+            font.pixelSize: 25 * root.s
 
-            Layout.fillWidth: true
-            Layout.preferredHeight: 44 * root.uiScale
-            text: "Enter GhostOS"
-
-            contentItem: Text {
-                text: parent.text
-                color: "#FFFFFF"
-                font.bold: true
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
+            palette.text: root.foreground
+            palette.buttonText: root.foreground
+            palette.base: "#171124"
+            palette.window: "#171124"
+            palette.highlight: root.accent
 
             background: Rectangle {
-                radius: 10
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: "#8B7AB8" }
-                    GradientStop { position: 1; color: "#8B7AB8" }
-                }
-                opacity: parent.down ? 0.8 : 1.0
+                radius: 9 * root.s
+                color: "#E6171124"
+                border.color: root.accent
             }
+        }
 
+        VisitorButton {
+            text: "Sign in"
+            primary: true
             onClicked: root.authenticate()
         }
 
-        Text {
-            Layout.alignment: Qt.AlignHCenter
-            text: root.statusMessage
-            color: "#FCA5A5"
-        }
-    }
-
-    RowLayout {
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 18 * root.uiScale
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 20
-
-        Button {
-            font.family: "JetBrainsMono Nerd Font"
-
+        VisitorButton {
             text: "Restart"
-            implicitWidth: 120
-            implicitHeight: 36
-            contentItem: Text {
-                text: parent.text
-                color: parent.enabled ? "#D6D6DF" : "#69778F"
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                radius: 12
-                color: parent.hovered ? "#25232E" : "#121219"
-                border.color: "#34323F"
-            }
             enabled: sddm.canReboot
             onClicked: sddm.reboot()
         }
 
-        Button {
-            font.family: "JetBrainsMono Nerd Font"
-
-            text: "Shutdown"
-            implicitWidth: 120
-            implicitHeight: 36
-            contentItem: Text {
-                text: parent.text
-                color: parent.enabled ? "#D6D6DF" : "#69778F"
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                radius: 12
-                color: parent.hovered ? "#25232E" : "#121219"
-                border.color: "#34323F"
-            }
+        VisitorButton {
+            text: "Shut down"
             enabled: sddm.canPowerOff
             onClicked: sddm.powerOff()
         }
-    }
 
-    Text {
-        anchors.bottom: parent.bottom
-        anchors.right: parent.right
-        anchors.margins: 20
-
-        text: "GhostOS 0.5.2 Alpha | Eclipse"
-        color: "#9593A2"
-        font.pixelSize: 12
+        Text {
+            text: root.statusMessage
+            color: "#E8A0BB"
+            font.pixelSize: 20 * root.s
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+        }
     }
 }

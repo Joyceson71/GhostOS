@@ -18,7 +18,7 @@ def files(repo):
         "usr/share/sddm/themes/ghostos/logo.png":brand/"sddm/ghostos/logo.png",
         "usr/share/plymouth/themes/ghostos/logo.png":brand/"plymouth/ghostos/logo.png",
     }
-    for component, names in (("sddm", ("Main.qml","celestial.png","celestial-emblem.png")), ("plymouth", ("ghostos.script","celestial-emblem.png"))):
+    for component, names in (("sddm", ("Main.qml","celestial.png","celestial-emblem.png","visitor.png")), ("plymouth", ("ghostos.script","celestial-emblem.png","visitor.png","track.png","progress.png"))):
         for name in names:
             result[f"usr/share/{component}/themes/ghostos/{name}"]=brand/component/"ghostos"/name
     for name in ("background.png","theme.txt","celestial-emblem.png",*(f"{prefix}_{slice}.png" for prefix in ("panel","select","scroll_track","scroll_thumb") for slice in ("nw","n","ne","w","c","e","sw","s","se"))):

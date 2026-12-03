@@ -1,93 +1,53 @@
-# GhostGRUB / Obsidian Eclipse. Fixed centered content fits 640x480 and larger.
+# GhostOS - The Visitor in Dark Violet
+
 title-text: ""
 desktop-image: "background.png"
-desktop-color: "#050509"
+desktop-color: "#171124"
 terminal-font: "GhostOS Regular 16"
 
-+ image {
-    left = 50%-34
-    top = 50%-230
-    width = 68
-    height = 68
-    file = "celestial-emblem.png"
-}
-
-+ label {
-    left = 0
-    top = 50%-157
-    width = 100%
-    height = 38
-    align = "center"
-    text = "GhostOS"
-    font = "GhostOS Regular 32"
-    color = "#E2E8F0"
-}
-
-+ label {
-    left = 0
-    top = 50%-117
-    width = 100%
-    height = 24
-    align = "center"
-    text = "OBSIDIAN ECLIPSE / BOOT MANAGER"
-    font = "GhostOS Regular 16"
-    color = "#8B7AB8"
-}
-
 + boot_menu {
-    left = 50%-300
-    top = 50%-90
-    width = 600
-    height = 220
-    menu_pixmap_style = "panel_*.png"
+    left = 4%
+    top = 39%
+    width = 48%
+    height = 40%
+
     item_font = "GhostOS Regular 20"
     selected_item_font = "GhostOS Regular 20"
-    item_color = "#B8B8C5"
-    selected_item_color = "#FFFFFF"
-    item_height = 30
-    item_padding = 5
-    item_spacing = 3
+
+    item_color = "#9983C8"
+    selected_item_color = "#171124"
+
+    item_height = 34
+    item_padding = 8
+    item_spacing = 8
+
     icon_width = 0
     icon_height = 0
     item_icon_space = 0
+
     selected_item_pixmap_style = "select_*.png"
-    scrollbar = true
-    scrollbar_width = 8
-    scrollbar_frame = "scroll_track_*.png"
-    scrollbar_thumb = "scroll_thumb_*.png"
+    scrollbar = false
 }
 
 + label {
     id = "__timeout__"
-    left = 0
-    top = 50%+145
-    width = 100%
+    left = 4%
+    top = 82%
+    width = 48%
     height = 24
-    align = "center"
+    align = "left"
     text = "Automatic boot in %d seconds"
     font = "GhostOS Regular 16"
-    color = "#A5A1B5"
-}
-
-+ progress_bar {
-    id = "__timeout__"
-    left = 50%-300
-    top = 50%+176
-    width = 600
-    height = 6
-    fg_color = "#8B7AB8"
-    bg_color = "#191820"
-    border_color = "#191820"
-    text = ""
+    color = "#9983C8"
 }
 
 + label {
-    left = 0
-    top = 50%+194
-    width = 100%
+    left = 4%
+    top = 92%
+    width = 92%
     height = 24
-    align = "center"
-    text = "ARROWS Select   ENTER Boot   E Edit   C Console"
+    align = "left"
+    text = "Enter: Select | E: Edit | C: Command line"
     font = "GhostOS Regular 16"
-    color = "#858391"
+    color = "#9983C8"
 }
