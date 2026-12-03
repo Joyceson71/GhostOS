@@ -105,4 +105,4 @@ reports repository configuration but does not assert that it is trustworthy.
 
 ## Core package
 
-The update candidate also includes ghostctl 0.4.0-1, built from the same committed checkout and validated against the exact core CLI source. Ghostctl provides read-only boot, memory, storage and package diagnostics independently of the graphical desktop. The update command delegates to the existing confirmed GhostUpdate flow. See CORE.md.
+The update candidate also includes ghostctl 0.5.0-1, built from the same committed checkout and validated against the exact core CLI source. Ghostctl provides read-only boot, memory, storage and package diagnostics independently of the graphical desktop. The update command delegates to the existing confirmed GhostUpdate flow. See CORE.md.

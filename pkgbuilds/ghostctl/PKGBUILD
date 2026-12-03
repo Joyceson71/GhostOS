@@ -1,15 +1,17 @@
 pkgname=ghostctl
-pkgver=0.4.0
+pkgver=0.5.0
 pkgrel=1
 pkgdesc="GhostOS system management utility"
 arch=('any')
 depends=('bash' 'coreutils' 'procps-ng' 'pacman' 'sudo' 'systemd' 'util-linux' 'sed' 'python' 'iproute2')
-source=('ghostctl' 'ghost-fs' 'ghost-security')
+optdepends=('mkinitcpio: initramfs inspection' 'grub: GRUB configuration syntax check')
+source=('ghostctl' 'ghost-fs' 'ghost-security' 'ghost-boot')
 
 package() {
     install -Dm755 "$srcdir/ghostctl" \
         "$pkgdir/usr/bin/ghostctl"
     install -Dm755 "$srcdir/ghost-fs" "$pkgdir/usr/bin/ghost-fs"
     install -Dm755 "$srcdir/ghost-security" "$pkgdir/usr/bin/ghost-security"
+    install -Dm755 "$srcdir/ghost-boot" "$pkgdir/usr/bin/ghost-boot"
 }
-sha256sums=('faaac49b23611004366cfbe1afa1c7e211d9f1c972ae09d856f96b2951b9e3e7' 'f8792be702071c99d3803e875bd38b87674746395409c8466dd193ead8503098' '634ce79ba36308b980d6f6dcb478943b47147587a79283f4488ea1178707bc0d')
+sha256sums=('af85fcecbff17a1181845e8975b38de97eb0a9dec28a6b6d37d1dcea3a80de3e' 'f8792be702071c99d3803e875bd38b87674746395409c8466dd193ead8503098' '634ce79ba36308b980d6f6dcb478943b47147587a79283f4488ea1178707bc0d' '2a9d2d1c693099ac2edbd00ce262b787e5e80671df98e95cd89fc505bf8d5ae8')

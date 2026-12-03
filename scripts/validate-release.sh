@@ -201,6 +201,7 @@ check "GhostKernel configuration fixtures" python scripts/check-ghostkernel.py
 check "GhostInitramfs profile fixtures" python scripts/check-ghost-initramfs.py
 check "GhostFS recovery inventory fixtures" python scripts/check-ghost-fs.py
 check "GhostSecurity policy fixtures" python scripts/check-ghost-security.py
+check "GhostBoot recovery audit fixtures" python scripts/check-ghost-boot.py
 
 # 9. SIGNING KEY VALIDATION
 

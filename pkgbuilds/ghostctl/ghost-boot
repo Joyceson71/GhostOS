@@ -1,0 +1,112 @@
+#!/bin/bash
+# GhostBoot recovery readiness audit. No privileged operations or boot changes.
+exec /usr/bin/python -I - "$@" <<'PYTHON'
+import argparse
+import hashlib
+import json
+import os
+import re
+import stat
+import subprocess
+from pathlib import Path
+
+def command(*args):
+    try:
+        result=subprocess.run(args,capture_output=True,text=True,timeout=30,env=dict(os.environ,LC_ALL="C"))
+        return {"exit":result.returncode,"output":result.stdout.strip(),"error":result.stderr.strip()}
+    except (OSError,subprocess.TimeoutExpired) as exc:
+        return {"exit":None,"output":"","error":str(exc)}
+
+def artifact(path):
+    try:
+        st=path.lstat()
+    except FileNotFoundError:
+        return {"status":"MISSING"}
+    except OSError:
+        return {"status":"UNKNOWN"}
+    if not stat.S_ISREG(st.st_mode) or not st.st_size:
+        return {"status":"REVIEW"}
+    return {"status":"PRESENT","bytes":st.st_size,"readable":os.access(path,os.R_OK)}
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
+
+def kernel_match(boot,module):
+    if any(artifact(p)["status"]!="PRESENT" for p in (boot,module)):
+        return "UNKNOWN"
+    try:
+        return "MATCH" if digest(boot)==digest(module) else "REVIEW"
+    except OSError:
+        return "UNKNOWN"
+
+def fallback_preset(path):
+    # Recognize only simple literal PRESETS arrays; never source a shell file.
+    try:
+        text=path.read_text()
+    except OSError:
+        return "UNKNOWN"
+    matches=re.findall(r"^\s*PRESETS=\(([^\n()]*)\)\s*$",text,re.M)
+    if len(matches)!=1:
+        return "UNKNOWN"
+    tokens=matches[0].split()
+    if not tokens or not all(re.fullmatch(r"(?:'[a-zA-Z0-9_-]+'|\"[a-zA-Z0-9_-]+\"|[a-zA-Z0-9_-]+)",t) for t in tokens):
+        return "UNKNOWN"
+    names=[t.strip("'\"") for t in tokens]
+    return "DECLARED" if "fallback" in names else "NOT DECLARED"
+
+def inspect_image(path,kernel):
+    info=artifact(path)
+    if info["status"]!="PRESENT":
+        return info
+    if not info["readable"]:
+        info["inspection"]="UNKNOWN (not readable)"
+        return info
+    result=command("lsinitcpio","-a",str(path))
+    if result["exit"]!=0:
+        info["inspection"]="UNKNOWN (inspection failed)"
+        return info
+    matches=re.findall(r"^==> Kernel: (\S+)$",result["output"],re.M)
+    info["image_kernel"]=matches[0] if len(matches)==1 else None
+    info["inspection"]="MATCH" if info["image_kernel"]==kernel else "REVIEW" if info["image_kernel"] else "UNKNOWN"
+    return info
+
+def collect():
+    kernel=os.uname().release
+    boot=Path("/boot")
+    module=Path("/usr/lib/modules")/kernel/"vmlinuz"
+    grub=boot/"grub/grub.cfg"
+    grubinfo=artifact(grub)
+    if grubinfo.get("readable"):
+        result=command("grub-script-check",str(grub))
+        grubinfo["syntax"]="PASS" if result["exit"]==0 else "REVIEW" if result["exit"] is not None else "UNKNOWN"
+    else:
+        grubinfo["syntax"]="UNKNOWN"
+    return {
+        "running_kernel":kernel,
+        "firmware":"UEFI" if Path("/sys/firmware/efi").is_dir() else "BIOS or unknown",
+        "kernel_image":artifact(boot/"vmlinuz-linux"),
+        "running_kernel_image_match":kernel_match(boot/"vmlinuz-linux",module),
+        "default_initramfs":inspect_image(boot/"initramfs-linux.img",kernel),
+        "fallback_initramfs":inspect_image(boot/"initramfs-linux-fallback.img",kernel),
+        "fallback_preset":fallback_preset(Path("/etc/mkinitcpio.d/linux.preset")),
+        "grub":grubinfo,
+        "boot_runtime_verified":False,
+    }
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("action",nargs="?",default="audit",choices=("audit","json"))
+    args=p.parse_args()
+    result=collect()
+    if args.action=="json":
+        print(json.dumps(result,indent=2))
+    else:
+        print("=== GhostBoot recovery readiness ===")
+        for key,value in result.items():
+            print(key+":",json.dumps(value) if isinstance(value,dict) else value)
+        print("A fallback initramfs uses the same kernel; it is not a previous-kernel rollback.")
+        print("Read-only audit. Artifact presence and syntax do not prove bootability.")
+if __name__=="__main__":
+    main()
+PYTHON

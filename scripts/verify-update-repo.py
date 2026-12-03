@@ -33,7 +33,7 @@ def verify_packages(directory):
     expected={
         "ghostos-memory": {Path(CONFIG): (ROOT/"pkgbuilds/ghostos-memory/50-ghostos.conf",0o644)},
         "ghostos-desktop": desktop_inventory(),
-        "ghostctl": {Path("usr/bin")/name: (ROOT/"tools"/name,0o755) for name in ("ghostctl","ghost-fs","ghost-security")},
+        "ghostctl": {Path("usr/bin")/name: (ROOT/"tools"/name,0o755) for name in ("ghostctl","ghost-fs","ghost-security","ghost-boot")},
     }
     require(len(paths)==len(expected),"Expected exactly the memory, desktop and core packages")
     packages={}
