@@ -59,9 +59,10 @@ def verify_packages(directory):
             allowed.update(str(d)+"/" for d in file.parents if d!=Path("."))
         members=subprocess.check_output(["bsdtar","-tf",str(package)],text=True).splitlines()
         require(len(members)==len(set(members)) and set(members)<=allowed and set(map(str,files))<=set(members),"Unexpected package contents")
-        listing=subprocess.check_output(["bsdtar","-tvf",str(package)],text=True).splitlines()
+        listing=subprocess.check_output(["bsdtar","--numeric-owner","-tvf",str(package)],text=True).splitlines()
         require(all(line.startswith(("-", "d")) for line in listing),"Unexpected links or special files")
         for line in listing:
+            require(line.split()[2:4]==["0","0"],"Unexpected file owner")
             require(not any(c in line[:10] for c in "sStT"),"Unexpected privileged file modes")
             require(line[:10] in ("-rw-r--r--","-rwxr-xr-x","drwxr-xr-x"),"Unexpected writable or executable mode")
         modes={line.rsplit(" ",1)[-1]:line[:10] for line in listing}

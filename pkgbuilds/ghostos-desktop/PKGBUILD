@@ -11,5 +11,9 @@ options=('!strip' '!debug')
 source=()
 package() {
     test -d "$startdir/payload/usr/bin" || return 1
-    cp -a "$startdir/payload/." "$pkgdir/"
+    local file relative
+    while IFS= read -r -d '' file; do
+        relative="${file#"$startdir/payload/"}"
+        install -D -m "$(stat -c %a "$file")" "$file" "$pkgdir/$relative" || return 1
+    done < <(find "$startdir/payload" -type f -print0)
 }
