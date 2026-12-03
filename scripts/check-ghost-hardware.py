@@ -59,13 +59,13 @@ with tempfile.TemporaryDirectory() as temp:
     stub=helper/"ghost-hardware"
     stub.write_text('#!/bin/bash\ncat "$RECOMMEND"\n'); stub.chmod(0o755)
     for name,body in {
-        "hyprctl": '#!/bin/bash\nprintf "hyprctl %s\\n" "$*" >> "$EVENTS"\nexit 0\n',
+        "hyprctl": '#!/bin/bash\nprintf "hyprctl %s\\n" "$*" >> "$EVENTS"\nif [[ "$1" == reload ]]; then echo ok; elif [[ "$1" == configerrors && -f "$FAIL_RELOAD" ]]; then echo "fixture error"; fi\nexit 0\n',
         "systemctl": '#!/bin/bash\nprintf "systemctl %s\\n" "$*" >> "$EVENTS"\nif [[ "$*" == *is-active* ]]; then test -f "$TIMER"; elif [[ "$*" == *stop* ]]; then rm -f "$TIMER"; fi\n',
         "systemd-run": '#!/bin/bash\nprintf "systemd-run %s\\n" "$*" >> "$EVENTS"\ntouch "$TIMER"\n',
     }.items():
         p=bindir/name; p.write_text(body); p.chmod(0o755)
     config=base/"config"
-    env=dict(os.environ,PATH=str(bindir)+":"+os.environ["PATH"],XDG_CONFIG_HOME=str(config),HYPRLAND_INSTANCE_SIGNATURE="fixture",WAYLAND_DISPLAY="fixture",EVENTS=str(base/"events"),RECOMMEND=str(base/"recommended"),TIMER=str(base/"timer"))
+    env=dict(os.environ,PATH=str(bindir)+":"+os.environ["PATH"],XDG_CONFIG_HOME=str(config),HYPRLAND_INSTANCE_SIGNATURE="fixture",WAYLAND_DISPLAY="fixture",EVENTS=str(base/"events"),RECOMMEND=str(base/"recommended"),TIMER=str(base/"timer"),FAIL_RELOAD=str(base/"fail-reload"))
     def run(*args):
         return subprocess.check_output(["bash",str(helper/"ghost-control"),*args],env=env,text=True)
     write(base/"recommended","balanced")
@@ -80,6 +80,12 @@ with tempfile.TemporaryDirectory() as temp:
     run("performance-refresh")
     assert (config/"ghostos/performance-effective").read_text()=="lightweight\n"
     assert (base/"events").read_text().count("hyprctl reload")==before+1
+    write(base/"recommended","balanced")
+    (base/"fail-reload").touch()
+    result=subprocess.run(["bash",str(helper/"ghost-control"),"performance-refresh"],env=env,capture_output=True)
+    assert result.returncode==1
+    assert (config/"ghostos/performance-effective").read_text()=="lightweight\n"
+    (base/"fail-reload").unlink()
     run("performance","balanced")
     assert not (base/"timer").exists()
     run("performance-refresh")

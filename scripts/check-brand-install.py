@@ -2,6 +2,8 @@
 from pathlib import Path
 import importlib.util
 import tempfile
+import signal
+import os
 root=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("brand",root/"scripts/install-ghost-brand.py")
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
@@ -20,6 +22,21 @@ with tempfile.TemporaryDirectory() as t:
         pass
     else:
         raise AssertionError("Expected injected error")
+    assert p.read_bytes()==b"old logo"
+    assert not (target/"usr/share/ghostos/branding/logo.txt").exists()
+    previous=signal.signal(signal.SIGTERM,m.interrupted)
+    def interrupt(path,data,mode,gid):
+        m.write_file(path,data,mode,gid)
+        if path.name=="logo.txt":
+            os.kill(os.getpid(),signal.SIGTERM)
+    try:
+        m.deploy(target,root,interrupt)
+    except InterruptedError:
+        pass
+    else:
+        raise AssertionError("Expected signal interruption")
+    finally:
+        signal.signal(signal.SIGTERM,previous)
     assert p.read_bytes()==b"old logo"
     assert not (target/"usr/share/ghostos/branding/logo.txt").exists()
     backup=m.deploy(target,root)

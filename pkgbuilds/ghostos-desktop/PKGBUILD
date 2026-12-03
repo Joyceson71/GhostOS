@@ -1,5 +1,5 @@
 pkgname=ghostos-desktop
-pkgver=0.3.1
+pkgver=0.3.2
 pkgrel=1
 pkgdesc="GhostOS desktop and maintenance utilities with opt-in profile templates"
 arch=('any')

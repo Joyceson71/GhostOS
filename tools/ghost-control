@@ -34,6 +34,22 @@ save_value() {
     fi
 }
 
+reload_motion() {
+    local output errors
+    output=$(hyprctl reload) || return 1
+    [[ "$output" == ok ]] || { printf '%s\n' "$output" >&2; return 1; }
+    errors=$(hyprctl configerrors) || return 1
+    [[ -z "${errors//[[:space:]]/}" ]] || { printf '%s\n' "$errors" >&2; return 1; }
+}
+
+restore_value() {
+    if [[ "$2" == absent ]]; then
+        rm -f -- "$1"
+    else
+        save_value "$1" "$2"
+    fi
+}
+
 session_present() {
     [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" && -n "${WAYLAND_DISPLAY:-}" ]] &&
         hyprctl version >/dev/null 2>&1
@@ -65,14 +81,18 @@ performance_refresh() {
     exec 8>"$dir/.performance.lock"
     flock -x 8
     [[ "$(performance_status)" == auto ]] || return 0
-    local previous recommended
+    local previous recommended old_effective=absent
     previous=$(effective_status)
+    if [[ -f "$effective" ]]; then
+        old_effective=$(cat "$effective")
+    fi
     recommended=$("$helper/ghost-hardware" recommend)
     case "$recommended" in balanced|lightweight) ;; *) return 1 ;; esac
     if [[ ! -f "$effective" || "$previous" != "$recommended" ]]; then
         save_value "$effective" "$recommended"
-        if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && ! hyprctl reload; then
-            save_value "$effective" "$previous"
+        if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && ! reload_motion; then
+            restore_value "$effective" "$old_effective"
+            reload_motion || echo "Restored preference; reload still failed." >&2
             return 1
         fi
         echo "Adaptive profile: $recommended"
@@ -85,17 +105,27 @@ performance_set() {
     mkdir -p "$dir"
     exec 8>"$dir/.performance.lock"
     flock -x 8
+    local old_pref=absent old_effective=absent
+    if [[ -f "$pref" ]]; then old_pref=$(cat "$pref"); fi
+    if [[ -f "$effective" ]]; then old_effective=$(cat "$effective"); fi
     if [[ "$requested" == auto ]]; then
         local recommended
         recommended=$("$helper/ghost-hardware" recommend)
         case "$recommended" in balanced|lightweight) ;; *) return 1 ;; esac
         save_value "$effective" "$recommended"
     fi
-    save_value "$pref" "$requested"
-    exec 8>&-
-    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
-        hyprctl reload || { echo "Profile saved; reload Hyprland manually." >&2; return 1; }
+    if ! save_value "$pref" "$requested"; then
+        restore_value "$effective" "$old_effective"
+        return 1
     fi
+    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && ! reload_motion; then
+        restore_value "$pref" "$old_pref"
+        restore_value "$effective" "$old_effective"
+        reload_motion || echo "Restored preferences; reload still failed." >&2
+        echo "Profile change rejected; previous preferences restored." >&2
+        return 1
+    fi
+    exec 8>&-
     if [[ "$requested" == auto ]]; then
         start_timer
     elif [[ -n "${WAYLAND_DISPLAY:-}" ]]; then

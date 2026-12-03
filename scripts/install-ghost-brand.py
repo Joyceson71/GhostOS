@@ -6,6 +6,7 @@ import shutil
 import stat
 import tempfile
 import fcntl
+import signal
 
 REPO=Path(__file__).resolve().parents[1]
 
@@ -71,6 +72,9 @@ def deploy(root,repo,writer=write_file):
     new=(repo/"iso/ghostos/airootfs"/session).read_bytes()
     begin=new.index(b"# Set the theme before the compositor starts.")
     end=new.index(b'case "$(systemd-detect-virt',begin)
+    if p.exists() or p.is_symlink():
+        safe_directory(root,p.parent)
+        check_file(p)
     if p.is_file() and p.read_bytes() in (new,new[:begin]+new[end:]):
         targets[session]=new
     else:
@@ -111,15 +115,13 @@ def deploy(root,repo,writer=write_file):
                 if (root/name).read_bytes()!=data:
                     raise ValueError(f"Read-back failed: {name}")
         except BaseException:
-            for name in reversed(changed):
-                old=original[name]
-                try:
-                    if old is None:
-                        (root/name).unlink(missing_ok=True)
-                    else:
-                        write_file(root/name,*old)
-                except OSError as exc:
-                    print(f"Rollback failed for {name}: {exc}")
+            # A second terminal signal must not interrupt the restoration.
+            old_handlers={sig:signal.signal(sig,signal.SIG_IGN) for sig in (signal.SIGTERM,signal.SIGINT)}
+            try:
+                restore_changed(root,changed,original)
+            finally:
+                for sig,handler in old_handlers.items():
+                    signal.signal(sig,handler)
             print(f"Update failed; original files retained in {backup}")
             raise
         print(f"Branding verified: {len(targets)} assets; {len(changed)} updated.")
@@ -128,10 +130,29 @@ def deploy(root,repo,writer=write_file):
     finally:
         os.close(fd)
 
+def restore_changed(root,changed,original):
+    failed=[]
+    for name in reversed(changed):
+        old=original[name]
+        try:
+            if old is None:
+                (root/name).unlink(missing_ok=True)
+            else:
+                write_file(root/name,*old)
+        except OSError as exc:
+            failed.append(name)
+            print(f"Rollback failed for {name}: {exc}")
+    if failed:
+        print("Manual recovery from backup required: "+", ".join(failed))
+
+def interrupted(signum,frame):
+    raise InterruptedError(f"Interrupted by signal {signum}")
+
 if __name__=="__main__":
     if os.geteuid()!=0:
         raise SystemExit("Administrator access required. Run the reviewed script with ghost or sudo.")
     if Path("/etc/ghostos-install-state").read_text().strip()!="installed" or Path("/run/archiso/bootmnt").exists():
         raise SystemExit("Installed GhostOS required.")
+    signal.signal(signal.SIGTERM,interrupted)
     deploy(Path("/"),REPO)
     print("No boot files, sudo policy, passwords or services changed. Plymouth needs a separately validated initramfs rebuild.")

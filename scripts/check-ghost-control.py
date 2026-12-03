@@ -57,11 +57,15 @@ dofile(arg[1])
     bin_dir = base / "bin"
     bin_dir.mkdir()
     stub = bin_dir / "hyprctl"
-    stub.write_text('#!/bin/bash\nprintf "%s\\n" "$*" > "$RELOAD_LOG"\n')
+    stub.write_text('#!/bin/bash\nif [[ "$1" == reload ]]; then printf "%s\\n" "$*" > "$RELOAD_LOG"; echo ok; elif [[ "$1" == configerrors && "${FAIL_RELOAD:-0}" == 1 ]]; then echo "fixture config error"; fi\n')
     stub.chmod(0o755)
     env.update(PATH=str(bin_dir) + ":" + env["PATH"], HYPRLAND_INSTANCE_SIGNATURE="fixture",
                RELOAD_LOG=str(base / "reload.log"))
     run("performance", "lightweight")
     assert (base / "reload.log").read_text() == "reload\n"
+    env["FAIL_RELOAD"]="1"
+    run("performance","balanced",expected=1)
+    assert pref.read_text()=="lightweight\n"
+    del env["FAIL_RELOAD"]
 print("GhostControl motion fixtures passed (no live compositor changed).")
 
