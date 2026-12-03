@@ -1,59 +1,334 @@
+<div align="center">
+
+<img src="branding/identity/logo.png" alt="GhostOS spectral ghost emblem" width="120">
+
 # GhostOS
 
-An experimental Arch-based x86_64 Linux distribution with Hyprland and the
-Obsidian desktop. This is an **alpha development project**, not a production
-or security-hardened distribution. Test only in disposable virtual machines.
+**Obsidian — a lightweight, keyboard-driven Arch Linux experience.**
+
+[![Development version](https://img.shields.io/badge/development-0.5.2--alpha-66D9E8?style=flat-square)](docs/releases/0.5.2-alpha.md)
+[![Published alpha](https://img.shields.io/badge/download-0.5.1--alpha-A78BFA?style=flat-square)](https://github.com/Joyceson71/GhostOS/releases/tag/v0.5.1-alpha)
+![Architecture](https://img.shields.io/badge/architecture-x86__64-172638?style=flat-square)
+![Base](https://img.shields.io/badge/base-Arch%20Linux-1793D1?style=flat-square)
+![Desktop](https://img.shields.io/badge/desktop-Hyprland-0B1220?style=flat-square)
+
+[Features](#features) · [Download](#download) · [Commands](#ghostos-commands) · [Performance](#performance) · [Build](#build-and-test) · [Roadmap](#roadmap)
+
+</div>
+
+> **Alpha software:** GhostOS is an experimental personal distribution, not a production-ready or security-hardened operating system. Use disposable virtual machines for installation testing. Keep backups and rescue media available.
+
+## What is GhostOS?
+
+GhostOS combines the upstream Arch Linux software ecosystem with a cohesive
+Hyprland desktop, original spectral branding, system diagnostics and
+recovery-oriented utilities. Its goal is a responsive daily computing
+environment with a small desktop footprint, practical developer tools and
+transparent system maintenance.
+
+The current distribution uses upstream Linux, systemd, Pacman and ext4.
+GhostOS does not replace these components or claim to ship its own kernel.
+
+## Features
+
+| Area | Implementation in the development tree |
+| --- | --- |
+| Desktop | Hyprland, Waybar, Rofi, Kitty, Dunst; optional GhostShell with Waybar fallback |
+| Appearance | Obsidian themes, adaptive wallpaper palettes and original ghost branding |
+| Boot | Obsidian Aurora Lite GRUB theme, Plymouth splash, visible three-second countdown on new installations |
+| Login | SDDM with matching GhostOS branding |
+| Cursor | Ghost-shaped Xcursor in 24, 32, 48 and 64 px; Adwaita fallback for specialist cursors |
+| Performance | Lightweight, balanced and hardware-aware automatic motion profiles |
+| Connectivity | Waybar network and Bluetooth status; on-demand settings instead of resident tray applets |
+| Management | GhostControl, GhostUpdate, GhostFS, GhostSecurity and GhostBoot diagnostics |
+| Recovery | Configuration backups, guarded migration, rollback and recovery readiness checks |
+| Installation | Calamares on a restricted plain-ext4 installation path |
+
+The table describes the **current source tree**, not the contents of every
+previously published ISO. Some features require new signed packages or
+an explicit migration on existing installations.
+
+### The Obsidian experience
+
+<img src="branding/grub/obsidian/background.png" alt="Original violet and cyan Obsidian Aurora Lite boot background" width="720">
+
+*Actual boot-theme background asset. This is not a screenshot of the running desktop.*
+
+The original spectral ghost emblem appears in the application icon, login
+screen, splash, installer and terminal artwork. The boot theme uses a
+compact indexed PNG, a high-contrast selection panel and countdown bar.
+The desktop supports wallpaper-driven colors while retaining a lightweight
+fallback mode.
+
+See [branding](docs/GHOST-BRAND.md) and [desktop recovery](docs/DESKTOP-RECOVERY.md).
+
+## Download
+
+| Channel | Version | Status |
+| --- | --- | --- |
+| [Published release](https://github.com/Joyceson71/GhostOS/releases/tag/v0.5.1-alpha) | 0.5.1 Alpha | Experimental pre-release |
+| [Development branch](https://github.com/Joyceson71/GhostOS/tree/main) | 0.5.2 Alpha | Source development; fresh release validation pending |
+
+The published 0.5.1 Alpha ISO is split into two parts because of the
+release asset size limit. Download **both numbered parts**, the signed
+checksum manifests, the release public key and DOWNLOAD-INSTRUCTIONS.txt
+from the release page.
+
+Before reconstructing the image, independently verify the project key
+fingerprint against [the signing documentation](docs/SIGNING-KEYS.md) and
+authenticate the manifests. Then follow the release instructions to verify
+both parts and the reconstructed ISO.
+
+See [release instructions](docs/RELEASING.md) for details. Do not install
+an unverified image or use the alpha installer on a disk containing
+important data.
+
+## GhostOS commands
+
+The current core package provides the following commands. For a source
+checkout before package deployment, use `bash tools/ghostctl` in place of
+`ghostctl`.
+
+| Command | Purpose |
+| --- | --- |
+| `ghostctl info` | System identity |
+| `ghostctl boot` | Boot timing and critical path |
+| `ghostctl memory` | Memory and swap diagnostics |
+| `ghostctl storage` | Storage overview |
+| `ghostctl doctor` | General system diagnostics |
+| `ghostctl fs health` | Filesystem and capacity audit |
+| `ghostctl security audit` | Kernel, permissions and repository policy audit |
+| `ghostctl recovery audit` | Boot and fallback readiness |
+| `ghost-control` | Desktop control center |
+| `ghost-update check` | Check upstream package updates |
+| `ghost-backup create` | Create a configuration backup |
+
+### The Ghost privilege command
+
+`ghost` delegates directly to the real sudo executable. It preserves
+authentication, permissions, sudoers rules and logging. It does not grant
+additional privileges or replace the original sudo binary.
+
+Once installed:
+
+```bash
+ghost pacman -Syu
+ghost systemctl status
+ghost reboot
+```
+
+The current signed package deployment is pending; existing installations
+may still have an older core CLI. See [core management](docs/CORE.md).
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Super + Enter | Terminal |
+| Super + D | Application launcher |
+| Super + E | File manager |
+| Super + B | Browser |
+| Super + Q | Close window |
+| Super + Alt + C | GhostControl |
+| Super + T | Theme menu |
+| Super + Alt + Right / Left | Next / previous wallpaper |
+| Super + Shift + R | Reload Hyprland |
+| Super + Alt + F | Fallback desktop |
+
+These are source defaults; existing user configurations may differ.
+
+## Performance
+
+Measurements from the development laptop on December 3, 2026. They are
+individual test observations, not system requirements or universal results.
+
+| Metric | Before | After / current |
+| --- | ---: | ---: |
+| Waybar and resident network/Bluetooth applet memory (PSS) | 109.67 MiB | 36.28 MiB |
+| GRUB background asset | 627,601 bytes | 167,108 bytes |
+| Installed GRUB countdown | 8 s | 3 s (new source default) |
+| Source testbench | — | 126 passed, 0 failed |
+
+Removing resident applets reduced their combined desktop PSS by 73.39 MiB.
+In the same live sample, total used system memory changed from 2426.2 MiB
+to 2418.0 MiB. Applications remained open, so this was **not a clean idle
+boot benchmark**. Bluetooth pairing notifications or applet-specific
+features may require launching an applet manually.
+
+### Boot timing
+
+| Stage | Measured | Projected with shorter countdown |
+| --- | ---: | ---: |
+| Firmware | 3.099 s | 3.099 s |
+| Bootloader | 11.134 s | 6.134 s |
+| Kernel | 5.471 s | 5.471 s |
+| Userspace | 2.747 s | 2.747 s |
+| Total | **22.453 s** | **17.453 s** |
+
+The projected value assumes otherwise identical boot conditions. A
+post-change reboot measurement is pending. Graphical target timing is
+not necessarily the time until the entire desktop is rendered.
+
+The development tree also includes a ZRAM policy (LZ4, half of RAM
+capped at 4 GiB), guarded motion-profile changes and separate kernel and
+initramfs research tools. These are not claims of measured swap or custom
+kernel performance.
+
+## Existing installations
+
+Review the source and make a backup before applying changes. Do not install
+unsigned candidate packages or bypass signature checks.
+
+```bash
+cd ~/GhostOS
+git pull --ff-only origin main
+bash scripts/validate-release.sh --source-only
+```
+
+On supported installed GhostOS systems, the reviewed branding and fastboot
+helpers require administrator authorization:
+
+```bash
+sudo /usr/bin/python -I scripts/install-ghost-brand.py
+sudo /usr/bin/python -I scripts/ghost-fastboot.py
+```
+
+If `ghost` is installed, it can be used instead of `sudo`. These helpers
+back up affected files and attempt rollback on handled errors. Fastboot
+requires the stock visible GRUB menu and refuses unexpected boot-entry
+changes. Neither helper regenerates the working initramfs. Plymouth
+branding changes require a separately validated rebuild.
+
+Read the [branding guide](docs/GHOST-BRAND.md), [boot guide](docs/GHOSTBOOT.md)
+and [desktop migration guide](docs/DESKTOP-MIGRATION.md) before proceeding.
 
 ## Source layout
 
-- `config/`: desktop defaults
-- `branding/`: visual assets and themes
-- `installer/`: Calamares configuration
-- `tools/`: system utilities
-- `iso/ghostos/`: Archiso profile and synchronized overlay
-- `pkgbuilds/`: custom package recipes, with the Calamares recipe pinned
-- `scripts/`: maintained build, verification and release utilities
+| Path | Responsibility |
+| --- | --- |
+| `config/` | Desktop defaults and user configuration templates |
+| `branding/` | Original identity, cursor, wallpapers and boot themes |
+| `installer/` | Calamares configuration |
+| `tools/` | Desktop and core system utilities |
+| `iso/ghostos/` | Archiso profile and synchronized overlay |
+| `pkgbuilds/` | Custom package recipes and pinned Calamares packaging |
+| `scripts/` | Build, synchronization, validation and migration tools |
+| `docs/` | Architecture, maintenance, release and recovery guides |
 
-The source directories above own their respective generated overlay paths.
+The source directories own their respective generated overlay paths.
 Do not edit generated copies independently.
 
-## Developer checks
+## Build and test
+
+Use a native x86_64 Arch-compatible build host. The project uses Archiso,
+a pinned Calamares packaging submodule and signed local packages. Rolling
+repositories mean recorded build inputs provide traceability, not
+bit-for-bit reproducibility.
+
+```bash
+git clone https://github.com/Joyceson71/GhostOS.git
+cd GhostOS
+git submodule update --init pkgbuilds/calamares
+bash scripts/check-build-host.sh
+```
+
+Install the dependencies described in [RELEASING.md](docs/RELEASING.md).
+For source-only checks, install Python, PyYAML, Pillow, Lua, jq, GRUB,
+Git and the required command-line utilities.
 
 ```bash
 python scripts/sync-profile.py --apply
 bash scripts/validate-release.sh --source-only
 ```
 
-Source checks do not need the project's private signing key, a built ISO or a
-local package repository. Full validation additionally requires the signed
-custom packages and database. Install Python, PyYAML, Pillow, Lua, jq, GRUB,
-and Git before running the source suite.
-
-## Build and test
-
-Use a native x86_64 Arch-compatible build host. Prepare the pinned custom
-packages and project trust configuration following [the release guide](docs/RELEASING.md).
-After committing reviewed source changes:
+After reviewing and committing changes, a native Arch builder can stage
+an unsigned update candidate for inspection:
 
 ```bash
-./scripts/build-iso.sh
-./scripts/test-iso.sh uefi
-./scripts/test-iso.sh bios
+bash scripts/build-update-repo.sh
 ```
 
-Archiso compilation requires local administrator authorization. The two firmware
-modes use different disposable virtual disk files. Installed boot tests are
-`installed-uefi` and `installed-bios`. No physical disk is passed to QEMU by
-these scripts.
+This builds and verifies candidate payloads for ghostctl, ghostos-desktop
+and ghostos-memory. **It does not publish or authorize installation of
+unsigned packages.** Signing and release gates are described in the
+[update repository guide](docs/UPDATE-REPOSITORY.md).
 
-## Current limitations
+Prepare the signed build inputs according to the release guide before
+building an ISO and testing disposable virtual disks:
 
-Installation, installed boot, encryption and hardware compatibility remain
-release gates. The alpha installer only supports plain ext4; LUKS, LVM and
-manual partitioning are disabled. The build records exact installed package
-versions but still uses rolling repositories. Package and ISO signing use the
-project key, and a fresh build must be tested before release.
+```bash
+bash scripts/build-iso.sh
+bash scripts/test-iso.sh uefi
+bash scripts/test-iso.sh bios
+bash scripts/test-iso.sh installed-uefi
+bash scripts/test-iso.sh installed-bios
+```
 
-See [release gates](docs/RELEASE-CHECKLIST.md), [release process](docs/RELEASING.md)
-and [signing keys](docs/SIGNING-KEYS.md). Licensing of bundled and original
-components must be reviewed before wider redistribution.
+Archiso compilation requires local administrator authorization. Do not
+run installation tests against physical disks. Record test evidence for
+the exact ISO being considered for publication.
+
+## Roadmap
+
+| Area | Development status |
+| --- | --- |
+| Obsidian desktop and spectral identity | Implemented in source |
+| Ghostctl diagnostics and privilege command | Implemented; signed deployment pending |
+| Desktop memory optimization | Live applet sample verified |
+| Guarded branding and performance rollback | Source fixtures passed |
+| Fastboot countdown | Implemented; native reboot verification pending |
+| ZRAM | Policy prepared; native activation and testing pending |
+| GhostKernel | Experimental recipe; compilation and boot tests pending |
+| Fallback initramfs | Readiness audit available; working fallback image pending |
+| Signed update distribution | Candidate staging available; signing and enrollment pending |
+| Full BIOS/UEFI installation and recovery testing | Pending for current development revision |
+| Stable release | Not yet available |
+
+## Documentation
+
+| Guide | Topic |
+| --- | --- |
+| [Release notes](docs/releases/0.5.2-alpha.md) | Development changes |
+| [Release checklist](docs/RELEASE-CHECKLIST.md) | Publication gates |
+| [Releasing](docs/RELEASING.md) | ISO build and verification |
+| [Signing keys](docs/SIGNING-KEYS.md) | Project trust |
+| [Core management](docs/CORE.md) | CLI commands |
+| [GhostBoot](docs/GHOSTBOOT.md) | Fastboot and recovery |
+| [GhostKernel](docs/GHOSTKERNEL.md) | Experimental kernel |
+| [Initramfs](docs/INITRAMFS.md) | Compression and validation |
+| [GhostFS](docs/GHOSTFS.md) | Storage diagnostics |
+| [GhostSecurity](docs/GHOSTSECURITY.md) | Read-only security audit |
+| [Desktop migration](docs/DESKTOP-MIGRATION.md) | Upgrade and rollback |
+| [Maintenance](docs/MAINTENANCE.md) | System maintenance |
+
+## Limitations and licensing
+
+The alpha installer supports ordinary ext4 partitions only. LUKS, LVM,
+manual partitioning and dual-boot support remain unvalidated or disabled.
+The custom kernel, full system restoration and security hardening are
+not completed features. A passing source suite is not proof of reliable
+installation or booting on all hardware.
+
+GhostOS includes original project assets and upstream free/open-source
+components governed by their respective licenses. A project-wide licensing
+and redistribution review is still required.
+
+## Contributing
+
+Report reproducible issues through [GitHub Issues](https://github.com/Joyceson71/GhostOS/issues).
+Include the GhostOS version, source commit, relevant hardware, exact
+reproduction steps and sanitized logs. Never include passwords or private
+keys.
+
+Keep changes focused, synchronize generated profile files, run the source
+suite and document limitations or unverified behavior.
+
+---
+
+<div align="center">
+
+**GhostOS · Obsidian**
+
+Built for a responsive desktop, thoughtful customization and transparent system maintenance.
+
+</div>
