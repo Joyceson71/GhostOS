@@ -60,3 +60,7 @@ and migration/testing strategy, not a filesystem conversion on a live
 laptop. Keep upstream kernel security updates. A custom kernel should
 begin as a separate experimental project with its own reproducible build
 and disposable VM tests.
+
+## Experimental kernel
+
+See [GHOSTKERNEL.md](GHOSTKERNEL.md) for the pinned experimental kernel profile, build-host checks and required VM validation. The production ISO still uses upstream linux.
