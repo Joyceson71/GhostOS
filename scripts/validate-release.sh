@@ -196,6 +196,7 @@ check "Wallpaper palette and renderer fixtures" python scripts/check-ghost-palet
 check "Desktop update package staging" python scripts/check-desktop-package.py
 check "Desktop migration and rollback fixtures" python scripts/check-desktop-migration.py
 check "Hardware and adaptive performance fixtures" python scripts/check-ghost-hardware.py
+check "Ghostctl core diagnostics fixtures" python scripts/check-ghostctl.py
 
 # 9. SIGNING KEY VALIDATION
 

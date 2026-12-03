@@ -33,8 +33,9 @@ def verify_packages(directory):
     expected={
         "ghostos-memory": {Path(CONFIG): (ROOT/"pkgbuilds/ghostos-memory/50-ghostos.conf",0o644)},
         "ghostos-desktop": desktop_inventory(),
+        "ghostctl": {Path("usr/bin/ghostctl"): (ROOT/"tools/ghostctl",0o755)},
     }
-    require(len(paths)==len(expected),"Expected exactly the memory and desktop packages")
+    require(len(paths)==len(expected),"Expected exactly the memory, desktop and core packages")
     packages={}
     for package in paths:
         require(package.is_file() and not package.is_symlink(),"Package must be a regular file")
@@ -114,7 +115,7 @@ def main():
         packages=verify_packages(args.directory.resolve())
         if not args.candidate:
             verify_signed(args.directory.resolve(),packages)
-        print("Unsigned memory and desktop package contents verified." if args.candidate else "Signed repository verified against the project release key.")
+        print("Unsigned memory, desktop and core package contents verified." if args.candidate else "Signed repository verified against the project release key.")
     except (OSError,ValueError,KeyError,subprocess.CalledProcessError) as exc:
         parser.exit(1,f"Verification failed: {exc}\n")
 if __name__=="__main__":

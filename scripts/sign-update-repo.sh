@@ -11,7 +11,7 @@ cd "$stage/x86_64"
 python "$ROOT/scripts/verify-update-repo.py" "$PWD" --candidate
 shopt -s nullglob
 packages=(*.pkg.tar.zst)
-[[ ${#packages[@]} == 2 && ! -e ghostos.db.tar.gz && ! -L ghostos.db ]] || { echo "Expected a fresh unsigned candidate." >&2; exit 1; }
+[[ ${#packages[@]} == 3 && ! -e ghostos.db.tar.gz && ! -L ghostos.db ]] || { echo "Expected a fresh unsigned candidate." >&2; exit 1; }
 for package in "${packages[@]}"; do
     [[ ! -e "$package.sig" && ! -L "$package.sig" ]] || exit 1
 done

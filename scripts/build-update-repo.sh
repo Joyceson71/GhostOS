@@ -10,9 +10,9 @@ mkdir -p work/update-repo
 stage=$(mktemp -d "$ROOT/work/update-repo/${commit:0:12}.XXXXXXXX")
 mkdir "$stage/x86_64" "$stage/source"
 printf '%s\n' "$commit" > "$stage/SOURCE-COMMIT"
-git archive "$commit" pkgbuilds/ghostos-memory pkgbuilds/ghostos-desktop tools config scripts/desktop-package.py | tar -x -C "$stage/source"
+git archive "$commit" pkgbuilds/ghostos-memory pkgbuilds/ghostos-desktop pkgbuilds/ghostctl tools config scripts/desktop-package.py | tar -x -C "$stage/source"
 python "$stage/source/scripts/desktop-package.py" "$stage/source" "$stage/source/pkgbuilds/ghostos-desktop/payload"
-for name in ghostos-memory ghostos-desktop; do
+for name in ghostos-memory ghostos-desktop ghostctl; do
 (
     cd "$stage/source/pkgbuilds/$name"
     # This data-only package needs no runtime dependency during compilation.

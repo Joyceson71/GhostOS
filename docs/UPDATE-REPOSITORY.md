@@ -1,4 +1,4 @@
-# GhostOS update repository: phase 4
+# GhostOS update repository: phase 5
 
 Status: development staging only. No public update endpoint is configured,
 and no unsigned packages should be installed. Existing GhostOS installations
@@ -71,7 +71,7 @@ From a clean committed checkout on a native Arch build host with base-devel:
     bash scripts/build-update-repo.sh
 
 The script archives the committed recipe, runs makepkg as a regular user and
-checks both archives, dependency metadata, every payload path, mode and exact source bytes. Its output under
+checks all three archives, dependency metadata, every payload path, mode and exact source bytes. Its output under
 work/update-repo is an **unsigned candidate**; it is not a release.
 
 Transfer the candidate to the authorized project signing machine through a
@@ -82,7 +82,7 @@ verification.
 
     bash scripts/sign-update-repo.sh /path/to/candidate
 
-This signs both packages and the database, embeds the package signatures in the
+This signs all three packages and the database, embeds the package signatures in the
 database, creates regular database aliases for static HTTPS hosting, and
 checks signatures against the pinned public key. It does not publish.
 
@@ -102,3 +102,7 @@ ships tools and templates, but does not yet activate them on existing
 systems. A signed candidate is not a public repository, and this work
 does not yet deliver automatic updates or atomic rollback. GhostUpdate's status command
 reports repository configuration but does not assert that it is trustworthy.
+
+## Core package
+
+The update candidate also includes ghostctl 0.2.0-1, built from the same committed checkout and validated against the exact core CLI source. Ghostctl provides read-only boot, memory, storage and package diagnostics independently of the graphical desktop. The update command delegates to the existing confirmed GhostUpdate flow. See CORE.md.

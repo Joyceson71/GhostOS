@@ -60,3 +60,7 @@ After installing the verified desktop package, use the separate system and user 
 ## Adaptive performance
 
 Run `ghost-hardware` for a read-only CPU, RAM, GPU-driver and power report. `ghost-control performance auto` opts in to adaptive desktop motion: balanced when plugged in with sufficient RAM and a detected hardware driver, lightweight on battery, below 6 GiB usable RAM, or with only virtual/basic graphics. A transient user systemd timer checks every 60 seconds and reloads Hyprland only when the effective profile changes. Explicit balanced/lightweight selections stop the timer. No driver, CPU governor, kernel, swap or system power profile is changed. A single active Hyprland session per user is supported.
+
+## Core diagnostics
+
+Use ghostctl boot, memory, storage, packages, or doctor. These do not change the kernel, bootloader, mounts, swap or services. See CORE.md.
