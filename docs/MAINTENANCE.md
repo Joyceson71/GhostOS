@@ -2,6 +2,7 @@
 
 ## Updates
 
+    ghost-update status
     ghost-update check
     ghost-update upgrade
     ghost-update history
@@ -47,3 +48,7 @@ GhostOS currently uses upstream package repositories.
 Custom package updates require separate distribution.
 
 Configuration backups do not provide atomic system rollback.
+
+## Memory pressure
+
+The ghostos-memory package supplies ZRAM defaults for future images: half RAM, capped at 4096 MiB, LZ4, priority 100. Existing installed systems can use the reviewed config as an administrator override; see UPDATE-REPOSITORY.md. ZRAM consumes physical memory as data is swapped and is not extra physical RAM.

@@ -17,6 +17,19 @@ mkdir -p "$STATE"
 
 case "${1:-check}" in
 
+    status)
+        echo "=== GhostOS package channels ==="
+        if pacman-conf --repo-list | grep -Fxq ghostos; then
+            echo "GhostOS repository configured; confirm its signatures and origin."
+            pacman-conf --repo ghostos SigLevel Server
+        else
+            echo "GhostOS update repository not enabled; upstream Arch updates only."
+        fi
+        pacman -Q ghostos-memory zram-generator 2>/dev/null || true
+        echo "=== Compressed swap ==="
+        zramctl || true
+        swapon --show || true
+        ;;
     check)
         echo "=== Available upstream updates ==="
 
@@ -77,7 +90,7 @@ case "${1:-check}" in
         ;;
 
     *)
-        echo "Usage: ghost-update check|upgrade|history|packages"
+        echo "Usage: ghost-update status|check|upgrade|history|packages"
         exit 1
         ;;
 esac

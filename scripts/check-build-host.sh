@@ -26,7 +26,7 @@ fi
 shopt -s nullglob
 packages=("$repo"/*.pkg.tar.zst)
 if (( ${#packages[@]} == 0 )); then
-    echo '[MISSING] Signed local packages: calamares and ghostctl required' >&2
+    echo '[MISSING] Signed local packages: calamares, ghostctl and ghostos-memory required' >&2
     missing=1
 fi
 for pkg in "${packages[@]}"; do

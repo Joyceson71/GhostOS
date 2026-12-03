@@ -1,0 +1,80 @@
+# GhostOS update repository: phase 1
+
+Status: development staging only. No public update endpoint is configured,
+and no unsigned packages should be installed. Existing GhostOS installations
+continue to receive upstream Arch updates.
+
+## Memory policy
+
+The first independently versioned package, ghostos-memory, installs a vendor
+drop-in at /usr/lib/systemd/zram-generator.conf.d/50-ghostos.conf and depends
+on zram-generator. The default is half the usable RAM (maximum 4096 MiB),
+LZ4 compression, and swap priority 100. ZRAM allocates compressed physical
+RAM on demand; it does not reserve the full configured capacity at boot.
+Administrator drop-ins override these defaults. No swappiness, GPU memory
+or system service settings are modified.
+
+Future ISOs require the signed ghostos-memory package in their local build
+repository, alongside calamares and ghostctl. See RELEASING.md. Before
+publishing an ISO, test ZRAM on installed BIOS and UEFI VMs using zramctl and
+swapon --show and record the observed configuration and behavior.
+
+### Existing native installation (manual administrator action)
+
+First review any existing /etc/systemd/zram-generator.conf and drop-ins, and
+check swapon --show. Do not replace active custom swap configuration. For a
+system without existing ZRAM configuration, from the reviewed checkout:
+
+    sudo pacman -Syu zram-generator
+    sudo install -Dm644 pkgbuilds/ghostos-memory/50-ghostos.conf /etc/systemd/zram-generator.conf.d/50-ghostos.conf
+
+Save work and reboot normally, especially if the kernel was upgraded. Then:
+
+    zramctl
+    swapon --show
+    bash tools/ghost-update status
+
+This manual local override is intentionally distinct from the vendor package
+path, so package installation cannot overwrite an administrator's settings.
+When migrating to the packaged defaults, review and remove the redundant
+administrator override only when safe. Do not swapoff a busy system under
+memory pressure.
+
+## Prepare the first update candidate
+
+From a clean committed checkout on a native Arch build host with base-devel:
+
+    bash scripts/build-update-repo.sh
+
+The script archives the committed recipe, runs makepkg as a regular user and
+checks the archive metadata and exact configuration bytes. Its output under
+work/update-repo is an **unsigned candidate**; it is not a release.
+
+Transfer the candidate to the authorized project signing machine through a
+trusted channel. Check out the exact SOURCE-COMMIT and review the package.
+The current project release fingerprint is recorded in SIGNING-KEYS.md.
+Do not create a new key, export the secret key to CI, or disable signature
+verification.
+
+    bash scripts/sign-update-repo.sh /path/to/candidate
+
+This signs the package and database, embeds the package signature in the
+database, creates regular database aliases for static HTTPS hosting, and
+checks signatures against the pinned public key. It does not publish.
+
+    python scripts/verify-update-repo.py /path/to/candidate/x86_64
+
+Before enabling a repository on real machines:
+- Verify the signed output and package installation/update in disposable VMs.
+- Establish a dedicated HTTPS hosting endpoint with atomic publication and
+  immutable versioned packages; verify a freshly downloaded repository there.
+- Require package **and database** signatures (SigLevel = Required TrustedOnly)
+  and trust only the independently verified project key. Do not use TrustAll.
+- Add channel enrollment and update/rollback tests; preserve admin configuration.
+- Package the desktop and core utilities with an explicit ownership migration
+  from existing unowned /usr/local/bin and user configuration files.
+
+The initial package intentionally changes only ZRAM vendor defaults. A
+signed candidate is not a public repository, and this work does not yet
+deliver desktop updates or atomic rollback. GhostUpdate's status command
+reports repository configuration but does not assert that it is trustworthy.

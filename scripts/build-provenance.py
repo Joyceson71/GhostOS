@@ -48,7 +48,7 @@ def inventory(iso):
             if name in packages:
                 raise ValueError(f"Duplicate ISO package: {name}")
             packages[name]=version
-        if not {"linux","calamares","ghostctl","grub","hyprland"} <= packages.keys():
+        if not {"linux","calamares","ghostctl","ghostos-memory","zram-generator","grub","hyprland"} <= packages.keys():
             raise ValueError("Incomplete ISO package inventory")
         return packages
 
@@ -73,7 +73,7 @@ def verify(iso):
     if (record["schema"]!=1 or record["iso"]!=iso.name or
         record["sha256"]!=digest or record["inputs"]["commit"]!=commit):
         raise ValueError("Build provenance is not bound to this ISO and commit")
-    if not {"linux","calamares","ghostctl","grub","hyprland"} <= record["packages"].keys():
+    if not {"linux","calamares","ghostctl","ghostos-memory","zram-generator","grub","hyprland"} <= record["packages"].keys():
         raise ValueError("Incomplete package inventory")
     print(f"Build provenance matches {commit[:12]} ({len(record['packages'])} installed packages).")
     return record

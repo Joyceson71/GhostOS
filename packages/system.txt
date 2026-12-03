@@ -39,3 +39,5 @@ ttf-dejavu
 xorg-xhost
 xorg-xauth
 openssl
+zram-generator
+ghostos-memory

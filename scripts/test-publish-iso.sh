@@ -19,7 +19,7 @@ Path(str(p)+".build.json").write_text(json.dumps({
     "schema":1,"iso":p.name,
     "sha256":Path(str(p)+".sha256").read_text().split()[0],
     "inputs":{"commit":Path(str(p)+".commit").read_text().strip()},
-    "packages":{p:"test" for p in ("linux","calamares","ghostctl","grub","hyprland")},
+    "packages":{p:"test" for p in ("linux","calamares","ghostctl","ghostos-memory","zram-generator","grub","hyprland")},
 }))
 PYTEST
 

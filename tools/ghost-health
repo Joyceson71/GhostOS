@@ -25,7 +25,7 @@ hyprctl monitors || true
 echo "=== DESKTOP PROCESSES ==="
 
 for process in Hyprland quickshell qs waybar \
-    dunst swaybg pipewire wireplumber; do
+    dunst swaybg awww-daemon pipewire wireplumber; do
 
     if pgrep -x -u "$(id -u)" "$process" >/dev/null; then
         echo "[RUNNING] $process"
@@ -64,6 +64,9 @@ ghost-shell logs || true
 
 echo "=== RESOURCE USAGE ==="
 free -h
+echo "=== COMPRESSED SWAP ==="
+zramctl || true
+swapon --show || true
 df -h /
 
 echo "================================"

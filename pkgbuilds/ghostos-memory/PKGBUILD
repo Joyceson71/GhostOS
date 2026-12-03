@@ -1,0 +1,12 @@
+pkgname=ghostos-memory
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="GhostOS compressed swap defaults"
+arch=('any')
+depends=('zram-generator')
+source=('50-ghostos.conf')
+sha256sums=('3673d4d00dcd6afc4ef38f25059724afc0a625f37338029c7ed4f5723932580c')
+package() {
+    install -Dm644 "$srcdir/50-ghostos.conf" \
+        "$pkgdir/usr/lib/systemd/zram-generator.conf.d/50-ghostos.conf"
+}

@@ -29,8 +29,11 @@ with tarfile.open(repo/"ghostos.db.tar.gz","r:gz") as db:
         assert digest(path)==fields["SHA256SUM"][0], f"Database digest mismatch: {filename}"
         assert base64.b64decode(fields["PGPSIG"][0],validate=True)==Path(str(path)+".sig").read_bytes(), f"Database signature mismatch: {filename}"
         entries[name]=filename
-assert {"calamares","ghostctl"} <= entries.keys(), "Missing required custom packages"
+assert {"calamares","ghostctl","ghostos-memory"} <= entries.keys(), "Missing required custom packages"
 assert set(entries.values())=={p.name for p in repo.glob("*.pkg.tar.zst")}, "Local repo inventory differs from its database"
 binary=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostctl"]),"usr/bin/ghostctl"])
 assert binary==(root/"tools/ghostctl").read_bytes(),"Signed ghostctl package is stale; rebuild and sign it"
 print(f"Signed repository inventory verified: {len(entries)} packages; ghostctl matches source.")
+
+config=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostos-memory"]),"usr/lib/systemd/zram-generator.conf.d/50-ghostos.conf"])
+assert config==(root/"pkgbuilds/ghostos-memory/50-ghostos.conf").read_bytes(),"Signed memory package is stale; rebuild and sign it"
