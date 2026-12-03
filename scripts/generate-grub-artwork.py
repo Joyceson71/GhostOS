@@ -39,7 +39,36 @@ for x in (38,1881):
     for y in (38,1041):
         d.ellipse((x-2,y-2,x+2,y+2),fill=(145,194,224,115))
 image=Image.alpha_composite(image,overlay).convert("RGB")
-image.save(output/"background.png",optimize=True)
+# Half-resolution indexed source: preserve the artwork while reducing decode
+# work and disk reads. Keep 8-bit palette indices for GRUB's PNG reader.
+# Use an explicit 2x2 box average to reproduce the compact asset's pixels.
+small=bytearray()
+raw=image.tobytes()
+for y in range(540):
+    for x in range(960):
+        p=(2*y*1920+2*x)*3
+        for k in range(3):
+            q=p+k
+            small.append((raw[q]+raw[q+3]+raw[q+5760]+raw[q+5763]+2)//4)
+for step in range(1,33):
+    palette=[]
+    lookup={}
+    indices=bytearray()
+    for p in range(0,len(small),3):
+        color=tuple(min(255,((v+step//2)//step)*step) for v in small[p:p+3])
+        if color not in lookup:
+            if len(lookup)==256:
+                break
+            lookup[color]=len(lookup)
+            palette.extend(color)
+        indices.append(lookup[color])
+    if len(indices)==960*540:
+        break
+else:
+    raise RuntimeError("Unable to construct a compact palette")
+compact=Image.frombytes("P",(960,540),bytes(indices))
+compact.putpalette(palette+[0]*(768-len(palette)))
+compact.save(output/"background.png",optimize=True,bits=8)
 # Stretch-safe styled boxes: selected row keeps 2px vertical slices.
 for name in ("nw","n","ne","w","c","e","sw","s","se"):
     side="w" in name or "e" in name
@@ -60,6 +89,8 @@ for name in ("nw","n","ne","w","c","e","sw","s","se"):
     if "w" in name: d.line((0,0,0,height-1),fill="#414D69")
     if "e" in name: d.line((width-1,0,width-1,height-1),fill="#414D69")
     tile.save(output/f"panel_{name}.png")
+    Image.new("RGBA",(2,2),"#252C42").save(output/f"scroll_track_{name}.png")
+    Image.new("RGBA",(2,2),"#A78BFA").save(output/f"scroll_thumb_{name}.png")
 # Legacy BIOS Syslinux background, without text or GRUB layout.
 image.resize((640,480),Image.Resampling.LANCZOS).save(root/"iso/ghostos/syslinux/splash.png")
 print("Generated Obsidian Aurora GRUB and Syslinux artwork.")

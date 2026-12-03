@@ -28,7 +28,7 @@ paths=(/etc/default/grub /boot/grub/grub.cfg /usr/share/grub/themes/obsidian/the
 # The theme uses additional styled-box assets. Back up each touched file.
 theme_assets=(background.png)
 for slice in nw n ne w c e sw s se; do
-    theme_assets+=("select_$slice.png" "panel_$slice.png")
+    theme_assets+=("select_$slice.png" "panel_$slice.png" "scroll_track_$slice.png" "scroll_thumb_$slice.png")
 done
 for asset in "${theme_assets[@]}"; do
     test -s "$repo/branding/grub/obsidian/$asset"

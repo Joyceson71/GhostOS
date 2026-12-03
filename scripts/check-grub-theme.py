@@ -7,14 +7,21 @@ root=Path(__file__).resolve().parents[1]
 theme=root/"branding/grub/obsidian"
 text=(theme/"theme.txt").read_text()
 with Image.open(theme/"background.png") as img:
-    assert img.size==(1920,1080) and img.mode=="RGB"
-assert (theme/"background.png").stat().st_size < 1024*1024
+    assert img.size==(960,540) and img.mode=="P"
+    assert len(img.getcolors(256))<=256
+    img.load()
+assert (theme/"background.png").stat().st_size < 200*1024
 for prefix in ("panel","select"):
     for slice in ("nw","n","ne","w","c","e","sw","s","se"):
         with Image.open(theme/f"{prefix}_{slice}.png") as img:
             assert img.mode=="RGBA"
             assert img.size == ((12 if "w" in slice or "e" in slice else 2,2) if prefix=="select" else
                                 (10 if "w" in slice or "e" in slice else 2,8 if "n" in slice or "s" in slice else 2))
+for prefix in ("scroll_track","scroll_thumb"):
+    for slice in ("nw","n","ne","w","c","e","sw","s","se"):
+        with Image.open(theme/f"{prefix}_{slice}.png") as img:
+            assert img.mode=="RGBA" and img.size==(2,2)
+            img.load()
 for f in ("GhostOS Regular 16","GhostOS Regular 20","GhostOS Regular 32"):
     assert f.encode() in (theme/f"ghostos-{f.split()[-1]}.pf2").read_bytes()
     assert f in text
@@ -39,6 +46,10 @@ for w,h in ((640,480),(800,600),(1024,768),(1366,768),(1920,1080),(2560,1440)):
     assert int(menu["item_height"])>2*2
 assert blocks[2][1]["menu_pixmap_style"]=='"panel_*.png"'
 assert blocks[2][1]["selected_item_pixmap_style"]=='"select_*.png"'
+assert blocks[2][1]["scrollbar"]=="true"
+assert blocks[2][1]["scrollbar_width"]=="8"
+assert blocks[2][1]["scrollbar_frame"]=='"scroll_track_*.png"'
+assert blocks[2][1]["scrollbar_thumb"]=='"scroll_thumb_*.png"'
 assert blocks[4][1]["id"]=='"__timeout__"'
 # Keep real boot entries separate from styling and avoid image-baked text.
 for target in (root/"iso/ghostos/grub/themes/obsidian",root/"iso/ghostos/airootfs/usr/share/grub/themes/obsidian"):
