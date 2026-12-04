@@ -63,6 +63,14 @@ set timeout=3
             p.write_bytes(b"not a PNG" if name=="background.png" and not valid else data)
             mappings.append("boot/grub/ghostos-visitor/"+name+"="+str(p))
         run("grub-mkstandalone","-O","x86_64-efi","-o",str(efi),*mappings)
+        # Use a real disposable FAT image instead of QEMU's vvfat driver.
+        # The latter rejected the read-only directory-backed block node.
+        disk_image = root/"boot.img"
+        with disk_image.open("wb") as image:
+            image.truncate(64 * 1024 * 1024)
+        run("mformat","-i",str(disk_image),"-F","::")
+        run("mmd","-i",str(disk_image),"::/EFI","::/EFI/BOOT")
+        run("mcopy","-i",str(disk_image),str(efi),"::/EFI/BOOT/BOOTX64.EFI")
         variables=root/"vars.fd"
         shutil.copyfile(vars_file,variables)
         serial=root/"serial.log"
@@ -71,7 +79,7 @@ set timeout=3
         command=["qemu-system-x86_64","-machine","q35,accel=tcg","-m","256",
                  "-drive","if=pflash,format=raw,readonly=on,file="+code,
                  "-drive","if=pflash,format=raw,file="+str(variables),
-                 "-drive","format=raw,readonly=on,file=fat:ro:"+str(disk),
+                 "-drive","format=raw,file="+str(disk_image),
                  "-display","none","-serial","file:"+str(serial),
                  "-monitor","none","-net","none","-no-reboot"]
         with (root/"qemu.log").open("wb") as log:
