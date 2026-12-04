@@ -17,23 +17,34 @@ PREVIEW = """
 # GHOSTOS VISITOR MANAGED MENU
 menuentry 'Preview GhostOS graphical menu' --id ghostos-visitor-preview {
     configfile "$prefix/ghostos-visitor.cfg"
+    unset theme
+    terminal_output console
 }
 """
 GRAPHICS = """
 # GHOSTOS VISITOR MANAGED MENU
 unset theme
-set gfxmode=1920x1080,1280x800,1280x720,1024x768,800x600,640x480,auto
+# Decode the actual background in GRUB before selecting the graphical theme.
+# If video, font, or PNG setup fails, retain the original text boot entries.
+set gfxmode=1280x720,1024x768,800x600,auto
 insmod all_video
 insmod gfxterm
 insmod gfxmenu
 insmod png
+insmod gfxterm_background
 if loadfont "$prefix/ghostos-visitor/ghostos-20.pf2"; then
-    loadfont "$prefix/ghostos-visitor/ghostos-16.pf2"
-    if terminal_output gfxterm; then
-        set theme="$prefix/ghostos-visitor/theme.txt"
-        export theme
-    else
-        terminal_output console
+    if loadfont "$prefix/ghostos-visitor/ghostos-16.pf2"; then
+        if terminal_output gfxterm; then
+            if background_image "$prefix/ghostos-visitor/background.png"; then
+                set theme="$prefix/ghostos-visitor/theme.txt"
+                export theme
+            else
+                unset theme
+                terminal_output console
+            fi
+        else
+            terminal_output console
+        fi
     fi
 fi
 menuentry 'Return to plain-text boot menu' --id ghostos-visitor-console {
@@ -168,9 +179,13 @@ def deploy(root, repo, action, checker=check):
             atomic(active, new, mode)
             checker(active)
         except BaseException:
-            signal.signal(signal.SIGTERM, signal.SIG_IGN)
-            signal.signal(signal.SIGINT, signal.SIG_IGN)
-            atomic(active, old, mode)
+            handlers = {sig: signal.signal(sig, signal.SIG_IGN)
+                        for sig in (signal.SIGTERM, signal.SIGINT)}
+            try:
+                atomic(active, old, mode)
+            finally:
+                for sig, handler in handlers.items():
+                    signal.signal(sig, handler)
             raise
         return action
     finally:
