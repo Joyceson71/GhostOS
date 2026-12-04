@@ -133,6 +133,7 @@ check "GRUB configuration" \
     grub-script-check "$PROFILE/grub/grub.cfg"
 
 check "GRUB isolated deployment and rollback" python scripts/check-grub-deploy.py
+check "GRUB preview integrity and native decoder guard" python scripts/check-grub-preview.py
 
 check "GhostGRUB theme" \
     test -s "$PROFILE/grub/themes/obsidian/theme.txt"
