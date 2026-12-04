@@ -71,7 +71,7 @@ set timeout=3
         command=["qemu-system-x86_64","-machine","q35,accel=tcg","-m","256",
                  "-drive","if=pflash,format=raw,readonly=on,file="+code,
                  "-drive","if=pflash,format=raw,file="+str(variables),
-                 "-drive","format=raw,file=fat:ro:"+str(disk),
+                 "-drive","format=raw,readonly=on,file=fat:ro:"+str(disk),
                  "-display","none","-serial","file:"+str(serial),
                  "-monitor","none","-net","none","-no-reboot"]
         with (root/"qemu.log").open("wb") as log:
