@@ -51,9 +51,11 @@ with tempfile.TemporaryDirectory() as td:
     assert (grub/"ghostos-visitor.cfg").read_bytes()==trial
     for name,data in m.assets(repo).items():
         assert (grub/"ghostos-visitor"/name).read_bytes()==data
-    reject(lambda: m.deploy(root,repo,"stage"))
+    assert m.deploy(root,repo,"stage")=="stage"
+    assert active.read_bytes()==staged
     png=grub/"ghostos-visitor/background.png"
     png.write_bytes(b"broken")
+    reject(lambda: m.deploy(root,repo,"stage"))
     reject(lambda: m.deploy(root,repo,"activate"))
     assert active.read_bytes()==staged
     png.write_bytes(m.assets(repo)["background.png"])
@@ -78,6 +80,7 @@ with tempfile.TemporaryDirectory() as td:
     active.write_bytes(full)
     m.deploy(root,repo,"restore")
     assert active.read_bytes()==BASE and active.stat().st_mode&0o777==0o600
+    assert m.deploy(root,repo,"restore")=="restore"
     png.unlink()
     png.symlink_to(active)
     reject(lambda: m.deploy(root,repo,"stage"))
