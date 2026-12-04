@@ -8,6 +8,9 @@ From the installed system, review the trusted checkout and run:
 cd ~/GhostOS
 sudo /usr/bin/python -I scripts/ghost-grub-theme.py stage
 ```
+A repeated stage is safe when the existing preview and assets match exactly.
+If staging reports modified files, restore before staging again. Use the full
+script path under ~/GhostOS if running from another directory.
 Only after a successful stage, reboot manually. Select **Preview GhostOS graphical
 menu**, then select the actual GhostOS Linux entry. If rendering fails, restart
 and use the original console menu. Do not select Firmware settings.
