@@ -138,7 +138,20 @@ def deploy(root, repo, action, checker=check):
         checker(active)
         if action == "stage":
             if MARKER.encode() in old:
-                raise ValueError("Managed menu already installed; restore before restaging")
+                base = read(plain)
+                staged, trial, full = variants(base)
+                if old != staged:
+                    raise ValueError("Menu already activated or changed; restore before restaging")
+                if read(preview) != trial:
+                    raise ValueError("Staged preview changed; restore before restaging")
+                safe_dir(art, root)
+                for name, content in assets(repo).items():
+                    if read(art / name) != content:
+                        raise ValueError("Staged asset changed: " + name + "; restore before restaging")
+                checker(plain)
+                checker(preview)
+                print("Preview already staged and verified; no files changed.")
+                return action
             base = old
             staged, trial, full = variants(base)
             data = assets(repo)
@@ -159,6 +172,9 @@ def deploy(root, repo, action, checker=check):
         else:
             base = read(plain)
             staged, trial, full = variants(base)
+            if action == "restore" and old == base:
+                print("Original console menu already restored; no files changed.")
+                return action
             if old not in (staged, full):
                 raise ValueError("Active menu changed outside this tool; refusing stale backup")
             if action == "activate":
@@ -207,6 +223,9 @@ if __name__ == "__main__":
     if Path("/etc/ghostos-install-state").read_text().strip() != "installed" or Path("/run/archiso/bootmnt").exists():
         parser.error("Run on installed GhostOS, not live media")
     signal.signal(signal.SIGTERM, interrupted)
-    deploy(Path("/"), REPO, args.action)
+    try:
+        deploy(Path("/"), REPO, args.action)
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        parser.exit(1, f"GRUB {args.action} refused: {exc}\n")
     print("GRUB", args.action, "successful; no EFI, kernel, Plymouth or SDDM changes.")
     print("Original console config: /boot/grub/ghostos-text.cfg")
