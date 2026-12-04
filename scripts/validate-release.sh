@@ -132,6 +132,8 @@ fi
 check "GRUB configuration" \
     grub-script-check "$PROFILE/grub/grub.cfg"
 
+check "GRUB isolated deployment and rollback" python scripts/check-grub-deploy.py
+
 check "GhostGRUB theme" \
     test -s "$PROFILE/grub/themes/obsidian/theme.txt"
 
