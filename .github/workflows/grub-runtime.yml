@@ -1,0 +1,31 @@
+name: GRUB runtime smoke test
+on:
+  push:
+    paths:
+      - 'branding/grub/**'
+      - 'scripts/ghost-grub-theme.py'
+      - 'scripts/test-grub-visitor-vm.py'
+      - '.github/workflows/grub-runtime.yml'
+  pull_request:
+    paths:
+      - 'branding/grub/**'
+      - 'scripts/ghost-grub-theme.py'
+      - 'scripts/test-grub-visitor-vm.py'
+      - '.github/workflows/grub-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  uefi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install GRUB and UEFI VM tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y grub-common grub-efi-amd64-bin qemu-system-x86 ovmf
+      - name: Decode Visitor assets with the real GRUB bootloader
+        run: python3 scripts/test-grub-visitor-vm.py
