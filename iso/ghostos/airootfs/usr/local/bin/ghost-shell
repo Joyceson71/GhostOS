@@ -1,126 +1,59 @@
 #!/usr/bin/env bash
+# One supervised Waybar. Historical mode names are recovery aliases.
 set -uo pipefail
-
 [[ -f /etc/ghostos-release ]] || { echo "GhostOS required."; exit 1; }
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/ghostos"
-RUNTIME="${XDG_RUNTIME_DIR:?Missing runtime directory}"
+RUNTIME="${XDG_RUNTIME_DIR:-}"
+[[ -n "$RUNTIME" ]] || { echo "Missing session runtime directory." >&2; exit 1; }
 DIR="$CONFIG/ghostos"
 mkdir -p "$STATE" "$DIR"
 LOG="$STATE/desktop.log"
-MODE="$DIR/shell-mode"
-safe="$DIR/safe-mode"
-
-selection() {
-    if [[ -f "$safe" ]]; then
-        echo classic
-    else
-        local value
-        if [[ ! -f "$MODE" ]] || ! IFS= read -r value < "$MODE"; then value=classic; fi
-        case "$value" in
-            classic|ghostos) echo "$value" ;;
-            *) echo classic ;;
-        esac
-    fi
-}
-
-set_mode() {
-    local requested="$1" tmp
+select_waybar() {
+    local tmp
     tmp=$(mktemp "$DIR/.shell-mode.XXXXXXXX") || return 1
-    printf '%s\n' "$requested" > "$tmp" || { rm -f -- "$tmp"; return 1; }
-    mv -f -- "$tmp" "$MODE" || { rm -f -- "$tmp"; return 1; }
-    if [[ "$requested" == classic ]]; then
-        touch "$safe"
-    else
-        rm -f -- "$safe"
-    fi
+    printf 'classic\n' > "$tmp" && mv -f -- "$tmp" "$DIR/shell-mode" || { rm -f -- "$tmp"; return 1; }
+    touch "$DIR/safe-mode"
 }
-
 case "${1:-start}" in
-    start)
+    start|"")
         exec 9>"$RUNTIME/ghost-shell.lock"
         flock -n 9 || exit 0
-        # Rotate at supervisor startup; retain one previous log.
+        # Do not start another bar if one is already running in this user's session.
+        if pgrep -x -u "$(id -u)" waybar >/dev/null; then
+            echo "Waybar already running; no duplicate started."
+            exit 0
+        fi
+        select_waybar || exit 1
         if [[ -f "$LOG" ]] && (( $(stat -c %s "$LOG") > 1048576 )); then
             mv -f -- "$LOG" "$LOG.1"
         fi
         exec >>"$LOG" 2>&1
-        child=""
+        echo "=== GhostShell / Unseen $(date -Is) ==="
+        if ! pgrep -x -u "$(id -u)" dunst >/dev/null; then
+            dunst 9>&- &
+        fi
+        waybar 9>&- &
+        child=$!
         stop_child() {
-            [[ -n "$child" ]] || return 0
-            kill "$child" 2>/dev/null || true
-            for _ in 1 2 3 4 5; do
-                kill -0 "$child" 2>/dev/null || break
-                sleep .2
-            done
-            kill -KILL "$child" 2>/dev/null || true
+            kill -TERM "$child" 2>/dev/null || true
             wait "$child" 2>/dev/null || true
-            child=""
         }
-        trap 'stop_child' EXIT
-        trap 'exit 0' TERM INT HUP
-        echo "=== GhostShell $(date -Is) ==="
-        while true; do
-            chosen=$(selection)
-            echo "Starting $chosen"
-            case "$chosen" in
-                ghostos)
-                    if ! pgrep -x -u "$(id -u)" dunst >/dev/null; then
-                        dunst 9>&- &
-                    fi
-                    qs -n -c ghostos 9>&- &
-                    ;;
-                classic)
-                    if ! pgrep -x -u "$(id -u)" dunst >/dev/null; then
-                        dunst 9>&- &
-                    fi
-                    waybar 9>&- &
-                    ;;
-            esac
-            child=$!
-            while kill -0 "$child" 2>/dev/null; do
-                sleep 2
-                [[ "$(selection)" == "$chosen" ]] || break
-            done
-            if [[ "$(selection)" != "$chosen" ]]; then
-                stop_child
-                continue
-            fi
-            wait "$child" 2>/dev/null
-            rc=$?
-            child=""
-            echo "$chosen exited: $rc"
-            if [[ "$chosen" == classic ]]; then
-                exit "$rc"
-            fi
-            set_mode classic || exit 1
-            echo "Recovering with Waybar"
-        done
+        trap 'stop_child; exit 0' TERM INT HUP
+        wait "$child"
+        rc=$?
+        echo "Waybar exited: $rc"
+        exit "$rc"
         ;;
-    menu)
-        mode=$(printf '%s\n' classic ghostos | rofi -dmenu -i -p "GhostOS Desktop") || exit 0
-        case "$mode" in classic|ghostos) ;; *) exit 0 ;; esac
-        "$0" "$mode"
-        ;;
-    classic|fallback|safe|normal|ghostos)
-        case "$1" in
-            classic|fallback|safe) mode=classic ;;
-            normal|ghostos) mode=ghostos ;;
-        esac
-        set_mode "$mode" || exit 1
-        # Existing supervisor observes the choice; if absent, start one.
+    classic|fallback|safe|normal|ghostos|menu)
+        select_waybar || exit 1
         nohup "$0" start </dev/null >/dev/null 2>&1 &
-        echo "Desktop mode: $mode"
+        echo "Desktop: Unseen Waybar (single shell)."
         ;;
     status)
-        printf 'Mode: %s\n' "$(selection)"
+        echo "Mode: classic (Unseen Waybar only)"
         pgrep -a -u "$(id -u)" 'quickshell|qs|waybar|dunst' || true
         ;;
-    logs)
-        tail -n 100 "$LOG"
-        ;;
-    *)
-        echo "Usage: ghost-shell start|menu|classic|ghostos|fallback|safe|normal|status|logs"
-        exit 1
-        ;;
+    logs) tail -n 100 "$LOG" ;;
+    *) echo "Usage: ghost-shell start|menu|classic|ghostos|fallback|safe|normal|status|logs"; exit 1 ;;
 esac

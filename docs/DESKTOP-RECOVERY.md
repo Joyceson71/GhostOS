@@ -1,26 +1,15 @@
 # GhostOS Desktop Recovery
 
-GhostOS Alpha starts with Waybar safe mode enabled.
+GhostOS uses a single transparent Unseen Waybar. GhostPresence is retained
+as archived development source and is no longer launched by GhostShell.
 
-## Enable experimental GhostShell
-
-Run:
-
-    ghost-shell normal
-
-Log out and log back in.
-
-## Restore Waybar safe mode
-
-Run:
-
-    ghost-shell safe
-
-Log out and log back in.
-
-## Start emergency Waybar
+## Restore Waybar
 
     ghost-shell fallback
+
+Super+Shift+B and Super+Alt+N also ensure the same bar is running. Old
+mode names are compatibility aliases, not alternative desktop shells.
+The supervisor refuses to launch a duplicate Waybar.
 
 ## Reload Hyprland
 

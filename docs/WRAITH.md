@@ -30,3 +30,20 @@ wallpaper; all ten remain available. Native utility surfaces and theme
 generators remain consistent. No additional processes, shaders or timers.
 The Fastfetch text fallback is now a faceted mark. Bootloader, Plymouth,
 SDDM, installed root-owned files and signing policy are not changed.
+
+## Unseen Waybar
+
+One Waybar is now the only shell launched by GhostShell. Every bar,
+workspace, hover drawer and module background is transparent, with no
+panel outline or opaque hover tile. The active workspace uses a spectral
+ghost glyph; inactive workspaces are hollow marks. Status icons and clock
+have static, restrained contrast shadows, and the hood emblem remains.
+Hover uses only glyph color and glow. The theme generator preserves
+transparency across all 16 palettes and adaptive wallpaper changes.
+Tooltips and context menus retain dark surfaces for readability.
+
+The archived GhostPresence source is not removed, but no Quickshell
+process is launched. Historical recovery commands all resolve to Waybar.
+GhostTrace's live workspace list remains available, but its GhostPresence
+history and GhostVoid's GhostPresence-only panel hiding are unavailable.
+No system package removal or boot changes are performed.

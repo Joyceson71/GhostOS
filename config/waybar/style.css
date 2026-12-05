@@ -1,126 +1,124 @@
-/* EIDOLON: spectral rails, quiet graphite, legible controls. */
+/* EIDOLON / UNSEEN: only glyphs survive. All bar surfaces are transparent. */
 * {
     font-family: "Cantarell", "JetBrainsMono Nerd Font", sans-serif;
     font-size: 12px;
-    font-weight: 500;
-    border: 0;
-    min-height: 0;
-}
-window#waybar {
-    background: #090a0f;
-    color: #e8e8ef;
-    border: 1px solid #363342;
-    border-radius: 3px;
-}
-.modules-left, .modules-center, .modules-right {
-    background: transparent;
-    padding: 0 8px;
-}
-#image.ghost {
-    padding: 0 12px;
-    border-right: 1px solid #363342;
-    margin: 3px 2px;
-    border-radius: 4px;
-}
-#image.ghost:hover { background: #22232e; }
-#clock {
-    color: #e8e8ef;
-    padding: 0 12px;
-    font-size: 12px;
     font-weight: 600;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
 }
-#workspaces {
-    background: #15161e;
-    border-radius: 4px;
-    padding: 0 6px;
-    margin: 4px 0;
+window#waybar, window#waybar.hidden,
+.modules-left, .modules-center, .modules-right,
+#presence, #presence.expanded, #heartbeat, #heartbeat.expanded,
+#workspaces, #tray, #privacy, #privacy-item {
+    background: transparent;
+    border: none;
+    box-shadow: none;
 }
+window#waybar { color: #f0eff6; }
+.modules-left, .modules-right { padding: 0 8px; }
+#image.ghost {
+    padding: 0 10px;
+    margin: 0 3px;
+    background: transparent;
+}
+#image.ghost:hover {
+    background: transparent;
+    -gtk-icon-shadow: 0 0 7px rgba(202,185,255,0.8);
+}
+#clock {
+    color: #f0eff6;
+    padding: 0 12px;
+    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-size: 13px;
+    font-weight: 600;
+    text-shadow: 0 1px 2px #000000, 0 0 6px rgba(0,0,0,0.85);
+}
+#workspaces { padding: 0 4px; }
 #workspaces button {
-    min-width: 18px;
+    min-width: 24px;
     padding: 0 5px;
-    margin: 2px 1px;
-    color: #a3a4b4;
-    border-radius: 5px;
+    margin: 2px 2px;
+    color: #c0bdcf;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    text-shadow: 0 1px 2px #000000, 0 0 5px #090a0f;
+}
+#workspaces button label {
+    font-family: "JetBrainsMono Nerd Font", sans-serif;
+    font-size: 17px;
+}
+#workspaces button.active {
+    color: #eadfff;
     background: transparent;
     box-shadow: none;
-    text-shadow: none;
-    transition: background-color 160ms ease, color 160ms ease;
+    text-shadow: 0 1px 2px #000000, 0 0 7px rgba(194,166,255,0.85);
 }
-#workspaces button.active {
-    min-width: 24px;
-    background: #22212c;
-    color: #e8e8ef;
-    box-shadow: inset 0 -2px #b9a9d4;
-}
-#workspaces button.urgent { color: #ff889d; }
-#workspaces button:hover { background: #30303d; color: #e8e8ef; }
-#tray { padding: 0 8px; }
-#cpu, #memory, #network, #bluetooth, #pulseaudio, #battery, #custom-seal {
-    font-size: 15px;
-    min-width: 21px;
-    padding: 0 8px;
-    margin: 3px 0;
-    border-radius: 4px;
-    color: #c9cad6;
-    transition: background-color 160ms ease;
-}
-#cpu:hover, #memory:hover, #network:hover, #bluetooth:hover,
-#pulseaudio:hover, #battery:hover, #custom-seal:hover { background: #22232e; }
-#network.disconnected, #pulseaudio.muted, #bluetooth.disabled, #bluetooth.off {
-    color: #797b8c;
-}
-#battery.warning { color: #e9bd83; }
-#battery.critical { color: #ff889d; }
-#battery.charging, #battery.plugged { color: #d8d6e8; }
-#custom-seal { margin-left: 5px; color: #b9a9d4; }
-tooltip {
-    background: #15161e;
-    color: #e8e8ef;
-    border: 1px solid #363342;
-    border-radius: 5px;
-}
-
-/* Veil quick tools: collapsible, icon-only, no extra daemon. */
-#custom-terminal, #custom-files, #custom-browser, #custom-windows, #custom-shield, #wireplumber.mic,
-#custom-wallpaper, #custom-clipboard, #custom-capture,
-#disk, #power-profiles-daemon, #idle_inhibitor, #mpris,
+#workspaces button.urgent { color: #ff879f; }
+#workspaces button:hover { background: transparent; color: #ffffff; }
+#tray { padding: 0 7px; }
+#cpu, #memory, #network, #bluetooth, #pulseaudio, #battery, #custom-seal,
+#custom-terminal, #custom-files, #custom-browser, #custom-windows,
+#custom-shield, #wireplumber.mic, #custom-wallpaper, #custom-clipboard,
+#custom-capture, #disk, #power-profiles-daemon, #idle_inhibitor, #mpris,
 #backlight, #custom-notifications {
-    font-size: 15px;
+    font-family: "JetBrainsMono Nerd Font", sans-serif;
+    font-size: 17px;
     min-width: 21px;
     padding: 0 7px;
-    margin: 3px 0;
-    border-radius: 4px;
-    color: #c9cad6;
-    transition: background-color 160ms ease;
+    margin: 0;
+    background: transparent;
+    color: #e1dfe9;
+    text-shadow: 0 1px 2px #000000, 0 0 5px rgba(0,0,0,0.9);
 }
-#custom-terminal:hover, #custom-files:hover, #custom-browser:hover, #custom-windows:hover, #custom-shield:hover, #wireplumber.mic:hover,
-#custom-wallpaper:hover, #custom-clipboard:hover,
-#custom-capture:hover, #disk:hover, #power-profiles-daemon:hover,
-#idle_inhibitor:hover, #mpris:hover, #backlight:hover,
-#custom-notifications:hover { background: #22232e; }
-/* Reveal only while hovered; no perpetual animations. */
-#presence.expanded, #heartbeat.expanded { background: #15161e; border-radius: 5px; }
-#presence, #heartbeat { margin: 0 2px; }
-#presence.expanded #image.ghost { background: #22232e; }
-#heartbeat.expanded #cpu { background: #22232e; }
-#idle_inhibitor.activated, #custom-notifications.paused { color: #e9bd83; }
-#custom-notifications.unavailable { color: #797b8c; }
-#wireplumber.mic.muted { color: #797b8c; }
-#disk.warning { color: #e9bd83; }
-#disk.critical, #privacy { color: #ff889d; }
+#cpu:hover, #memory:hover, #network:hover, #bluetooth:hover,
+#pulseaudio:hover, #battery:hover, #custom-seal:hover, #custom-terminal:hover,
+#custom-files:hover, #custom-browser:hover, #custom-windows:hover,
+#custom-shield:hover, #wireplumber.mic:hover, #custom-wallpaper:hover,
+#custom-clipboard:hover, #custom-capture:hover, #disk:hover,
+#power-profiles-daemon:hover, #idle_inhibitor:hover, #mpris:hover,
+#backlight:hover, #custom-notifications:hover {
+    background: transparent;
+    color: #ffffff;
+    text-shadow: 0 1px 2px #000000, 0 0 7px rgba(196,170,255,0.85);
+}
+#network.disconnected, #pulseaudio.muted, #bluetooth.disabled,
+#bluetooth.off, #wireplumber.mic.muted, #custom-notifications.unavailable {
+    color: #a3a0b3;
+}
+#battery.warning, #disk.warning, #idle_inhibitor.activated,
+#custom-notifications.paused { color: #efc78e; }
+#battery.critical, #disk.critical, #privacy { color: #ff879f; }
+#battery.charging, #battery.plugged { color: #f1e7ff; }
+#custom-seal { margin-left: 3px; color: #b9a9d4; }
 #privacy { padding: 0 5px; }
 #privacy-item { margin: 0 2px; }
+#tray > .passive { -gtk-icon-effect: dim; }
+#tray > .needs-attention { -gtk-icon-effect: highlight; }
+/* Popups remain legible against any wallpaper. Only the actual bar vanishes. */
+tooltip, menu {
+    background-color: #090a0f;
+    color: #f0eff6;
+    border: 1px solid #595165;
+    border-radius: 5px;
+}
+tooltip label, menuitem { color: #f0eff6; text-shadow: none; }
+menuitem:hover { background-color: #292432; }
 
 /* BEGIN GHOSTTHEME */
-/* Only the focus and tooltip accents adapt to wallpaper colors. */
+/* UNSEEN: adaptive accent applies to glyphs, never bar backgrounds. */
 #workspaces button.active {
-    background: #22212c;
-    color: #e8e8ef;
-    box-shadow: inset 0 -2px #B9A9D4;
+    background: transparent;
+    box-shadow: none;
+    color: #B9A9D4;
+    text-shadow: 0 1px 2px #000000, 0 0 7px #B9A9D4;
 }
-#custom-seal, #mpris.playing { color: #B9A9D4; }
-#battery.critical { color: #ff889d; }
-#heartbeat.expanded #cpu { color: #B9A9D4; }
+#custom-seal, #mpris.playing, #heartbeat.expanded #cpu { color: #B9A9D4; }
+#battery.critical { color: #ff879f; }
 tooltip { border-color: #B9A9D4; }
 
 /* END GHOSTTHEME */

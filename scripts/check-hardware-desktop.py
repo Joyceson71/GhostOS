@@ -30,7 +30,8 @@ assert bar["network"]["on-click-right"]=="nm-connection-editor"
 assert "blueman-manager" in hypr
 assert 'ghost-shell menu' in hypr
 shell=(root/"tools/ghost-shell").read_text()
-assert "caelestia" not in shell and "flock -n 9" in shell and "Recovering with Waybar" in shell
+assert "caelestia" not in shell and "flock -n 9" in shell and "Waybar already running; no duplicate started." in shell
+assert "qs -n" not in shell and "waybar 9>&- &" in shell
 subprocess.run(["bash","-n",str(root/"tools/ghost-shell")],check=True)
 subprocess.run(["luac","-p",str(root/"config/hypr/hyprland.lua")],check=True)
 assert not (root/"config/caelestia/shell.json").exists()

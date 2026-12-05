@@ -33,7 +33,7 @@ GhostOS does not replace these components or claim to ship its own kernel.
 
 | Area | Implementation in the development tree |
 | --- | --- |
-| Desktop | Hyprland, GhostPresence floating panels, classic Waybar fallback, Rofi, Kitty and Dunst |
+| Desktop | Hyprland, one transparent Unseen Waybar, Rofi, Kitty and Dunst |
 | Appearance | Obsidian themes, adaptive wallpaper palettes and original ghost branding |
 | Boot | Visitor GRUB theme, Plymouth splash, visible three-second countdown on new installations |
 | Login | SDDM with matching GhostOS branding |
@@ -73,12 +73,11 @@ See [branding](docs/GHOST-BRAND.md) and [desktop recovery](docs/DESKTOP-RECOVERY
 | [GhostVault](docs/GHOSTVAULT.md) | Ctrl+Alt+V | Per-file GnuPG encrypted copies |
 | [GhostRitual](docs/GHOSTRITUAL.md) | Ctrl+Alt+G | Editable application groups |
 | [GhostTrace](docs/GHOSTTRACE.md) | Ctrl+Alt+J | Session workspace timeline |
-| [GhostVoid](docs/GHOSTVOID.md) | Ctrl+Alt+Z | Reversible GhostPresence focus mode |
+| [GhostVoid](docs/GHOSTVOID.md) | Archived | Requires the retired GhostPresence shell |
 | [GhostRestore](docs/GHOSTRESTORE.md) | Ctrl+Alt+K | Verified desktop snapshots |
 | [Performance](docs/PERFORMANCE.md) | ghost-performance | On-demand performance report |
 
-The classic Waybar remains the default when no shell mode is configured.
-Use Super+Alt+N for GhostPresence and Super+Shift+B for classic recovery.
+Unseen Waybar is the only automatically started desktop bar. All historical shell recovery shortcuts now ensure that same Waybar is running. GhostPresence remains in the source tree for development but is not started by GhostShell.
 The latest development tools are not in the previously published ISO.
 See [release readiness](docs/RELEASE-READINESS.md) for remaining gates.
 

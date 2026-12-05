@@ -34,7 +34,8 @@ assert bar["custom/notifications"]["interval"]>=30
 assert bar["custom/notifications"]["on-click-right"]=="dunstctl set-paused toggle"
 
 assert (root/"config/waybar/ghost-logo.png").read_bytes()==(root/"config/quickshell/ghostos/ghost-logo.png").read_bytes()
-assert bar["hyprland/workspaces"]["format-icons"]["active"]=="●"
+assert bar["hyprland/workspaces"]["format"]=="{icon}"
+assert bar["hyprland/workspaces"]["format-icons"]["active"]=="󰊠"
 assert bar["custom/seal"]["on-click"]=="hyprlock"
 assert bar["custom/seal"]["on-click-right"]=="ghost-power"
 assert all(module in bar["modules-right"] for module in ("tray","group/heartbeat","network","bluetooth","pulseaudio","battery","custom/seal"))

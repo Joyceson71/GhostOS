@@ -1,5 +1,10 @@
 # GhostVoid
 
+**Historical feature:** the current Unseen Waybar-only desktop does not
+launch GhostPresence. GhostVoid cannot hide Waybar; its existing recovery
+command still restores saved notification state. The description below
+applies to the previous GhostPresence desktop.
+
 Phase 07: distraction-free focus mode for GhostPresence.
 
 Press Ctrl+Alt+Z to toggle. The right control island has a focus button,
