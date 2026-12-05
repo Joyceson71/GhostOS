@@ -1,0 +1,67 @@
+{
+  "source": "User-supplied generated artwork export",
+  "source_url": "",
+  "rights": "Importer confirmed permission to redistribute; no third-party license asserted.",
+  "wallpapers": [
+    {
+      "file": "apparition-01.png",
+      "original": "1.png",
+      "source_sha256": "562f1751d84b7fcb4b1f0ce6d71b6e655f879a80b836b672c6163f05cb738d99",
+      "sha256": "05869c34c334bfb0b624558e1713863cada9c085eb0647301f228b3b0537bde8"
+    },
+    {
+      "file": "apparition-02.png",
+      "original": "2.png",
+      "source_sha256": "abea94a855428abc31cc93f8045bcee99dcc1a74e4e31e652861d6f58568a0bd",
+      "sha256": "af1ad1375fd37f76697cf1466835114df842e8a3fe66ff98539850146903fc78"
+    },
+    {
+      "file": "apparition-03.png",
+      "original": "3.png",
+      "source_sha256": "c7689b0bfad582daa0a339f70c5bb3df661af483875f35266c8831b6b98a0825",
+      "sha256": "657a38def4841ddcd68d434c9396959896cfa23276dfa7892066d7f45dcf0fdb"
+    },
+    {
+      "file": "apparition-04.png",
+      "original": "4.png",
+      "source_sha256": "2dafa51883defb8d45558820306da0a3f56c87f5aaa49f9a17b62d5c206c4689",
+      "sha256": "a4bd23f49d40f78f0529d60d74ed42dbeee8edd11e8c34f3f8a8657f29f6ed0d"
+    },
+    {
+      "file": "apparition-05.png",
+      "original": "5.png",
+      "source_sha256": "724958e86802a81dffafef9e7902dafd55c5f45d011c188a4e50f7204e4db7af",
+      "sha256": "64e2b14d7314ed08c5ad7c880b18f1fee662281291c4003d2a1f815941df02af"
+    },
+    {
+      "file": "apparition-06.png",
+      "original": "6.png",
+      "source_sha256": "ebf987a6383b3707bc5b7f1e82af0cb7e50b5d2481dd9610e2f7fe3bb00b8bdc",
+      "sha256": "b998c9c37a478885f974f7516e0b328fea24e8fd13612b09772c2f23e343ab75"
+    },
+    {
+      "file": "apparition-07.png",
+      "original": "7.png",
+      "source_sha256": "346ded1badb80231a461547b1bf0fd732e5b412c2d8a08e4364220e433b67a28",
+      "sha256": "c81aa8ca19e7a618663443f766f2f25067d008d55f1d455e6d2d76af9cfb93f3"
+    },
+    {
+      "file": "apparition-08.png",
+      "original": "8.png",
+      "source_sha256": "b1c5b88743a63af9437dcbcae5771a1240d83c89d04c27936d08f666edcb18fc",
+      "sha256": "b7e62f1bafb8e9c50432ac3ade2805d214abb9d917d0eb9c209591071369925f"
+    },
+    {
+      "file": "apparition-09.png",
+      "original": "9.png",
+      "source_sha256": "7281efaec4ef91912f064dd3241d6aeb3cc590586c5ae15ba2f9642894a1866d",
+      "sha256": "fe9978cd3d78468ce29f25340619e6b569299394c0eb29512a663130a24fe46c"
+    },
+    {
+      "file": "apparition-10.png",
+      "original": "10.png",
+      "source_sha256": "30590e070fbae48d4aeee494bb93709fa3f1fbbee9e8db248cb26a76ea13fc5a",
+      "sha256": "178c1dcea3945a7097b94751849925d43f7595f99b54782584dc6441962ed1c3"
+    }
+  ]
+}
