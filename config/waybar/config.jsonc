@@ -1,17 +1,17 @@
 {
     "layer": "top",
     "position": "top",
-    "height": 40,
-    "spacing": 3,
-    "margin-top": 4,
-    "margin-left": 8,
-    "margin-right": 8,
+    "height": 36,
+    "spacing": 0,
+    "margin-top": 0,
+    "margin-left": 0,
+    "margin-right": 0,
     "modules-left": [
-        "custom/ghost",
-        "hyprland/workspaces"
+        "image#ghost",
+        "clock"
     ],
     "modules-center": [
-        "clock"
+        "hyprland/workspaces"
     ],
     "modules-right": [
         "tray",
@@ -23,27 +23,22 @@
         "battery",
         "custom/seal"
     ],
-    "custom/ghost": {
-        "format": "☠  GHOSTOS",
-        "tooltip": true,
-        "on-click": "rofi -show drun",
-        "on-click-right": "ghost-control",
-        "tooltip-format": "THE NECROPOLIS · Left: summon apps | Right: GhostControl"
-    },
     "clock": {
-        "format": "⟡  {:%H:%M}  ⟡",
+        "format": "{:%H:%M}",
         "tooltip-format": "{:%A, %d %B %Y}"
     },
     "cpu": {
-        "format": "󰍛 {usage}%",
-        "interval": 10
+        "format": "󰍛",
+        "interval": 10,
+        "tooltip": true
     },
     "memory": {
-        "format": "󰘚 {percentage}%",
-        "interval": 20
+        "format": "󰘚",
+        "interval": 20,
+        "tooltip-format": "RAM: {percentage}% · {used:0.1f} GiB used"
     },
     "network": {
-        "format-wifi": "  {signalStrength}%",
+        "format-wifi": "",
         "format-ethernet": "",
         "format-disconnected": "",
         "on-click": "kitty nmtui",
@@ -54,7 +49,7 @@
         "format-linked": ""
     },
     "pulseaudio": {
-        "format": "{icon}  {volume}%",
+        "format": "{icon}",
         "on-click": "pavucontrol",
         "format-muted": "",
         "format-icons": {
@@ -66,9 +61,9 @@
         }
     },
     "battery": {
-        "format": "{icon}  {capacity}%",
-        "format-charging": "  {capacity}%",
-        "format-plugged": "  {capacity}%",
+        "format": "{icon}",
+        "format-charging": "",
+        "format-plugged": "",
         "format-icons": [
             "",
             "",
@@ -80,7 +75,8 @@
         "states": {
             "warning": 25,
             "critical": 10
-        }
+        },
+        "tooltip-format": "Battery: {capacity}% · {timeTo}"
     },
     "tray": {
         "icon-size": 16,
@@ -88,9 +84,9 @@
     },
     "bluetooth": {
         "format": "",
-        "format-off": " off",
-        "format-disabled": " off",
-        "format-connected": " {num_connections}",
+        "format-off": "",
+        "format-disabled": "",
+        "format-connected": "",
         "format-no-controller": "",
         "tooltip-format": "Bluetooth: {status}",
         "tooltip-format-connected": "Bluetooth: {num_connections} connected",
@@ -99,26 +95,28 @@
     "hyprland/workspaces": {
         "format": "{icon}",
         "format-icons": {
-            "1": "I",
-            "2": "II",
-            "3": "III",
-            "4": "IV",
-            "5": "V",
-            "6": "VI",
-            "7": "VII",
-            "8": "VIII",
-            "9": "IX",
-            "10": "X",
-            "default": "·"
+            "active": "●",
+            "urgent": "◆",
+            "empty": "○",
+            "default": "•"
         },
         "on-click": "activate",
-        "sort-by-number": true
+        "sort-by-number": true,
+        "tooltip": true
     },
     "custom/seal": {
         "format": "󰌾",
         "tooltip": true,
-        "tooltip-format": "Seal the veil · Lock screen",
+        "tooltip-format": "Lock · Right click: power menu",
         "on-click": "hyprlock",
         "on-click-right": "ghost-power"
+    },
+    "image#ghost": {
+        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Applications · Right click: settings'",
+        "size": 26,
+        "interval": 0,
+        "on-click": "rofi -show drun",
+        "on-click-right": "ghost-control",
+        "tooltip": true
     }
 }

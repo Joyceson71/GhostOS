@@ -4,7 +4,7 @@
     offset = (16, 60)
     padding = 14
     horizontal_padding = 16
-    corner_radius = 3
+    corner_radius = 10
     frame_width = 2
     frame_color = "#B79AF6"
     font = JetBrainsMono Nerd Font 11

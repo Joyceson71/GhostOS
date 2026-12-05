@@ -1,11 +1,8 @@
-/* Preserve the gothic HUD even when wallpaper colors change. */
+/* Only the focus and tooltip accents adapt to wallpaper colors. */
 #workspaces button.active {
-    border-color: #B79AF6;
-    border-bottom-color: #a94561;
+    background: #B79AF6;
+    color: #000000;
 }
-#clock, #custom-seal {
-    color: #eed8f2;
-}
-#workspaces button.urgent { color: #ffb1bd; }
-#battery.critical { color: #ff92a2; }
+#custom-seal { color: #B79AF6; }
+#battery.critical { color: #ff889d; }
 tooltip { border-color: #B79AF6; }

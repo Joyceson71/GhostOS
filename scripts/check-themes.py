@@ -10,9 +10,11 @@ root=Path(__file__).resolve().parents[1]
 themes=json.loads((root/"config/ghostos/themes.json").read_text())
 assert len(themes)==16 and "obsidian" in themes
 bar=json.loads((root/"config/waybar/config.jsonc").read_text())
-assert bar["height"]==40
-assert bar["custom/ghost"]["format"]=="☠  GHOSTOS"
-assert bar["hyprland/workspaces"]["format-icons"]["10"]=="X"
+assert bar["height"]==36
+assert "image#ghost" in bar["modules-left"] and "custom/ghost" not in bar
+assert bar["image#ghost"]["interval"]==0
+assert (root/"config/waybar/ghost-logo.png").read_bytes()==(root/"branding/identity/logo.png").read_bytes()
+assert bar["hyprland/workspaces"]["format-icons"]["active"]=="●"
 assert bar["custom/seal"]["on-click"]=="hyprlock"
 assert bar["custom/seal"]["on-click-right"]=="ghost-power"
 assert all(module in bar["modules-right"] for module in ("tray","cpu","memory","network","bluetooth","pulseaudio","battery","custom/seal"))

@@ -6,11 +6,11 @@
 window {
     location: center;
     anchor: center;
-    width: 680px;
-    border: 2px;
+    width: 640px;
+    border: 1px;
     border-color: #B79AF6;
-    border-radius: 3px;
-    padding: 20px;
+    border-radius: 14px;
+    padding: 14px;
     background-color: #0D0916;
 }
 mainbox {
@@ -21,22 +21,22 @@ mainbox {
 inputbar {
     background-color: #1C142C;
     text-color: #F4EDFF;
-    border-radius: 3px;
+    border-radius: 9px;
     padding: 12px;
     spacing: 8px;
-    children: [ prompt, entry ];
+    children: [ entry ];
 }
 prompt { background-color: transparent; text-color: #B79AF6; }
-entry { background-color: transparent; text-color: #F4EDFF; placeholder: "Summon an application..."; placeholder-color: #F4EDFF; }
+entry { background-color: transparent; text-color: #F4EDFF; placeholder: "Search..."; placeholder-color: #F4EDFF; }
 listview {
     background-color: #0D0916;
-    lines: 6;
-    columns: 2;
+    lines: 7;
+    columns: 1;
     spacing: 5px;
     scrollbar: false;
     fixed-height: false;
 }
-element { padding: 12px; spacing: 12px; border-radius: 2px; background-color: #1C142C; text-color: #F4EDFF; }
+element { padding: 12px; spacing: 12px; border-radius: 8px; background-color: #1C142C; text-color: #F4EDFF; }
 element normal.normal, element alternate.normal, element normal.active, element alternate.active, element normal.urgent, element alternate.urgent {
     background-color: #1C142C;
     text-color: #F4EDFF;

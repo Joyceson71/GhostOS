@@ -48,5 +48,5 @@ migration=(root/"scripts/migrate-installed-obsidian.sh").read_text()
 assert migration.index("install -d -m 0755 /var/backups") < migration.index("mktemp -d /var/backups/")
 assert "ghostos-control.desktop" in migration
 assert bar["cpu"]["interval"] >= 5 and bar["memory"]["interval"] >= 10
-assert bar["custom/ghost"]["on-click-right"] == "ghost-control"
+assert bar["image#ghost"]["on-click-right"] == "ghost-control"
 print("Obsidian-only desktop and hardware source invariants passed (static only).")
