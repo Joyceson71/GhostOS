@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test the bundled haunted collection and selection in an isolated home."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -12,6 +13,24 @@ files = sorted((root/"branding/wallpapers/themes").glob("*.png")) + sorted((root
 assert len(files)==24
 assert len({p.name for p in files})==24
 assert len({hashlib.sha256(p.read_bytes()).digest() for p in files})==24
+manifest=json.loads((root/"branding/wallpapers/credits.json").read_text())
+entries=manifest["wallpapers"]
+assert len(entries)==24
+assert {e["file"] for e in entries}=={str(p.relative_to(root/"branding/wallpapers")) for p in files}
+sources=manifest["sources"]
+assert len(sources)>=12
+for entry in entries:
+    source=sources[entry["source"]]
+    assert len(source["sha256"])==64 and source["author"] and source["license"]
+    assert entry["changes"]
+    if "repo_path" in source:
+        assert hashlib.sha256((root/source["repo_path"]).read_bytes()).hexdigest()==source["sha256"]
+    else:
+        assert source["license"].startswith(("CC BY","CC0","Public domain"))
+        assert source["page"].startswith("https://commons.wikimedia.org/")
+        assert source["license_url"].startswith("https://creativecommons.org/")
+assert (root/"branding/wallpapers/CREDITS.md").is_file()
+
 for p in files:
     with Image.open(p) as im:
         assert im.size==(1920,1080) and im.mode=="RGB",p
@@ -53,4 +72,4 @@ with tempfile.TemporaryDirectory() as tmp:
     run("random",expected=1)
     run("resolve",expected=1)
 assert 'bindcmd("ALT + SHIFT + W", "ghost-wallpaper random")' in (root/"config/hypr/hyprland.lua").read_text()
-print("24 original wallpaper assets, selection, random non-repeat, invalid names and shortcut verified.")
+print("24 photographic wallpaper assets and source credits, selection, random non-repeat, invalid names and shortcut verified.")
