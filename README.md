@@ -33,15 +33,16 @@ GhostOS does not replace these components or claim to ship its own kernel.
 
 | Area | Implementation in the development tree |
 | --- | --- |
-| Desktop | Hyprland, Waybar, Rofi, Kitty, Dunst; optional GhostShell with Waybar fallback |
+| Desktop | Hyprland, GhostPresence floating panels, classic Waybar fallback, Rofi, Kitty and Dunst |
 | Appearance | Obsidian themes, adaptive wallpaper palettes and original ghost branding |
-| Boot | Obsidian Celestial GRUB theme, Plymouth splash, visible three-second countdown on new installations |
+| Boot | Visitor GRUB theme, Plymouth splash, visible three-second countdown on new installations |
 | Login | SDDM with matching GhostOS branding |
 | Cursor | Ghost-shaped Xcursor in 24, 32, 48 and 64 px; Adwaita fallback for specialist cursors |
 | Performance | Lightweight, balanced and hardware-aware automatic motion profiles |
 | Connectivity | Waybar network and Bluetooth status; on-demand settings instead of resident tray applets |
 | Management | GhostControl, GhostUpdate, GhostFS, GhostSecurity and GhostBoot diagnostics |
 | Recovery | Configuration backups, guarded migration, rollback and recovery readiness checks |
+| Native utilities | GhostEye, GhostShield, GhostCommand, GhostVault, GhostRitual, GhostTrace, GhostVoid, GhostRestore and performance reporting |
 | Installation | Calamares on a restricted plain-ext4 installation path |
 
 The table describes the **current source tree**, not the contents of every
@@ -50,17 +51,36 @@ an explicit migration on existing installations.
 
 ### The Obsidian experience
 
-<img src="branding/grub/obsidian/background.png" alt="Original celestial boot background" width="720">
+<img src="branding/grub/obsidian/background.png" alt="Visitor boot background" width="720">
 
 *Actual boot-theme background asset. This is not a screenshot of the running desktop.*
 
 The original spectral ghost emblem appears in the application icon, login
 screen, splash, installer and terminal artwork. The boot theme uses a
-compact indexed PNG, a high-contrast selection panel and countdown bar.
+non-interlaced 8-bit RGB PNG, a high-contrast selection panel and countdown bar.
 The desktop supports wallpaper-driven colors while retaining a lightweight
 fallback mode.
 
 See [branding](docs/GHOST-BRAND.md) and [desktop recovery](docs/DESKTOP-RECOVERY.md).
+
+### Native desktop utilities
+
+| Utility | Access | Purpose |
+| --- | --- | --- |
+| [GhostEye](docs/GHOSTEYE.md) | Ctrl+Alt+E | Local network monitoring |
+| [GhostShield](docs/GHOSTSHIELD.md) | Ctrl+Alt+S | Read-only security review |
+| [GhostCommand](docs/GHOSTCOMMAND.md) | Super+Shift+D | Apps, windows, files and settings search |
+| [GhostVault](docs/GHOSTVAULT.md) | Ctrl+Alt+V | Per-file GnuPG encrypted copies |
+| [GhostRitual](docs/GHOSTRITUAL.md) | Ctrl+Alt+G | Editable application groups |
+| [GhostTrace](docs/GHOSTTRACE.md) | Ctrl+Alt+J | Session workspace timeline |
+| [GhostVoid](docs/GHOSTVOID.md) | Ctrl+Alt+Z | Reversible GhostPresence focus mode |
+| [GhostRestore](docs/GHOSTRESTORE.md) | Ctrl+Alt+K | Verified desktop snapshots |
+| [Performance](docs/PERFORMANCE.md) | ghost-performance | On-demand performance report |
+
+The classic Waybar remains the default when no shell mode is configured.
+Use Super+Alt+N for GhostPresence and Super+Shift+B for classic recovery.
+The latest development tools are not in the previously published ISO.
+See [release readiness](docs/RELEASE-READINESS.md) for remaining gates.
 
 ## Download
 

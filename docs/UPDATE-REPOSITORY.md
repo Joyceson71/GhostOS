@@ -42,12 +42,20 @@ memory pressure.
 
 ## Desktop package and migration
 
-The staging pipeline also builds ghostos-desktop 0.3.0-1. It contains
+The staging pipeline also builds ghostos-desktop 0.4.0-1. It contains
 desktop and maintenance tools in /usr/bin and profile templates under
 /usr/share/ghostos/desktop-defaults/config. Installation does not modify
 /etc/skel, existing user configurations, wallpaper libraries, or legacy
 /usr/local/bin files. The package currently targets installed GhostOS,
 whose branding and base desktop assets already exist.
+The 0.4.0 candidate includes all nine native utility commands, with explicit
+GTK, Cairo, GnuPG, network-tool and core diagnostic dependencies. Desktop
+launchers supplied by the ISO and existing user launchers remain outside
+the update package to avoid file conflicts. The ownership audit covers
+the new commands; system migration includes their legacy /usr/local/bin
+copies. New user-level overrides, including development symlinks, are
+reported but not automatically retired. Review them separately before
+enrollment; do not delete personal or modified tools blindly.
 
 Before enrollment, run the read-only migration audit from the source checkout:
 

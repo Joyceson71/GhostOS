@@ -14,6 +14,8 @@ GATES=(
     "uefi_installed_boot","bios_installation","bios_installed_boot",
     "installed_user_authentication","installed_admin_access",
     "installed_package_trust","installed_update","recovery",
+    "ghostpresence_and_waybar","native_utilities","vault_roundtrip",
+    "focus_and_snapshot_recovery","zram_and_performance","boot_artwork_and_qt",
 )
 def identity(iso):
     digest,name=Path(str(iso)+".sha256").read_text().strip().split()

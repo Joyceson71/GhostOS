@@ -52,6 +52,15 @@ for tool in \
     ghost-health \
     ghost-control \
     ghost-hardware \
+    ghost-eye \
+    ghost-shield \
+    ghost-command \
+    ghost-vault \
+    ghost-ritual \
+    ghost-trace \
+    ghost-void \
+    ghost-restore \
+    ghost-performance \
     ghost-wallpaper \
     ghost-fetch \
     ghost-render-wallpaper \

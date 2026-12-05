@@ -1,0 +1,52 @@
+# GhostOS 0.5.2-alpha release readiness
+
+This is a development candidate, not a stable release. The previously
+published 0.5.1-alpha assets must not be relabeled as the current source.
+
+## Development-host audit, 2026-12-06
+
+- Previous source commit 8ea8ade passed GitHub source validation.
+- Installed Hyprland reports no configuration errors, and system and user
+  managers report no failed units. GhostPresence is the active shell.
+- The build host has approximately 211 GiB free but lacks mkarchiso,
+  xorriso, QEMU, and the signed local ISO package repository.
+- ZRAM is inactive; zram-generator and ghostos-memory are absent from
+  the installed development machine. The ISO profile requests both.
+- Qt 6.12.1 is installed; Quickshell 0.3.2 reports it was built against
+  Qt 6.12.0. This must be resolved with matching package builds.
+- Installed GRUB defaults specify an eight-second visible console menu.
+  The active configuration is not readable by the desktop user.
+  Its theme and boot behavior are not established by a preview.
+- No current candidate ISO has been built or tested by this audit.
+
+## Candidate release gates
+
+Run source validation, build-host readiness and the full signed-input
+validation. Build the ISO from a clean commit using the existing release
+guide. Test live and installed UEFI and BIOS in separate disposable VMs,
+and perform physical USB testing with a known recovery medium available.
+Do not change boot entries or regenerate the development machine's
+custom GRUB configuration as part of the source audit.
+
+In the candidate-bound evidence report, record the existing installer,
+authentication, clipboard, package trust, update and recovery gates,
+and the following additional checks:
+
+| Gate | Required evidence |
+| --- | --- |
+| ghostpresence_and_waybar | Start both modes sequentially; one active shell, working menus, shortcuts, crash fallback and no duplicated panels. |
+| native_utilities | Launch each of the eight utilities and the performance report; exercise the read-only data providers, search, profile launching and workspace navigation. |
+| vault_roundtrip | Disposable test file encrypt/export, identical recovered bytes, wrong-password and corruption rejection, no overwrite. |
+| focus_and_snapshot_recovery | Exact notification restoration and desktop visibility; snapshot preview, successful restore and failure recovery using disposable settings. |
+| zram_and_performance | Installed swap configuration, observed pressure behavior, idle RAM and boot timing on specified hardware/workload. |
+| boot_artwork_and_qt | Actual bootloader, Plymouth and SDDM rendering, recovery access and matching Qt/Quickshell without mismatch warnings. |
+
+No synthetic fixture should be used as a runtime attestation.
+The update package must also pass exact payload verification, signature
+verification and a real installed upgrade on a disposable guest before
+public enrollment. Review user-local shadows rather than retiring them
+automatically. The update package is intentionally separate from the
+signed ISO build repository.
+
+See RELEASING.md, UPDATE-REPOSITORY.md, PERFORMANCE.md, and
+GRUB-VISITOR.md for the existing documented maintenance paths.

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Check the staged desktop payload and non-destructive migration audit."""
+import ast
 import importlib.util
+import re
+import shlex
 from pathlib import Path
 import tempfile
 import subprocess
@@ -30,5 +33,24 @@ with tempfile.TemporaryDirectory() as temp:
     for name in mod.TOOLS:
         assert name in status
     for name in mod.TOOLS:
-        subprocess.run(["bash","-n",str(target/"usr/bin"/name)],check=True)
+        path=target/"usr/bin"/name
+        if re.match(r"^#!.*python3(?:\s|$)",path.read_text().splitlines()[0]):
+            ast.parse(path.read_text(),filename=str(path))
+        else:
+            subprocess.run(["bash","-n",str(path)],check=True)
+    # Explicit coverage rather than comparing an incomplete inventory to itself.
+    native={"ghost-eye","ghost-shield","ghost-command","ghost-vault","ghost-ritual",
+            "ghost-trace","ghost-void","ghost-restore","ghost-performance"}
+    assert native <= set(mod.TOOLS)
+    migration=(root/"tools/ghost-desktop-migrate").read_text()
+    tree=ast.parse(migration.split("<<'PYTHON'\n",1)[1].rsplit("\nPYTHON\n",1)[0])
+    migratable=next(ast.literal_eval(node.value) for node in tree.body
+        if isinstance(node,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="TOOLS" for t in node.targets))
+    assert native <= set(migratable) <= set(mod.TOOLS)
+    recipe=(root/"pkgbuilds/ghostos-desktop/PKGBUILD").read_text()
+    deps=set(shlex.split(re.search(r"^depends=\(([^\n]*)\)$",recipe,re.M)[1]))
+    assert {"gtk3","python-gobject","python-cairo","gnupg","iproute2","ghostctl>=0.6.0",
+            "cliphist","wl-clipboard","grim","slurp","xdg-user-dirs","brightnessctl","btop"} <= deps
+    for name in native:
+        assert (root/"iso/ghostos/airootfs/usr/local/bin"/name).read_bytes()==(target/"usr/bin"/name).read_bytes()
 print(f"Desktop package staging verified: {len(mod.TOOLS)} tools, {len(files)-len(mod.TOOLS)} profile files; no user configuration writes.")

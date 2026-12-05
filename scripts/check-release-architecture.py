@@ -12,6 +12,8 @@ def load(name):
     spec.loader.exec_module(mod)
     return mod
 gates=load("release-evidence")
+assert {"ghostpresence_and_waybar","native_utilities","vault_roundtrip",
+        "focus_and_snapshot_recovery","zram_and_performance","boot_artwork_and_qt"} <= set(gates.GATES)
 sync=load("sync-profile")
 
 with tempfile.TemporaryDirectory() as tmp:
