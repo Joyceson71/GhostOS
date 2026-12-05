@@ -1,6 +1,6 @@
 * {
     background-color: transparent;
-    text-color: #E5E5EE;
+    text-color: #E8E8EF;
     border-color: transparent;
 }
 window {
@@ -8,43 +8,43 @@ window {
     anchor: center;
     width: 640px;
     border: 1px;
-    border-color: #B5A5D8;
+    border-color: #B9A9D4;
     border-radius: 6px;
     padding: 14px;
-    background-color: #0D0E13;
+    background-color: #090A0F;
 }
 mainbox {
-    background-color: #0D0E13;
+    background-color: #090A0F;
     spacing: 10px;
     children: [ inputbar, listview, message ];
 }
 inputbar {
-    background-color: #1A1B25;
-    text-color: #E5E5EE;
+    background-color: #171821;
+    text-color: #E8E8EF;
     border-radius: 4px;
     padding: 12px;
     spacing: 8px;
     children: [ entry ];
 }
-prompt { background-color: transparent; text-color: #B5A5D8; }
-entry { background-color: transparent; text-color: #E5E5EE; placeholder: "Search..."; placeholder-color: #E5E5EE; }
+prompt { background-color: transparent; text-color: #B9A9D4; }
+entry { background-color: transparent; text-color: #E8E8EF; placeholder: "Search..."; placeholder-color: #E8E8EF; }
 listview {
-    background-color: #0D0E13;
+    background-color: #090A0F;
     lines: 7;
     columns: 1;
     spacing: 5px;
     scrollbar: false;
     fixed-height: false;
 }
-element { padding: 12px; spacing: 12px; border-radius: 4px; background-color: #1A1B25; text-color: #E5E5EE; }
+element { padding: 12px; spacing: 12px; border-radius: 4px; background-color: #171821; text-color: #E8E8EF; }
 element normal.normal, element alternate.normal, element normal.active, element alternate.active, element normal.urgent, element alternate.urgent {
-    background-color: #1A1B25;
-    text-color: #E5E5EE;
+    background-color: #171821;
+    text-color: #E8E8EF;
 }
 element selected.normal, element selected.active, element selected.urgent {
-    background-color: #B5A5D8;
+    background-color: #B9A9D4;
     text-color: #000000;
 }
 element-icon { background-color: transparent; size: 26px; }
 element-text { background-color: transparent; text-color: inherit; highlight: inherit; vertical-align: 0.5; }
-message, textbox, error-message { background-color: #0D0E13; text-color: #E5E5EE; }
+message, textbox, error-message { background-color: #090A0F; text-color: #E8E8EF; }

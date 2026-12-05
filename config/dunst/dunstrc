@@ -6,21 +6,21 @@
     horizontal_padding = 16
     corner_radius = 5
     frame_width = 1
-    frame_color = "#B5A5D8"
+    frame_color = "#B9A9D4"
     font = Cantarell 11
 
 [urgency_low]
-    background = "#1A1B25"
-    foreground = "#E5E5EE"
+    background = "#171821"
+    foreground = "#E8E8EF"
     timeout = 3
 
 [urgency_normal]
-    background = "#1A1B25"
-    foreground = "#E5E5EE"
+    background = "#171821"
+    foreground = "#E8E8EF"
     timeout = 5
 
 [urgency_critical]
-    background = "#1A1B25"
-    foreground = "#E5E5EE"
+    background = "#171821"
+    foreground = "#E8E8EF"
     frame_color = "#EF4444"
     timeout = 0

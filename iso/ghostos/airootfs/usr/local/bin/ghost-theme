@@ -103,7 +103,7 @@ if ! jq -e --arg t "$theme" 'has($t)' "$FILE" >/dev/null; then
     exit 1
 fi
 
-WALL="/usr/share/backgrounds/ghostos/apparitions/apparition-01.png"
+WALL="/usr/share/backgrounds/ghostos/apparitions/apparition-03.png"
 if [[ "$PREPARE" == 0 ]]; then
     WALL=$("$HELPER/ghost-wallpaper" resolve) || WALL=$("$HELPER/ghost-wallpaper" default "$theme")
 fi
@@ -238,8 +238,8 @@ grep -Fxq '@import "ghost-theme.rasi"' \
 cat > "$CONFIG/waybar/ghost-theme.css" <<CSS
 /* Only the focus and tooltip accents adapt to wallpaper colors. */
 #workspaces button.active {
-    background: #232430;
-    color: #e5e5ee;
+    background: #22212c;
+    color: #e8e8ef;
     box-shadow: inset 0 -2px $ACCENT;
 }
 #custom-seal, #mpris.playing { color: $ACCENT; }

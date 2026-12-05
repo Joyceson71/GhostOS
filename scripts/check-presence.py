@@ -12,7 +12,7 @@ source = (shell/"shell.qml").read_text()
 assert (shell/"ghost-logo.png").read_bytes() == (root/"config/waybar/ghost-logo.png").read_bytes()
 assert (shell/"ghost-logo.png").read_bytes() != (root/"branding/identity/logo.png").read_bytes()
 assert 'text: "COMMAND INTERFACE"' in source
-assert 'width: 141; height: 42; radius: 5' in source
+assert 'width: 141; height: 42; radius: 3' in source
 assert 'model: shell.actions' in source and 'Math.cos((-90+index' not in source
 
 assert "mask: Region" in source
@@ -39,6 +39,7 @@ hypr = (root/"config/hypr/hyprland.lua").read_text()
 assert 'SUPER + SHIFT + B' in hypr and 'ghost-shell fallback' in hypr
 assert 'SUPER + ALT + N' in hypr and 'ghost-shell normal' in hypr
 assert 'ALT + SHIFT + W' in hypr
+assert 'hl.env("PATH", userBin .. ":" .. sessionPath)' in hypr
 values = runpy.run_path(str(shell/"telemetry.py"))["snapshot"]()
 assert values["cpuTotal"] >= values["cpuIdle"] >= 0
 assert -1 <= values["ram"] <= 100

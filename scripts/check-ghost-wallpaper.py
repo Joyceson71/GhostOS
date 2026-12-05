@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run("transition","invalid",expected=2)
     assert run("transition")=="spectral"
     assert set(run("list").splitlines())=={p.name for p in files}
-    assert run("default","obsidian")==str(library/"apparitions/apparition-01.png")
+    assert run("default","obsidian")==str(library/"apparitions/apparition-03.png")
     run("default","../unknown",expected=1)
     run("resolve",expected=1)
     for p in files:
@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
     pref.write_text("obsolete.png\n")
     run("resolve",expected=1)
     run("random")
-    assert Path(run("resolve")).name!="apparition-01.png"
+    assert Path(run("resolve")).name!="apparition-03.png"
     for p in files:
         (library/"apparitions"/p.name).unlink()
     run("random",expected=1)

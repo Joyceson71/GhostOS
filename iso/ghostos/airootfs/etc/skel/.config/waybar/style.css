@@ -1,4 +1,4 @@
-/* WRAITH: quiet graphite, faceted edges, restrained focus accents. */
+/* EIDOLON: spectral rails, quiet graphite, legible controls. */
 * {
     font-family: "Cantarell", "JetBrainsMono Nerd Font", sans-serif;
     font-size: 12px;
@@ -7,29 +7,30 @@
     min-height: 0;
 }
 window#waybar {
-    background: #0a0b10;
-    color: #e0e1e9;
-    border: 1px solid #30313c;
-    border-radius: 6px;
+    background: #090a0f;
+    color: #e8e8ef;
+    border: 1px solid #363342;
+    border-radius: 3px;
 }
 .modules-left, .modules-center, .modules-right {
     background: transparent;
     padding: 0 8px;
 }
 #image.ghost {
-    padding: 0 9px;
+    padding: 0 12px;
+    border-right: 1px solid #363342;
     margin: 3px 2px;
     border-radius: 4px;
 }
 #image.ghost:hover { background: #22232e; }
 #clock {
-    color: #e5e5ee;
+    color: #e8e8ef;
     padding: 0 12px;
     font-size: 12px;
     font-weight: 600;
 }
 #workspaces {
-    background: #14151d;
+    background: #15161e;
     border-radius: 4px;
     padding: 0 6px;
     margin: 4px 0;
@@ -47,12 +48,12 @@ window#waybar {
 }
 #workspaces button.active {
     min-width: 24px;
-    background: #232430;
-    color: #e5e5ee;
-    box-shadow: inset 0 -2px #b5a5d8;
+    background: #22212c;
+    color: #e8e8ef;
+    box-shadow: inset 0 -2px #b9a9d4;
 }
 #workspaces button.urgent { color: #ff889d; }
-#workspaces button:hover { background: #30303d; color: #e5e5ee; }
+#workspaces button:hover { background: #30303d; color: #e8e8ef; }
 #tray { padding: 0 8px; }
 #cpu, #memory, #network, #bluetooth, #pulseaudio, #battery, #custom-seal {
     font-size: 15px;
@@ -71,11 +72,11 @@ window#waybar {
 #battery.warning { color: #e9bd83; }
 #battery.critical { color: #ff889d; }
 #battery.charging, #battery.plugged { color: #d8d6e8; }
-#custom-seal { margin-left: 5px; color: #b5a5d8; }
+#custom-seal { margin-left: 5px; color: #b9a9d4; }
 tooltip {
-    background: #14151d;
-    color: #e5e5ee;
-    border: 1px solid #393747;
+    background: #15161e;
+    color: #e8e8ef;
+    border: 1px solid #363342;
     border-radius: 5px;
 }
 
@@ -98,7 +99,7 @@ tooltip {
 #idle_inhibitor:hover, #mpris:hover, #backlight:hover,
 #custom-notifications:hover { background: #22232e; }
 /* Reveal only while hovered; no perpetual animations. */
-#presence.expanded, #heartbeat.expanded { background: #14151d; border-radius: 5px; }
+#presence.expanded, #heartbeat.expanded { background: #15161e; border-radius: 5px; }
 #presence, #heartbeat { margin: 0 2px; }
 #presence.expanded #image.ghost { background: #22232e; }
 #heartbeat.expanded #cpu { background: #22232e; }
@@ -113,13 +114,13 @@ tooltip {
 /* BEGIN GHOSTTHEME */
 /* Only the focus and tooltip accents adapt to wallpaper colors. */
 #workspaces button.active {
-    background: #232430;
-    color: #e5e5ee;
-    box-shadow: inset 0 -2px #B5A5D8;
+    background: #22212c;
+    color: #e8e8ef;
+    box-shadow: inset 0 -2px #B9A9D4;
 }
-#custom-seal, #mpris.playing { color: #B5A5D8; }
+#custom-seal, #mpris.playing { color: #B9A9D4; }
 #battery.critical { color: #ff889d; }
-#heartbeat.expanded #cpu { color: #B5A5D8; }
-tooltip { border-color: #B5A5D8; }
+#heartbeat.expanded #cpu { color: #B9A9D4; }
+tooltip { border-color: #B9A9D4; }
 
 /* END GHOSTTHEME */

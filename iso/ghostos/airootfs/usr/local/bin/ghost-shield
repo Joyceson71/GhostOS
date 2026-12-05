@@ -166,20 +166,20 @@ def gui():
             if self.win:self.win.present();return
             css=Gtk.CssProvider()
             css.load_from_data(b"""
-            window, notebook, notebook stack {background:#0d0e13;color:#e5e5ee;}
-            label {color:#e5e5ee;}
-            .muted {color:#a3a4b4;font-size:12px;}
+            window, notebook, notebook stack {background:#090a0f;color:#e8e8ef;}
+            label {color:#e8e8ef;}
+            .muted {color:#a7a6b5;font-size:12px;}
             .hero {color:#d8d6e8;font-weight:bold;font-size:25px;}
             .metric {font-size:26px;font-weight:bold;}
-            .card {background:#181922;border:1px solid #393747;border-radius:5px;padding:12px;}
-            .pass {color:#a7d8bd;} .review {color:#f0c18a;} .unknown {color:#a3a4b4;}
-            button, entry {background:#1a1b25;color:#e5e5ee;border-color:#393747;border-radius:5px;}
-            treeview.view {background:#13141c;color:#e5e5ee;}
+            .card {background:#181922;border:1px solid #363342;border-radius:5px;padding:12px;}
+            .pass {color:#a7d8bd;} .review {color:#f0c18a;} .unknown {color:#a7a6b5;}
+            button, entry {background:#171821;color:#e8e8ef;border-color:#363342;border-radius:5px;}
+            treeview.view {background:#13141c;color:#e8e8ef;}
             treeview.view:selected {background:#454052;color:white;}
-            notebook header {background:#16171e;} notebook tab:checked {background:#292837;box-shadow:inset 0 -2px #b5a5d8;}
+            notebook header {background:#16171e;} notebook tab:checked {background:#292837;box-shadow:inset 0 -2px #b9a9d4;}
 
             * { font-family: Cantarell, sans-serif; }
-            button:hover { background:#30313c; border-color:#b5a5d8; }
+            button:hover { background:#30313c; border-color:#b9a9d4; }
             """)
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
             self.win=Gtk.ApplicationWindow(application=self,title="GhostShield")

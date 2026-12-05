@@ -64,10 +64,10 @@ with tempfile.TemporaryDirectory() as temp:
     sentinel="/* Custom rule after generated block */"
     css.write_text(css.read_text()+"\n"+sentinel+"\n")
     for name,theme in themes.items():
-        assert (root/"branding/wallpapers/apparitions/apparition-01.png").is_file()
+        assert (root/"branding/wallpapers/apparitions/apparition-03.png").is_file()
         subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),name],check=True,stdout=subprocess.DEVNULL)
         assert (config/"ghostos/active-theme").read_text().strip()==name
-        assert (config/"hypr/hyprpaper.conf").read_text().find("/apparitions/apparition-01.png")>=0
+        assert (config/"hypr/hyprpaper.conf").read_text().find("/apparitions/apparition-03.png")>=0
         kitty=dict(line.split(maxsplit=1) for line in (config/"kitty/ghost-theme.conf").read_text().splitlines() if line.strip())
         rofi=(config/"rofi/ghost-theme.rasi").read_text()
         assert "element selected.normal" in rofi and "element alternate.normal" in rofi

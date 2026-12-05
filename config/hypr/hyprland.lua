@@ -41,6 +41,13 @@ if os.getenv("XCURSOR_THEME") == "GhostOS" or os.getenv("XCURSOR_THEME") == "Gho
     hl.config({ cursor = { enable_hyprcursor = false } })
 end
 
+-- Resolve user-installed GhostOS commands in graphical launches as well as terminals.
+local userBin = os.getenv("HOME") and (os.getenv("HOME") .. "/.local/bin")
+local sessionPath = os.getenv("PATH") or "/usr/local/bin:/usr/bin"
+if userBin and not string.find(":" .. sessionPath .. ":", ":" .. userBin .. ":", 1, true) then
+    hl.env("PATH", userBin .. ":" .. sessionPath)
+end
+
 -- Startup applications
 
 hl.on("hyprland.start", function()
