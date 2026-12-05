@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""GhostTrace: inspect GhostPresence's bounded session history and live workspaces."""
+import argparse
+from datetime import datetime
+import json
+import re
+import subprocess
+
+ADDRESS=re.compile(r"0x[0-9a-fA-F]+\Z")
+MAX_ID=2147483647
+LIMIT=40
+class TraceError(Exception):pass
+
+def command(args):
+    try:
+        return subprocess.check_output(args,text=True,stderr=subprocess.DEVNULL,timeout=3)
+    except (OSError,subprocess.SubprocessError) as exc:
+        raise TraceError("Desktop service unavailable.") from exc
+
+def workspace_id(value):
+    return type(value) is int and 0<value<=MAX_ID
+
+def parse_trail(raw):
+    try: data=json.loads(raw)
+    except (ValueError,TypeError):raise TraceError("Workspace history unavailable.")
+    if not isinstance(data,list) or len(data)>LIMIT:raise TraceError("Invalid workspace history.")
+    result=[]
+    for row in data:
+        if not isinstance(row,dict) or not workspace_id(row.get("id")) or type(row.get("at")) is not int or not 0<row["at"]<253402300799000:
+            raise TraceError("Invalid workspace history record.")
+        result.append((row["id"],row["at"]))
+    return result
+
+def query_json(args):
+    try:return json.loads(command(args))
+    except ValueError as exc:raise TraceError("Invalid compositor response.") from exc
+
+def live():
+    raw=query_json(["hyprctl","-j","workspaces"])
+    if not isinstance(raw,list):raise TraceError("Workspace list unavailable.")
+    spaces={r["id"]:str(r.get("name",r["id"]))[:80] for r in raw if isinstance(r,dict) and workspace_id(r.get("id"))}
+    raw=query_json(["hyprctl","-j","clients"])
+    if not isinstance(raw,list):raise TraceError("Application list unavailable.")
+    apps=[]
+    for r in raw:
+        if not isinstance(r,dict) or not r.get("mapped"):continue
+        ws=r.get("workspace")
+        if not isinstance(ws,dict):continue
+        wid=ws.get("id");addr=r.get("address")
+        if not workspace_id(wid) or wid not in spaces or not isinstance(addr,str) or not ADDRESS.fullmatch(addr):continue
+        name=" ".join(str(r.get("class") or r.get("initialClass") or "Unknown application").split())[:120]
+        # No window titles or screenshots are collected or saved.
+        if name.casefold()=="org.ghostos.ghosttrace":continue
+        apps.append((wid,name,addr))
+    return spaces,apps
+
+def snapshot():
+    spaces,apps=live()
+    try:
+        history=parse_trail(command(["qs","ipc","-c","ghostos","call","presence","traceHistory"]))
+        return history,spaces,apps,True
+    except TraceError:
+        return [(wid,None) for wid in sorted(spaces)],spaces,apps,False
+
+def activate_workspace(wid):
+    if not workspace_id(wid):raise TraceError("Invalid workspace.")
+    spaces,_=live()
+    if wid not in spaces:raise TraceError("Workspace no longer exists. Refresh the list.")
+    if command(["hyprctl","dispatch","workspace",str(wid)]).strip()!="ok":raise TraceError("Workspace switch refused.")
+
+def focus_app(wid,addr):
+    if not workspace_id(wid) or not isinstance(addr,str) or not ADDRESS.fullmatch(addr):raise TraceError("Invalid application.")
+    _,apps=live()
+    if not any(w==wid and a==addr for w,_,a in apps):raise TraceError("Application is no longer in that workspace.")
+    if command(["hyprctl","dispatch","focuswindow","address:"+addr]).strip()!="ok":raise TraceError("Window focus refused.")
+
+def clear():
+    if command(["qs","ipc","-c","ghostos","call","presence","clearTrace"]).strip()!="ok":raise TraceError("History could not be cleared.")
+
+def stamp(ms):
+    if ms is None:return "Live"
+    try:return datetime.fromtimestamp(ms/1000).strftime("%H:%M:%S")
+    except (ValueError,OSError,OverflowError):return "Unknown time"
+
+def gui():
+    import gi
+    gi.require_version("Gtk","3.0")
+    gi.require_version("Gdk","3.0")
+    from gi.repository import Gtk,Gdk
+    class Trace(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.ghostos.GhostTrace")
+            self.win=None;self.apps=[];self.spaces={};self.recorded=False
+        def label(self,text,style=""):
+            l=Gtk.Label(label=text,xalign=0);l.set_line_wrap(True)
+            if style:l.get_style_context().add_class(style)
+            return l
+        def table(self,headers,types,widths):
+            model=Gtk.ListStore(*types);view=Gtk.TreeView(model=model)
+            for i,(header,width) in enumerate(zip(headers,widths)):
+                col=Gtk.TreeViewColumn(header,Gtk.CellRendererText(ellipsize=3),text=i)
+                col.set_min_width(width);col.set_expand(i==len(headers)-1);view.append_column(col)
+            scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.AUTOMATIC,Gtk.PolicyType.AUTOMATIC);scroll.add(view)
+            return model,view,scroll
+        def do_activate(self):
+            if self.win:self.win.present();return
+            css=Gtk.CssProvider()
+            css.load_from_data(b"""
+            window {background:#100c18;color:#eee6fa;}
+            label {color:#eee6fa;}
+            .hero {font-size:24px;font-weight:bold;color:#c6aaff;}
+            .muted {font-size:12px;color:#b0a2c1;}
+            button {background:#211a30;color:#eee6fa;border-color:#51416b;border-radius:8px;}
+            treeview.view {background:#16111f;color:#eee6fa;}
+            treeview.view:selected {background:#5a437a;color:white;}
+            treeview header button {background:#211a30;color:#eee6fa;}
+            """)
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostTrace")
+            self.win.set_default_size(790,490);self.win.connect("destroy",lambda *_:setattr(self,"win",None))
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9);box.set_border_width(14);self.win.add(box)
+            head=Gtk.Box(spacing=8);box.pack_start(head,False,False,0)
+            head.pack_start(self.label("GhostTrace","hero"),True,True,0)
+            self.refresh_button=Gtk.Button(label="Refresh");self.refresh_button.connect("clicked",lambda *_:self.refresh())
+            self.clear_button=Gtk.Button(label="Clear history");self.clear_button.connect("clicked",self.clear_history)
+            head.pack_end(self.clear_button,False,False,0);head.pack_end(self.refresh_button,False,False,0)
+            self.note=self.label("Session timeline · workspace visits only","muted");box.pack_start(self.note,False,False,0)
+            paned=Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL);paned.set_position(340);box.pack_start(paned,True,True,0)
+            left=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6);right=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
+            paned.pack1(left,True,False);paned.pack2(right,True,False)
+            left.pack_start(self.label("Recent workspace visits"),False,False,0)
+            self.history,self.history_view,scroll=self.table(("Time","Workspace","State"),(str,str,str,int),(80,95,80))
+            left.pack_start(scroll,True,True,0)
+            self.go=Gtk.Button(label="Go to workspace");self.go.connect("clicked",self.go_workspace);left.pack_start(self.go,False,False,0)
+            right.pack_start(self.label("Currently open applications"),False,False,0)
+            self.app_model,self.app_view,scroll=self.table(("Application class",),(str,str),(140,))
+            right.pack_start(scroll,True,True,0)
+            self.focus=Gtk.Button(label="Focus selected app");self.focus.connect("clicked",self.focus_window);right.pack_start(self.focus,False,False,0)
+            self.history_view.get_selection().connect("changed",lambda *_:self.select_workspace())
+            self.app_view.get_selection().connect("changed",lambda *_:self.focus.set_sensitive(self.selected(self.app_view) is not None))
+            self.history_view.connect("row-activated",self.go_workspace);self.app_view.connect("row-activated",self.focus_window)
+            self.status=self.label("Loading…","muted");box.pack_end(self.status,False,False,0)
+            self.win.show_all();self.refresh()
+        def selected(self,view):
+            model,it=view.get_selection().get_selected()
+            return list(model[it]) if it is not None else None
+        def refresh(self):
+            self.history.clear();self.app_model.clear();self.spaces={};self.apps=[];self.recorded=False
+            try:
+                visits,self.spaces,self.apps,self.recorded=snapshot()
+                for wid,at in visits:
+                    self.history.append([stamp(at),self.spaces.get(wid,str(wid)),"Available" if wid in self.spaces else "Closed",wid])
+                self.note.set_text("Session timeline · newest first · up to 40 visits · in memory only" if self.recorded else "Live workspaces only · GhostPresence history unavailable")
+                self.status.set_text(str(len(visits))+" entries · Applications reflect current state, not a saved session.")
+                if visits:self.history_view.get_selection().select_path(Gtk.TreePath.new_from_indices([0]))
+            except TraceError as exc:self.status.set_text(str(exc))
+            self.clear_button.set_sensitive(self.recorded);self.select_workspace()
+        def select_workspace(self):
+            self.app_model.clear()
+            row=self.selected(self.history_view)
+            wid=row[3] if row else None
+            self.go.set_sensitive(wid in self.spaces)
+            for w,name,addr in self.apps:
+                if w==wid:self.app_model.append([name,addr])
+            self.focus.set_sensitive(False)
+        def go_workspace(self,*_):
+            row=self.selected(self.history_view)
+            if not row:return
+            try:activate_workspace(row[3]);self.win.destroy()
+            except TraceError as exc:self.status.set_text(str(exc))
+        def focus_window(self,*_):
+            row=self.selected(self.history_view);app=self.selected(self.app_view)
+            if not row or not app:return
+            try:focus_app(row[3],app[1]);self.win.destroy()
+            except TraceError as exc:self.status.set_text(str(exc))
+        def clear_history(self,*_):
+            if not self.recorded:return
+            d=Gtk.MessageDialog(transient_for=self.win,modal=True,message_type=Gtk.MessageType.QUESTION,buttons=Gtk.ButtonsType.OK_CANCEL,text="Clear this session's workspace history? Current workspace will remain as the first visit.")
+            accepted=d.run()==Gtk.ResponseType.OK;d.destroy()
+            if not accepted:return
+            try:clear();self.refresh()
+            except TraceError as exc:self.status.set_text(str(exc))
+    return Trace().run([])
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--check",action="store_true",help="Provider counts only")
+    args=p.parse_args()
+    if args.check:
+        try:
+            visits,spaces,apps,recorded=snapshot()
+            print(json.dumps({"history_available":recorded,"entries":len(visits),"workspaces":len(spaces),"mapped_applications":len(apps)}))
+            return 0
+        except TraceError as exc:print(str(exc));return 1
+    return gui()
+if __name__=="__main__":raise SystemExit(main())

@@ -37,6 +37,7 @@ ShellRoot {
     property real priorTotal: -1
     property real priorIdle: -1
     property var trace: []
+    property var workspaceTrail: []
     property var spaces: Hyprland.workspaces.values.filter(w => w.id > 0).sort((a,b) => a.id-b.id)
     readonly property string actionsScript: Quickshell.shellDir + "/../../ghostos/desktop-actions.sh"
     property var actions: [
@@ -88,8 +89,11 @@ ShellRoot {
     function pct(n) { return n < 0 ? "–" : Math.round(n) + "%" }
     function recordWorkspace() {
         let w = Hyprland.focusedWorkspace
-        if (w && w.id > 0)
+        if (w && w.id > 0) {
             trace = [w.id].concat(trace.filter(n => n !== w.id)).slice(0, 5)
+            if (workspaceTrail.length === 0 || workspaceTrail[0].id !== w.id)
+                workspaceTrail = [{id: w.id, at: Date.now()}].concat(workspaceTrail).slice(0, 40)
+        }
     }
     Component.onCompleted: recordWorkspace()
     Connections {
@@ -181,6 +185,13 @@ ShellRoot {
             return panel
         }
         function close() { shell.closePanels() }
+        function traceHistory(): string { return JSON.stringify(shell.workspaceTrail) }
+        function clearTrace(): string {
+            shell.workspaceTrail = []
+            shell.trace = []
+            shell.recordWorkspace()
+            return "ok"
+        }
         function refreshTheme() { if (!themeReader.running) themeReader.running = true }
     }
 
@@ -326,8 +337,22 @@ ShellRoot {
                         required property var modelData
                         width: 18; height: 18; radius: 9; color: "#2b223b"
                         Text { anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 10; color: shell.muted }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const w = shell.spaces.find(w => w.id === parent.modelData)
+                                if (w) { w.activate(); shell.closePanels() }
+                            }
+                        }
                     }
                 }
+            }
+            Action {
+                anchors.right: parent.right; anchors.rightMargin: 8; y: 7
+                width: 32; height: 32; radius: 10
+                visible: shell.openPanel === "workspaces" && workspace.width > 360
+                icon: "󰋚"; tip: "GhostTrace workspace history"; cmd: ["ghost-trace"]
             }
             Loader {
                 id: workspaceContent

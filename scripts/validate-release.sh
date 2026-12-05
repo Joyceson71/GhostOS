@@ -195,6 +195,7 @@ check "GhostShield security review fixtures" python scripts/check-ghost-shield.p
 check "GhostCommand search and launch fixtures" python scripts/check-ghost-palette-search.py
 check "GhostVault encryption round-trip fixtures" python scripts/check-ghost-vault.py
 check "GhostRitual profile and launch fixtures" python scripts/check-ghost-ritual.py
+check "GhostTrace timeline and navigation fixtures" python scripts/check-ghost-trace.py
 
 check "ISO publication regression" bash scripts/test-publish-iso.sh
 check "Guest control regression" python scripts/check-vm-control.py

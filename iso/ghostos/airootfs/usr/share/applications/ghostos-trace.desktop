@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GhostTrace
+Comment=Session workspace history and live applications
+Exec=ghost-trace
+Icon=ghostos
+Terminal=false
+Categories=Utility;
