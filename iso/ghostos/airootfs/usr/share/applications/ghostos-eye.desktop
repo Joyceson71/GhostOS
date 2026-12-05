@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GhostEye
+Comment=Local network monitor
+Exec=ghost-eye
+Icon=ghostos
+Terminal=false
+Categories=System;Monitor;

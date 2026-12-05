@@ -409,7 +409,7 @@ ShellRoot {
                 }
                 Row {
                     spacing: 4
-                    Action { icon: "󰖩"; tip: "Network"; cmd: ["nm-connection-editor"] }
+                    Action { icon: "󰖩"; tip: "GhostEye network monitor"; cmd: ["ghost-eye"] }
                     Action { icon: "󰂯"; tip: "Bluetooth"; cmd: ["blueman-manager"] }
                     Action { icon: shell.dnd ? "󰂛" : "󰂚"; tip: shell.dnd ? "Do not disturb on" : "Do not disturb off"; onTriggered: if (!dndToggle.running) dndToggle.running = true }
                     Action { icon: "󰓅"; tip: "System monitor"; cmd: ["kitty","btop"] }

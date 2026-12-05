@@ -63,10 +63,11 @@
         "format-disconnected": "",
         "on-click": "kitty nmtui",
         "on-click-right": "nm-connection-editor",
-        "tooltip-format-wifi": "{essid} | {signalStrength}%",
-        "tooltip-format-disconnected": "Wi-Fi settings: click to connect",
+        "tooltip-format-wifi": "{essid} | {signalStrength}% · Middle: GhostEye",
+        "tooltip-format-disconnected": "Wi-Fi settings: click to connect · Middle: GhostEye",
         "interval": 15,
-        "format-linked": ""
+        "format-linked": "",
+        "on-click-middle": "ghost-eye"
     },
     "pulseaudio": {
         "format": "{icon}",

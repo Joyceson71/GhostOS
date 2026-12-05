@@ -233,3 +233,11 @@ adwaita-icon-theme
 hicolor-icon-theme
 zram-generator
 ghostos-memory
+
+gtk3
+
+python-gobject
+
+python-cairo
+
+iproute2

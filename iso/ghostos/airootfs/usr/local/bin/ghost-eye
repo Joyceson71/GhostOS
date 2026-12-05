@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""GhostEye: local, read-only network observability, sampled only while open."""
+import argparse
+from collections import Counter, deque
+import json
+from pathlib import Path
+import re
+import subprocess
+import threading
+import time
+
+def command(args):
+    return subprocess.check_output(args, text=True, stderr=subprocess.PIPE, timeout=3)
+
+def parse_sockets(text):
+    rows = []
+    for line in text.splitlines():
+        fields = line.split(maxsplit=6)
+        if len(fields) < 6 or fields[0] not in ("tcp", "udp"):
+            continue
+        proto, state, recv, send, local, peer = fields[:6]
+        owners = re.findall(r'\("([^"]+)",pid=(\d+)', fields[6] if len(fields)>6 else "")
+        rows.append(dict(proto=proto.upper(), state=state, local=local, peer=peer,
+                         owners=list(dict.fromkeys((name, int(pid)) for name,pid in owners)),
+                         listening=state=="LISTEN" or (proto=="udp" and state=="UNCONN")))
+    return rows
+
+def rates(previous, current, elapsed):
+    if previous is None or elapsed <= 0 or any(b<a for a,b in zip(previous,current)):
+        return None
+    return tuple((b-a)/elapsed for a,b in zip(previous,current))
+
+def size(value):
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if abs(value)<1024 or unit=="TiB":
+            return f"{value:.1f} {unit}" if unit!="B" else f"{value:.0f} B"
+        value/=1024
+
+def snapshot():
+    errors=[]
+    def get(args, fallback, decoder=lambda x:x):
+        try:
+            return decoder(command(args))
+        except (OSError, subprocess.SubprocessError, ValueError):
+            errors.append(args[0]+" "+args[1]+": unavailable")
+            return fallback
+    counters={}
+    interfaces={}
+    for dev in sorted(Path("/sys/class/net").glob("*")):
+        try:
+            read=lambda name: (dev/name).read_text().strip()
+            counters[dev.name]=tuple(int(read("statistics/"+key)) for key in ("rx_bytes","tx_bytes"))
+            interfaces[dev.name]=dict(state=read("operstate"), addresses=[])
+        except (OSError,ValueError):
+            continue
+    for row in get(["ip","-j","address","show"],[],json.loads):
+        name=row.get("ifname")
+        if name in interfaces:
+            interfaces[name]["addresses"]=[f'{a["local"]}/{a["prefixlen"]}' for a in row.get("addr_info",[]) if "local" in a and "prefixlen" in a]
+    routes=get(["ip","-j","route","show","default"],[],json.loads)
+    if not routes:
+        routes=get(["ip","-6","-j","route","show","default"],[],json.loads)
+    default=next((r.get("dev") for r in sorted(routes,key=lambda r:r.get("metric",0)) if r.get("dev") in counters),None)
+    default=default or next((n for n in counters if n!="lo" and interfaces[n]["state"]=="up"),None) or next(iter(counters),None)
+    sockets=get(["ss","-H","-n","-t","-u","-a","-p"],None,parse_sockets)
+    try:
+        dns=[line.split()[1] for line in Path("/etc/resolv.conf").read_text().splitlines()
+             if len(line.split())>=2 and line.split()[0]=="nameserver"]
+    except OSError:
+        dns=[]; errors.append("resolv.conf: unavailable")
+    return dict(time=time.monotonic(), counters=counters, interfaces=interfaces,
+                default=default, sockets=sockets, dns=dns, errors=errors)
+
+def owner_counts(rows):
+    result=Counter()
+    for row in rows:
+        names={name for name,pid in row["owners"]}
+        if names:
+            result.update(names)
+        else:
+            result["Unknown / not permitted"]+=1
+    return result
+
+def gui():
+    import gi
+    gi.require_version("Gtk","3.0")
+    gi.require_version("Gdk","3.0")
+    from gi.repository import Gtk, Gdk, GLib, Gio
+    import cairo
+    class Eye(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.ghostos.GhostEye")
+            self.win=None
+            self.busy=False
+            self.last=None
+            self.current=None
+            self.history={}
+            self.selected=None
+            self.updating_combo=False
+            self.timer=0
+
+        def do_activate(self):
+            if self.win:
+                self.win.present(); return
+            css=Gtk.CssProvider()
+            css.load_from_data(b"""
+            window, notebook, notebook stack { background: #0e0b15; color: #eee6fa; }
+            label { color: #eee6fa; }
+            .subtle { color: #b0a2c1; font-size: 12px; }
+            .hero { font-size: 25px; font-weight: bold; color: #c6aaff; }
+            .metric { font-size: 23px; font-weight: bold; }
+            .card { background: #1b1527; border: 1px solid #3b2d50; border-radius: 12px; padding: 14px; }
+            button, entry, combobox button { background: #211a30; color: #eee6fa; border-color: #51416b; border-radius: 7px; }
+            treeview.view { background: #16111f; color: #eee6fa; }
+            treeview.view:selected { background: #5a437a; color: white; }
+            notebook header { background: #171121; }
+            notebook tab:checked { background: #302141; box-shadow: inset 0 -2px #bda0ff; }
+            """)
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostEye")
+            self.win.set_default_size(940,630)
+            self.win.connect("destroy",self.closed)
+            root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12)
+            root.set_border_width(16); self.win.add(root)
+            header=Gtk.Box(spacing=12); root.pack_start(header,False,False,0)
+            intro=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
+            intro.pack_start(self.label("GhostEye","hero"),False,False,0)
+            intro.pack_start(self.label("Local network observatory  /  live · read-only","subtle"),False,False,0)
+            header.pack_start(intro,True,True,0)
+            self.combo=Gtk.ComboBoxText(); self.combo.connect("changed",self.choose)
+            header.pack_end(self.combo,False,False,0)
+            tabs=Gtk.Notebook(); root.pack_start(tabs,True,True,0)
+            overview=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12); overview.set_border_width(12)
+            tabs.append_page(overview,Gtk.Label(label="Overview"))
+            metrics=Gtk.FlowBox()
+            metrics.set_selection_mode(Gtk.SelectionMode.NONE)
+            metrics.set_homogeneous(True)
+            metrics.set_min_children_per_line(2)
+            metrics.set_max_children_per_line(2)
+            def fit_metrics(box, allocation):
+                columns=4 if allocation.width>=780 else 2
+                if box.get_max_children_per_line()!=columns:
+                    box.set_max_children_per_line(columns)
+            metrics.connect("size-allocate",fit_metrics)
+            metrics.set_column_spacing(10)
+            metrics.set_row_spacing(8)
+            overview.pack_start(metrics,False,False,0)
+            self.values=[]
+            for title in ("DOWNLOAD","UPLOAD","TCP ESTABLISHED","LISTEN / UDP BOUND"):
+                card=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
+                card.get_style_context().add_class("card")
+                card.pack_start(self.label(title,"subtle"),False,False,0)
+                value=self.label("—","metric"); self.values.append(value)
+                card.pack_start(value,False,False,0); metrics.add(card)
+            graph_card=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4)
+            graph_card.get_style_context().add_class("card")
+            graph_card.pack_start(self.label("Traffic history   ·   120 seconds   ·   violet RX / teal TX","subtle"),False,False,0)
+            self.graph=Gtk.DrawingArea(); self.graph.set_size_request(400,190)
+            self.graph.connect("draw",self.draw); graph_card.pack_start(self.graph,True,True,0)
+            overview.pack_start(graph_card,True,True,0)
+            self.totals=self.label("Waiting for interface counters…","subtle")
+            overview.pack_start(self.totals,False,False,0)
+            overview.pack_start(self.label("Rates are interface byte-counter deltas, not internet speed tests.","subtle"),False,False,0)
+            conn=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9); conn.set_border_width(10)
+            tabs.append_page(conn,Gtk.Label(label="Connections"))
+            controls=Gtk.Box(spacing=8); conn.pack_start(controls,False,False,0)
+            self.search=Gtk.SearchEntry(); self.search.set_placeholder_text("Filter endpoints, protocol or process")
+            self.search.connect("search-changed",lambda *_:self.fill_connections())
+            controls.pack_start(self.search,True,True,0)
+            self.filter=Gtk.ComboBoxText()
+            for i in ("All sockets","Established TCP","Listening TCP / bound UDP"): self.filter.append_text(i)
+            self.filter.set_active(0); self.filter.connect("changed",lambda *_:self.fill_connections())
+            controls.pack_end(self.filter,False,False,0)
+            self.conn_model=self.table(conn,("Protocol","State","Local endpoint","Peer endpoint","Visible process"),(70,105,205,205,180))
+            conn.pack_start(self.label("Socket ownership may be unavailable without elevated permissions. UDP bound sockets are not necessarily listeners.","subtle"),False,False,0)
+            apps=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9); apps.set_border_width(10)
+            tabs.append_page(apps,Gtk.Label(label="Applications"))
+            self.app_model=self.table(apps,("Process","Visible socket count"),(350,200))
+            apps.pack_start(self.label("Counts, not per-app bandwidth. Shared sockets can count toward multiple processes.","subtle"),False,False,0)
+            detail=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9); detail.set_border_width(10)
+            tabs.append_page(detail,Gtk.Label(label="Interfaces & DNS"))
+            self.if_model=self.table(detail,("Interface","State","Addresses","Received","Sent"),(120,90,360,115,115))
+            self.dns=self.label("Resolver configuration: —","subtle")
+            self.dns.set_line_wrap(True); detail.pack_start(self.dns,False,False,0)
+            settings=Gtk.Button(label="Network settings")
+            settings.connect("clicked",lambda *_:self.settings())
+            detail.pack_start(settings,False,False,0)
+            self.status=self.label("Sampling local kernel counters…","subtle"); root.pack_end(self.status,False,False,0)
+            self.win.show_all()
+            self.tick()
+            self.timer=GLib.timeout_add(2000,self.tick)
+
+        def label(self,text,style=None):
+            label=Gtk.Label(label=text,xalign=0)
+            if style: label.get_style_context().add_class(style)
+            if style=="subtle":
+                label.set_line_wrap(True)
+                label.set_max_width_chars(65)
+            return label
+
+        def table(self,parent,headers,widths):
+            model=Gtk.ListStore(*([str]*len(headers)))
+            tree=Gtk.TreeView(model=model)
+            tree.set_enable_search(False)
+            for i,(header,width) in enumerate(zip(headers,widths)):
+                renderer=Gtk.CellRendererText()
+                col=Gtk.TreeViewColumn(header,renderer,text=i)
+                col.set_min_width(width); col.set_resizable(True); col.set_sort_column_id(i)
+                tree.append_column(col)
+            scroll=Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.AUTOMATIC,Gtk.PolicyType.AUTOMATIC)
+            scroll.add(tree); parent.pack_start(scroll,True,True,0)
+            return model
+
+        def settings(self):
+            try: subprocess.Popen(["nm-connection-editor"],start_new_session=True)
+            except OSError: self.status.set_text("Network settings unavailable")
+
+        def closed(self,*_):
+            self.win=None
+            if self.timer: GLib.source_remove(self.timer); self.timer=0
+
+        def tick(self):
+            if not self.win: return False
+            if not self.busy:
+                self.busy=True
+                threading.Thread(target=self.collect,daemon=True).start()
+            return True
+
+        def collect(self):
+            try: data=snapshot()
+            except Exception:
+                data=None
+            GLib.idle_add(self.update,data)
+
+        def choose(self,*_):
+            if self.updating_combo: return
+            self.selected=self.combo.get_active_id()
+            self.refresh_overview()
+
+        def update(self,data):
+            self.busy=False
+            if not self.win: return False
+            if data is None:
+                self.status.set_text("Network snapshot unavailable; retrying.")
+                return False
+            last=self.last
+            for name,now in data["counters"].items():
+                hist=self.history.setdefault(name,deque(maxlen=60))
+                rate=rates(last["counters"].get(name),now,data["time"]-last["time"]) if last else None
+                hist.append((data['time'],rate))
+                while hist and data['time']-hist[0][0]>120: hist.popleft()
+            for name in set(self.history)-set(data["counters"]): self.history.pop(name,None)
+            self.last=data; self.current=data
+            names=list(data["counters"])
+            if not self.selected or self.selected not in names: self.selected=data["default"]
+            if [row[0] for row in self.combo.get_model()]!=names:
+                self.updating_combo=True
+                self.combo.remove_all()
+                for name in names: self.combo.append(name,name)
+                self.combo.set_active_id(self.selected or "")
+                self.updating_combo=False
+            self.refresh_overview(); self.fill_connections()
+            self.app_model.clear(); self.if_model.clear()
+            if data["sockets"] is not None:
+                for name,count in owner_counts(data["sockets"]).most_common(): self.app_model.append([name,str(count)])
+            for name,info in data["interfaces"].items():
+                rx,tx=data["counters"][name]
+                self.if_model.append([name,info["state"],", ".join(info["addresses"]) or "—",size(rx),size(tx)])
+            self.dns.set_text("Configured resolvers (may be local stubs): "+(", ".join(data["dns"]) or "unavailable"))
+            self.status.set_text("Local snapshot refreshed · every 2s while open"+(" · "+"; ".join(data["errors"]) if data["errors"] else ""))
+            return False
+
+        def refresh_overview(self):
+            if self.current is None: return
+            hist=self.history.get(self.selected,())
+            rate=hist[-1][1] if hist else None
+            rows=self.current["sockets"]
+            for label,text in zip(self.values,[size(rate[0])+"/s" if rate else "—",size(rate[1])+"/s" if rate else "—",
+                    str(sum(r["proto"]=="TCP" and r["state"]=="ESTAB" for r in rows)) if rows is not None else "—",
+                    str(sum(r["listening"] for r in rows)) if rows is not None else "—"]):
+                label.set_text(text)
+            totals=self.current["counters"].get(self.selected)
+            self.totals.set_text(f"{self.selected}:  received {size(totals[0])}   ·   sent {size(totals[1])}" if totals else "No interface selected")
+            self.graph.queue_draw()
+
+        def fill_connections(self):
+            if self.current is None: return
+            self.conn_model.clear()
+            needle=self.search.get_text().casefold()
+            mode=self.filter.get_active()
+            for r in self.current["sockets"] or []:
+                if mode==1 and not (r["proto"]=="TCP" and r["state"]=="ESTAB"): continue
+                if mode==2 and not r["listening"]: continue
+                owner=", ".join(f"{n} ({p})" for n,p in r["owners"]) or "Unavailable"
+                row=[r["proto"],r["state"],r["local"],r["peer"],owner]
+                if needle in " ".join(row).casefold(): self.conn_model.append(row)
+
+        def draw(self,widget,ctx):
+            w=widget.get_allocated_width(); h=widget.get_allocated_height()
+            left=84; right=w-10; top=18; bottom=h-25
+            hist=list(self.history.get(self.selected,()))
+            peak=max(1024,max((max(p) for _,p in hist if p),default=0))
+            newest=hist[-1][0] if hist else 0
+            ctx.set_font_size(11)
+            for i in range(5):
+                y=bottom-(bottom-top)*i/4
+                ctx.set_source_rgb(.19,.15,.25); ctx.move_to(left,y); ctx.line_to(right,y); ctx.stroke()
+                ctx.set_source_rgb(.67,.61,.75); ctx.move_to(2,y+4); ctx.show_text(size(peak*i/4)+"/s")
+            for channel,color in ((0,(.75,.60,1)),(1,(.36,.83,.79))):
+                ctx.set_source_rgb(*color); ctx.set_line_width(2)
+                started=False
+                for timestamp,p in hist:
+                    if p is None:
+                        started=False; continue
+                    x=right-(newest-timestamp)*(right-left)/120
+                    y=bottom-(bottom-top)*p[channel]/peak
+                    if not started: ctx.move_to(x,y); started=True
+                    else: ctx.line_to(x,y)
+                ctx.stroke()
+            ctx.set_source_rgb(.67,.61,.75)
+            ctx.move_to(left,bottom+18); ctx.show_text("−120s")
+            ctx.move_to(right-27,bottom+18); ctx.show_text("now")
+            return False
+    return Eye().run([])
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check",action="store_true",help="Verify data sources without displaying local addresses")
+    args=parser.parse_args()
+    if args.check:
+        data=snapshot()
+        print(json.dumps({"interfaces":len(data["counters"]),"socket_rows":len(data["sockets"]) if data["sockets"] is not None else None,"resolvers":len(data["dns"]),"errors":data["errors"]}))
+        return 0 if data["counters"] and data["sockets"] is not None else 1
+    return gui()
+if __name__=="__main__":
+    raise SystemExit(main())

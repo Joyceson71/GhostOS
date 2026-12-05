@@ -80,7 +80,11 @@ done < <(find scripts -name '*.sh' -print0)
 
 for file in tools/ghost-*; do
     if [[ -f "$file" ]]; then
-        check "Utility syntax: $file" bash -n "$file"
+        if head -n 1 "$file" | grep -Eq '^#!.*python3([[:space:]]|$)'; then
+            check "Utility syntax: $file" python -c 'import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_text())' "$file"
+        else
+            check "Utility syntax: $file" bash -n "$file"
+        fi
     fi
 done
 
@@ -186,6 +190,7 @@ check "Live-boot regression checks" python scripts/check-live-regressions.py
 check "Theme configuration regressions" python scripts/check-themes.py
 check "GhostPresence shell and telemetry" python scripts/check-presence.py
 check "Shared desktop action fixtures" python scripts/check-desktop-actions.py
+check "GhostEye network monitoring fixtures" python scripts/check-ghost-eye.py
 
 check "ISO publication regression" bash scripts/test-publish-iso.sh
 check "Guest control regression" python scripts/check-vm-control.py
