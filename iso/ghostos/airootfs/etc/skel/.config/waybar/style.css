@@ -77,13 +77,38 @@ tooltip {
     border-radius: 10px;
 }
 
+/* Veil quick tools: collapsible, icon-only, no extra daemon. */
+#custom-tools, #custom-wallpaper, #custom-clipboard, #custom-capture,
+#disk, #power-profiles-daemon, #idle_inhibitor, #mpris,
+#backlight, #custom-notifications {
+    font-size: 15px;
+    min-width: 21px;
+    padding: 0 7px;
+    margin: 3px 0;
+    border-radius: 7px;
+    color: #c6bdcf;
+    transition: background-color 160ms ease;
+}
+#custom-tools:hover, #custom-wallpaper:hover, #custom-clipboard:hover,
+#custom-capture:hover, #disk:hover, #power-profiles-daemon:hover,
+#idle_inhibitor:hover, #mpris:hover, #backlight:hover,
+#custom-notifications:hover { background: #211a2c; }
+#tools.expanded { background: #15111d; border-radius: 9px; }
+#custom-tools { color: #b79af6; }
+#idle_inhibitor.activated, #custom-notifications.paused { color: #e9bd83; }
+#custom-notifications.unavailable { color: #797080; }
+#disk.warning { color: #e9bd83; }
+#disk.critical, #privacy { color: #ff889d; }
+#privacy { padding: 0 5px; }
+#privacy-item { margin: 0 2px; }
+
 /* BEGIN GHOSTTHEME */
 /* Only the focus and tooltip accents adapt to wallpaper colors. */
 #workspaces button.active {
     background: #B79AF6;
     color: #000000;
 }
-#custom-seal { color: #B79AF6; }
+#custom-seal, #custom-tools, #mpris.playing { color: #B79AF6; }
 #battery.critical { color: #ff889d; }
 tooltip { border-color: #B79AF6; }
 

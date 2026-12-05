@@ -8,19 +8,24 @@
     "margin-right": 0,
     "modules-left": [
         "image#ghost",
-        "clock"
+        "clock",
+        "group/tools",
+        "mpris"
     ],
     "modules-center": [
         "hyprland/workspaces"
     ],
     "modules-right": [
+        "privacy",
         "tray",
         "cpu",
         "memory",
         "network",
         "bluetooth",
+        "backlight",
         "pulseaudio",
         "battery",
+        "custom/notifications",
         "custom/seal"
     ],
     "clock": {
@@ -30,12 +35,14 @@
     "cpu": {
         "format": "󰍛",
         "interval": 10,
-        "tooltip": true
+        "tooltip": true,
+        "on-click": "kitty btop"
     },
     "memory": {
         "format": "󰘚",
         "interval": 20,
-        "tooltip-format": "RAM: {percentage}% · {used:0.1f} GiB used"
+        "tooltip-format": "RAM: {percentage}% · {used:0.1f} GiB used",
+        "on-click": "kitty btop"
     },
     "network": {
         "format-wifi": "",
@@ -58,7 +65,11 @@
                 "",
                 ""
             ]
-        }
+        },
+        "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+        "scroll-step": 5,
+        "max-volume": 100,
+        "tooltip-format": "Volume: {volume}% · Scroll to adjust | Right: mute"
     },
     "battery": {
         "format": "{icon}",
@@ -118,5 +129,127 @@
         "on-click": "rofi -show drun",
         "on-click-right": "ghost-control",
         "tooltip": true
+    },
+    "group/tools": {
+        "orientation": "inherit",
+        "drawer": {
+            "transition-duration": 180,
+            "transition-left-to-right": true,
+            "click-to-reveal": true,
+            "children-class": "veil-tool"
+        },
+        "modules": [
+            "custom/tools",
+            "custom/wallpaper",
+            "custom/clipboard",
+            "custom/capture",
+            "disk",
+            "power-profiles-daemon",
+            "idle_inhibitor"
+        ]
+    },
+    "custom/tools": {
+        "format": "󰇙",
+        "tooltip": true,
+        "tooltip-format": "Quick tools · Click to expand"
+    },
+    "custom/wallpaper": {
+        "format": "󰸉",
+        "tooltip": true,
+        "tooltip-format": "Wallpaper · Left: random | Right: library",
+        "on-click": "ghost-wallpaper random",
+        "on-click-right": "ghost-wallpaper menu"
+    },
+    "custom/clipboard": {
+        "format": "󰅌",
+        "tooltip": true,
+        "tooltip-format": "Clipboard history",
+        "on-click": "cliphist list | env LC_ALL=C.UTF-8 rofi -dmenu -i | cliphist decode | wl-copy"
+    },
+    "custom/capture": {
+        "format": "󰄀",
+        "tooltip": true,
+        "tooltip-format": "Select area to copy screenshot",
+        "on-click": "region=$(slurp) && grim -g \"$region\" - | wl-copy"
+    },
+    "disk": {
+        "interval": 60,
+        "format": "󰋊",
+        "tooltip-format": "Root disk: {percentage_used}% used · {free} free",
+        "states": {
+            "warning": 85,
+            "critical": 95
+        },
+        "on-click": "kitty --hold df -h /",
+        "paths": [
+            "/"
+        ]
+    },
+    "power-profiles-daemon": {
+        "format": "{icon}",
+        "format-icons": {
+            "default": "󰾅",
+            "performance": "󰓅",
+            "balanced": "󰾅",
+            "power-saver": "󰌪"
+        },
+        "tooltip-format": "Power profile: {profile} · Click to cycle"
+    },
+    "idle_inhibitor": {
+        "format": "{icon}",
+        "format-icons": {
+            "activated": "󰈈",
+            "deactivated": "󰈉"
+        },
+        "tooltip": true
+    },
+    "mpris": {
+        "format": "{status_icon}",
+        "format-paused": "{status_icon}",
+        "format-stopped": "{status_icon}",
+        "status-icons": {
+            "playing": "󰏤",
+            "paused": "󰐊",
+            "stopped": "󰝛"
+        },
+        "tooltip-format": "{artist} · {title}\nLeft: play/pause | Middle: previous | Right: next",
+        "interval": 0
+    },
+    "privacy": {
+        "icon-spacing": 4,
+        "icon-size": 15,
+        "transition-duration": 180,
+        "modules": [
+            {
+                "type": "screenshare",
+                "tooltip": true
+            },
+            {
+                "type": "audio-in",
+                "tooltip": true
+            }
+        ],
+        "ignore-monitor": true
+    },
+    "backlight": {
+        "format": "{icon}",
+        "format-icons": [
+            "󰃞",
+            "󰃟",
+            "󰃠"
+        ],
+        "interval": 10,
+        "scroll-step": 5,
+        "min-brightness": 5,
+        "tooltip-format": "Brightness: {percent}% · Scroll to adjust"
+    },
+    "custom/notifications": {
+        "exec": "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/notifications.sh\"",
+        "return-type": "json",
+        "interval": 30,
+        "format": "{text}",
+        "on-click": "dunstctl history-pop",
+        "on-click-right": "dunstctl set-paused toggle",
+        "exec-on-event": true
     }
 }

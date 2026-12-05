@@ -13,6 +13,17 @@ bar=json.loads((root/"config/waybar/config.jsonc").read_text())
 assert bar["height"]==36
 assert "image#ghost" in bar["modules-left"] and "custom/ghost" not in bar
 assert bar["image#ghost"]["interval"]==0
+assert bar["group/tools"]["drawer"]["click-to-reveal"] is True
+assert bar["group/tools"]["modules"]==["custom/tools","custom/wallpaper","custom/clipboard","custom/capture","disk","power-profiles-daemon","idle_inhibitor"]
+assert bar["custom/wallpaper"]["on-click"]=="ghost-wallpaper random"
+assert bar["custom/wallpaper"]["on-click-right"]=="ghost-wallpaper menu"
+assert bar["backlight"]["min-brightness"]>=5
+assert bar["mpris"]["interval"]==0
+assert bar["disk"]["paths"]==["/"]
+assert {m["type"] for m in bar["privacy"]["modules"]}=={"screenshare","audio-in"}
+assert bar["custom/notifications"]["interval"]>=30
+assert bar["custom/notifications"]["on-click-right"]=="dunstctl set-paused toggle"
+
 assert (root/"config/waybar/ghost-logo.png").read_bytes()==(root/"branding/identity/logo.png").read_bytes()
 assert bar["hyprland/workspaces"]["format-icons"]["active"]=="●"
 assert bar["custom/seal"]["on-click"]=="hyprlock"
@@ -27,6 +38,17 @@ def contrast(a,b):
     x,y=sorted((luminance(a),luminance(b)))
     return (y+.05)/(x+.05)
 with tempfile.TemporaryDirectory() as temp:
+    # Exercise DND display without modifying the live notification service.
+    import os
+    fake=Path(temp)/"bin"
+    fake.mkdir()
+    stub=fake/"dunstctl"
+    stub.write_text('#!/bin/sh\ncase "$DND_FIXTURE" in unavailable) exit 1;; *) printf "%s\\\n" "$DND_FIXTURE";; esac\n')
+    stub.chmod(0o755)
+    for status,state in (("true","paused"),("false","ready"),("unavailable","unavailable")):
+        env=dict(os.environ,PATH=str(fake)+":"+os.environ["PATH"],DND_FIXTURE=status)
+        result=json.loads(subprocess.check_output(["bash",str(root/"config/waybar/notifications.sh")],env=env,text=True))
+        assert result["class"]==state and result["text"] and result["tooltip"]
     config=Path(temp)/"config"
     shutil.copytree(root/"config",config)
     css=config/"waybar/style.css"
