@@ -20,7 +20,7 @@ DIR="$CONFIG/ghostos"
 FILE="$DIR/themes.json"
 ACTIVE="$DIR/active-theme"
 PALETTE="$DIR/wallpaper-palette.json"
-HELPER="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+HELPER="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
 AUTO=0
 
 mkdir -p "$DIR"
@@ -105,7 +105,7 @@ fi
 
 WALL="/usr/share/backgrounds/ghostos/themes/$theme.png"
 if [[ "$PREPARE" == 0 ]]; then
-    WALL=$("$HELPER/ghost-wallpaper" resolve) || WALL="/usr/share/backgrounds/ghostos/themes/$theme.png"
+    WALL=$("$HELPER/ghost-wallpaper" resolve) || WALL=$("$HELPER/ghost-wallpaper" default "$theme")
 fi
 if [[ "$PREPARE" == 0 && ! -s "$WALL" ]]; then
     echo "Missing theme wallpaper: $WALL" >&2; exit 1

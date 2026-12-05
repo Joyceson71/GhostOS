@@ -3,23 +3,11 @@
 set -euo pipefail
 if (( $# )); then exec fastfetch "$@"; fi
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
-data="${XDG_DATA_HOME:-$HOME/.local/share}"
-wall=""
-name=""
-if [[ -r "$config/ghostos/wallpaper-override" ]]; then
-    IFS= read -r name < "$config/ghostos/wallpaper-override" || true
-    if [[ "$name" =~ ^[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp)$ && -s "$data/ghostos/wallpapers/hyde/$name" ]]; then
-        wall="$data/ghostos/wallpapers/hyde/$name"
-    fi
-fi
+helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+wall=$("$helper/ghost-wallpaper" resolve 2>/dev/null) || wall=""
 if [[ -z "$wall" ]]; then
-    theme=obsidian
-    if [[ -r "$config/ghostos/active-theme" ]]; then
-        IFS= read -r theme < "$config/ghostos/active-theme" || true
-    fi
-    if [[ "$theme" =~ ^[a-zA-Z0-9_-]+$ && -s "/usr/share/backgrounds/ghostos/themes/$theme.png" ]]; then
-        wall="/usr/share/backgrounds/ghostos/themes/$theme.png"
-    fi
+    theme=$(cat "$config/ghostos/active-theme" 2>/dev/null || echo obsidian)
+    wall=$("$helper/ghost-wallpaper" default "$theme" 2>/dev/null) || wall=""
 fi
 # Avoid sending graphics escapes to pipes, remote terminals or narrow splits.
 cols=$(tput cols 2>/dev/null || echo 80)
@@ -27,7 +15,7 @@ if [[ -t 1 && "${TERM:-}" == xterm-kitty && -n "${KITTY_WINDOW_ID:-}" && -z "${S
     width=$(( cols / 3 ))
     if (( cols < 90 )); then width=18; fi
     (( width <= 36 )) || width=36
-    helper="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/ghost-wallpaper-cache"
+    helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)/ghost-wallpaper-cache"
     if [[ -x "$helper" ]]; then
         # Reuse display-sized cached artwork before making a small texture.
         display=$("$helper" "$wall") || display="$wall"

@@ -1,81 +1,55 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-dir="${XDG_DATA_HOME:-$HOME/.local/share}/ghostos/wallpapers/hyde"
 config="${XDG_CONFIG_HOME:-$HOME/.config}/ghostos"
 pref="$config/wallpaper-override"
-upstream=https://raw.githubusercontent.com/HyDE-Project/hyde-themes
-# Pinned upstream Git blob identities; downloaded images stay in user storage.
-manifest() {
-    cat <<'WALLS'
-tokyo-cat-lofi-cafe.jpg|4c4bda0ce67385fe865dc42be75b8931608793c6|Tokyo%20Night|cat_lofi_cafe.jpg|7d062874d3cf11929c6dc3ced63e51e55eeb26fe
-tokyo-lucy-neon.jpg|4c4bda0ce67385fe865dc42be75b8931608793c6|Tokyo%20Night|edger_lucy_neon.jpg|78f0d0474e3ff2a2dbcdff89230f30cd5fb574f4
-tokyo-lowpoly-street.png|4c4bda0ce67385fe865dc42be75b8931608793c6|Tokyo%20Night|lowpoly_street.png|2baf4dcf6325c71089584e79816ae96838b31243
-tokyo-pink.png|4c4bda0ce67385fe865dc42be75b8931608793c6|Tokyo%20Night|tokyo_pink.png|599c5714daf1dbaae1329388b39e2bd4f11f9314
-synth-beach.jpg|e42e1a10da90f74afda663af122fff996e6585b9|Synth%20Wave|beach.jpg|4a802f4a2fdfe064b68b4cdd2b428de03d70ff08
-synth-palm-trees.jpg|e42e1a10da90f74afda663af122fff996e6585b9|Synth%20Wave|palm%20trees.jpg|f0ef930656fc4b9d8722fda0aa91d07f5df3fbc3
-latte-cat-minimal.jpg|9a9332bb660ecb2e05671b7dcd7dd058b0803e48|Catppuccin%20Latte|cat_minimal.jpg|ec2e825545fd28cbecd1bb4c7bb58d56ecf8d75c
-latte-delorean-pastel.png|9a9332bb660ecb2e05671b7dcd7dd058b0803e48|Catppuccin%20Latte|delorean_pastel.png|97d6fcadfe68cdb2a373173f2ba74e107b821119
-latte-reindeer-forest.jpg|9a9332bb660ecb2e05671b7dcd7dd058b0803e48|Catppuccin%20Latte|reindeer_forest.jpg|29c7f603498063090bea78c0b25069c7ea38119e
-latte-samurai-strike.jpg|9a9332bb660ecb2e05671b7dcd7dd058b0803e48|Catppuccin%20Latte|samurai_strike.jpg|b477f6150e2b4279a4046e127f6ec211c3f7935d
-mocha-aesthetic-deer.png|415d22a6bb6348a6d09c11307be54c592fb15138|Catppuccin%20Mocha|aesthetic_deer.png|aef3995c56903a07530b51fb9ba283a2cbf2f84b
-mocha-cat-leaves.png|415d22a6bb6348a6d09c11307be54c592fb15138|Catppuccin%20Mocha|cat_leaves.png|ace8c2c23a7b91dfda17eaf4c81fd9996edc8f12
-mocha-firewatch.jpg|415d22a6bb6348a6d09c11307be54c592fb15138|Catppuccin%20Mocha|firewatch.jpg|138ea3eb9235de79cea2b54b161fe42dfbf87871
-mocha-forest-dark-winter.jpg|415d22a6bb6348a6d09c11307be54c592fb15138|Catppuccin%20Mocha|forest_dark_winter.jpg|a1d05e9a4be3e4240e98579369c7b17acf1693dd
-decay-aurora-borealis.png|b5daf8e2717cdac23fcd3a7909869130b2877049|Decay%20Green|aurora_borealis.png|a0941024f260c6e2a4dfe18203ff373f85341652
-decay-blue-swirl.png|b5daf8e2717cdac23fcd3a7909869130b2877049|Decay%20Green|blue_swirl.png|1d52d0da55be7f4fc4444ad1f16742e0d071b6ae
-decay-moments-before-desk.png|b5daf8e2717cdac23fcd3a7909869130b2877049|Decay%20Green|moments_before_desk.png|e1cc7c070b8e677ad34688fed371d806847d3391
-decay-night-city.png|b5daf8e2717cdac23fcd3a7909869130b2877049|Decay%20Green|night_city.png|2a2c391cb9c54e1debe415e9643b7867d63dfafb
-edge-cyberpunk-dave.png|969a71e3c8de0d22dfba82b8b2fb8daa2dca50a7|Edge%20Runner|cyberpunk_dave.png|3991b9d86371c3e7ac3b547dfe5b527a24939ebb
-edge-david.jpg|969a71e3c8de0d22dfba82b8b2fb8daa2dca50a7|Edge%20Runner|david.jpg|0b7cd51e9ded29b55f0402f8f70a0ad3eb4712b3
-edge-lucy-1.jpg|969a71e3c8de0d22dfba82b8b2fb8daa2dca50a7|Edge%20Runner|lucy_1.jpg|f1eebbb44943d278f7b6305a473af45d5c0a6427
-frosted-blue-desert.png|224e1027e451481db526a095242d261d47a68775|Frosted%20Glass|blue_desert.png|6e4d32a77eafbcb68f3add25cf0e4821797dd39c
-frosted-cloudy-crescent.png|224e1027e451481db526a095242d261d47a68775|Frosted%20Glass|cloudy_crescent.png|1e131199a147b753efba0f1836b0dfa03f38319b
-frosted-lake-mountain.jpg|224e1027e451481db526a095242d261d47a68775|Frosted%20Glass|lake_mountain.jpg|f3df197a8858f22e73faadc72fff5c852440f76b
-graphite-japan-lake.jpg|ab5030a3b808b0754e30a2867a2fa217956e66d2|Graphite%20Mono|japan_lake.jpg|c78a2ff0ce947f08a03f3b5b3594047f950f3e0f
-graphite-mountain-snow.jpg|ab5030a3b808b0754e30a2867a2fa217956e66d2|Graphite%20Mono|mountain_snow.jpg|7cfb123039a4c6ccb55beaf9a597d5460584f0d0
-graphite-rocket.jpg|ab5030a3b808b0754e30a2867a2fa217956e66d2|Graphite%20Mono|rocket.jpg|1ca8f57febcc40dba4fd64d11fa6ff92f0c01f11
-gruvbox-future-town.jpg|a00ab7d183c877152c997fdac5d877a38dea30f1|Gruvbox%20Retro|future_town.jpg|ee3e54e321c6725276d0d46ffdcbf27f9ca1da66
-gruvbox-misty-forest.jpg|a00ab7d183c877152c997fdac5d877a38dea30f1|Gruvbox%20Retro|misty_forest.jpg|07e11433f96094d9a0b2c0d305e970b0f1220063
-rose-japan-mountain-pink.jpg|4bf9d2cd07cd8f68d62f2b7af28d5f064c66409b|Ros%C3%A9%20Pine|japan_mountain_pink.jpg|dcd0fcea3f4c774213556eb46fd187deb9f012e4
-WALLS
-}
+helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+# A developer checkout uses its own tracked assets; the ISO uses installed art.
+root=/usr/share/backgrounds/ghostos
+if [[ -d "$helper/../branding/wallpapers/themes" ]]; then
+    root="$(cd "$helper/../branding/wallpapers" && pwd)"
+fi
 list() {
-    local name ref theme path hash
-    while IFS='|' read -r name ref theme path hash; do
-        [[ -s "$dir/$name" ]] && printf '%s\n' "$name"
-    done < <(manifest)
+    local file
+    for file in "$root"/themes/*.png "$root"/haunted/*.png; do
+        [[ -s "$file" ]] && basename "$file"
+    done
     return 0
 }
-has_wallpaper() {
-    local wanted="$1" name ref theme path hash
-    while IFS='|' read -r name ref theme path hash; do
-        if [[ "$name" == "$wanted" && -s "$dir/$name" ]]; then
+path_for() {
+    local name="$1" folder
+    [[ "$name" =~ ^[a-zA-Z0-9_-]+\.png$ ]] || return 1
+    for folder in themes haunted; do
+        if [[ -s "$root/$folder/$name" ]]; then
+            printf '%s\n' "$root/$folder/$name"
             return 0
         fi
-    done < <(manifest)
+    done
     return 1
+}
+default_wall() {
+    local theme="$1"
+    [[ "$theme" =~ ^[a-zA-Z0-9_-]+$ && -s "$root/themes/$theme.png" ]] || return 1
+    printf '%s\n' "$root/themes/$theme.png"
 }
 resolve() {
     local name
     [[ -f "$pref" ]] || return 1
     IFS= read -r name < "$pref" || return 1
-    has_wallpaper "$name" || return 1
-    printf '%s\n' "$dir/$name"
+    path_for "$name"
 }
-helper="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 apply_wall() {
     "$helper/ghost-render-wallpaper" "$1"
 }
 select_wall() {
-    local name="$1" tmp
-    has_wallpaper "$name" || { echo "Unknown wallpaper: $name" >&2; return 1; }
+    local name="$1" tmp wall
+    wall=$(path_for "$name") || { echo "Unknown wallpaper: $name" >&2; return 1; }
     mkdir -p "$config"
     exec 9>"$config/.theme.lock"
     flock -x 9
     tmp=$(mktemp "$config/.wallpaper.XXXXXXXX")
     printf '%s\n' "$name" > "$tmp"
-    if ! apply_wall "$dir/$name"; then
+    if ! apply_wall "$wall"; then
         rm -f -- "$tmp"
         return 1
     fi
@@ -89,29 +63,15 @@ select_wall() {
 }
 case "${1:-menu}" in
     import-hyde)
-        mkdir -p "$dir"
-        tmp=""
-        trap '[[ -z "$tmp" ]] || rm -f -- "$tmp"' EXIT
-        while IFS='|' read -r name ref theme path hash; do
-            if [[ -f "$dir/$name" && "$(git hash-object "$dir/$name")" == "$hash" ]]; then
-                echo "[OK] $name (already imported)"
-                continue
-            fi
-            tmp=$(mktemp "$dir/.download.XXXXXXXX")
-            curl --fail --location --silent --show-error --retry 2 --max-time 90 -o "$tmp" "$upstream/$ref/Configs/.config/hyde/themes/$theme/wallpapers/$path"
-            [[ "$(git hash-object "$tmp")" == "$hash" ]] || { echo "Image hash mismatch: $name" >&2; exit 1; }
-            mv -fT -- "$tmp" "$dir/$name"
-            tmp=""
-            echo "[OK] $name"
-        done < <(manifest)
-        ;;
+        echo "The bundled haunted collection replaces imported HyDE art; your existing downloads are retained." ;;
+    default) [[ $# == 2 ]] || exit 2; default_wall "$2" ;;
     list) list ;;
     resolve) resolve ;;
     set) [[ $# == 2 ]] || exit 2; select_wall "$2" ;;
     random)
         mapfile -t available < <(list)
         if (( ${#available[@]} == 0 )); then
-            echo "No wallpapers imported. Run ghost-wallpaper import-hyde." >&2
+            echo "No bundled haunted wallpapers found." >&2
             exit 1
         fi
         current=""
@@ -133,6 +93,6 @@ case "${1:-menu}" in
     reset)
         rm -f -- "$pref"
         "$helper/ghost-theme" "$(cat "$config/active-theme" 2>/dev/null || echo obsidian)" ;;
-    *) echo 'Usage: ghost-wallpaper import-hyde|list|menu|random|set NAME|reset|resolve' >&2; exit 2 ;;
+    *) echo 'Usage: ghost-wallpaper list|menu|random|set NAME|reset|resolve|default THEME' >&2; exit 2 ;;
 esac
 
