@@ -104,7 +104,7 @@ if ! jq -e --arg t "$theme" 'has($t)' "$FILE" >/dev/null; then
 fi
 
 WALL="/usr/share/backgrounds/ghostos/apparitions/apparition-03.png"
-if [[ "$theme" == void ]]; then WALL="/usr/share/backgrounds/ghostos/void/veil.png"; fi
+if [[ "$theme" == void ]]; then WALL="/usr/share/backgrounds/ghostos/apparitions/apparition-10.png"; fi
 if [[ "$PREPARE" == 0 ]]; then
     WALL=$("$HELPER/ghost-wallpaper" resolve) || WALL=$("$HELPER/ghost-wallpaper" default "$theme")
 fi
@@ -183,10 +183,10 @@ cat > "$CONFIG/rofi/ghost-theme.rasi" <<ROFI
 window {
     location: center;
     anchor: center;
-    width: 560px;
+    width: 620px;
     border: 1px;
     border-color: $ACCENT;
-    border-radius: 12px;
+    border-radius: 2px;
     padding: 20px;
     background-color: $BG;
 }
@@ -204,7 +204,7 @@ inputbar {
     children: [ entry ];
 }
 prompt { background-color: transparent; text-color: $ACCENT; }
-entry { background-color: transparent; text-color: $FG; placeholder: "Summon an application..."; placeholder-color: $FG; }
+entry { background-color: transparent; text-color: $FG; placeholder: "Search applications"; placeholder-color: $FG; }
 listview {
     background-color: $BG;
     lines: 6;
@@ -213,14 +213,16 @@ listview {
     scrollbar: false;
     fixed-height: false;
 }
-element { padding: 12px; spacing: 12px; border-radius: 4px; background-color: $SURFACE; text-color: $FG; }
+element { padding: 10px; spacing: 16px; border-radius: 2px; background-color: $BG; text-color: $FG; }
 element normal.normal, element alternate.normal, element normal.active, element alternate.active, element normal.urgent, element alternate.urgent {
-    background-color: $SURFACE;
+    background-color: $BG;
     text-color: $FG;
 }
 element selected.normal, element selected.active, element selected.urgent {
-    background-color: $ACCENT;
-    text-color: $SELECT;
+    background-color: $SURFACE;
+    text-color: $FG;
+    border: 0px 0px 0px 2px;
+    border-color: $ACCENT;
 }
 element-icon { background-color: transparent; size: 26px; }
 element-text { background-color: transparent; text-color: inherit; highlight: inherit; vertical-align: 0.5; }
@@ -302,7 +304,7 @@ cat > "$CONFIG/dunst/dunstrc" <<DUNST
     offset = (16, 60)
     padding = 14
     horizontal_padding = 16
-    corner_radius = 10
+    corner_radius = 2
     frame_width = 1
     frame_color = "$ACCENT"
     font = JetBrainsMono Nerd Font 10

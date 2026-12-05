@@ -1,18 +1,18 @@
 {
     "layer": "top",
     "position": "top",
-    "height": 36,
+    "height": 40,
     "spacing": 0,
-    "margin-top": 5,
-    "margin-left": 10,
-    "margin-right": 10,
+    "margin-top": 7,
+    "margin-left": 18,
+    "margin-right": 18,
     "modules-left": [
         "group/presence",
-        "clock",
+        "hyprland/workspaces",
         "mpris"
     ],
     "modules-center": [
-        "hyprland/workspaces"
+        "clock"
     ],
     "modules-right": [
         "privacy",
@@ -28,7 +28,7 @@
         "custom/seal"
     ],
     "clock": {
-        "format": "{:%H:%M}",
+        "format": "{:%H:%M  ·  %a %d}",
         "tooltip-format": "<big>{:%A, %d %B %Y}</big>\n<tt>{calendar}</tt>",
         "calendar": {
             "mode": "month",
@@ -120,14 +120,17 @@
     "hyprland/workspaces": {
         "format": "{icon}",
         "format-icons": {
-            "active": "󰊠",
+            "active": "◈",
             "urgent": "◆",
-            "empty": "◌",
+            "empty": "·",
             "default": "◇"
         },
         "on-click": "activate",
         "sort-by-number": true,
-        "tooltip": true
+        "tooltip": true,
+        "persistent-workspaces": {
+            "*": 5
+        }
     },
     "custom/seal": {
         "format": "󰌾",
@@ -138,7 +141,7 @@
     },
     "image#ghost": {
         "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Hover: quick actions · Left: search · Right: settings'",
-        "size": 32,
+        "size": 30,
         "interval": 0,
         "on-click": "ghost-command",
         "on-click-right": "ghost-control",

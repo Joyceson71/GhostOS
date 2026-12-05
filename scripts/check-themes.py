@@ -10,7 +10,7 @@ root=Path(__file__).resolve().parents[1]
 themes=json.loads((root/"config/ghostos/themes.json").read_text())
 assert len(themes)==16 and "obsidian" in themes
 bar=json.loads((root/"config/waybar/config.jsonc").read_text())
-assert bar["height"]==36
+assert bar["height"]==40
 assert "group/presence" in bar["modules-left"] and "custom/ghost" not in bar
 assert bar["image#ghost"]["interval"]==0
 assert bar["group/presence"]["modules"]==["image#ghost","custom/terminal","custom/files","custom/browser","custom/windows","custom/wallpaper","custom/clipboard","custom/capture","custom/shield"]
@@ -35,7 +35,7 @@ assert bar["custom/notifications"]["on-click-right"]=="dunstctl set-paused toggl
 
 assert (root/"config/waybar/ghost-logo.png").read_bytes()==(root/"config/quickshell/ghostos/ghost-logo.png").read_bytes()
 assert bar["hyprland/workspaces"]["format"]=="{icon}"
-assert bar["hyprland/workspaces"]["format-icons"]["active"]=="󰊠"
+assert bar["hyprland/workspaces"]["format-icons"]["active"]=="◈"
 assert bar["custom/seal"]["on-click"]=="hyprlock"
 assert bar["custom/seal"]["on-click-right"]=="ghost-power"
 assert all(module in bar["modules-right"] for module in ("tray","group/heartbeat","network","bluetooth","pulseaudio","battery","custom/seal"))
@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert (root/"branding/wallpapers/apparitions/apparition-03.png").is_file()
         subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),name],check=True,stdout=subprocess.DEVNULL)
         assert (config/"ghostos/active-theme").read_text().strip()==name
-        assert ("/void/veil.png" if name=="void" else "/apparitions/apparition-03.png") in (config/"hypr/hyprpaper.conf").read_text()
+        assert ("/apparitions/apparition-10.png" if name=="void" else "/apparitions/apparition-03.png") in (config/"hypr/hyprpaper.conf").read_text()
         kitty=dict(line.split(maxsplit=1) for line in (config/"kitty/ghost-theme.conf").read_text().splitlines() if line.strip())
         rofi=(config/"rofi/ghost-theme.rasi").read_text()
         assert "element selected.normal" in rofi and "element alternate.normal" in rofi

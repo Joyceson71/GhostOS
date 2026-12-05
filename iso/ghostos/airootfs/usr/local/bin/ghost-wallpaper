@@ -30,8 +30,8 @@ path_for() {
 default_wall() {
     local theme="$1"
     [[ "$theme" =~ ^[a-zA-Z0-9_-]+$ && -s "$root/apparitions/apparition-03.png" ]] || return 1
-    if [[ "$theme" == void && -s "$root/void/veil.png" ]]; then
-        printf '%s\n' "$root/void/veil.png"
+    if [[ "$theme" == void && -s "$root/apparitions/apparition-10.png" ]]; then
+        printf '%s\n' "$root/apparitions/apparition-10.png"
     else
         printf '%s\n' "$root/apparitions/apparition-03.png"
     fi
@@ -93,7 +93,11 @@ case "${1:-menu}" in
         fi
         current=""
         if [[ -f "$pref" ]]; then IFS= read -r current < "$pref" || true; fi
-        if ! path_for "$current" >/dev/null; then current=apparition-03.png; fi
+        if ! path_for "$current" >/dev/null; then
+            theme=$(cat "$config/active-theme" 2>/dev/null || echo void)
+            current=$(default_wall "$theme") || current="$root/apparitions/apparition-03.png"
+            current=$(basename "$current")
+        fi
         choices=()
         for name in "${available[@]}"; do
             if [[ "$name" != "$current" ]]; then choices+=("$name"); fi
