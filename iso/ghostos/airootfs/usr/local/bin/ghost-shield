@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""GhostShield: on-demand, read-only local security review."""
+import argparse
+from collections import Counter
+from datetime import datetime
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import threading
+
+def run(args, timeout=5):
+    try:
+        r=subprocess.run(args,capture_output=True,text=True,timeout=timeout,
+                         env=dict(os.environ,LC_ALL="C"))
+        return r.returncode,r.stdout,r.stderr
+    except (OSError,subprocess.SubprocessError):
+        return None,"","Unavailable or timed out"
+
+def audit():
+    sibling=Path(__file__).resolve().with_name("ghost-security")
+    helper=str(sibling) if sibling.is_file() else shutil.which("ghost-security")
+    if not helper: return None
+    code,out,_=run([helper,"json"],20)
+    if code!=0: return None
+    try:
+        data=json.loads(out)
+        if not all(isinstance(data.get(k),dict) for k in ("kernel","permissions","signatures","services")):
+            return None
+        return data
+    except (ValueError,TypeError):
+        return None
+
+def scope(endpoint):
+    host=endpoint.rsplit(":",1)[0].strip("[]").split("%",1)[0]
+    if host in ("*","0.0.0.0","::"): return "Wildcard bind"
+    try:
+        addr=ipaddress.ip_address(host)
+        if getattr(addr,"ipv4_mapped",None): addr=addr.ipv4_mapped
+        return "Loopback" if addr.is_loopback else "Non-loopback bind"
+    except ValueError:
+        return "Unknown"
+
+def parse_listeners(text):
+    rows=[]
+    for line in text.splitlines():
+        fields=line.split(maxsplit=6)
+        if len(fields)<6 or fields[0] not in ("tcp","udp"): continue
+        proto,state,_,_,local,_=fields[:6]
+        if proto=="tcp" and state!="LISTEN": continue
+        if proto=="udp" and state!="UNCONN": continue
+        owners=re.findall(r'\("([^"]+)",pid=(\d+)',fields[6] if len(fields)>6 else "")
+        rows.append((proto.upper(),local,scope(local),", ".join(dict.fromkeys(f"{n} ({p})" for n,p in owners)) or "Unknown"))
+    return rows
+
+FAILURE=re.compile(r"authentication failure|failed password|failed publickey|invalid user|incorrect password|authentication failed|incorrect authentication|failed login|failure for",re.I)
+AUTH_SOURCES=("sshd","sudo","login","su","unix_chkpwd","sshd-session","sshd-auth")
+def parse_auth(text):
+    rows=[]
+    for line in text.splitlines():
+        try: event=json.loads(line)
+        except ValueError: continue
+        source=event.get("_COMM","")
+        message=event.get("MESSAGE","")
+        if source not in AUTH_SOURCES or not isinstance(message,str) or not FAILURE.search(message): continue
+        try: stamp=datetime.fromtimestamp(int(event["__REALTIME_TIMESTAMP"])/1e6).strftime("%Y-%m-%d %H:%M:%S")
+        except (KeyError,ValueError,TypeError,OverflowError,OSError): stamp="Unknown time"
+        # Do not expose usernames, addresses or raw log content in the GUI.
+        rows.append((stamp,source,"Authentication-related failure"))
+    return rows
+
+def journal():
+    # Explicitly bounded snapshot. Never interpret a missing match as a clean system.
+    args=["journalctl","--since=-24h","-n","250","--no-pager","-o","json"]
+    for i,source in enumerate(AUTH_SOURCES):
+        if i: args.append("+")
+        args.append("_COMM="+source)
+    code,out,err=run(args)
+    if code!=0: return None,"Journal unavailable or access denied"
+    rows=parse_auth(out)
+    return rows,"Visible journal only; up to 250 matching source records in the past 24h. Access may be incomplete."
+
+def service_info(report):
+    rows=[]
+    for name in ("nftables.service","firewalld.service","ufw.service","sshd.service"):
+        item=(report or {}).get("services",{}).get(name,{})
+        pairs=dict(line.split("=",1) for line in item.get("output","").splitlines() if "=" in line)
+        rows.append((name,pairs.get("LoadState","unknown"),pairs.get("ActiveState","unknown"),pairs.get("UnitFileState","unknown")))
+    return rows
+
+def nft_summary():
+    code,out,_=run(["nft","-j","list","ruleset"])
+    if code!=0: return "UNKNOWN","Effective nftables rules not readable with current permissions."
+    try:
+        records=json.loads(out)["nftables"]
+        chains=[r["chain"] for r in records if "chain" in r and r["chain"].get("hook")=="input"]
+        return "INFO",f"{len(chains)} nftables input-hook chains visible. Policy effectiveness is not evaluated."
+    except (ValueError,KeyError,TypeError):
+        return "UNKNOWN","Could not interpret the nftables response."
+
+def checks(report):
+    rows=[]
+    if not report: return [("UNKNOWN","Audit backend","Audit unavailable")]
+    for category in ("kernel","permissions","signatures"):
+        for key,item in sorted(report[category].items()):
+            status=item.get("status","UNKNOWN")
+            if status not in ("PASS","REVIEW","UNKNOWN"): status="UNKNOWN"
+            detail={k:v for k,v in item.items() if k!="status"}
+            rows.append((status,key,json.dumps(detail,ensure_ascii=False)))
+    if not report.get("repository_query_ok") or not report["signatures"]:
+        rows.append(("UNKNOWN","Repository signatures","Repository policy unavailable"))
+    return rows
+
+def snapshot():
+    report=audit()
+    code,out,_=run(["ss","-H","-lntu","-p"])
+    listeners=parse_listeners(out) if code==0 else None
+    events,note=journal()
+    return dict(checks=checks(report),services=service_info(report),firewall=nft_summary(),
+                listeners=listeners,events=events,journal_note=note,
+                time=datetime.now().strftime("%H:%M:%S"))
+
+def gui():
+    import gi
+    gi.require_version("Gtk","3.0")
+    gi.require_version("Gdk","3.0")
+    from gi.repository import Gtk,Gdk,GLib
+    class Shield(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.ghostos.GhostShield")
+            self.win=None
+            self.busy=False
+            self.data=None
+        def label(self,text,style=""):
+            l=Gtk.Label(label=text,xalign=0)
+            l.set_line_wrap(True)
+            if style:l.get_style_context().add_class(style)
+            return l
+        def table(self,box,headers,widths):
+            model=Gtk.ListStore(*([str]*len(headers)))
+            view=Gtk.TreeView(model=model)
+            for i,(title,width) in enumerate(zip(headers,widths)):
+                cell=Gtk.CellRendererText()
+                column=Gtk.TreeViewColumn(title,cell,text=i)
+                column.set_min_width(width);column.set_resizable(True);column.set_sort_column_id(i)
+                view.append_column(column)
+            scroll=Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.AUTOMATIC,Gtk.PolicyType.AUTOMATIC)
+            scroll.add(view);box.pack_start(scroll,True,True,0)
+            return model
+        def page(self,tabs,title,note,scrollable=False):
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);box.set_border_width(12)
+            if scrollable:
+                scroll=Gtk.ScrolledWindow()
+                scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+                scroll.add(box)
+                tabs.append_page(scroll,Gtk.Label(label=title))
+            else:
+                tabs.append_page(box,Gtk.Label(label=title))
+            box.pack_start(self.label(note,"muted"),False,False,0)
+            return box
+        def do_activate(self):
+            if self.win:self.win.present();return
+            css=Gtk.CssProvider()
+            css.load_from_data(b"""
+            window, notebook, notebook stack {background:#0e0b15;color:#eee6fa;}
+            label {color:#eee6fa;}
+            .muted {color:#b0a2c1;font-size:12px;}
+            .hero {color:#c6aaff;font-weight:bold;font-size:25px;}
+            .metric {font-size:26px;font-weight:bold;}
+            .card {background:#1b1527;border:1px solid #453557;border-radius:12px;padding:12px;}
+            .pass {color:#a7d8bd;} .review {color:#f0c18a;} .unknown {color:#b0a2c1;}
+            button, entry {background:#211a30;color:#eee6fa;border-color:#51416b;border-radius:7px;}
+            treeview.view {background:#16111f;color:#eee6fa;}
+            treeview.view:selected {background:#5a437a;color:white;}
+            notebook header {background:#171121;} notebook tab:checked {background:#302141;box-shadow:inset 0 -2px #bda0ff;}
+            """)
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostShield")
+            self.win.set_default_size(880,620)
+            self.win.connect("destroy",lambda *_:setattr(self,"win",None))
+            root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);root.set_border_width(16);self.win.add(root)
+            header=Gtk.Box(spacing=8);root.pack_start(header,False,False,0)
+            intro=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
+            intro.pack_start(self.label("GhostShield","hero"),False,False,0)
+            intro.pack_start(self.label("Local security review / read-only snapshot","muted"),False,False,0)
+            header.pack_start(intro,True,True,0)
+            self.refresh=Gtk.Button(label="Refresh");self.refresh.connect("clicked",lambda *_:self.start())
+            header.pack_end(self.refresh,False,False,0)
+            tabs=Gtk.Notebook();root.pack_start(tabs,True,True,0)
+            overview=self.page(tabs,"Overview","Selected checks only. No security score or guarantee.",scrollable=True)
+            grid=Gtk.Grid(column_spacing=8,row_spacing=8,column_homogeneous=True)
+            overview.pack_start(grid,False,False,0);self.metrics=[]
+            for i,(title,style) in enumerate((("PASS","pass"),("REVIEW","review"),("UNKNOWN","unknown"),("NON-LOOPBACK BINDS","muted"))):
+                card=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6);card.get_style_context().add_class("card")
+                card.pack_start(self.label(title,style),False,False,0)
+                value=self.label("—","metric");self.metrics.append(value)
+                card.pack_start(value,False,False,0);grid.attach(card,i%2,i//2,1,1)
+            self.firewall=self.label("Firewall visibility: pending","muted")
+            self.auth=self.label("Authentication events: pending","muted")
+            for l in (self.firewall,self.auth):
+                l.get_style_context().add_class("card");overview.pack_start(l,False,False,0)
+            overview.pack_start(self.label("A wildcard or non-loopback bind is not proof of external reachability. No active probes are sent.","muted"),False,False,0)
+            review=self.page(tabs,"Checks","Kernel settings, sensitive file permissions and repository signature policy from the existing GhostOS audit.")
+            self.check_model=self.table(review,("Result","Check","Details"),(90,220,280))
+            services=self.page(tabs,"Services","Service activity alone does not establish effective firewall policy.")
+            self.service_model=self.table(services,("Service","Load","Active","Unit state"),(150,110,110,120))
+            listeners=self.page(tabs,"Sockets","Local TCP listeners and bound UDP sockets. Owner metadata may be restricted.")
+            self.socket_model=self.table(listeners,("Protocol","Local endpoint","Bind scope","Visible owner"),(80,175,155,130))
+            events=self.page(tabs,"Auth","Authentication-related journal records; not a count of unique attacks.")
+            self.event_model=self.table(events,("Time","Source","Event"),(170,120,220))
+            self.event_note=self.label("Pending","muted");events.pack_end(self.event_note,False,False,0)
+            self.status=self.label("Collecting local snapshot…","muted");root.pack_end(self.status,False,False,0)
+            self.win.show_all();self.start()
+        def start(self):
+            if self.busy:return
+            self.busy=True;self.refresh.set_sensitive(False)
+            self.status.set_text("Collecting local snapshot…")
+            def collect():
+                try:d=snapshot()
+                except Exception:d=None
+                GLib.idle_add(self.update,d)
+            threading.Thread(target=collect,daemon=True).start()
+        def update(self,d):
+            self.busy=False
+            if self.win is None:return False
+            self.refresh.set_sensitive(True)
+            if d is None:self.status.set_text("Snapshot failed; retry with Refresh.");return False
+            counts=Counter(row[0] for row in d["checks"])
+            listeners=d["listeners"]; events=d["events"]
+            values=[counts["PASS"],counts["REVIEW"],counts["UNKNOWN"],
+                    sum(row[2] in ("Wildcard bind","Non-loopback bind") for row in listeners) if listeners is not None else "—"]
+            for l,v in zip(self.metrics,values):l.set_text(str(v))
+            self.firewall.set_text("Firewall · "+d["firewall"][0]+"\n"+d["firewall"][1])
+            self.auth.set_text("Authentication · "+(str(len(events))+" matching visible records" if events is not None else "Unavailable")+"\n"+d["journal_note"])
+            for model,rows in ((self.check_model,d["checks"]),(self.service_model,d["services"]),
+                               (self.socket_model,listeners),(self.event_model,events)):
+                model.clear()
+                for row in rows or []:model.append(list(row))
+            self.event_note.set_text(d["journal_note"])
+            self.status.set_text("Snapshot at "+d["time"]+" · Manual refresh · "+("Socket source unavailable" if listeners is None else "No background monitoring"))
+            return False
+    return Shield().run([])
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--check",action="store_true",help="Print counts and visibility only, not raw audit or logs")
+    args=p.parse_args()
+    if args.check:
+        d=snapshot()
+        print(json.dumps({"checks":dict(Counter(r[0] for r in d["checks"])),
+                          "firewall":d["firewall"][0],
+                          "sockets":len(d["listeners"]) if d["listeners"] is not None else None,
+                          "auth_records":len(d["events"]) if d["events"] is not None else None}))
+        return 0 if d["listeners"] is not None and any(r[1]!="Audit backend" for r in d["checks"]) else 1
+    return gui()
+if __name__=="__main__":raise SystemExit(main())

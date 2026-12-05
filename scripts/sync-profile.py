@@ -28,7 +28,7 @@ TOOLS = (
     "ghost-backup", "ghost-doctor", "ghost-health", "ghost-install",
     "ghost-maintenance", "ghostos-diagnostics", "ghost-power", "ghost-recovery",
     "ghost-report", "ghost-shell", "ghost-theme", "ghost-update",
-    "ghost-vm-agent", "ghost-vm-check", "ghost-control", "ghost-wallpaper", "ghost-fetch", "ghost-render-wallpaper", "ghost-palette", "ghost-wallpaper-cache", "ghost-hardware", "ghost-eye",
+    "ghost-vm-agent", "ghost-vm-check", "ghost-control", "ghost-wallpaper", "ghost-fetch", "ghost-render-wallpaper", "ghost-palette", "ghost-wallpaper-cache", "ghost-hardware", "ghost-eye", "ghost-shield",
 )
 FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
          for name in TOOLS] + [
@@ -38,6 +38,7 @@ FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
     (ROOT / "installer/desktop/ghostos-installer.desktop", OVERLAY / "usr/share/applications/ghostos-installer.desktop", False),
     (ROOT / "installer/desktop/ghostos-control.desktop", OVERLAY / "usr/share/applications/ghostos-control.desktop", False),
     (ROOT / "installer/desktop/ghostos-eye.desktop", OVERLAY / "usr/share/applications/ghostos-eye.desktop", False),
+    (ROOT / "installer/desktop/ghostos-shield.desktop", OVERLAY / "usr/share/applications/ghostos-shield.desktop", False),
     (ROOT / "tools/ghostctl", ROOT / "pkgbuilds/ghostctl/ghostctl", True),
     (ROOT / "tools/ghost-fs", ROOT / "pkgbuilds/ghostctl/ghost-fs", True),
     (ROOT / "tools/ghost-security", ROOT / "pkgbuilds/ghostctl/ghost-security", True),

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GhostShield
+Comment=Read-only local security review
+Exec=ghost-shield
+Icon=ghostos
+Terminal=false
+Categories=System;Security;

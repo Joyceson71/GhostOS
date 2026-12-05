@@ -229,6 +229,7 @@ hl.bind("CTRL + ALT + W",
 -- GhostOS connectivity and desktop controls
 bindcmd("CTRL + ALT + N", "kitty nmtui")
 bindcmd("CTRL + ALT + E", "ghost-eye")
+bindcmd("CTRL + ALT + S", "ghost-shield")
 bindcmd("CTRL + ALT + B", "blueman-manager")
 bindcmd("CTRL + ALT + P", "pavucontrol")
 bindcmd("CTRL + ALT + C", "ghost-shell menu")

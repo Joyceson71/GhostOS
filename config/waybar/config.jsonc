@@ -262,7 +262,8 @@
             "custom/windows",
             "custom/wallpaper",
             "custom/clipboard",
-            "custom/capture"
+            "custom/capture",
+            "custom/shield"
         ]
     },
     "group/heartbeat": {
@@ -315,5 +316,11 @@
         "on-click-right": "pavucontrol -t 4",
         "scroll-step": 0,
         "tooltip-format": "{node_name} · Left: mute microphone | Right: input settings"
+    },
+    "custom/shield": {
+        "format": "󰒃",
+        "tooltip": true,
+        "tooltip-format": "GhostShield security review",
+        "on-click": "ghost-shield"
     }
 }

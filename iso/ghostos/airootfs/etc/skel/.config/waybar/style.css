@@ -78,7 +78,7 @@ tooltip {
 }
 
 /* Veil quick tools: collapsible, icon-only, no extra daemon. */
-#custom-terminal, #custom-files, #custom-browser, #custom-windows, #wireplumber.mic,
+#custom-terminal, #custom-files, #custom-browser, #custom-windows, #custom-shield, #wireplumber.mic,
 #custom-wallpaper, #custom-clipboard, #custom-capture,
 #disk, #power-profiles-daemon, #idle_inhibitor, #mpris,
 #backlight, #custom-notifications {
@@ -90,7 +90,7 @@ tooltip {
     color: #c6bdcf;
     transition: background-color 160ms ease;
 }
-#custom-terminal:hover, #custom-files:hover, #custom-browser:hover, #custom-windows:hover, #wireplumber.mic:hover,
+#custom-terminal:hover, #custom-files:hover, #custom-browser:hover, #custom-windows:hover, #custom-shield:hover, #wireplumber.mic:hover,
 #custom-wallpaper:hover, #custom-clipboard:hover,
 #custom-capture:hover, #disk:hover, #power-profiles-daemon:hover,
 #idle_inhibitor:hover, #mpris:hover, #backlight:hover,

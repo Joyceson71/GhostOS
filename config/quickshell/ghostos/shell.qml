@@ -453,7 +453,7 @@ ShellRoot {
                     Action { icon: "󰒓"; tip: "Quick settings"; cmd: ["ghost-control"] }
                     Action { icon: "󰂚"; tip: "Recall notification"; cmd: ["dunstctl","history-pop"] }
                     Action { icon: "󰍬"; tip: "Toggle microphone mute"; cmd: ["bash",shell.actionsScript,"mic-toggle"] }
-                    Action { icon: "󰖲"; tip: "Find an open window"; cmd: ["bash",shell.actionsScript,"windows"] }
+                    Action { icon: "󰒃"; tip: "GhostShield security review"; cmd: ["ghost-shield"] }
                 }
                 Row {
                     spacing: 7
