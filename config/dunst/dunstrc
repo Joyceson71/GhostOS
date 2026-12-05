@@ -4,23 +4,23 @@
     offset = (16, 60)
     padding = 14
     horizontal_padding = 16
-    corner_radius = 10
-    frame_width = 2
-    frame_color = "#B79AF6"
-    font = JetBrainsMono Nerd Font 11
+    corner_radius = 5
+    frame_width = 1
+    frame_color = "#B5A5D8"
+    font = Cantarell 11
 
 [urgency_low]
-    background = "#1C142C"
-    foreground = "#F4EDFF"
+    background = "#1A1B25"
+    foreground = "#E5E5EE"
     timeout = 3
 
 [urgency_normal]
-    background = "#1C142C"
-    foreground = "#F4EDFF"
+    background = "#1A1B25"
+    foreground = "#E5E5EE"
     timeout = 5
 
 [urgency_critical]
-    background = "#1C142C"
-    foreground = "#F4EDFF"
+    background = "#1A1B25"
+    foreground = "#E5E5EE"
     frame_color = "#EF4444"
     timeout = 0

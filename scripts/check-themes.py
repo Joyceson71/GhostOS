@@ -33,7 +33,7 @@ assert {m["type"] for m in bar["privacy"]["modules"]}=={"screenshare","audio-in"
 assert bar["custom/notifications"]["interval"]>=30
 assert bar["custom/notifications"]["on-click-right"]=="dunstctl set-paused toggle"
 
-assert (root/"config/waybar/ghost-logo.png").read_bytes()==(root/"branding/identity/logo.png").read_bytes()
+assert (root/"config/waybar/ghost-logo.png").read_bytes()==(root/"config/quickshell/ghostos/ghost-logo.png").read_bytes()
 assert bar["hyprland/workspaces"]["format-icons"]["active"]=="●"
 assert bar["custom/seal"]["on-click"]=="hyprlock"
 assert bar["custom/seal"]["on-click-right"]=="ghost-power"

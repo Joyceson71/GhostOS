@@ -1,15 +1,16 @@
-/* VEIL: one quiet, continuous shell with an isolated workspace indicator. */
+/* WRAITH: quiet graphite, faceted edges, restrained focus accents. */
 * {
-    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-family: "Cantarell", "JetBrainsMono Nerd Font", sans-serif;
     font-size: 12px;
     font-weight: 500;
     border: 0;
     min-height: 0;
 }
 window#waybar {
-    background: #09080e;
-    color: #d8d3e1;
-    border-bottom: 1px solid #292334;
+    background: #0a0b10;
+    color: #e0e1e9;
+    border: 1px solid #30313c;
+    border-radius: 6px;
 }
 .modules-left, .modules-center, .modules-right {
     background: transparent;
@@ -18,63 +19,64 @@ window#waybar {
 #image.ghost {
     padding: 0 9px;
     margin: 3px 2px;
-    border-radius: 7px;
+    border-radius: 4px;
 }
-#image.ghost:hover { background: #221b30; }
+#image.ghost:hover { background: #22232e; }
 #clock {
-    color: #ded8e7;
+    color: #e5e5ee;
     padding: 0 12px;
     font-size: 12px;
     font-weight: 600;
 }
 #workspaces {
-    background: #16121e;
-    border-radius: 14px;
+    background: #14151d;
+    border-radius: 4px;
     padding: 0 6px;
-    margin: 6px 0;
+    margin: 4px 0;
 }
 #workspaces button {
     min-width: 18px;
     padding: 0 5px;
     margin: 2px 1px;
-    color: #938a9f;
-    border-radius: 10px;
+    color: #a3a4b4;
+    border-radius: 5px;
     background: transparent;
     box-shadow: none;
     text-shadow: none;
     transition: background-color 160ms ease, color 160ms ease;
 }
 #workspaces button.active {
-    min-width: 30px;
-    background: #b79af6;
-    color: #09080e;
+    min-width: 24px;
+    background: #232430;
+    color: #e5e5ee;
+    box-shadow: inset 0 -2px #b5a5d8;
 }
 #workspaces button.urgent { color: #ff889d; }
-#workspaces button:hover { background: #302541; color: #f4edff; }
+#workspaces button:hover { background: #30303d; color: #e5e5ee; }
 #tray { padding: 0 8px; }
 #cpu, #memory, #network, #bluetooth, #pulseaudio, #battery, #custom-seal {
     font-size: 15px;
     min-width: 21px;
     padding: 0 8px;
     margin: 3px 0;
-    border-radius: 7px;
-    color: #c6bdcf;
+    border-radius: 4px;
+    color: #c9cad6;
     transition: background-color 160ms ease;
 }
 #cpu:hover, #memory:hover, #network:hover, #bluetooth:hover,
-#pulseaudio:hover, #battery:hover, #custom-seal:hover { background: #211a2c; }
+#pulseaudio:hover, #battery:hover, #custom-seal:hover { background: #22232e; }
 #network.disconnected, #pulseaudio.muted, #bluetooth.disabled, #bluetooth.off {
-    color: #797080;
+    color: #797b8c;
 }
 #battery.warning { color: #e9bd83; }
 #battery.critical { color: #ff889d; }
-#battery.charging, #battery.plugged { color: #d3c0fc; }
-#custom-seal { margin-left: 5px; color: #b79af6; }
+#battery.charging, #battery.plugged { color: #d8d6e8; }
+#custom-seal { margin-left: 5px; color: #b5a5d8; }
 tooltip {
-    background: #15111d;
-    color: #eee6fa;
-    border: 1px solid #504161;
-    border-radius: 10px;
+    background: #14151d;
+    color: #e5e5ee;
+    border: 1px solid #393747;
+    border-radius: 5px;
 }
 
 /* Veil quick tools: collapsible, icon-only, no extra daemon. */
@@ -86,23 +88,23 @@ tooltip {
     min-width: 21px;
     padding: 0 7px;
     margin: 3px 0;
-    border-radius: 7px;
-    color: #c6bdcf;
+    border-radius: 4px;
+    color: #c9cad6;
     transition: background-color 160ms ease;
 }
 #custom-terminal:hover, #custom-files:hover, #custom-browser:hover, #custom-windows:hover, #custom-shield:hover, #wireplumber.mic:hover,
 #custom-wallpaper:hover, #custom-clipboard:hover,
 #custom-capture:hover, #disk:hover, #power-profiles-daemon:hover,
 #idle_inhibitor:hover, #mpris:hover, #backlight:hover,
-#custom-notifications:hover { background: #211a2c; }
+#custom-notifications:hover { background: #22232e; }
 /* Reveal only while hovered; no perpetual animations. */
-#presence.expanded, #heartbeat.expanded { background: #15111d; border-radius: 10px; }
+#presence.expanded, #heartbeat.expanded { background: #14151d; border-radius: 5px; }
 #presence, #heartbeat { margin: 0 2px; }
-#presence.expanded #image.ghost { background: #221b30; }
-#heartbeat.expanded #cpu { background: #221b30; }
+#presence.expanded #image.ghost { background: #22232e; }
+#heartbeat.expanded #cpu { background: #22232e; }
 #idle_inhibitor.activated, #custom-notifications.paused { color: #e9bd83; }
-#custom-notifications.unavailable { color: #797080; }
-#wireplumber.mic.muted { color: #797080; }
+#custom-notifications.unavailable { color: #797b8c; }
+#wireplumber.mic.muted { color: #797b8c; }
 #disk.warning { color: #e9bd83; }
 #disk.critical, #privacy { color: #ff889d; }
 #privacy { padding: 0 5px; }
@@ -111,12 +113,13 @@ tooltip {
 /* BEGIN GHOSTTHEME */
 /* Only the focus and tooltip accents adapt to wallpaper colors. */
 #workspaces button.active {
-    background: #B79AF6;
-    color: #000000;
+    background: #232430;
+    color: #e5e5ee;
+    box-shadow: inset 0 -2px #B5A5D8;
 }
-#custom-seal, #mpris.playing { color: #B79AF6; }
+#custom-seal, #mpris.playing { color: #B5A5D8; }
 #battery.critical { color: #ff889d; }
-#heartbeat.expanded #cpu { color: #B79AF6; }
-tooltip { border-color: #B79AF6; }
+#heartbeat.expanded #cpu { color: #B5A5D8; }
+tooltip { border-color: #B5A5D8; }
 
 /* END GHOSTTHEME */

@@ -185,7 +185,7 @@ window {
     width: 640px;
     border: 1px;
     border-color: $ACCENT;
-    border-radius: 14px;
+    border-radius: 6px;
     padding: 14px;
     background-color: $BG;
 }
@@ -197,7 +197,7 @@ mainbox {
 inputbar {
     background-color: $SURFACE;
     text-color: $FG;
-    border-radius: 9px;
+    border-radius: 4px;
     padding: 12px;
     spacing: 8px;
     children: [ entry ];
@@ -212,7 +212,7 @@ listview {
     scrollbar: false;
     fixed-height: false;
 }
-element { padding: 12px; spacing: 12px; border-radius: 8px; background-color: $SURFACE; text-color: $FG; }
+element { padding: 12px; spacing: 12px; border-radius: 4px; background-color: $SURFACE; text-color: $FG; }
 element normal.normal, element alternate.normal, element normal.active, element alternate.active, element normal.urgent, element alternate.urgent {
     background-color: $SURFACE;
     text-color: $FG;
@@ -238,8 +238,9 @@ grep -Fxq '@import "ghost-theme.rasi"' \
 cat > "$CONFIG/waybar/ghost-theme.css" <<CSS
 /* Only the focus and tooltip accents adapt to wallpaper colors. */
 #workspaces button.active {
-    background: $ACCENT;
-    color: $SELECT;
+    background: #232430;
+    color: #e5e5ee;
+    box-shadow: inset 0 -2px $ACCENT;
 }
 #custom-seal, #mpris.playing { color: $ACCENT; }
 #battery.critical { color: #ff889d; }
@@ -300,10 +301,10 @@ cat > "$CONFIG/dunst/dunstrc" <<DUNST
     offset = (16, 60)
     padding = 14
     horizontal_padding = 16
-    corner_radius = 10
-    frame_width = 2
+    corner_radius = 5
+    frame_width = 1
     frame_color = "$ACCENT"
-    font = JetBrainsMono Nerd Font 11
+    font = Cantarell 11
 
 [urgency_low]
     background = "$SURFACE"

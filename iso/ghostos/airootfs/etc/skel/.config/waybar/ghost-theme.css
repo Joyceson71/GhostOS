@@ -1,9 +1,10 @@
 /* Only the focus and tooltip accents adapt to wallpaper colors. */
 #workspaces button.active {
-    background: #B79AF6;
-    color: #000000;
+    background: #232430;
+    color: #e5e5ee;
+    box-shadow: inset 0 -2px #B5A5D8;
 }
-#custom-seal, #mpris.playing { color: #B79AF6; }
+#custom-seal, #mpris.playing { color: #B5A5D8; }
 #battery.critical { color: #ff889d; }
-#heartbeat.expanded #cpu { color: #B79AF6; }
-tooltip { border-color: #B79AF6; }
+#heartbeat.expanded #cpu { color: #B5A5D8; }
+tooltip { border-color: #B5A5D8; }

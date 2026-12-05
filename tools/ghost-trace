@@ -106,14 +106,17 @@ def gui():
             if self.win:self.win.present();return
             css=Gtk.CssProvider()
             css.load_from_data(b"""
-            window {background:#100c18;color:#eee6fa;}
-            label {color:#eee6fa;}
-            .hero {font-size:24px;font-weight:bold;color:#c6aaff;}
-            .muted {font-size:12px;color:#b0a2c1;}
-            button {background:#211a30;color:#eee6fa;border-color:#51416b;border-radius:8px;}
-            treeview.view {background:#16111f;color:#eee6fa;}
-            treeview.view:selected {background:#5a437a;color:white;}
-            treeview header button {background:#211a30;color:#eee6fa;}
+            window {background:#0d0e13;color:#e5e5ee;}
+            label {color:#e5e5ee;}
+            .hero {font-size:24px;font-weight:600;color:#d8d6e8;}
+            .muted {font-size:12px;color:#a3a4b4;}
+            button {background:#1a1b25;color:#e5e5ee;border-color:#393747;border-radius:5px;}
+            treeview.view {background:#13141c;color:#e5e5ee;}
+            treeview.view:selected {background:#454052;color:white;}
+            treeview header button {background:#1a1b25;color:#e5e5ee;}
+
+            * { font-family: Cantarell, sans-serif; }
+            button:hover { background:#30313c; border-color:#b5a5d8; }
             """)
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
             self.win=Gtk.ApplicationWindow(application=self,title="GhostTrace")

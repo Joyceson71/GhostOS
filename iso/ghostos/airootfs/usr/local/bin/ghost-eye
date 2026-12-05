@@ -104,17 +104,20 @@ def gui():
                 self.win.present(); return
             css=Gtk.CssProvider()
             css.load_from_data(b"""
-            window, notebook, notebook stack { background: #0e0b15; color: #eee6fa; }
-            label { color: #eee6fa; }
-            .subtle { color: #b0a2c1; font-size: 12px; }
-            .hero { font-size: 25px; font-weight: bold; color: #c6aaff; }
+            window, notebook, notebook stack { background: #0d0e13; color: #e5e5ee; }
+            label { color: #e5e5ee; }
+            .subtle { color: #a3a4b4; font-size: 12px; }
+            .hero { font-size: 25px; font-weight: 600; color: #d8d6e8; }
             .metric { font-size: 23px; font-weight: bold; }
-            .card { background: #1b1527; border: 1px solid #3b2d50; border-radius: 12px; padding: 14px; }
-            button, entry, combobox button { background: #211a30; color: #eee6fa; border-color: #51416b; border-radius: 7px; }
-            treeview.view { background: #16111f; color: #eee6fa; }
-            treeview.view:selected { background: #5a437a; color: white; }
-            notebook header { background: #171121; }
-            notebook tab:checked { background: #302141; box-shadow: inset 0 -2px #bda0ff; }
+            .card { background: #181922; border: 1px solid #393747; border-radius:5px; padding: 14px; }
+            button, entry, combobox button { background: #1a1b25; color: #e5e5ee; border-color: #393747; border-radius:5px; }
+            treeview.view { background: #13141c; color: #e5e5ee; }
+            treeview.view:selected { background: #454052; color: white; }
+            notebook header { background: #16171e; }
+            notebook tab:checked { background: #292837; box-shadow: inset 0 -2px #b5a5d8; }
+
+            * { font-family: Cantarell, sans-serif; }
+            button:hover { background:#30313c; border-color:#b5a5d8; }
             """)
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
             self.win=Gtk.ApplicationWindow(application=self,title="GhostEye")

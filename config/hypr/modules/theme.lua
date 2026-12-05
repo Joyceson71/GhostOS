@@ -1,6 +1,6 @@
 hl.config({
     general = {
-        ["col.active_border"] = "rgba(B79AF6ff)",
-        ["col.inactive_border"] = "rgba(1C142Cff)",
+        ["col.active_border"] = "rgba(B5A5D8ff)",
+        ["col.inactive_border"] = "rgba(1A1B25ff)",
     },
 })

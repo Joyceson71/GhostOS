@@ -31,8 +31,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert palette["accent"] in (config/"kitty/ghost-theme.conf").read_text()
         bar=(config/"waybar/style.css").read_text()
         assert palette["accent"] in bar
-        assert "VEIL" in bar and "#09080e" in bar
-        assert "border-radius: 14px" in bar
+        assert "WRAITH" in bar and "#0a0b10" in bar
+        assert "box-shadow: inset 0 -2px "+palette["accent"] in bar
         assert palette["accent"] in (config/"rofi/ghost-theme.rasi").read_text()
         assert palette["accent"] in (config/"dunst/dunstrc").read_text()
         assert palette["accent"][1:] in (config/"hypr/modules/theme.lua").read_text()

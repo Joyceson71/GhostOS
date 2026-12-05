@@ -3,9 +3,9 @@
     "position": "top",
     "height": 36,
     "spacing": 0,
-    "margin-top": 0,
-    "margin-left": 0,
-    "margin-right": 0,
+    "margin-top": 6,
+    "margin-left": 8,
+    "margin-right": 8,
     "modules-left": [
         "group/presence",
         "clock",
@@ -118,7 +118,7 @@
         "on-click": "blueman-manager"
     },
     "hyprland/workspaces": {
-        "format": "{icon}",
+        "format": "{name}",
         "format-icons": {
             "active": "●",
             "urgent": "◆",
@@ -138,7 +138,7 @@
     },
     "image#ghost": {
         "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Hover: quick actions · Left: search · Right: settings'",
-        "size": 26,
+        "size": 28,
         "interval": 0,
         "on-click": "ghost-command",
         "on-click-right": "ghost-control",

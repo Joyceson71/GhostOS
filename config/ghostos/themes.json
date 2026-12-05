@@ -36,10 +36,10 @@
         "foreground": "#F3E8FF"
     },
     "obsidian": {
-        "background": "#0D0916",
-        "surface": "#1C142C",
-        "accent": "#B79AF6",
-        "foreground": "#F4EDFF"
+        "background": "#0D0E13",
+        "surface": "#1A1B25",
+        "accent": "#B5A5D8",
+        "foreground": "#E5E5EE"
     },
     "frost": {
         "background": "#101C2C",

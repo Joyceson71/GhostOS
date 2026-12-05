@@ -50,11 +50,11 @@ ShellRoot {
         onLoadFailed: shell.motionPreference = "auto"
     }
     property int trayMenus: 0
-    property color accent: "#bda0ff"
-    readonly property color bg: "#100c19"
-    readonly property color surface: "#211a30"
-    readonly property color ink: "#eee6fa"
-    readonly property color muted: "#a99bb9"
+    property color accent: "#b5a5d8"
+    readonly property color bg: "#0d0e13"
+    readonly property color surface: "#1a1b25"
+    readonly property color ink: "#e5e5ee"
+    readonly property color muted: "#a3a4b4"
     property var sink: Pipewire.defaultAudioSink
     property var player: {
         let players = Mpris.players.values.filter(p => p.canControl && (p.trackTitle || p.isPlaying))
@@ -75,12 +75,12 @@ ShellRoot {
         {icon:"󰉋", tip:"Files", cmd:["dolphin"]},
         {icon:"󰈹", tip:"Browser", cmd:["firefox"]},
         {icon:"󰀻", tip:"GhostCommand", cmd:["ghost-command"]},
-        {icon:"󰸉", tip:"Wallpaper library", cmd:["ghost-wallpaper","menu"]},
+        {icon:"󰸉", tip:"Wallpaper library", shortName:"Wallpapers", cmd:["ghost-wallpaper","menu"]},
         {icon:"󰒓", tip:"Settings", cmd:["ghost-control"]},
-        {icon:"󰄀", tip:"Area screenshot", cmd:["bash","-c","region=$(slurp) && grim -g \"$region\" - | wl-copy"]},
-        {icon:"󰅌", tip:"Clipboard history", cmd:["bash",shell.actionsScript,"clipboard"]},
-        {icon:"󰖲", tip:"Find an open window", cmd:["bash",shell.actionsScript,"windows"]},
-        {icon:"󰄁", tip:"Save area screenshot", cmd:["bash",shell.actionsScript,"capture-save"]}
+        {icon:"󰄀", tip:"Area screenshot", shortName:"Copy region", cmd:["bash","-c","region=$(slurp) && grim -g \"$region\" - | wl-copy"]},
+        {icon:"󰅌", tip:"Clipboard history", shortName:"Clipboard", cmd:["bash",shell.actionsScript,"clipboard"]},
+        {icon:"󰖲", tip:"Find an open window", shortName:"Windows", cmd:["bash",shell.actionsScript,"windows"]},
+        {icon:"󰄁", tip:"Save area screenshot", shortName:"Save region", cmd:["bash",shell.actionsScript,"capture-save"]}
     ]
 
     function launch(args) {
@@ -258,10 +258,10 @@ ShellRoot {
         property var cmd: []
         signal triggered()
         implicitWidth: 42; implicitHeight: 42
-        radius: 14
-        color: mouse.containsMouse ? "#413252" : shell.surface
+        radius: 5
+        color: mouse.containsMouse ? "#323040" : shell.surface
         border.width: 1
-        border.color: mouse.containsMouse ? shell.accent : "#372c48"
+        border.color: mouse.containsMouse ? shell.accent : "#30303e"
         scale: mouse.pressed ? 0.94 : 1
         Behavior on color { ColorAnimation { duration: shell.motionDuration(150) } }
         Behavior on scale { NumberAnimation { duration: shell.motionDuration(100) } }
@@ -286,7 +286,7 @@ ShellRoot {
         Text { text: parent.title; color: shell.muted; font.pixelSize: 11 }
         Text { text: shell.pct(parent.amount); color: shell.ink; font.pixelSize: 19; font.bold: true }
         Rectangle {
-            width: parent.width; height: 4; radius: 2; color: "#382c49"
+            width: parent.width; height: 4; radius: 2; color: "#30303e"
             Rectangle { width: parent.width*Math.max(0, Math.min(100, parent.parent.amount))/100; height: 4; radius: 2; color: shell.accent; Behavior on width { NumberAnimation { duration: shell.motionDuration(180) } } }
         }
     }
@@ -310,10 +310,10 @@ ShellRoot {
         Rectangle {
             id: launcher
             x: 12; y: 8
-            width: shell.openPanel === "launcher" ? 280 : 46
-            height: shell.openPanel === "launcher" ? 270 : 46
-            radius: shell.openPanel === "launcher" ? 24 : 23
-            color: shell.bg; border.width: 1; border.color: "#51416b"
+            width: shell.openPanel === "launcher" ? 316 : 46
+            height: shell.openPanel === "launcher" ? 332 : 46
+            radius: 8
+            color: shell.bg; border.width: 1; border.color: "#393747"
             clip: true
             Behavior on width { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
             Behavior on height { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
@@ -325,39 +325,67 @@ ShellRoot {
                 sourceComponent: Item {
                 opacity: launcher.width > 200 ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: shell.motionDuration(160) } }
-                Rectangle {
-                    x: 49; y: 42; width: 182; height: 182; radius: 91
-                    color: "transparent"; border.color: "#4b3b60"; border.width: 1
-                    Rectangle { anchors.centerIn: parent; width: 116; height: 116; radius: 58; color: "transparent"; border.color: "#33283e" }
+                Text {
+                    x: 58; y: 10
+                    text: "G H O S T"
+                    font.family: "Cantarell"; font.pixelSize: 17; font.weight: Font.DemiBold
+                    color: shell.ink
                 }
-                Repeater {
-                    model: shell.actions
-                    Action {
-                        required property var modelData
-                        required property int index
-                        width: 43; height: 43; radius: 22
-                        x: 140 + Math.cos((-90+index*(360/shell.actions.length))*Math.PI/180)*91-width/2
-                        y: 133 + Math.sin((-90+index*(360/shell.actions.length))*Math.PI/180)*91-height/2
-                        icon: modelData.icon; tip: modelData.tip; cmd: modelData.cmd
+                Text {
+                    x: 58; y: 30
+                    text: "COMMAND INTERFACE"
+                    font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 9
+                    color: shell.muted
+                }
+                Rectangle { x: 14; y: 50; width: 288; height: 1; color: "#393747" }
+                Grid {
+                    x: 14; y: 60; columns: 2; spacing: 6
+                    Repeater {
+                        model: shell.actions
+                        Rectangle {
+                            id: commandTile
+                            required property var modelData
+                            width: 141; height: 42; radius: 5
+                            color: actionMouse.containsMouse ? "#323040" : shell.surface
+                            border.width: 1
+                            border.color: actionMouse.containsMouse ? shell.accent : "#30303e"
+                            Glyph { x: 10; anchors.verticalCenter: parent.verticalCenter; text: commandTile.modelData.icon; font.pixelSize: 18; color: shell.accent }
+                            Text {
+                                x: 37; width: parent.width-43; anchors.verticalCenter: parent.verticalCenter
+                                text: commandTile.modelData.shortName || commandTile.modelData.tip
+                                color: shell.ink; font.family: "Cantarell"; font.pixelSize: 11
+                                elide: Text.ElideRight
+                            }
+                            MouseArea {
+                                id: actionMouse
+                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: shell.launch(commandTile.modelData.cmd)
+                            }
+                            ToolTip.visible: actionMouse.containsMouse
+                            ToolTip.delay: 450
+                            ToolTip.text: commandTile.modelData.tip
+                        }
                     }
                 }
                 Text {
-                    anchors.bottom: parent.bottom; anchors.bottomMargin: 13
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    color: shell.muted; text: "󰌾"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14
-                    MouseArea { anchors.fill: parent; onClicked: shell.launch(["hyprlock"]) }
+                    x: 14; y: 307; text: "SUPER + SHIFT + D"
+                    color: shell.muted; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 10
+                }
+                Action {
+                    x: 274; y: 297; width: 28; height: 28; radius: 5
+                    icon: "󰌾"; tip: "Lock screen"; cmd: ["hyprlock"]
                 }
                             }
             }
             Rectangle {
-                x: shell.openPanel === "launcher" ? 113 : 4
-                y: shell.openPanel === "launcher" ? 106 : 4
-                width: shell.openPanel === "launcher" ? 54 : 38
-                height: width; radius: width/2; color: "#1e152c"
-                border.color: shell.accent; border.width: 1
+                x: 4
+                y: 4
+                width: 38
+                height: width; radius: 5; color: "#171820"
+                border.color: "#393747"; border.width: 1
                 Behavior on x { NumberAnimation { duration: shell.motionDuration(190) } }
                 Behavior on y { NumberAnimation { duration: shell.motionDuration(190) } }
-                Image { anchors.centerIn: parent; width: parent.width-12; height: width; source: "ghost-logo.png"; sourceSize.width: 64; sourceSize.height: 64; fillMode: Image.PreserveAspectFit; smooth: true }
+                Image { anchors.centerIn: parent; width: parent.width-6; height: width; source: "ghost-logo.png"; sourceSize.width: 64; sourceSize.height: 64; fillMode: Image.PreserveAspectFit; smooth: true }
                 MouseArea {
                     anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
@@ -371,8 +399,8 @@ ShellRoot {
             x: (stage.width-width)/2; y: 8
             width: shell.openPanel === "workspaces" ? Math.min(454,stage.width-30) : 176
             height: shell.openPanel === "workspaces" ? 294 : 46
-            color: shell.bg; radius: shell.openPanel === "workspaces" ? 22 : 23
-            border.color: "#51416b"; border.width: 1; clip: true
+            color: shell.bg; radius: 8
+            border.color: "#393747"; border.width: 1; clip: true
             Behavior on width { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
             Behavior on height { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
             HoverHandler { onHoveredChanged: hovered ? shell.enter("workspaces") : shell.leave("workspaces") }
@@ -380,12 +408,12 @@ ShellRoot {
                 anchors.horizontalCenter: parent.horizontalCenter; y: 12; spacing: 7
                 Glyph { text: "󰕰"; font.pixelSize: 18; color: shell.accent }
                 Text { text: Hyprland.focusedWorkspace ? String(Hyprland.focusedWorkspace.id) : "–"; font.pixelSize: 17; font.bold: true; color: shell.ink }
-                Rectangle { width: 1; height: 19; color: "#51416b" }
+                Rectangle { width: 1; height: 19; color: "#393747" }
                 Repeater {
                     model: shell.trace.slice(1,4)
                     Rectangle {
                         required property var modelData
-                        width: 18; height: 18; radius: 9; color: "#2b223b"
+                        width: 22; height: 20; radius: 4; color: "#252631"
                         Text { anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 10; color: shell.muted }
                         MouseArea {
                             anchors.fill: parent
@@ -420,13 +448,13 @@ ShellRoot {
                             id: card
                             required property var modelData
                             width: (workspace.width-28-(cards.columns-1)*cards.spacing)/cards.columns
-                            height: 102; radius: 11; color: "#1b1428"; border.width: 1
-                            border.color: modelData.focused ? shell.accent : "#392e4b"
+                            height: 102; radius: 6; color: "#181922"; border.width: 1
+                            border.color: modelData.focused ? shell.accent : "#343540"
                             Text { x: 9; y: 7; text: card.modelData.name; color: shell.ink; font.bold: true; font.pixelSize: 12 }
                             Text { anchors.right: parent.right; anchors.rightMargin: 8; y: 7; text: card.modelData.toplevels.values.length; color: shell.muted; font.pixelSize: 11 }
                             Rectangle {
                                 id: mini
-                                x: 8; y: 27; width: parent.width-16; height: 66; radius: 5; color: "#0c0912"; clip: true
+                                x: 8; y: 27; width: parent.width-16; height: 66; radius: 5; color: "#090a0f"; clip: true
                                 Repeater {
                                     model: card.modelData.toplevels.values
                                     Rectangle {
@@ -437,7 +465,7 @@ ShellRoot {
                                         y: geom.at && mon ? Math.max(0, (geom.at[1]-mon.y)*mini.height/(mon.height/mon.scale)) : 4
                                         width: geom.size && mon ? Math.max(4,geom.size[0]*mini.width/(mon.width/mon.scale)) : mini.width-8
                                         height: geom.size && mon ? Math.max(4,geom.size[1]*mini.height/(mon.height/mon.scale)) : mini.height-8
-                                        radius: 3; color: modelData.activated ? "#57436f" : "#30263e"; border.color: "#7d6899"
+                                        radius: 3; color: modelData.activated ? "#50465f" : "#2c2d38"; border.color: "#77738a"
                                         Text { anchors.fill: parent; anchors.margins: 3; text: parent.modelData.title || ""; color: shell.ink; font.pixelSize: 8; elide: Text.ElideRight; clip: true }
                                     }
                                 }
@@ -455,8 +483,8 @@ ShellRoot {
             x: stage.width-width-12; y: 8
             width: shell.openPanel === "control" ? 304 : 174
             height: shell.openPanel === "control" ? 366 : 46
-            radius: shell.openPanel === "control" ? 22 : 23
-            color: shell.bg; border.color: "#51416b"; border.width: 1; clip: true
+            radius: 8
+            color: shell.bg; border.color: "#393747"; border.width: 1; clip: true
             Behavior on width { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
             Behavior on height { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
             HoverHandler { onHoveredChanged: hovered ? shell.enter("control") : shell.leave("control") }
@@ -574,7 +602,7 @@ ShellRoot {
         exclusiveZone: 0
         color: "transparent"
         Rectangle {
-            anchors.fill: parent; radius: 20; color: shell.bg; border.color: "#51416b"; border.width: 1
+            anchors.fill: parent; radius: 8; color: shell.bg; border.color: "#393747"; border.width: 1
             HoverHandler { onHoveredChanged: hovered ? shell.enter("media") : shell.leave("media") }
             Row {
                 anchors.centerIn: parent; spacing: 10

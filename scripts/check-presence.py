@@ -9,7 +9,12 @@ import sys
 root = Path(__file__).resolve().parents[1]
 shell = root/"config/quickshell/ghostos"
 source = (shell/"shell.qml").read_text()
-assert (shell/"ghost-logo.png").read_bytes() == (root/"branding/identity/logo.png").read_bytes()
+assert (shell/"ghost-logo.png").read_bytes() == (root/"config/waybar/ghost-logo.png").read_bytes()
+assert (shell/"ghost-logo.png").read_bytes() != (root/"branding/identity/logo.png").read_bytes()
+assert 'text: "COMMAND INTERFACE"' in source
+assert 'width: 141; height: 42; radius: 5' in source
+assert 'model: shell.actions' in source and 'Math.cos((-90+index' not in source
+
 assert "mask: Region" in source
 assert 'implicitHeight: shell.tallSurface ? 386 : 60' in source
 for panel,loader in (("launcher","launcherContent"),("workspaces","workspaceContent"),("control","controlContent")):
