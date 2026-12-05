@@ -11,6 +11,14 @@ shell = root/"config/quickshell/ghostos"
 source = (shell/"shell.qml").read_text()
 assert (shell/"ghost-logo.png").read_bytes() == (root/"branding/identity/logo.png").read_bytes()
 assert "mask: Region" in source
+assert 'implicitHeight: shell.tallSurface ? 386 : 60' in source
+for panel,loader in (("launcher","launcherContent"),("workspaces","workspaceContent"),("control","controlContent")):
+    assert f"id: {loader}" in source
+    assert f'active: shell.openPanel === "{panel}"' in source
+assert 'if (!shell.brightnessDragging)' in source
+assert 'sourceSize.width: 144; sourceSize.height: 144; cache: false' in source
+assert 'sourceSize.width: 64; sourceSize.height: 64' in source
+
 for name in ("launcher", "workspace", "controls"):
     assert "Region { item: "+name+" }" in source
 assert "Hyprland.workspaces.values" in source and "card.modelData.activate()" in source

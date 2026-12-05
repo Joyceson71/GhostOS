@@ -17,6 +17,8 @@ ShellRoot {
     property bool previewPinned: false
     property bool keepAwake: false
     property bool dnd: false
+    property bool brightnessDragging: false
+    property bool tallSurface: false
     property int trayMenus: 0
     property color accent: "#bda0ff"
     readonly property color bg: "#100c19"
@@ -124,7 +126,7 @@ ShellRoot {
                     shell.priorIdle = v.cpuIdle
                     shell.ramLoad = v.ram
                     shell.diskLoad = v.disk
-                    if (!brightnessSlider.pressed) shell.brightness = v.brightness
+                    if (!shell.brightnessDragging) shell.brightness = v.brightness
                 } catch(e) { console.warn("Presence telemetry:", e) }
             }
         }
@@ -134,7 +136,19 @@ ShellRoot {
         triggeredOnStart: true
         onTriggered: if (!reader.running) reader.running = true
     }
+    Timer {
+        id: shrinkSurface
+        interval: 300
+        onTriggered: if (shell.openPanel === "" || shell.openPanel === "media") shell.tallSurface = false
+    }
     onOpenPanelChanged: {
+        if (openPanel !== "" && openPanel !== "media") {
+            shrinkSurface.stop()
+            tallSurface = true
+        } else {
+            shrinkSurface.restart()
+        }
+        if (openPanel !== "control") brightnessDragging = false
         if (openPanel === "control") {
             priorTotal = -1
             cpuLoad = -1
@@ -221,7 +235,7 @@ ShellRoot {
         id: stage
         screen: Quickshell.screens[0] || null
         anchors { top: true; left: true; right: true }
-        implicitHeight: 386
+        implicitHeight: shell.tallSurface ? 386 : 60
         exclusiveZone: 60
         color: "transparent"
         focusable: false
@@ -243,9 +257,11 @@ ShellRoot {
             Behavior on width { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
             Behavior on height { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
             HoverHandler { onHoveredChanged: hovered ? shell.enter("launcher") : shell.leave("launcher") }
-            Item {
+            Loader {
+                id: launcherContent
                 anchors.fill: parent
-                visible: shell.openPanel === "launcher"
+                active: shell.openPanel === "launcher"
+                sourceComponent: Item {
                 opacity: launcher.width > 200 ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 160 } }
                 Rectangle {
@@ -270,6 +286,7 @@ ShellRoot {
                     color: shell.muted; text: "󰌾"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14
                     MouseArea { anchors.fill: parent; onClicked: shell.launch(["hyprlock"]) }
                 }
+                            }
             }
             Rectangle {
                 x: shell.openPanel === "launcher" ? 113 : 4
@@ -279,7 +296,7 @@ ShellRoot {
                 border.color: shell.accent; border.width: 1
                 Behavior on x { NumberAnimation { duration: 190 } }
                 Behavior on y { NumberAnimation { duration: 190 } }
-                Image { anchors.centerIn: parent; width: parent.width-12; height: width; source: "ghost-logo.png"; fillMode: Image.PreserveAspectFit; smooth: true }
+                Image { anchors.centerIn: parent; width: parent.width-12; height: width; source: "ghost-logo.png"; sourceSize.width: 64; sourceSize.height: 64; fillMode: Image.PreserveAspectFit; smooth: true }
                 MouseArea {
                     anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
@@ -312,9 +329,12 @@ ShellRoot {
                     }
                 }
             }
-            Flickable {
+            Loader {
+                id: workspaceContent
                 x: 14; y: 50; width: parent.width-28; height: 228
-                visible: shell.openPanel === "workspaces" && workspace.width>270
+                active: shell.openPanel === "workspaces"
+                visible: active && workspace.width>270
+                sourceComponent: Flickable {
                 clip: true; contentHeight: cards.implicitHeight; boundsBehavior: Flickable.StopAtBounds
                 Grid {
                     id: cards
@@ -351,6 +371,7 @@ ShellRoot {
                         }
                     }
                 }
+                            }
             }
         }
 
@@ -371,9 +392,13 @@ ShellRoot {
                 Text { text: UPower.displayDevice && UPower.displayDevice.isPresent ? Math.round(UPower.displayDevice.percentage*100)+"%" : "–"; font.pixelSize: 11; color: shell.muted; topPadding: 3 }
                 Text { text: Qt.formatDateTime(clock.date,"HH:mm"); font.pixelSize: 14; font.bold: true; color: shell.ink; topPadding: 1 }
             }
-            Column {
-                x: 16; y: 53; width: 272; spacing: 10
-                visible: shell.openPanel === "control" && controls.width > 270
+            Loader {
+                id: controlContent
+                x: 16; y: 53; width: 272; height: 308
+                active: shell.openPanel === "control"
+                visible: active && controls.width > 270
+                sourceComponent: Column {
+                    spacing: 10
                 Text { text: Qt.formatDateTime(clock.date,"ddd, dd MMM"); color: shell.muted; font.pixelSize: 12 }
                 Row {
                     spacing: 7
@@ -403,7 +428,12 @@ ShellRoot {
                         Layout.fillWidth: true; from: 5; to: 100
                         enabled: shell.brightness >= 0
                         value: Math.max(5,shell.brightness)
-                        onPressedChanged: if (!pressed && enabled && Math.round(value)!==shell.brightness) Quickshell.execDetached(["brightnessctl","set",Math.round(value)+"%"])
+                        onPressedChanged: {
+                            shell.brightnessDragging = pressed
+                            if (!pressed && enabled && Math.round(value)!==shell.brightness)
+                                Quickshell.execDetached(["brightnessctl","set",Math.round(value)+"%"])
+                        }
+                        Component.onDestruction: shell.brightnessDragging = false
                     }
                     Text { text: shell.pct(shell.brightness); color: shell.muted; font.pixelSize: 11 }
                 }
@@ -433,7 +463,7 @@ ShellRoot {
                             id: trayItem
                             required property var modelData
                             width: 24; height: 24
-                            Image { anchors.fill: parent; anchors.margins: 2; source: trayItem.modelData.icon; fillMode: Image.PreserveAspectFit }
+                            Image { anchors.fill: parent; anchors.margins: 2; source: trayItem.modelData.icon; sourceSize.width: 24; sourceSize.height: 24; fillMode: Image.PreserveAspectFit }
                             QsMenuAnchor {
                                 id: trayMenu; menu: trayItem.modelData.menu; anchor.item: trayItem
                                 onOpened: shell.trayMenus++
@@ -449,6 +479,7 @@ ShellRoot {
                         }
                     }
                 }
+                            }
             }
         }
     }
@@ -471,7 +502,7 @@ ShellRoot {
                 Rectangle {
                     width: shell.openPanel === "media" ? 72 : 28; height: width; radius: 10; color: shell.surface; clip: true
                     Glyph { anchors.centerIn: parent; text: "󰎆" }
-                    Image { anchors.fill: parent; source: shell.player && String(shell.player.trackArtUrl).startsWith("file:") ? shell.player.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop }
+                    Image { anchors.fill: parent; source: shell.openPanel === "media" && shell.player && String(shell.player.trackArtUrl).startsWith("file:") ? shell.player.trackArtUrl : ""; sourceSize.width: 144; sourceSize.height: 144; cache: false; asynchronous: true; fillMode: Image.PreserveAspectCrop }
                 }
                 Column {
                     visible: shell.openPanel === "media"; width: 212; spacing: 6

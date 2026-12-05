@@ -51,3 +51,27 @@ Screenshot files are written only after a region is selected, with private
 permissions, to the configured Pictures/Screenshots directory. Clipboard
 cancellation preserves the current clipboard. None of these actions poll
 or execute until explicitly selected.
+
+## Memory optimization
+
+The launcher, workspace schematic and control panel are instantiated only
+while expanded. The top layer surface is 60 pixels high at idle, expands
+to 386 pixels when required, and shrinks after its closing animation.
+The screen's 60-pixel exclusive zone stays constant. The ghost logo and
+tray icons are decoded at bounded sizes, and local album art is decoded
+only on expanded media view, limited to 144 pixels with image caching off.
+
+Development machine measurement (2026-12-05, Ryzen 3 7320U, 1366x768):
+fresh idle GhostPresence PSS 154.1 MiB before, 147.6 MiB after; after
+opening and closing all three panels, 148.2 MiB. The classic Waybar
+fallback was 35.1 MiB. PSS includes proportional shared pages; it is
+workload dependent, not a promise of fixed system-wide RAM usage.
+The earlier long-running shell measured 197.1 MiB, which is not an
+equivalent fresh-start comparison. Qt/Quickshell package matching remains
+a separate runtime issue. No user apps or services were disabled.
+
+Use Super+Shift+B for the lower-memory classic shell, Super+Alt+N to
+restore GhostPresence. The ISO already includes the ghostos-memory and
+zram-generator packages. Existing installations without swap require an
+administrator to install/enable compressed swap; it mitigates pressure,
+not idle memory usage.
