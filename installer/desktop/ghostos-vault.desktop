@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GhostVault
+Comment=Password-protected encrypted file copies
+Exec=ghost-vault
+Icon=ghostos
+Terminal=false
+Categories=System;Security;

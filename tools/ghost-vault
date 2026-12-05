@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""GhostVault: per-file GnuPG encryption with no persistent unlock state."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import tempfile
+import threading
+import unicodedata
+
+LIMIT=512*1024*1024
+class VaultError(Exception): pass
+
+def vault_root():
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")/"ghostos/vault"
+
+def private_dir(root):
+    root.mkdir(mode=0o700,parents=True,exist_ok=True)
+    st=root.lstat()
+    if root.resolve()!=root.absolute() or not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
+        raise VaultError("Vault must be an owned, private directory (0700), without symlinks.")
+    return root
+
+def label_name(label):
+    label=label.strip()
+    if not label or label.startswith(".") or "/" in label or "\\" in label or len(label.encode())>180 or any(unicodedata.category(ch).startswith("C") for ch in label):
+        raise VaultError("Use a non-hidden filename label of at most 180 bytes.")
+    return label+".gpg"
+
+def secret_bytes(secret,encrypt):
+    data=secret.encode("utf-8")
+    if not data or len(data)>512 or any(ch in data for ch in (0,10,13)):
+        raise VaultError("Use a single-line password of at most 512 UTF-8 bytes.")
+    if encrypt and len(secret)<12:raise VaultError("Choose a strong password of at least 12 characters.")
+    return data+b"\n"
+
+def source_ok(path,maximum):
+    try: st=path.lstat()
+    except OSError: raise VaultError("Source is unavailable.")
+    if not stat.S_ISREG(st.st_mode) or path.resolve()!=path.absolute():
+        raise VaultError("Only regular files without symlink paths are supported.")
+    if st.st_size>maximum:raise VaultError("File exceeds the supported 512 MiB limit.")
+    return st
+
+def gpg_file(source,dest,secret,encrypt):
+    """Stage output privately; publish exclusively after GnuPG verifies success."""
+    source=Path(source).absolute();dest=Path(dest).absolute()
+    source_ok(source,LIMIT+(1024*1024 if not encrypt else 0))
+    if dest.exists() or dest.is_symlink():raise VaultError("Destination already exists; nothing overwritten.")
+    if not dest.parent.is_dir() or dest.parent.resolve()!=dest.parent:
+        raise VaultError("Choose an existing destination directory without symlinks.")
+    payload=secret_bytes(secret,encrypt)
+    gpg=shutil.which("gpg")
+    if not gpg:raise VaultError("GnuPG is not installed.")
+    fd,raw=tempfile.mkstemp(prefix=".ghostvault-",dir=dest.parent)
+    staged=Path(raw)
+    try:
+        with os.fdopen(fd,"wb") as out, tempfile.TemporaryDirectory(prefix="ghostvault-gpg-") as home:
+            args=[gpg,"--no-options","--homedir",home,"--batch","--no-tty","--no-autostart",
+                  "--pinentry-mode","loopback","--no-symkey-cache","--passphrase-fd","0",
+                  "--status-fd","2","--output","-"]
+            if encrypt:
+                args+=["--cipher-algo","AES256","--s2k-mode","3","--s2k-digest-algo","SHA256",
+                       "--s2k-count","65011712","--compress-algo","none","--symmetric"]
+            else:
+                args+=["--max-output",str(LIMIT),"--decrypt"]
+            try:
+                r=subprocess.run(args+["--",str(source)],input=payload,stdout=out,stderr=subprocess.PIPE,timeout=180)
+            except subprocess.SubprocessError:raise VaultError("Encryption operation timed out or failed.")
+            statuses={line.split()[1] for line in r.stderr.splitlines() if line.startswith(b"[GNUPG:] ") and len(line.split())>=2}
+            if encrypt:
+                valid=r.returncode==0 and b"END_ENCRYPTION" in statuses
+            else:
+                valid=r.returncode==0 and b"DECRYPTION_OKAY" in statuses and b"GOODMDC" in statuses and not statuses.intersection({b"BADMDC",b"DECRYPTION_FAILED",b"ERRMDC"})
+            if not valid:raise VaultError("Operation failed: incorrect password, invalid data, or integrity check failure. No output published.")
+            out.flush();os.fsync(out.fileno())
+        # Atomic exclusive creation on the destination filesystem, including race-safe no overwrite.
+        os.link(staged,dest)
+        # Durability of the new directory entry.
+        dfd=os.open(dest.parent,os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(dfd)
+        finally:os.close(dfd)
+    except OSError as exc:
+        raise VaultError("Could not write output (permissions, space, or destination conflict).") from exc
+    finally:
+        staged.unlink(missing_ok=True)
+
+def encrypt_file(root,source,label,secret):
+    root=private_dir(root);source=Path(source).absolute()
+    if source.resolve().is_relative_to(root):raise VaultError("Select a file outside the vault.")
+    dest=root/label_name(label)
+    gpg_file(source,dest,secret,True)
+    return dest
+
+def export_file(root,name,dest,secret):
+    root=private_dir(root);dest=Path(dest).absolute()
+    if not name.endswith(".gpg") or label_name(name[:-4])!=name:raise VaultError("Invalid vault entry.")
+    if dest.resolve().is_relative_to(root):raise VaultError("Export outside the vault.")
+    gpg_file(root/name,dest,secret,False)
+    return dest
+
+def entries(root):
+    root=private_dir(root)
+    result=[]
+    for p in root.iterdir():
+        try:
+            st=p.lstat()
+            if p.name.endswith(".gpg") and not p.name.startswith(".") and stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077:
+                result.append((p.name,st.st_size))
+        except OSError:continue
+    return sorted(result,key=lambda x:x[0].casefold())
+
+def gui():
+    import gi
+    gi.require_version("Gtk","3.0")
+    gi.require_version("Gdk","3.0")
+    from gi.repository import Gtk,Gdk,GLib
+    class Vault(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.ghostos.GhostVault")
+            self.win=None;self.busy=False;self.root=vault_root()
+        def label(self,text,style=None):
+            l=Gtk.Label(label=text,xalign=0);l.set_line_wrap(True)
+            if style:l.get_style_context().add_class(style)
+            return l
+        def do_activate(self):
+            if self.win:self.win.present();return
+            css=Gtk.CssProvider()
+            css.load_from_data(b"""
+            window, dialog {background:#100c18;color:#eee6fa;}
+            label {color:#eee6fa;}
+            .hero {font-size:24px;font-weight:bold;color:#c6aaff;}
+            .muted {font-size:12px;color:#b0a2c1;}
+            .card {background:#1b1527;border:1px solid #453557;border-radius:10px;padding:12px;}
+            button,entry {background:#211a30;color:#eee6fa;border-color:#51416b;border-radius:8px;}
+            treeview.view {background:#16111f;color:#eee6fa;}
+            treeview.view:selected {background:#5a437a;color:white;}
+            """)
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostVault")
+            self.win.set_default_size(780,500)
+            self.win.connect("destroy",lambda *_:setattr(self,"win",None))
+            self.win.connect("delete-event",lambda *_:self.busy)
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);box.set_border_width(16);self.win.add(box)
+            box.pack_start(self.label("GhostVault","hero"),False,False,0)
+            box.pack_start(self.label("Password-protected files · GnuPG AES-256 · Always locked between operations","muted"),False,False,0)
+            note=self.label("File contents are encrypted. Labels, sizes and timestamps remain visible. Originals and exported copies remain unencrypted; forgetting a password may permanently prevent recovery.","muted")
+            note.get_style_context().add_class("card");box.pack_start(note,False,False,0)
+            row=Gtk.Box(spacing=8);box.pack_start(row,False,False,0)
+            self.add=Gtk.Button(label="Encrypt a copy");self.add.connect("clicked",self.add_file);row.pack_start(self.add,False,False,0)
+            self.extract=Gtk.Button(label="Decrypt / export");self.extract.connect("clicked",self.extract_file);row.pack_start(self.extract,False,False,0)
+            self.reload=Gtk.Button(label="Refresh");self.reload.connect("clicked",lambda *_:self.refresh());row.pack_end(self.reload,False,False,0)
+            self.model=Gtk.ListStore(str,str)
+            self.view=Gtk.TreeView(model=self.model);self.view.set_headers_visible(True)
+            for i,(name,width) in enumerate((("Encrypted file label",280),("Ciphertext size",120))):
+                col=Gtk.TreeViewColumn(name,Gtk.CellRendererText(ellipsize=3),text=i);col.set_min_width(width);col.set_expand(i==0);self.view.append_column(col)
+            self.view.get_selection().connect("changed",lambda *_:self.update_controls())
+            scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.AUTOMATIC,Gtk.PolicyType.AUTOMATIC);scroll.add(self.view);box.pack_start(scroll,True,True,0)
+            self.status=self.label("Ready","muted");box.pack_end(self.status,False,False,0)
+            self.win.show_all();self.refresh()
+        def update_controls(self):
+            _,it=self.view.get_selection().get_selected()
+            self.extract.set_sensitive(not self.busy and it is not None)
+        def refresh(self):
+            self.model.clear()
+            try:
+                rows=entries(self.root)
+                for name,n in rows:self.model.append([name,f"{n/1024:.1f} KiB"])
+                self.status.set_text(f"{len(rows)} encrypted files · Password required for each operation.")
+            except (OSError,VaultError) as exc:self.status.set_text(str(exc))
+            self.update_controls()
+        def choose(self,title,save=False,name=None):
+            action=Gtk.FileChooserAction.SAVE if save else Gtk.FileChooserAction.OPEN
+            dialog=Gtk.FileChooserNative.new(title,self.win,action,"Select","Cancel")
+            dialog.set_local_only(True)
+            if save:
+                dialog.set_do_overwrite_confirmation(True)
+                if name:dialog.set_current_name(name)
+            out=dialog.get_filename() if dialog.run()==Gtk.ResponseType.ACCEPT else None
+            dialog.destroy();return out
+        def password(self,encrypt=False,suggested=""):
+            d=Gtk.Dialog(title="Encrypt a copy" if encrypt else "Unlock selected file",transient_for=self.win,modal=True)
+            d.add_button("Cancel",Gtk.ResponseType.CANCEL);d.add_button("Encrypt" if encrypt else "Decrypt",Gtk.ResponseType.OK)
+            b=d.get_content_area();b.set_border_width(14);b.set_spacing(8)
+            label=Gtk.Entry();label.set_text(suggested)
+            if encrypt:
+                b.pack_start(self.label("Visible encrypted-file label"),False,False,0);b.pack_start(label,False,False,0)
+            e=Gtk.Entry();e.set_visibility(False);e.set_input_purpose(Gtk.InputPurpose.PASSWORD);e.set_placeholder_text("Password");b.pack_start(e,False,False,0)
+            confirm=Gtk.Entry();confirm.set_visibility(False);confirm.set_input_purpose(Gtk.InputPurpose.PASSWORD);confirm.set_placeholder_text("Confirm password")
+            if encrypt:b.pack_start(confirm,False,False,0)
+            hint=self.label("Use a long, unique passphrase. There is no password recovery." if encrypt else "The exported file is plaintext.","muted")
+            b.pack_start(hint,False,False,0);d.show_all();e.grab_focus()
+            result=None
+            while d.run()==Gtk.ResponseType.OK:
+                try:
+                    secret=e.get_text()
+                    secret_bytes(secret,encrypt)
+                    if encrypt:
+                        label_name(label.get_text())
+                        if secret!=confirm.get_text():raise VaultError("Passwords do not match.")
+                    result=(label.get_text(),secret);break
+                except VaultError as exc:hint.set_text(str(exc))
+            e.set_text("");confirm.set_text("");d.destroy();return result
+        def add_file(self,*_):
+            source=self.choose("Select file to encrypt")
+            if not source:return
+            pair=self.password(True,Path(source).name)
+            if pair:
+                name,secret=pair
+                self.start(encrypt_file,(self.root,source,name,secret),"Encrypted copy created. Original unchanged.")
+        def extract_file(self,*_):
+            model,it=self.view.get_selection().get_selected()
+            if not it:return
+            name=model[it][0]
+            dest=self.choose("Save decrypted copy",True,name[:-4])
+            if not dest:return
+            pair=self.password()
+            if pair:self.start(export_file,(self.root,name,dest,pair[1]),"Decrypted copy saved. It is not encrypted.")
+        def start(self,fn,args,success):
+            if self.busy:return
+            self.busy=True;self.add.set_sensitive(False);self.reload.set_sensitive(False);self.update_controls()
+            self.status.set_text("Working… Keep this window open.")
+            def work():
+                try:fn(*args);message=success
+                except VaultError as exc:message=str(exc)
+                except Exception:message="Operation failed; check permissions and available space."
+                GLib.idle_add(self.done,message)
+            threading.Thread(target=work,daemon=True).start()
+        def done(self,message):
+            self.busy=False
+            if self.win:
+                self.add.set_sensitive(True);self.reload.set_sensitive(True);self.refresh();self.status.set_text(message)
+            return False
+    return Vault().run([])
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check",action="store_true",help="Report backend availability without reading vault contents")
+    args=parser.parse_args()
+    if args.check:
+        print(json.dumps({"gpg_available":bool(shutil.which("gpg")),"mode":"per-file","password_cache":False}))
+        return 0 if shutil.which("gpg") else 1
+    return gui()
+if __name__=="__main__":raise SystemExit(main())
