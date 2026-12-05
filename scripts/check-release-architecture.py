@@ -15,6 +15,12 @@ gates=load("release-evidence")
 assert {"ghostpresence_and_waybar","native_utilities","vault_roundtrip",
         "focus_and_snapshot_recovery","zram_and_performance","boot_artwork_and_qt"} <= set(gates.GATES)
 sync=load("sync-profile")
+for script in ("sign-packages.sh","sign-update-repo.sh"):
+    signing=(root/"scripts"/script).read_text()
+    assert '--include-sigs ghostos.db.tar.gz' in signing
+    assert 'gpg --batch --list-secret-keys "$KEY"' in signing
+assert 'python "$ROOT/scripts/check-local-repo.py"' in (root/"scripts/sign-packages.sh").read_text()
+
 
 with tempfile.TemporaryDirectory() as tmp:
     p=Path(tmp)

@@ -50,3 +50,19 @@ signed ISO build repository.
 
 See RELEASING.md, UPDATE-REPOSITORY.md, PERFORMANCE.md, and
 GRUB-VISITOR.md for the existing documented maintenance paths.
+
+## Follow-up host preparation
+
+The pinned Calamares recipe was initialized at 167151beb537c06cb75c8dbfd409799ba308bb66
+(version 3.4.2-2). Missing installer build dependencies are extra-cmake-modules,
+ninja and qt6-tools. The current release secret key was not listed in the
+development user's GnuPG keyring; the committed public key matches the expected
+fingerprint. The signing scripts now explicitly check key availability, and
+the ISO database embeds the required package signatures. Real signing still
+requires the authorized signing machine.
+
+The running kernel matches the installed kernel image. The default initramfs
+exists, but the fallback image is missing and the preset declares only default.
+Restore a fallback through reviewed administrator maintenance before boot
+experiments. Neither the current boot files nor package installation state
+were modified by this preparation.

@@ -7,6 +7,10 @@ KEY=EC8BD28334A48E3115C43FF2925C7CC07B4B013E
 stage=$(realpath -- "${1:?Usage: sign-update-repo.sh STAGE_DIRECTORY}")
 [[ -f "$stage/SOURCE-COMMIT" && "$(cat "$stage/SOURCE-COMMIT")" == "$(git -C "$ROOT" rev-parse HEAD)" ]] || { echo "Candidate source commit mismatch." >&2; exit 1; }
 [[ -z "$(git -C "$ROOT" status --porcelain)" ]] || { echo "Signing checkout must be clean." >&2; exit 1; }
+gpg --batch --list-secret-keys "$KEY" >/dev/null 2>&1 || {
+    echo "Current project secret signing key is unavailable on this machine." >&2
+    exit 1
+}
 cd "$stage/x86_64"
 python "$ROOT/scripts/verify-update-repo.py" "$PWD" --candidate
 shopt -s nullglob

@@ -27,6 +27,11 @@ Run `scripts/check-build-host.sh` first. It reports missing build tools and sign
    as a regular user. Place the resulting packages in `repo/x86_64/`.
 2. Use the project signing machine and the fingerprint in SIGNING-KEYS.md.
    Run `scripts/sign-packages.sh FINGERPRINT` on fresh package artifacts.
+   Use a fresh unsigned ISO repository directory: existing signatures and
+   database artifacts are refused. The script embeds package signatures,
+   verifies against the committed project public key, and checks source
+   inventory. The private key must remain on the authorized signing machine;
+   a missing key is a hard blocker, not a reason to disable verification.
    The builder's pacman keyring must trust this verified project key.
    Install archiso, GnuPG, jq, Lua, GRUB, libarchive, libisoburn, squashfs-tools, Python with PyYAML and Pillow, and QEMU with OVMF.
 3. Update the archiso profile version, label and live release identity for the
