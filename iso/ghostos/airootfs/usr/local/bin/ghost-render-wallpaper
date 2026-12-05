@@ -18,21 +18,51 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
         done
         (( ready )) || { echo "Wallpaper daemon failed; see $log" >&2; exit 1; }
     fi
-    effect=wipe
-    fps=40
     config="${XDG_CONFIG_HOME:-$HOME/.config}"
     mode=$(cat "$config/ghostos/performance-mode" 2>/dev/null || echo balanced)
     if [[ "$mode" == auto ]]; then
         mode=$(cat "$config/ghostos/performance-effective" 2>/dev/null || echo balanced)
     fi
+    requested=$(cat "$config/ghostos/wallpaper-transition" 2>/dev/null || echo spectral)
+    state="$XDG_RUNTIME_DIR/ghost-wallpaper-effect"
+    previous=$(cat "$state" 2>/dev/null || true)
+    chosen="$requested"
+    # Spectral cycles through four visually distinct reveals without a flash.
+    if [[ "$requested" == spectral ]]; then
+        case "$previous" in
+            dissolve) chosen=mist ;;
+            mist) chosen=portal ;;
+            portal) chosen=shadow ;;
+            *) chosen=dissolve ;;
+        esac
+    fi
+    fps=45
+    duration=1.65
+    bezier=.36,0,.25,1
+    extra=()
+    case "$chosen" in
+        dissolve) effect=fade; duration=1.8 ;;
+        mist) effect=wave; extra=(--transition-angle 215 --transition-wave 180,48) ;;
+        portal) effect=grow; extra=(--transition-pos 0.72,0.48) ;;
+        shadow) effect=outer; extra=(--transition-pos 0.35,0.55) ;;
+        off) effect=none ;;
+        *) chosen=dissolve; effect=fade; duration=1.8 ;;
+    esac
     if [[ "$mode" == lightweight ]]; then
         fps=30
+        duration=1.15
     fi
-    helper="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+    helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
     display_wall=$("$helper/ghost-wallpaper-cache" "$wall") || display_wall="$wall"
-    # First handover is immediate; subsequent changes crossfade in place.
-    (( fresh == 0 )) || effect=none
-    awww img --resize crop --filter Bilinear --transition-type "$effect" --transition-angle 35 --transition-duration 0.8 --transition-fps "$fps" --transition-bezier .25,.1,.25,1 "$display_wall"
+    # First handover is immediate. Later reveals reuse the live daemon.
+    if (( fresh )); then
+        effect=none
+        extra=()
+    fi
+    awww img --resize crop --filter Bilinear --transition-type "$effect" --transition-duration "$duration" --transition-fps "$fps" --transition-bezier "$bezier" "${extra[@]}" "$display_wall"
+    if (( ! fresh )); then
+        printf '%s\n' "$chosen" > "$state"
+    fi
     pkill -x -u "$uid" swaybg || true
     pkill -x -u "$uid" hyprpaper || true
     exit 0

@@ -65,6 +65,19 @@ case "${1:-menu}" in
     import-hyde)
         echo "Only the ten Apparitions wallpapers are active; your existing downloads are retained." ;;
     default) [[ $# == 2 ]] || exit 2; default_wall "$2" ;;
+    transition)
+        if [[ $# == 1 ]]; then
+            cat "$config/wallpaper-transition" 2>/dev/null || echo spectral
+        elif [[ $# == 2 && "$2" =~ ^(spectral|dissolve|mist|portal|shadow|off)$ ]]; then
+            mkdir -p "$config"
+            tmp=$(mktemp "$config/.transition.XXXXXXXX")
+            printf '%s\n' "$2" > "$tmp"
+            mv -fT -- "$tmp" "$config/wallpaper-transition"
+            echo "Wallpaper transition: $2"
+        else
+            echo "Choose spectral, dissolve, mist, portal, shadow or off." >&2
+            exit 2
+        fi ;;
     list) list ;;
     resolve) resolve ;;
     set) [[ $# == 2 ]] || exit 2; select_wall "$2" ;;
@@ -94,6 +107,6 @@ case "${1:-menu}" in
     reset)
         rm -f -- "$pref"
         "$helper/ghost-theme" "$(cat "$config/active-theme" 2>/dev/null || echo obsidian)" ;;
-    *) echo 'Usage: ghost-wallpaper list|menu|random|set NAME|reset|resolve|default THEME' >&2; exit 2 ;;
+    *) echo 'Usage: ghost-wallpaper list|menu|random|set NAME|reset|resolve|default THEME|transition [MODE]' >&2; exit 2 ;;
 esac
 

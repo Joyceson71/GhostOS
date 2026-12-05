@@ -16,3 +16,22 @@ current pack before replacing it with another authorized export, then
 run scripts/sync-profile.py --apply and source validation before committing.
 
 GRUB, Plymouth and SDDM artwork is maintained separately.
+
+## Spectral wallpaper transitions
+
+Alt+Shift+W cycles the wallpaper and the default spectral transition rotates
+through four native awww effects: dissolve (slow crossfade), mist (wide
+drifting wave), portal (expanding reveal), and shadow (contracting reveal).
+The daemon stays running; the first startup image is immediate. Lightweight
+mode uses 30 FPS and a 1.15-second duration; other modes use 45 FPS and
+approximately 1.65–1.8 seconds. Without awww, the existing static fallback
+remains available. No flashing or full-screen overlay is added.
+
+    ghost-wallpaper transition spectral
+    ghost-wallpaper transition dissolve
+    ghost-wallpaper transition mist
+    ghost-wallpaper transition portal
+    ghost-wallpaper transition shadow
+    ghost-wallpaper transition off
+
+Run ghost-wallpaper transition without arguments to show the chosen mode.

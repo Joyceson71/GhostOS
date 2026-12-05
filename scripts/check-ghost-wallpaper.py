@@ -59,6 +59,12 @@ with tempfile.TemporaryDirectory() as tmp:
         r=subprocess.run(["bash",str(tools/"ghost-wallpaper"),*args],env=env,text=True,capture_output=True)
         assert r.returncode==expected,r.stdout+r.stderr
         return r.stdout.strip()
+    assert run("transition")=="spectral"
+    for mode in ("mist","portal","shadow","dissolve","off","spectral"):
+        run("transition",mode)
+        assert run("transition")==mode
+    run("transition","invalid",expected=2)
+    assert run("transition")=="spectral"
     assert set(run("list").splitlines())=={p.name for p in files}
     assert run("default","obsidian")==str(library/"apparitions/apparition-01.png")
     run("default","../unknown",expected=1)
