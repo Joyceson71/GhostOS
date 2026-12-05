@@ -78,7 +78,8 @@ tooltip {
 }
 
 /* Veil quick tools: collapsible, icon-only, no extra daemon. */
-#custom-tools, #custom-wallpaper, #custom-clipboard, #custom-capture,
+#custom-terminal, #custom-files, #custom-browser,
+#custom-wallpaper, #custom-clipboard, #custom-capture,
 #disk, #power-profiles-daemon, #idle_inhibitor, #mpris,
 #backlight, #custom-notifications {
     font-size: 15px;
@@ -89,12 +90,16 @@ tooltip {
     color: #c6bdcf;
     transition: background-color 160ms ease;
 }
-#custom-tools:hover, #custom-wallpaper:hover, #custom-clipboard:hover,
+#custom-terminal:hover, #custom-files:hover, #custom-browser:hover,
+#custom-wallpaper:hover, #custom-clipboard:hover,
 #custom-capture:hover, #disk:hover, #power-profiles-daemon:hover,
 #idle_inhibitor:hover, #mpris:hover, #backlight:hover,
 #custom-notifications:hover { background: #211a2c; }
-#tools.expanded { background: #15111d; border-radius: 9px; }
-#custom-tools { color: #b79af6; }
+/* Reveal only while hovered; no perpetual animations. */
+#presence.expanded, #heartbeat.expanded { background: #15111d; border-radius: 10px; }
+#presence, #heartbeat { margin: 0 2px; }
+#presence.expanded #image.ghost { background: #221b30; }
+#heartbeat.expanded #cpu { background: #221b30; }
 #idle_inhibitor.activated, #custom-notifications.paused { color: #e9bd83; }
 #custom-notifications.unavailable { color: #797080; }
 #disk.warning { color: #e9bd83; }
@@ -108,8 +113,9 @@ tooltip {
     background: #B79AF6;
     color: #000000;
 }
-#custom-seal, #custom-tools, #mpris.playing { color: #B79AF6; }
+#custom-seal, #mpris.playing { color: #B79AF6; }
 #battery.critical { color: #ff889d; }
+#heartbeat.expanded #cpu { color: #B79AF6; }
 tooltip { border-color: #B79AF6; }
 
 /* END GHOSTTHEME */

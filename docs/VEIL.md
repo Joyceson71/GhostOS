@@ -14,13 +14,18 @@ Launcher removes decorative prompts, uses a single-column command palette
 and follows the current palette. Window geometry is more compact.
 All existing wallpapers, keyboard shortcuts and boot assets are preserved.
 
-## Quick tools
+## Presence and Heartbeat hover menus
 
-Click the three-dot control beside the clock to expand the native Waybar
-drawer. It contains wallpaper random/library, clipboard history, area
-screenshot to clipboard, root disk status, power profile and keep-awake
-controls. Click the three dots again to collapse. Keep-awake is off at
-startup and can inhibit automatic idle locking while enabled.
+Hover over the GhostOS emblem for 180 ms to reveal a horizontal quick
+launcher: terminal, file manager, browser, wallpaper random/library,
+clipboard history and area screenshot. Leave the group to collapse it.
+Left click on the emblem still opens applications; right click opens
+GhostControl. Hover over the CPU icon to reveal RAM, disk, power profile
+and keep-awake controls on the right. The menus use native Waybar drawers
+with 240 ms transitions, no persistent helper process and no automatic
+execution of commands. Keep-awake can inhibit automatic idle locking when
+enabled. The clock tooltip now includes a monthly calendar; scroll over
+the clock to change months.
 
 The main bar also shows a scrollable brightness icon (5% minimum),
 scrollable audio with right-click mute, DND notification status (right

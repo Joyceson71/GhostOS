@@ -3,6 +3,7 @@
     background: #B79AF6;
     color: #000000;
 }
-#custom-seal, #custom-tools, #mpris.playing { color: #B79AF6; }
+#custom-seal, #mpris.playing { color: #B79AF6; }
 #battery.critical { color: #ff889d; }
+#heartbeat.expanded #cpu { color: #B79AF6; }
 tooltip { border-color: #B79AF6; }

@@ -11,10 +11,15 @@ themes=json.loads((root/"config/ghostos/themes.json").read_text())
 assert len(themes)==16 and "obsidian" in themes
 bar=json.loads((root/"config/waybar/config.jsonc").read_text())
 assert bar["height"]==36
-assert "image#ghost" in bar["modules-left"] and "custom/ghost" not in bar
+assert "group/presence" in bar["modules-left"] and "custom/ghost" not in bar
 assert bar["image#ghost"]["interval"]==0
-assert bar["group/tools"]["drawer"]["click-to-reveal"] is True
-assert bar["group/tools"]["modules"]==["custom/tools","custom/wallpaper","custom/clipboard","custom/capture","disk","power-profiles-daemon","idle_inhibitor"]
+assert bar["group/presence"]["modules"]==["image#ghost","custom/terminal","custom/files","custom/browser","custom/wallpaper","custom/clipboard","custom/capture"]
+assert bar["group/heartbeat"]["modules"]==["cpu","memory","disk","power-profiles-daemon","idle_inhibitor"]
+for group in ("group/presence","group/heartbeat"):
+    drawer=bar[group]["drawer"]
+    assert drawer["click-to-reveal"] is False and drawer["start-expanded"] is False
+    assert drawer["reveal-delay"]>=100 and drawer["transition-duration"]<=300
+assert bar["clock"]["calendar"]["mode"]=="month"
 assert bar["custom/wallpaper"]["on-click"]=="ghost-wallpaper random"
 assert bar["custom/wallpaper"]["on-click-right"]=="ghost-wallpaper menu"
 assert bar["backlight"]["min-brightness"]>=5
@@ -28,7 +33,7 @@ assert (root/"config/waybar/ghost-logo.png").read_bytes()==(root/"branding/ident
 assert bar["hyprland/workspaces"]["format-icons"]["active"]=="●"
 assert bar["custom/seal"]["on-click"]=="hyprlock"
 assert bar["custom/seal"]["on-click-right"]=="ghost-power"
-assert all(module in bar["modules-right"] for module in ("tray","cpu","memory","network","bluetooth","pulseaudio","battery","custom/seal"))
+assert all(module in bar["modules-right"] for module in ("tray","group/heartbeat","network","bluetooth","pulseaudio","battery","custom/seal"))
 
 assert (root/"config/ghostos/active-theme").read_text().strip()=="obsidian"
 def luminance(color):

@@ -7,9 +7,8 @@
     "margin-left": 0,
     "margin-right": 0,
     "modules-left": [
-        "image#ghost",
+        "group/presence",
         "clock",
-        "group/tools",
         "mpris"
     ],
     "modules-center": [
@@ -18,8 +17,7 @@
     "modules-right": [
         "privacy",
         "tray",
-        "cpu",
-        "memory",
+        "group/heartbeat",
         "network",
         "bluetooth",
         "backlight",
@@ -30,13 +28,27 @@
     ],
     "clock": {
         "format": "{:%H:%M}",
-        "tooltip-format": "{:%A, %d %B %Y}"
+        "tooltip-format": "<big>{:%A, %d %B %Y}</big>\n<tt>{calendar}</tt>",
+        "calendar": {
+            "mode": "month",
+            "weeks-pos": "left",
+            "on-scroll": 1,
+            "format": {
+                "today": "<b><u>{}</u></b>",
+                "weekdays": "<b>{}</b>"
+            }
+        },
+        "actions": {
+            "on-scroll-up": "shift_up",
+            "on-scroll-down": "shift_down"
+        }
     },
     "cpu": {
         "format": "󰍛",
         "interval": 10,
         "tooltip": true,
-        "on-click": "kitty btop"
+        "on-click": "kitty btop",
+        "tooltip-format": "CPU: {usage}% · Hover to reveal system controls · Click: Btop"
     },
     "memory": {
         "format": "󰘚",
@@ -123,35 +135,12 @@
         "on-click-right": "ghost-power"
     },
     "image#ghost": {
-        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Applications · Right click: settings'",
+        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Hover: quick actions · Left: apps · Right: settings'",
         "size": 26,
         "interval": 0,
         "on-click": "rofi -show drun",
         "on-click-right": "ghost-control",
         "tooltip": true
-    },
-    "group/tools": {
-        "orientation": "inherit",
-        "drawer": {
-            "transition-duration": 180,
-            "transition-left-to-right": true,
-            "click-to-reveal": true,
-            "children-class": "veil-tool"
-        },
-        "modules": [
-            "custom/tools",
-            "custom/wallpaper",
-            "custom/clipboard",
-            "custom/capture",
-            "disk",
-            "power-profiles-daemon",
-            "idle_inhibitor"
-        ]
-    },
-    "custom/tools": {
-        "format": "󰇙",
-        "tooltip": true,
-        "tooltip-format": "Quick tools · Click to expand"
     },
     "custom/wallpaper": {
         "format": "󰸉",
@@ -251,5 +240,61 @@
         "on-click": "dunstctl history-pop",
         "on-click-right": "dunstctl set-paused toggle",
         "exec-on-event": true
+    },
+    "group/presence": {
+        "orientation": "inherit",
+        "drawer": {
+            "transition-duration": 240,
+            "reveal-delay": 180,
+            "transition-left-to-right": true,
+            "click-to-reveal": false,
+            "children-class": "spectral-child",
+            "start-expanded": false
+        },
+        "modules": [
+            "image#ghost",
+            "custom/terminal",
+            "custom/files",
+            "custom/browser",
+            "custom/wallpaper",
+            "custom/clipboard",
+            "custom/capture"
+        ]
+    },
+    "group/heartbeat": {
+        "orientation": "inherit",
+        "drawer": {
+            "transition-duration": 240,
+            "reveal-delay": 180,
+            "transition-left-to-right": false,
+            "click-to-reveal": false,
+            "children-class": "spectral-child",
+            "start-expanded": false
+        },
+        "modules": [
+            "cpu",
+            "memory",
+            "disk",
+            "power-profiles-daemon",
+            "idle_inhibitor"
+        ]
+    },
+    "custom/terminal": {
+        "format": "󰆍",
+        "tooltip": true,
+        "tooltip-format": "Terminal",
+        "on-click": "kitty --single-instance --instance-group ghostos"
+    },
+    "custom/files": {
+        "format": "󰉋",
+        "tooltip": true,
+        "tooltip-format": "Files",
+        "on-click": "dolphin"
+    },
+    "custom/browser": {
+        "format": "󰈹",
+        "tooltip": true,
+        "tooltip-format": "Browser",
+        "on-click": "firefox"
     }
 }

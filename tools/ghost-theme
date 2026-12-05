@@ -241,8 +241,9 @@ cat > "$CONFIG/waybar/ghost-theme.css" <<CSS
     background: $ACCENT;
     color: $SELECT;
 }
-#custom-seal, #custom-tools, #mpris.playing { color: $ACCENT; }
+#custom-seal, #mpris.playing { color: $ACCENT; }
 #battery.critical { color: #ff889d; }
+#heartbeat.expanded #cpu { color: $ACCENT; }
 tooltip { border-color: $ACCENT; }
 CSS
 
