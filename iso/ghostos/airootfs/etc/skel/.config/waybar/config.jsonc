@@ -25,6 +25,7 @@
         "pulseaudio",
         "battery",
         "custom/notifications",
+        "custom/sleep",
         "custom/seal"
     ],
     "clock": {
@@ -325,5 +326,11 @@
         "tooltip": true,
         "tooltip-format": "GhostShield security review",
         "on-click": "ghost-shield"
+    },
+    "custom/sleep": {
+        "format": "󰒲",
+        "tooltip": true,
+        "tooltip-format": "Sleep · Suspend laptop",
+        "on-click": "systemctl suspend"
     }
 }

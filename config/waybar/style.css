@@ -62,7 +62,7 @@ window#waybar { color: #d6d6e0; }
 #workspaces button.urgent { color: #ff879f; }
 #workspaces button:hover { background: transparent; color: #ffffff; }
 #tray { padding: 0 5px; }
-#cpu, #memory, #network, #bluetooth, #pulseaudio, #battery, #custom-seal,
+#cpu, #memory, #network, #bluetooth, #pulseaudio, #battery, #custom-sleep, #custom-seal,
 #custom-terminal, #custom-files, #custom-browser, #custom-windows,
 #custom-shield, #wireplumber.mic, #custom-wallpaper, #custom-clipboard,
 #custom-capture, #disk, #power-profiles-daemon, #idle_inhibitor, #mpris,
@@ -77,7 +77,7 @@ window#waybar { color: #d6d6e0; }
     text-shadow: 0 1px 2px #000000, 0 0 5px rgba(0,0,0,0.9);
 }
 #cpu:hover, #memory:hover, #network:hover, #bluetooth:hover,
-#pulseaudio:hover, #battery:hover, #custom-seal:hover, #custom-terminal:hover,
+#pulseaudio:hover, #battery:hover, #custom-sleep:hover, #custom-seal:hover, #custom-terminal:hover,
 #custom-files:hover, #custom-browser:hover, #custom-windows:hover,
 #custom-shield:hover, #wireplumber.mic:hover, #custom-wallpaper:hover,
 #custom-clipboard:hover, #custom-capture:hover, #disk:hover,
