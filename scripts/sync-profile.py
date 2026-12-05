@@ -28,7 +28,7 @@ TOOLS = (
     "ghost-backup", "ghost-doctor", "ghost-health", "ghost-install",
     "ghost-maintenance", "ghostos-diagnostics", "ghost-power", "ghost-recovery",
     "ghost-report", "ghost-shell", "ghost-theme", "ghost-update",
-    "ghost-vm-agent", "ghost-vm-check", "ghost-control", "ghost-wallpaper", "ghost-fetch", "ghost-render-wallpaper", "ghost-palette", "ghost-wallpaper-cache", "ghost-hardware", "ghost-eye", "ghost-shield", "ghost-command", "ghost-vault", "ghost-ritual", "ghost-trace",
+    "ghost-vm-agent", "ghost-vm-check", "ghost-control", "ghost-wallpaper", "ghost-fetch", "ghost-render-wallpaper", "ghost-palette", "ghost-wallpaper-cache", "ghost-hardware", "ghost-eye", "ghost-shield", "ghost-command", "ghost-vault", "ghost-ritual", "ghost-trace", "ghost-void",
 )
 FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
          for name in TOOLS] + [

@@ -25,7 +25,7 @@ assert "Hyprland.workspaces.values" in source and "card.modelData.activate()" in
 assert "Mpris.players.values" in source and "PwObjectTracker" in source
 assert 'running: shell.openPanel === "control"' in source
 assert "property bool keepAwake: false" in source
-assert "IdleInhibitor { window: stage; enabled: shell.keepAwake }" in source
+assert "IdleInhibitor { window: stage; enabled: shell.keepAwake && !shell.voidActive }" in source
 assert 'function refreshTheme()' in source and 'previewTimer.restart()' in source
 assert '"no active media player"' in source
 assert "VeilSlider" in source and (shell/"VeilSlider.qml").is_file()

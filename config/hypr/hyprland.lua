@@ -137,7 +137,7 @@ hl.bind("SUPER + T",
     hl.dsp.exec_cmd("ghost-theme menu"))
 
 hl.bind("SUPER + SHIFT + B",
-    hl.dsp.exec_cmd("ghost-shell fallback"))
+    hl.dsp.exec_cmd("ghost-void off; ghost-shell fallback"))
 
 
 -- BEGIN GHOSTTHEME 2
@@ -170,13 +170,13 @@ hl.bind("SUPER + SHIFT + R",
     hl.dsp.exec_cmd("hyprctl reload"))
 
 hl.bind("SUPER + ALT + F",
-    hl.dsp.exec_cmd("ghost-shell fallback"))
+    hl.dsp.exec_cmd("ghost-void off; ghost-shell fallback"))
 
 hl.bind("SUPER + ALT + S",
-    hl.dsp.exec_cmd("ghost-shell safe"))
+    hl.dsp.exec_cmd("ghost-void off; ghost-shell safe"))
 
 hl.bind("SUPER + ALT + N",
-    hl.dsp.exec_cmd("ghost-shell normal"))
+    hl.dsp.exec_cmd("ghost-void off; ghost-shell normal"))
 
 hl.bind("SUPER + ALT + L",
     hl.dsp.exec_cmd("kitty ghost-shell logs"))
@@ -223,7 +223,7 @@ hl.bind("CTRL + ALT + H",
     hl.dsp.exec_cmd("kitty ghost-health"))
 
 hl.bind("CTRL + ALT + W",
-    hl.dsp.exec_cmd("ghost-shell fallback"))
+    hl.dsp.exec_cmd("ghost-void off; ghost-shell fallback"))
 
 -- END GHOST VM INTEGRATION
 
@@ -234,9 +234,10 @@ bindcmd("CTRL + ALT + S", "ghost-shield")
 bindcmd("CTRL + ALT + V", "ghost-vault")
 bindcmd("CTRL + ALT + G", "ghost-ritual")
 bindcmd("CTRL + ALT + J", "ghost-trace")
+bindcmd("CTRL + ALT + Z", "ghost-void toggle")
 bindcmd("CTRL + ALT + B", "blueman-manager")
 bindcmd("CTRL + ALT + P", "pavucontrol")
-bindcmd("CTRL + ALT + C", "ghost-shell menu")
+bindcmd("CTRL + ALT + C", "ghost-void off; ghost-shell menu")
 bindcmd("SUPER + ALT + C", "ghost-control")
 
 bindcmd("ALT + SHIFT + W", "ghost-wallpaper random")

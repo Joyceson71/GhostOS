@@ -19,6 +19,8 @@ ShellRoot {
     property bool dnd: false
     property bool brightnessDragging: false
     property bool tallSurface: false
+    property bool voidActive: false
+    property bool voidExplicit: false
     property int trayMenus: 0
     property color accent: "#bda0ff"
     readonly property color bg: "#100c19"
@@ -58,7 +60,7 @@ ShellRoot {
         Quickshell.execDetached(args)
     }
     function enter(name) {
-        if (previewPinned) return
+        if (previewPinned || voidActive) return
         hoverPanel = name
         leaveTimer.stop()
         revealTimer.restart()
@@ -78,6 +80,7 @@ ShellRoot {
         leaveTimer.stop()
     }
     function toggle(name) {
+        if (voidActive) return
         if (openPanel === name) closePanels()
         else {
             revealTimer.stop()
@@ -105,7 +108,15 @@ ShellRoot {
     Timer { id: revealTimer; interval: 160; onTriggered: if(shell.hoverPanel !== "") shell.openPanel = shell.hoverPanel }
     Timer { id: leaveTimer; interval: 280; onTriggered: if(shell.hoverPanel === "" && shell.trayMenus === 0) shell.openPanel = "" }
     Timer { id: previewTimer; interval: 20000; onTriggered: shell.closePanels() }
-    IdleInhibitor { window: stage; enabled: shell.keepAwake }
+    IdleInhibitor { window: stage; enabled: shell.keepAwake && !shell.voidActive }
+    onVoidActiveChanged: if (voidActive) closePanels()
+    Process {
+        command: ["ghost-void","state"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: if (!shell.voidExplicit) shell.voidActive = text.trim() === "on"
+        }
+    }
     Process {
         id: dndReader
         command: ["dunstctl","is-paused"]
@@ -175,8 +186,17 @@ ShellRoot {
     }
     IpcHandler {
         target: "presence"
-        function status(): string { return "GhostPresence: " + (shell.openPanel || "idle") }
+        function status(): string { return "GhostPresence: " + (shell.voidActive ? "void" : (shell.openPanel || "idle")) }
+        function voidState(): string { return shell.voidActive ? "on" : "off" }
+        function setVoid(mode: string): string {
+            if (mode !== "on" && mode !== "off") return "invalid"
+            shell.voidExplicit = true
+            shell.voidActive = mode === "on"
+            if (shell.voidActive) shell.closePanels()
+            return "ok"
+        }
         function preview(panel: string): string {
+            if (shell.voidActive) return "focus mode active"
             if (["launcher","workspaces","control","media"].indexOf(panel) < 0) return "invalid panel"
             if (panel === "media" && !shell.player) return "no active media player"
             shell.previewPinned = true
@@ -247,7 +267,8 @@ ShellRoot {
         screen: Quickshell.screens[0] || null
         anchors { top: true; left: true; right: true }
         implicitHeight: shell.tallSurface ? 386 : 60
-        exclusiveZone: 60
+        visible: !shell.voidActive
+        exclusiveZone: shell.voidActive ? 0 : 60
         color: "transparent"
         focusable: false
         // All transparent space passes pointer events through to normal apps.
@@ -423,8 +444,12 @@ ShellRoot {
                 active: shell.openPanel === "control"
                 visible: active && controls.width > 270
                 sourceComponent: Column {
-                    spacing: 10
-                Text { text: Qt.formatDateTime(clock.date,"ddd, dd MMM"); color: shell.muted; font.pixelSize: 12 }
+                    spacing: 7
+                RowLayout {
+                    width: parent.width
+                    Text { text: Qt.formatDateTime(clock.date,"ddd, dd MMM"); color: shell.muted; font.pixelSize: 12; Layout.fillWidth: true }
+                    Action { width: 28; height: 28; radius: 8; icon: "󰌿"; tip: "GhostVoid focus mode · Ctrl+Alt+Z to exit"; cmd: ["ghost-void","on"] }
+                }
                 Row {
                     spacing: 7
                     Meter { title: "CPU"; amount: shell.cpuLoad }
@@ -512,7 +537,7 @@ ShellRoot {
     PanelWindow {
         id: media
         screen: Quickshell.screens[0] || null
-        visible: !!shell.player
+        visible: !shell.voidActive && !!shell.player
         anchors.bottom: true
         margins.bottom: 12
         implicitWidth: shell.openPanel === "media" ? 322 : 106
