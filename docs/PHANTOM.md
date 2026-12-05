@@ -21,3 +21,16 @@ authentication code is used. Test lock/unlock manually while at the machine.
 
 The desktop cursor has a separate theme; GRUB, Plymouth and SDDM retain their
 existing assets. Runtime wallpaper switching continues to use the spectral cycle.
+
+## Necropolis HUD
+
+Waybar uses a dark plum/black metallic gradient, cut-corner panels, a skull
+launcher, Roman-numeral workspaces, a serif clock and blood-violet detail
+lines. The lock seal opens Hyprlock (right click opens the power menu).
+The layout retains the native tray, CPU, RAM, network, Bluetooth, audio
+and battery indicators. The bar uses native modules and only brief hover
+transitions; no polling scripts, animated textures or idle render loops
+were introduced. Wallpaper-derived colors remain available for the active
+workspace outline and tooltip border without replacing the gothic chrome.
+Rofi and notifications use sharper matching panels and retain the adaptive
+palette. All ten wallpapers and the existing keyboard shortcuts remain intact.

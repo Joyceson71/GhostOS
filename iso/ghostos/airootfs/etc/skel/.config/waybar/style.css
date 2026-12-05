@@ -1,137 +1,118 @@
+/* NECROPOLIS: static gothic metal, not another row of rounded pills.
+ * Only interaction transitions animate; no idle animation or blur. */
 * {
     font-family: "JetBrainsMono Nerd Font", monospace;
-    font-size: 12px;
-    font-weight: 500;
+    font-size: 11px;
+    font-weight: 600;
     border: none;
     min-height: 0;
 }
-
 window#waybar {
     background: transparent;
-    color: #f4f4f5;
+    color: #e9dce9;
 }
-
-.modules-left,
-.modules-center,
-.modules-right {
-    background: #111113;
-    border: 1px solid #27272a;
-    border-radius: 9px;
-    padding: 3px 8px;
-    box-shadow: 0 0 5px rgba(100, 70, 165, 0.35);
+.modules-left, .modules-center, .modules-right {
+    background-image: linear-gradient(180deg, #211321, #100a13 35%, #08060b);
+    border: 1px solid #4d314e;
+    border-top: 2px solid #92678e;
+    border-bottom: 2px solid #85384c;
+    border-radius: 2px 12px 2px 12px;
+    padding: 2px 5px;
+    box-shadow: inset 0 0 6px #030205;
 }
-
 #custom-ghost {
-    color: #a78bfa;
+    font-family: "DejaVu Serif", "JetBrainsMono Nerd Font";
+    font-size: 12px;
     font-weight: bold;
-    padding: 0 14px;
-    text-shadow: 0 0 5px #a78bfa;
-    transition: all 250ms ease;
+    color: #e9d9ed;
+    background-image: linear-gradient(135deg, #42192c, #1d0e1c 55%, #100911);
+    border-right: 1px solid #835269;
+    border-left: 3px solid #c16b7e;
+    border-radius: 0 8px 0 8px;
+    padding: 0 12px;
+    letter-spacing: 1px;
+    text-shadow: 0 0 4px #a75878;
+    transition: background-color 180ms ease;
 }
-
 #custom-ghost:hover {
-    text-shadow: 0 0 9px #d8b4fe;
+    background-image: linear-gradient(135deg, #68304a, #281229);
+    color: #fff0fa;
 }
-
+#workspaces { margin-left: 5px; }
 #workspaces button {
-    color: #71717a;
-    padding: 0 9px;
-    margin: 2px;
-    border-radius: 6px;
-    transition: all 220ms ease;
+    padding: 0 7px;
+    margin: 2px 1px;
+    border: 1px solid transparent;
+    border-radius: 0 5px 0 5px;
+    font-family: "DejaVu Serif", serif;
+    font-size: 12px;
+    color: #aa95af;
+    background: transparent;
+    transition: all 180ms ease;
 }
-
 #workspaces button.active {
-    color: #09090b;
-    background: #a78bfa;
+    border: 1px solid #bb8ebd;
+    border-bottom: 2px solid #a94561;
+    background-image: linear-gradient(180deg, #42283f, #211121);
+    color: #f4e3f7;
+    box-shadow: inset 0 0 5px #744661;
 }
-
+#workspaces button.urgent {
+    border-color: #eb7b8f;
+    color: #ffb1bd;
+}
 #workspaces button:hover {
-    background: #27272a;
-    color: #f4f4f5;
+    background: #332134;
+    color: #fff0fa;
 }
-
 #clock {
-    color: #a78bfa;
-    padding: 0 15px;
+    font-family: "DejaVu Serif", serif;
+    font-size: 15px;
+    font-weight: bold;
+    padding: 0 18px;
+    letter-spacing: 2px;
+    color: #eed8f2;
+    text-shadow: 0 0 4px #98658e;
 }
-
-#cpu,
-#memory,
-#network,
-#bluetooth,
-#pulseaudio,
-#battery {
-    padding: 0 10px;
+#cpu, #memory, #network, #bluetooth, #pulseaudio, #battery {
+    padding: 0 7px;
+    border-left: 1px solid #392537;
+    color: #e0cfe5;
 }
-
-#cpu {
-    color: #60a5fa;
+#network.disconnected, #pulseaudio.muted, #bluetooth.disabled {
+    color: #a797b0;
 }
-
-#memory {
-    color: #c084fc;
+#battery.warning { color: #f0bf84; }
+#battery.critical { color: #ff92a2; background: #32111d; }
+#battery.charging, #battery.plugged { color: #c9e1b5; }
+#tray { padding: 0 4px; }
+#custom-seal {
+    font-size: 15px;
+    padding: 0 9px;
+    color: #e5c4e9;
+    border-left: 1px solid #73475f;
+    background-image: linear-gradient(135deg, #29152b, #110b17);
+    border-radius: 0 8px 0 8px;
 }
-
-#network {
-    color: #22d3ee;
-}
-
-#battery {
-    color: #22c55e;
-}
-
-#battery.critical {
-    color: #ef4444;
-}
-
+#custom-seal:hover { background: #472443; }
 tooltip {
-    background: #18181b;
-    border: 1px solid #a78bfa;
-    border-radius: 10px;
+    background-color: #150c1b;
+    border: 1px solid #8b5f94;
+    border-radius: 3px;
+    color: #f2e5f5;
 }
 
 /* BEGIN GHOSTTHEME */
-window#waybar {
-    color: #F4EDFF;
-}
-
-.modules-left,
-.modules-center,
-.modules-right {
-    background: #0D0916;
-    border-color: #B79AF6;
-}
-
-#clock,
-#custom-ghost,
-#cpu,
-#memory,
-#network,
-#bluetooth,
-#pulseaudio,
-#battery {
-    color: #B79AF6;
-}
-
-#workspaces button {
-    color: #F4EDFF;
-}
-
+/* Preserve the gothic HUD even when wallpaper colors change. */
 #workspaces button.active {
-    background: #B79AF6;
-    color: #000000;
-    box-shadow: 0 0 5px #B79AF6;
-}
-
-#battery.critical { color: #F87171; }
-
-#workspaces button:hover { background: #1C142C; color: #F4EDFF; }
-
-tooltip {
-    background: #1C142C;
-    color: #F4EDFF;
     border-color: #B79AF6;
+    border-bottom-color: #a94561;
 }
+#clock, #custom-seal {
+    color: #eed8f2;
+}
+#workspaces button.urgent { color: #ffb1bd; }
+#battery.critical { color: #ff92a2; }
+tooltip { border-color: #B79AF6; }
 
 /* END GHOSTTHEME */

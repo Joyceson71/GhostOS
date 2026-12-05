@@ -1,41 +1,11 @@
-window#waybar {
-    color: #F4EDFF;
-}
-
-.modules-left,
-.modules-center,
-.modules-right {
-    background: #0D0916;
-    border-color: #B79AF6;
-}
-
-#clock,
-#custom-ghost,
-#cpu,
-#memory,
-#network,
-#bluetooth,
-#pulseaudio,
-#battery {
-    color: #B79AF6;
-}
-
-#workspaces button {
-    color: #F4EDFF;
-}
-
+/* Preserve the gothic HUD even when wallpaper colors change. */
 #workspaces button.active {
-    background: #B79AF6;
-    color: #000000;
-    box-shadow: 0 0 5px #B79AF6;
-}
-
-#battery.critical { color: #F87171; }
-
-#workspaces button:hover { background: #1C142C; color: #F4EDFF; }
-
-tooltip {
-    background: #1C142C;
-    color: #F4EDFF;
     border-color: #B79AF6;
+    border-bottom-color: #a94561;
 }
+#clock, #custom-seal {
+    color: #eed8f2;
+}
+#workspaces button.urgent { color: #ffb1bd; }
+#battery.critical { color: #ff92a2; }
+tooltip { border-color: #B79AF6; }

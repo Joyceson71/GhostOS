@@ -182,10 +182,10 @@ cat > "$CONFIG/rofi/ghost-theme.rasi" <<ROFI
 window {
     location: center;
     anchor: center;
-    width: 620px;
-    border: 1px;
+    width: 680px;
+    border: 2px;
     border-color: $ACCENT;
-    border-radius: 14px;
+    border-radius: 3px;
     padding: 20px;
     background-color: $BG;
 }
@@ -197,13 +197,13 @@ mainbox {
 inputbar {
     background-color: $SURFACE;
     text-color: $FG;
-    border-radius: 10px;
+    border-radius: 3px;
     padding: 12px;
     spacing: 8px;
     children: [ prompt, entry ];
 }
 prompt { background-color: transparent; text-color: $ACCENT; }
-entry { background-color: transparent; text-color: $FG; placeholder: "Search the shadows..."; placeholder-color: $FG; }
+entry { background-color: transparent; text-color: $FG; placeholder: "Summon an application..."; placeholder-color: $FG; }
 listview {
     background-color: $BG;
     lines: 6;
@@ -212,7 +212,7 @@ listview {
     scrollbar: false;
     fixed-height: false;
 }
-element { padding: 12px; spacing: 12px; border-radius: 8px; background-color: $SURFACE; text-color: $FG; }
+element { padding: 12px; spacing: 12px; border-radius: 2px; background-color: $SURFACE; text-color: $FG; }
 element normal.normal, element alternate.normal, element normal.active, element alternate.active, element normal.urgent, element alternate.urgent {
     background-color: $SURFACE;
     text-color: $FG;
@@ -236,47 +236,17 @@ grep -Fxq '@import "ghost-theme.rasi"' \
 # WAYBAR
 
 cat > "$CONFIG/waybar/ghost-theme.css" <<CSS
-window#waybar {
-    color: $FG;
-}
-
-.modules-left,
-.modules-center,
-.modules-right {
-    background: $BG;
-    border-color: $ACCENT;
-}
-
-#clock,
-#custom-ghost,
-#cpu,
-#memory,
-#network,
-#bluetooth,
-#pulseaudio,
-#battery {
-    color: $ACCENT;
-}
-
-#workspaces button {
-    color: $FG;
-}
-
+/* Preserve the gothic HUD even when wallpaper colors change. */
 #workspaces button.active {
-    background: $ACCENT;
-    color: $SELECT;
-    box-shadow: 0 0 5px $ACCENT;
-}
-
-#battery.critical { color: $RED; }
-
-#workspaces button:hover { background: $SURFACE; color: $FG; }
-
-tooltip {
-    background: $SURFACE;
-    color: $FG;
     border-color: $ACCENT;
+    border-bottom-color: #a94561;
 }
+#clock, #custom-seal {
+    color: #eed8f2;
+}
+#workspaces button.urgent { color: #ffb1bd; }
+#battery.critical { color: #ff92a2; }
+tooltip { border-color: $ACCENT; }
 CSS
 
 # GTK CSS imports must precede style rules.
@@ -332,7 +302,7 @@ cat > "$CONFIG/dunst/dunstrc" <<DUNST
     offset = (16, 60)
     padding = 14
     horizontal_padding = 16
-    corner_radius = 10
+    corner_radius = 3
     frame_width = 2
     frame_color = "$ACCENT"
     font = JetBrainsMono Nerd Font 11

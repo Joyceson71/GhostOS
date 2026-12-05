@@ -29,7 +29,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert json.loads((config/"ghostos/wallpaper-palette.json").read_text())==palette
         assert (config/"ghostos/active-theme").read_text().strip()=="obsidian"
         assert palette["accent"] in (config/"kitty/ghost-theme.conf").read_text()
-        assert palette["background"] in (config/"waybar/style.css").read_text()
+        bar=(config/"waybar/style.css").read_text()
+        assert palette["accent"] in bar
+        assert "NECROPOLIS" in bar and "#08060b" in bar
+        assert "border-radius: 2px 12px 2px 12px" in bar
         assert palette["accent"] in (config/"rofi/ghost-theme.rasi").read_text()
         assert palette["accent"] in (config/"dunst/dunstrc").read_text()
         assert palette["accent"][1:] in (config/"hypr/modules/theme.lua").read_text()

@@ -9,6 +9,14 @@ import tempfile
 root=Path(__file__).resolve().parents[1]
 themes=json.loads((root/"config/ghostos/themes.json").read_text())
 assert len(themes)==16 and "obsidian" in themes
+bar=json.loads((root/"config/waybar/config.jsonc").read_text())
+assert bar["height"]==40
+assert bar["custom/ghost"]["format"]=="☠  GHOSTOS"
+assert bar["hyprland/workspaces"]["format-icons"]["10"]=="X"
+assert bar["custom/seal"]["on-click"]=="hyprlock"
+assert bar["custom/seal"]["on-click-right"]=="ghost-power"
+assert all(module in bar["modules-right"] for module in ("tray","cpu","memory","network","bluetooth","pulseaudio","battery","custom/seal"))
+
 assert (root/"config/ghostos/active-theme").read_text().strip()=="obsidian"
 def luminance(color):
     c=[int(color[i:i+2],16)/255 for i in (1,3,5)]
