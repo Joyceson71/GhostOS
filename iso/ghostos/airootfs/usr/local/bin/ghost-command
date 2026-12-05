@@ -23,6 +23,7 @@ ACTIONS = (
     ("tool","GhostEye","Network monitor traffic connections",("ghost-eye",)),
     ("tool","GhostShield","Security audit firewall listening sockets",("ghost-shield",)),
     ("tool","GhostVault","Encrypted files password protection",("ghost-vault",)),
+    ("tool","GhostRitual","Application profiles development security workspace",("ghost-ritual",)),
     ("setting","GhostControl","Desktop settings themes performance",("ghost-control",)),
     ("setting","Network settings","Wi-Fi Ethernet VPN",("nm-connection-editor",)),
     ("setting","Bluetooth settings","Pair devices",("blueman-manager",)),

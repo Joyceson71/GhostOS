@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""GhostRitual: explicit, editable application groups, no session daemon."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+import unicodedata
+
+# Fixed local launch actions. Profiles store IDs, never executable strings.
+CATALOG={
+    "terminal":("Terminal",("kitty",),("kitty",),""),
+    "editor":("Vim editor",("kitty","--class","ghostritual-editor","vim"),("ghostritual-editor",),""),
+    "files":("File manager",("dolphin",),("dolphin","org.kde.dolphin"),""),
+    "browser":("Firefox",("firefox",),("firefox","org.mozilla.firefox"),""),
+    "monitor":("System monitor",("kitty","--class","ghostritual-monitor","btop"),("ghostritual-monitor",),""),
+    "eye":("GhostEye",("ghost-eye",),("org.ghostos.ghosteye",),"GhostEye"),
+    "shield":("GhostShield",("ghost-shield",),("org.ghostos.ghostshield",),"GhostShield"),
+    "vault":("GhostVault",("ghost-vault",),("org.ghostos.ghostvault",),"GhostVault"),
+    "code":("Visual Studio Code",("code",),("code","visual-studio-code"),""),
+    "codium":("VSCodium",("codium",),("codium","vscodium"),""),
+}
+DEFAULTS={"Development":["terminal","editor","files","browser"],
+          "Security lab":["terminal","eye","shield"],
+          "Productivity":["files","browser"],
+          "Diagnostics":["monitor","eye","shield"]}
+class RitualError(Exception):pass
+
+def profile_path():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos/rituals.json"
+
+def validate(profiles):
+    if not isinstance(profiles,dict) or len(profiles)>32:raise RitualError("Invalid profile collection (maximum 32).")
+    for name,items in profiles.items():
+        if not isinstance(name,str) or not name.strip() or name!=name.strip() or len(name)>60 or any(unicodedata.category(ch).startswith("C") for ch in name):
+            raise RitualError("Profile names must be 1–60 printable characters.")
+        if not isinstance(items,list) or not items or len(items)>len(CATALOG) or any(not isinstance(x,str) or x not in CATALOG for x in items) or len(set(items))!=len(items):
+            raise RitualError("Choose distinct supported applications.")
+    return profiles
+
+def load(path):
+    if not path.exists() and not path.is_symlink():return {k:list(v) for k,v in DEFAULTS.items()}
+    if path.is_symlink() or not path.is_file() or path.stat().st_size>65536:raise RitualError("Profile file is invalid.")
+    try:return validate(json.loads(path.read_text()))
+    except (OSError,ValueError) as exc:raise RitualError("Cannot read profiles; original file preserved.") from exc
+
+def save(path,profiles,expected):
+    validate(profiles)
+    if load(path)!=expected:raise RitualError("Profiles changed on disk. Reopen GhostRitual before saving.")
+    path.parent.mkdir(parents=True,exist_ok=True)
+    fd,temp=tempfile.mkstemp(prefix=".rituals-",dir=path.parent)
+    try:
+        with os.fdopen(fd,"w") as f:
+            json.dump(profiles,f,ensure_ascii=False,indent=2);f.write("\n");f.flush();os.fsync(f.fileno())
+        os.replace(temp,path)
+    finally:
+        if os.path.exists(temp):os.unlink(temp)
+
+def available(key):
+    cmd=CATALOG[key][1]
+    return bool(shutil.which(cmd[0])) and (key not in ("editor","monitor") or bool(shutil.which(cmd[-1])))
+
+def clients():
+    try:
+        rows=json.loads(subprocess.check_output(["hyprctl","-j","clients"],text=True,timeout=2,stderr=subprocess.DEVNULL))
+        if not isinstance(rows,list) or not all(isinstance(x,dict) for x in rows):raise ValueError()
+        return rows
+    except (OSError,ValueError,subprocess.SubprocessError) as exc:
+        raise RitualError("Cannot inspect open windows; no applications launched.") from exc
+
+def already_open(key,rows):
+    _,_,classes,title=CATALOG[key]
+    for row in rows:
+        if not row.get("mapped"):continue
+        names={str(row.get(field,"")).casefold() for field in ("class","initialClass")}
+        if names.intersection(classes) or (title and row.get("title")==title):return True
+    return False
+
+def plan(items,rows,pending,now=None):
+    now=time.monotonic() if now is None else now
+    validate({"Selection":items})
+    result=[]
+    for key in items:
+        status="Missing" if not available(key) else "Already open" if already_open(key,rows) else "Recently launched" if now-pending.get(key,-1e9)<20 else "Ready"
+        result.append((key,status))
+    return result
+
+def launch(items,pending):
+    rows=clients()
+    result=[]
+    for key,status in plan(items,rows,pending):
+        if status=="Ready":
+            try:
+                subprocess.Popen(list(CATALOG[key][1]),start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                pending[key]=time.monotonic();status="Launch requested"
+            except OSError:status="Launch failed"
+        result.append((key,status))
+    return result
+
+def gui():
+    import gi
+    gi.require_version("Gtk","3.0")
+    gi.require_version("Gdk","3.0")
+    from gi.repository import Gtk,Gdk
+    class Ritual(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.ghostos.GhostRitual")
+            self.win=None;self.path=profile_path();self.pending={}
+        def label(self,text,style=""):
+            l=Gtk.Label(label=text,xalign=0);l.set_line_wrap(True)
+            if style:l.get_style_context().add_class(style)
+            return l
+        def do_activate(self):
+            if self.win:self.win.present();return
+            css=Gtk.CssProvider()
+            css.load_from_data(b"""
+            window,dialog {background:#100c18;color:#eee6fa;}
+            label {color:#eee6fa;}
+            .hero {font-size:24px;font-weight:bold;color:#c6aaff;}
+            .muted {font-size:12px;color:#b0a2c1;}
+            button,entry,combobox button {background:#211a30;color:#eee6fa;border-color:#51416b;border-radius:8px;}
+            treeview.view {background:#16111f;color:#eee6fa;}
+            treeview.view:selected {background:#5a437a;color:white;}
+            """)
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostRitual");self.win.set_default_size(780,500)
+            self.win.connect("destroy",lambda *_:setattr(self,"win",None))
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);box.set_border_width(14);self.win.add(box)
+            header=Gtk.Box(spacing=8);box.pack_start(header,False,False,0)
+            header.pack_start(self.label("GhostRitual","hero"),True,True,0)
+            self.start=Gtk.Button(label="Launch profile");self.start.connect("clicked",self.run_profile);header.pack_end(self.start,False,False,0)
+            box.pack_start(self.label("Application groups · existing windows left untouched · no background service","muted"),False,False,0)
+            row=Gtk.Box(spacing=6);box.pack_start(row,False,False,0)
+            self.combo=Gtk.ComboBoxText();self.combo.connect("changed",lambda *_:self.preview());row.pack_start(self.combo,True,True,0)
+            self.edit=Gtk.Button(label="Edit");self.edit.connect("clicked",lambda *_:self.editor(False));row.pack_start(self.edit,False,False,0)
+            self.new=Gtk.Button(label="New");self.new.connect("clicked",lambda *_:self.editor(True));row.pack_start(self.new,False,False,0)
+            self.remove=Gtk.Button(label="Remove");self.remove.connect("clicked",self.delete);row.pack_start(self.remove,False,False,0)
+            self.model=Gtk.ListStore(str,str)
+            view=Gtk.TreeView(model=self.model)
+            for i,(title,width) in enumerate((("Application",200),("Launch state",160))):
+                col=Gtk.TreeViewColumn(title,Gtk.CellRendererText(),text=i);col.set_min_width(width);col.set_expand(i==0);view.append_column(col)
+            scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.AUTOMATIC,Gtk.PolicyType.AUTOMATIC);scroll.add(view);box.pack_start(scroll,True,True,0)
+            self.status=self.label("Choose a profile.","muted");box.pack_end(self.status,False,False,0)
+            self.profiles={}
+            self.win.show_all()
+            try:self.profiles=load(self.path);self.refresh()
+            except (OSError,RitualError) as exc:
+                self.status.set_text(str(exc))
+                for button in (self.new,self.start,self.edit,self.remove):button.set_sensitive(False)
+        def selected(self):return self.combo.get_active_text()
+        def refresh(self,select=None):
+            self.combo.remove_all()
+            for name in self.profiles:self.combo.append_text(name)
+            names=list(self.profiles)
+            self.combo.set_active(names.index(select) if select in names else 0 if names else -1)
+            self.preview()
+        def preview(self):
+            name=self.selected()
+            self.model.clear()
+            for button in (self.start,self.edit,self.remove):button.set_sensitive(name in self.profiles)
+            if name not in self.profiles:self.status.set_text("Create a profile to begin.");return
+            try:rows=plan(self.profiles[name],clients(),self.pending)
+            except RitualError as exc:self.status.set_text(str(exc));return
+            for key,status in rows:self.model.append([CATALOG[key][0],status])
+            self.status.set_text("Ready: "+str(sum(s=="Ready" for _,s in rows))+" · Review before launching.")
+        def editor(self,new):
+            old=None if new else self.selected()
+            d=Gtk.Dialog(title="New profile" if new else "Edit profile",transient_for=self.win,modal=True)
+            d.add_button("Cancel",Gtk.ResponseType.CANCEL);d.add_button("Save",Gtk.ResponseType.OK)
+            box=d.get_content_area();box.set_border_width(12);box.set_spacing(6)
+            name=Gtk.Entry();name.set_placeholder_text("Profile name");name.set_text(old or "");box.pack_start(name,False,False,0)
+            checks={}
+            for key,(label,*_) in CATALOG.items():
+                check=Gtk.CheckButton(label=label+(" (not installed)" if not available(key) else ""))
+                check.set_active(key in self.profiles.get(old,[]));box.pack_start(check,False,False,0);checks[key]=check
+            note=self.label("Select applications. Missing apps are skipped.","muted");box.pack_start(note,False,False,0)
+            d.show_all()
+            while d.run()==Gtk.ResponseType.OK:
+                n=name.get_text().strip();items=[k for k,c in checks.items() if c.get_active()]
+                updated=dict(self.profiles)
+                try:
+                    if n!=old and n in updated:raise RitualError("That profile name already exists.")
+                    if old is not None:updated.pop(old)
+                    updated[n]=items
+                    save(self.path,updated,self.profiles);self.profiles=updated;self.refresh(n);break
+                except (RitualError,OSError) as exc:note.set_text(str(exc))
+            d.destroy()
+        def confirm(self,message):
+            d=Gtk.MessageDialog(transient_for=self.win,modal=True,message_type=Gtk.MessageType.QUESTION,buttons=Gtk.ButtonsType.OK_CANCEL,text=message)
+            response=d.run();d.destroy();return response==Gtk.ResponseType.OK
+        def delete(self,*_):
+            name=self.selected()
+            if name not in self.profiles or not self.confirm("Remove this profile? No applications or files will be deleted."):return
+            updated=dict(self.profiles);updated.pop(name)
+            try:save(self.path,updated,self.profiles);self.profiles=updated;self.refresh()
+            except (OSError,RitualError) as exc:self.status.set_text(str(exc))
+        def run_profile(self,*_):
+            name=self.selected()
+            if name not in self.profiles:return
+            try:
+                planned=plan(self.profiles[name],clients(),self.pending)
+                ready=[k for k,s in planned if s=="Ready"]
+                if not ready:self.preview();return
+                if not self.confirm("Launch these applications?\n"+", ".join(CATALOG[k][0] for k in ready)+"\nExisting windows will not be moved or closed."):return
+                launched=dict(launch(ready,self.pending))
+                rows=[(k,launched.get(k,s)) for k,s in planned]
+                self.model.clear()
+                for key,status in rows:self.model.append([CATALOG[key][0],status])
+                self.status.set_text("Launch requests sent: "+str(sum(s=="Launch requested" for _,s in rows))+" · Window creation is not guaranteed.")
+            except RitualError as exc:self.status.set_text(str(exc))
+    return Ritual().run([])
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check",action="store_true",help="Show counts only; do not launch")
+    args=parser.parse_args()
+    if args.check:
+        profiles=load(profile_path())
+        print(json.dumps({"profiles":len(profiles),"available_actions":sum(available(k) for k in CATALOG),"compositor":bool(isinstance(clients(),list))}))
+        return 0
+    return gui()
+if __name__=="__main__":raise SystemExit(main())

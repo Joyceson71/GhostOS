@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GhostRitual
+Comment=Launch editable application profiles
+Exec=ghost-ritual
+Icon=ghostos
+Terminal=false
+Categories=Utility;
