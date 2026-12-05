@@ -3,245 +3,449 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
+import Quickshell.Wayland
+import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
+import Quickshell.Services.UPower
+import Quickshell.Services.SystemTray
 
 ShellRoot {
     id: shell
-
-    property bool centerOpen: false
-    property color background: "#0B1220"
-    property color surface: "#172638"
-    property color accent: "#66D9E8"
-    property color foreground: "#F1F5F9"
-
-    SystemClock {
-        id: clock
-        precision: SystemClock.Minutes
+    property string openPanel: ""
+    property string hoverPanel: ""
+    property bool previewPinned: false
+    property bool keepAwake: false
+    property bool dnd: false
+    property int trayMenus: 0
+    property color accent: "#bda0ff"
+    readonly property color bg: "#100c19"
+    readonly property color surface: "#211a30"
+    readonly property color ink: "#eee6fa"
+    readonly property color muted: "#a99bb9"
+    property var sink: Pipewire.defaultAudioSink
+    property var player: {
+        let players = Mpris.players.values.filter(p => p.canControl && (p.trackTitle || p.isPlaying))
+        return players.find(p => p.isPlaying) || players[0] || null
     }
+    property int cpuLoad: -1
+    property int ramLoad: -1
+    property int diskLoad: -1
+    property int brightness: -1
+    property real priorTotal: -1
+    property real priorIdle: -1
+    property var trace: []
+    property var spaces: Hyprland.workspaces.values.filter(w => w.id > 0).sort((a,b) => a.id-b.id)
+    readonly property string actionsScript: Quickshell.shellDir + "/../../ghostos/desktop-actions.sh"
+    property var actions: [
+        {icon:"󰆍", tip:"Terminal", cmd:["kitty"]},
+        {icon:"󰉋", tip:"Files", cmd:["dolphin"]},
+        {icon:"󰈹", tip:"Browser", cmd:["firefox"]},
+        {icon:"󰀻", tip:"Applications", cmd:["env","LC_ALL=C.UTF-8","rofi","-show","drun"]},
+        {icon:"󰸉", tip:"Wallpaper library", cmd:["ghost-wallpaper","menu"]},
+        {icon:"󰒓", tip:"Settings", cmd:["ghost-control"]},
+        {icon:"󰄀", tip:"Area screenshot", cmd:["bash","-c","region=$(slurp) && grim -g \"$region\" - | wl-copy"]},
+        {icon:"󰅌", tip:"Clipboard history", cmd:["bash",shell.actionsScript,"clipboard"]},
+        {icon:"󰖲", tip:"Find an open window", cmd:["bash",shell.actionsScript,"windows"]},
+        {icon:"󰄁", tip:"Save area screenshot", cmd:["bash",shell.actionsScript,"capture-save"]}
+    ]
 
     function launch(args) {
+        closePanels()
         Quickshell.execDetached(args)
     }
-
+    function enter(name) {
+        if (previewPinned) return
+        hoverPanel = name
+        leaveTimer.stop()
+        revealTimer.restart()
+    }
+    function leave(name) {
+        if (previewPinned) return
+        if (hoverPanel === name) hoverPanel = ""
+        revealTimer.stop()
+        leaveTimer.restart()
+    }
+    function closePanels() {
+        previewPinned = false
+        previewTimer.stop()
+        openPanel = ""
+        hoverPanel = ""
+        revealTimer.stop()
+        leaveTimer.stop()
+    }
+    function toggle(name) {
+        if (openPanel === name) closePanels()
+        else {
+            revealTimer.stop()
+            leaveTimer.stop()
+            openPanel = name
+            previewPinned = false
+        }
+    }
+    function pct(n) { return n < 0 ? "–" : Math.round(n) + "%" }
+    function recordWorkspace() {
+        let w = Hyprland.focusedWorkspace
+        if (w && w.id > 0)
+            trace = [w.id].concat(trace.filter(n => n !== w.id)).slice(0, 5)
+    }
+    Component.onCompleted: recordWorkspace()
+    Connections {
+        target: Hyprland
+        function onFocusedWorkspaceChanged() { shell.recordWorkspace() }
+    }
+    PwObjectTracker { objects: shell.sink ? [shell.sink] : [] }
+    SystemClock { id: clock; precision: SystemClock.Minutes }
+    Timer { id: revealTimer; interval: 160; onTriggered: if(shell.hoverPanel !== "") shell.openPanel = shell.hoverPanel }
+    Timer { id: leaveTimer; interval: 280; onTriggered: if(shell.hoverPanel === "" && shell.trayMenus === 0) shell.openPanel = "" }
+    Timer { id: previewTimer; interval: 20000; onTriggered: shell.closePanels() }
+    IdleInhibitor { window: stage; enabled: shell.keepAwake }
     Process {
-        id: themeReader
-
-        command: [
-            "bash", "-c",
-            "d=${XDG_CONFIG_HOME:-$HOME/.config}/ghostos; " +
-            "t=$(cat \"$d/active-theme\" 2>/dev/null || echo obsidian); " +
-            "if [ -s \"$d/wallpaper-palette.json\" ]; then cat \"$d/wallpaper-palette.json\"; else jq -c --arg t \"$t\" '.[$t]' \"$d/themes.json\"; fi"
-        ]
-
+        id: dndReader
+        command: ["dunstctl","is-paused"]
+        stdout: StdioCollector { onStreamFinished: shell.dnd = text.trim() === "true" }
+    }
+    Process {
+        id: dndToggle
+        command: ["dunstctl","set-paused","toggle"]
+        onExited: if (!dndReader.running) dndReader.running = true
+    }
+    Process {
+        id: reader
+        command: ["python3", Quickshell.shellDir + "/telemetry.py"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    let t = JSON.parse(text)
-                    shell.background = t.background
-                    shell.surface = t.surface
-                    shell.accent = t.accent
-                    shell.foreground = t.foreground
-                } catch (e) {
-                    console.warn("GhostTheme:", e)
-                }
+                    const v = JSON.parse(text)
+                    const delta = v.cpuTotal-shell.priorTotal
+                    if (shell.priorTotal >= 0 && delta > 0)
+                        shell.cpuLoad = Math.max(0,Math.min(100,Math.round(100*(1-(v.cpuIdle-shell.priorIdle)/delta))))
+                    shell.priorTotal = v.cpuTotal
+                    shell.priorIdle = v.cpuIdle
+                    shell.ramLoad = v.ram
+                    shell.diskLoad = v.disk
+                    if (!brightnessSlider.pressed) shell.brightness = v.brightness
+                } catch(e) { console.warn("Presence telemetry:", e) }
             }
         }
     }
-
     Timer {
-        interval: 5000
-        running: true
-        repeat: true
+        interval: 2200; repeat: true; running: shell.openPanel === "control"
         triggeredOnStart: true
-        onTriggered: {
-            if (!themeReader.running)
-                themeReader.running = true
+        onTriggered: if (!reader.running) reader.running = true
+    }
+    onOpenPanelChanged: {
+        if (openPanel === "control") {
+            priorTotal = -1
+            cpuLoad = -1
+            if (!dndReader.running) dndReader.running = true
         }
     }
-
-    component GhostButton: Rectangle {
-        id: button
-
-        property string label: ""
-        signal clicked()
-
-        implicitWidth: 100
-        implicitHeight: 36
-        radius: 10
-
-        color: mouse.containsMouse
-            ? shell.accent : shell.surface
-
-        scale: mouse.pressed ? 0.93 : 1.0
-
-        Behavior on color {
-            ColorAnimation { duration: 180 }
-        }
-
-        Behavior on scale {
-            NumberAnimation {
-                duration: 150
-                easing.type: Easing.OutCubic
+    // Palette reads are on demand and at startup, never a permanent polling loop.
+    Process {
+        id: themeReader
+        running: true
+        command: ["bash","-c","d=${XDG_CONFIG_HOME:-$HOME/.config}/ghostos; if [ -s \"$d/wallpaper-palette.json\" ]; then cat \"$d/wallpaper-palette.json\"; else t=$(cat \"$d/active-theme\" 2>/dev/null || echo obsidian); jq -c --arg t \"$t\" '.[$t]' \"$d/themes.json\"; fi"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const p = JSON.parse(text)
+                    if (/^#[0-9A-Fa-f]{6}$/.test(p.accent)) shell.accent = p.accent
+                } catch(e) {}
             }
         }
-
-        Text {
-            anchors.centerIn: parent
-            text: button.label
-            color: mouse.containsMouse
-                ? shell.background : shell.foreground
-            font.pixelSize: 13
+    }
+    IpcHandler {
+        target: "presence"
+        function status(): string { return "GhostPresence: " + (shell.openPanel || "idle") }
+        function preview(panel: string): string {
+            if (["launcher","workspaces","control","media"].indexOf(panel) < 0) return "invalid panel"
+            if (panel === "media" && !shell.player) return "no active media player"
+            shell.previewPinned = true
+            previewTimer.restart()
+            shell.openPanel = panel
+            return panel
         }
+        function close() { shell.closePanels() }
+        function refreshTheme() { if (!themeReader.running) themeReader.running = true }
+    }
 
+    component Glyph: Text {
+        color: shell.ink
+        font.family: "JetBrainsMono Nerd Font"
+        font.pixelSize: 20
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+    }
+    component Action: Rectangle {
+        id: tile
+        property string icon: ""
+        property string tip: ""
+        property var cmd: []
+        signal triggered()
+        implicitWidth: 42; implicitHeight: 42
+        radius: 14
+        color: mouse.containsMouse ? "#413252" : shell.surface
+        border.width: 1
+        border.color: mouse.containsMouse ? shell.accent : "#372c48"
+        scale: mouse.pressed ? 0.94 : 1
+        Behavior on color { ColorAnimation { duration: 150 } }
+        Behavior on scale { NumberAnimation { duration: 100 } }
+        Glyph { anchors.centerIn: parent; text: tile.icon }
         MouseArea {
             id: mouse
-            anchors.fill: parent
-            hoverEnabled: true
-            onClicked: button.clicked()
+            anchors.fill: parent; hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                if (tile.cmd.length) shell.launch(tile.cmd)
+                else tile.triggered()
+            }
+        }
+        ToolTip.visible: mouse.containsMouse && tile.tip.length > 0
+        ToolTip.delay: 450
+        ToolTip.text: tile.tip
+    }
+    component Meter: Column {
+        property string title: ""
+        property int amount: -1
+        width: 86; spacing: 6
+        Text { text: parent.title; color: shell.muted; font.pixelSize: 11 }
+        Text { text: shell.pct(parent.amount); color: shell.ink; font.pixelSize: 19; font.bold: true }
+        Rectangle {
+            width: parent.width; height: 4; radius: 2; color: "#382c49"
+            Rectangle { width: parent.width*Math.max(0, Math.min(100, parent.parent.amount))/100; height: 4; radius: 2; color: shell.accent; Behavior on width { NumberAnimation { duration: 180 } } }
         }
     }
 
-    // GHOSTSHELL TOP BAR
-
     PanelWindow {
-        anchors {
-            top: true
-            left: true
-            right: true
-        }
-
-        margins {
-            top: 8
-            left: 12
-            right: 12
-        }
-
-        implicitHeight: 48
+        id: stage
+        screen: Quickshell.screens[0] || null
+        anchors { top: true; left: true; right: true }
+        implicitHeight: 386
+        exclusiveZone: 60
         color: "transparent"
+        focusable: false
+        // All transparent space passes pointer events through to normal apps.
+        mask: Region {
+            Region { item: launcher }
+            Region { item: workspace }
+            Region { item: controls }
+        }
 
         Rectangle {
-            anchors.fill: parent
-            radius: 14
-            color: shell.background
-            border.color: shell.accent
-
-            RowLayout {
+            id: launcher
+            x: 12; y: 8
+            width: shell.openPanel === "launcher" ? 280 : 46
+            height: shell.openPanel === "launcher" ? 270 : 46
+            radius: shell.openPanel === "launcher" ? 24 : 23
+            color: shell.bg; border.width: 1; border.color: "#51416b"
+            clip: true
+            Behavior on width { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            HoverHandler { onHoveredChanged: hovered ? shell.enter("launcher") : shell.leave("launcher") }
+            Item {
                 anchors.fill: parent
-                anchors.margins: 6
-                spacing: 10
-
-                GhostButton {
-                    label: "GHOSTOS"
-                    onClicked: shell.launch(
-                        ["rofi", "-show", "drun"]
-                    )
+                visible: shell.openPanel === "launcher"
+                opacity: launcher.width > 200 ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 160 } }
+                Rectangle {
+                    x: 49; y: 42; width: 182; height: 182; radius: 91
+                    color: "transparent"; border.color: "#4b3b60"; border.width: 1
+                    Rectangle { anchors.centerIn: parent; width: 116; height: 116; radius: 58; color: "transparent"; border.color: "#33283e" }
                 }
-
-                Item { Layout.fillWidth: true }
-
+                Repeater {
+                    model: shell.actions
+                    Action {
+                        required property var modelData
+                        required property int index
+                        width: 43; height: 43; radius: 22
+                        x: 140 + Math.cos((-90+index*(360/shell.actions.length))*Math.PI/180)*91-width/2
+                        y: 133 + Math.sin((-90+index*(360/shell.actions.length))*Math.PI/180)*91-height/2
+                        icon: modelData.icon; tip: modelData.tip; cmd: modelData.cmd
+                    }
+                }
                 Text {
-                    text: Qt.formatDateTime(
-                        clock.date,
-                        "ddd dd MMM | HH:mm"
-                    )
-                    color: shell.foreground
-                    font.pixelSize: 14
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 13
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    color: shell.muted; text: "󰌾"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14
+                    MouseArea { anchors.fill: parent; onClicked: shell.launch(["hyprlock"]) }
                 }
-
-                Item { Layout.fillWidth: true }
-
-                GhostButton {
-                    label: "Themes"
-                    onClicked: shell.launch(
-                        ["ghost-theme", "menu"]
-                    )
-                }
-
-                GhostButton {
-                    label: "Settings"
-                    onClicked: shell.launch(["ghost-control"])
-                }
-
-                GhostButton {
-                    label: "Power"
-                    onClicked: shell.launch(
-                        ["ghost-power"]
-                    )
+            }
+            Rectangle {
+                x: shell.openPanel === "launcher" ? 113 : 4
+                y: shell.openPanel === "launcher" ? 106 : 4
+                width: shell.openPanel === "launcher" ? 54 : 38
+                height: width; radius: width/2; color: "#1e152c"
+                border.color: shell.accent; border.width: 1
+                Behavior on x { NumberAnimation { duration: 190 } }
+                Behavior on y { NumberAnimation { duration: 190 } }
+                Image { anchors.centerIn: parent; width: parent.width-12; height: width; source: "ghost-logo.png"; fillMode: Image.PreserveAspectFit; smooth: true }
+                MouseArea {
+                    anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: mouse => shell.launch(mouse.button === Qt.RightButton ? ["ghost-control"] : ["env","LC_ALL=C.UTF-8","rofi","-show","drun"])
                 }
             }
         }
-    }
-
-    // GHOSTDOCK
-
-    PanelWindow {
-        anchors {
-            bottom: true
-        }
-
-        margins.bottom: 14
-        implicitWidth: 500
-        implicitHeight: 65
-        color: "transparent"
 
         Rectangle {
-            anchors.fill: parent
-            radius: 20
-            color: shell.background
-            border.color: shell.accent
-
+            id: workspace
+            x: (stage.width-width)/2; y: 8
+            width: shell.openPanel === "workspaces" ? Math.min(454,stage.width-30) : 176
+            height: shell.openPanel === "workspaces" ? 294 : 46
+            color: shell.bg; radius: shell.openPanel === "workspaces" ? 22 : 23
+            border.color: "#51416b"; border.width: 1; clip: true
+            Behavior on width { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            HoverHandler { onHoveredChanged: hovered ? shell.enter("workspaces") : shell.leave("workspaces") }
             Row {
-                anchors.centerIn: parent
-                spacing: 12
-
+                anchors.horizontalCenter: parent.horizontalCenter; y: 12; spacing: 7
+                Glyph { text: "󰕰"; font.pixelSize: 18; color: shell.accent }
+                Text { text: Hyprland.focusedWorkspace ? String(Hyprland.focusedWorkspace.id) : "–"; font.pixelSize: 17; font.bold: true; color: shell.ink }
+                Rectangle { width: 1; height: 19; color: "#51416b" }
                 Repeater {
-                    model: [
-                        { title: "Terminal", cmd: "kitty" },
-                        { title: "Browser", cmd: "firefox" },
-                        { title: "Files", cmd: "dolphin" },
-                        { title: "Apps", cmd: "rofi -show drun" },
-                        { title: "Theme", cmd: "ghost-theme menu" }
-                    ]
-
+                    model: shell.trace.slice(1,4)
                     Rectangle {
                         required property var modelData
-
-                        width: 85
-                        height: 44
-                        radius: 12
-
-                        color: hover.containsMouse
-                            ? shell.accent : shell.surface
-
-                        scale: hover.containsMouse ? 1.1 : 1.0
-
-                        Behavior on scale {
-                            NumberAnimation {
-                                duration: 180
-                                easing.type: Easing.OutCubic
+                        width: 18; height: 18; radius: 9; color: "#2b223b"
+                        Text { anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 10; color: shell.muted }
+                    }
+                }
+            }
+            Flickable {
+                x: 14; y: 50; width: parent.width-28; height: 228
+                visible: shell.openPanel === "workspaces" && workspace.width>270
+                clip: true; contentHeight: cards.implicitHeight; boundsBehavior: Flickable.StopAtBounds
+                Grid {
+                    id: cards
+                    columns: Math.max(1, Math.floor((workspace.width-28)/135)); spacing: 8
+                    Repeater {
+                        model: shell.spaces
+                        Rectangle {
+                            id: card
+                            required property var modelData
+                            width: (workspace.width-28-(cards.columns-1)*cards.spacing)/cards.columns
+                            height: 102; radius: 11; color: "#1b1428"; border.width: 1
+                            border.color: modelData.focused ? shell.accent : "#392e4b"
+                            Text { x: 9; y: 7; text: card.modelData.name; color: shell.ink; font.bold: true; font.pixelSize: 12 }
+                            Text { anchors.right: parent.right; anchors.rightMargin: 8; y: 7; text: card.modelData.toplevels.values.length; color: shell.muted; font.pixelSize: 11 }
+                            Rectangle {
+                                id: mini
+                                x: 8; y: 27; width: parent.width-16; height: 66; radius: 5; color: "#0c0912"; clip: true
+                                Repeater {
+                                    model: card.modelData.toplevels.values
+                                    Rectangle {
+                                        required property var modelData
+                                        readonly property var geom: modelData.lastIpcObject || ({})
+                                        readonly property var mon: modelData.monitor
+                                        x: geom.at && mon ? Math.max(0, (geom.at[0]-mon.x)*mini.width/(mon.width/mon.scale)) : 4
+                                        y: geom.at && mon ? Math.max(0, (geom.at[1]-mon.y)*mini.height/(mon.height/mon.scale)) : 4
+                                        width: geom.size && mon ? Math.max(4,geom.size[0]*mini.width/(mon.width/mon.scale)) : mini.width-8
+                                        height: geom.size && mon ? Math.max(4,geom.size[1]*mini.height/(mon.height/mon.scale)) : mini.height-8
+                                        radius: 3; color: modelData.activated ? "#57436f" : "#30263e"; border.color: "#7d6899"
+                                        Text { anchors.fill: parent; anchors.margins: 3; text: parent.modelData.title || ""; color: shell.ink; font.pixelSize: 8; elide: Text.ElideRight; clip: true }
+                                    }
+                                }
                             }
+                            MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { card.modelData.activate(); shell.closePanels() } }
                         }
+                    }
+                }
+            }
+        }
 
-                        Behavior on color {
-                            ColorAnimation { duration: 180 }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: modelData.title
-                            font.pixelSize: 12
-                            color: hover.containsMouse
-                                ? shell.background
-                                : shell.foreground
-                        }
-
-                        MouseArea {
-                            id: hover
-                            anchors.fill: parent
-                            hoverEnabled: true
-
-                            onClicked: shell.launch(
-                                ["bash", "-c", modelData.cmd]
-                            )
+        Rectangle {
+            id: controls
+            x: stage.width-width-12; y: 8
+            width: shell.openPanel === "control" ? 304 : 174
+            height: shell.openPanel === "control" ? 366 : 46
+            radius: shell.openPanel === "control" ? 22 : 23
+            color: shell.bg; border.color: "#51416b"; border.width: 1; clip: true
+            Behavior on width { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            HoverHandler { onHoveredChanged: hovered ? shell.enter("control") : shell.leave("control") }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter; y: 12; spacing: 10
+                Glyph { text: shell.sink && shell.sink.audio && shell.sink.audio.muted ? "󰝟" : "󰕾"; font.pixelSize: 17 }
+                Glyph { text: shell.keepAwake ? "󰈈" : "󰂄"; font.pixelSize: 17; color: shell.keepAwake ? "#e9bd83" : shell.accent }
+                Text { text: UPower.displayDevice && UPower.displayDevice.isPresent ? Math.round(UPower.displayDevice.percentage*100)+"%" : "–"; font.pixelSize: 11; color: shell.muted; topPadding: 3 }
+                Text { text: Qt.formatDateTime(clock.date,"HH:mm"); font.pixelSize: 14; font.bold: true; color: shell.ink; topPadding: 1 }
+            }
+            Column {
+                x: 16; y: 53; width: 272; spacing: 10
+                visible: shell.openPanel === "control" && controls.width > 270
+                Text { text: Qt.formatDateTime(clock.date,"ddd, dd MMM"); color: shell.muted; font.pixelSize: 12 }
+                Row {
+                    spacing: 7
+                    Meter { title: "CPU"; amount: shell.cpuLoad }
+                    Meter { title: "RAM"; amount: shell.ramLoad }
+                    Meter { title: "Disk"; amount: shell.diskLoad }
+                }
+                RowLayout {
+                    width: parent.width; spacing: 8
+                    Glyph { text: "󰕾"; font.pixelSize: 18 }
+                    VeilSlider {
+                        id: volumeSlider
+                        accentColor: shell.accent; mutedColor: shell.muted; inkColor: shell.ink; backgroundColor: shell.bg
+                        Layout.fillWidth: true; from: 0; to: 1
+                        enabled: !!(shell.sink && shell.sink.audio)
+                        value: enabled ? Math.min(1,shell.sink.audio.volume) : 0
+                        onMoved: if (enabled) shell.sink.audio.volume = value
+                    }
+                    Action { implicitWidth: 34; implicitHeight: 32; icon: shell.sink && shell.sink.audio && shell.sink.audio.muted ? "󰝟" : "󰕾"; tip: "Mute"; onTriggered: if(shell.sink && shell.sink.audio) shell.sink.audio.muted = !shell.sink.audio.muted }
+                }
+                RowLayout {
+                    width: parent.width; spacing: 8
+                    Glyph { text: "󰃠"; font.pixelSize: 18 }
+                    VeilSlider {
+                        id: brightnessSlider
+                        accentColor: shell.accent; mutedColor: shell.muted; inkColor: shell.ink; backgroundColor: shell.bg
+                        Layout.fillWidth: true; from: 5; to: 100
+                        enabled: shell.brightness >= 0
+                        value: Math.max(5,shell.brightness)
+                        onPressedChanged: if (!pressed && enabled && Math.round(value)!==shell.brightness) Quickshell.execDetached(["brightnessctl","set",Math.round(value)+"%"])
+                    }
+                    Text { text: shell.pct(shell.brightness); color: shell.muted; font.pixelSize: 11 }
+                }
+                Row {
+                    spacing: 4
+                    Action { icon: "󰖩"; tip: "Network"; cmd: ["nm-connection-editor"] }
+                    Action { icon: "󰂯"; tip: "Bluetooth"; cmd: ["blueman-manager"] }
+                    Action { icon: shell.dnd ? "󰂛" : "󰂚"; tip: shell.dnd ? "Do not disturb on" : "Do not disturb off"; onTriggered: if (!dndToggle.running) dndToggle.running = true }
+                    Action { icon: "󰓅"; tip: "System monitor"; cmd: ["kitty","btop"] }
+                    Action { icon: "󰌾"; tip: "Lock"; cmd: ["hyprlock"] }
+                    Action { icon: "󰐥"; tip: "Power menu"; cmd: ["ghost-power"] }
+                }
+                Row {
+                    spacing: 4
+                    Action { icon: shell.keepAwake ? "󰈈" : "󰈉"; tip: shell.keepAwake ? "Keep awake on (click to restore idle locking)" : "Keep awake off"; onTriggered: shell.keepAwake = !shell.keepAwake }
+                    Action { icon: "󰸉"; tip: "Random wallpaper"; cmd: ["ghost-wallpaper","random"] }
+                    Action { icon: "󰒓"; tip: "Quick settings"; cmd: ["ghost-control"] }
+                    Action { icon: "󰂚"; tip: "Recall notification"; cmd: ["dunstctl","history-pop"] }
+                    Action { icon: "󰍬"; tip: "Toggle microphone mute"; cmd: ["bash",shell.actionsScript,"mic-toggle"] }
+                    Action { icon: "󰖲"; tip: "Find an open window"; cmd: ["bash",shell.actionsScript,"windows"] }
+                }
+                Row {
+                    spacing: 7
+                    Repeater {
+                        model: SystemTray.items
+                        Item {
+                            id: trayItem
+                            required property var modelData
+                            width: 24; height: 24
+                            Image { anchors.fill: parent; anchors.margins: 2; source: trayItem.modelData.icon; fillMode: Image.PreserveAspectFit }
+                            QsMenuAnchor {
+                                id: trayMenu; menu: trayItem.modelData.menu; anchor.item: trayItem
+                                onOpened: shell.trayMenus++
+                                onClosed: { shell.trayMenus = Math.max(0,shell.trayMenus-1); if (shell.hoverPanel === "") leaveTimer.restart() }
+                            }
+                            MouseArea {
+                                anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; hoverEnabled: true
+                                onClicked: mouse => {
+                                    if ((mouse.button === Qt.RightButton || trayItem.modelData.onlyMenu) && trayItem.modelData.hasMenu) trayMenu.open()
+                                    else trayItem.modelData.activate()
+                                }
+                            }
                         }
                     }
                 }
@@ -249,108 +453,38 @@ ShellRoot {
         }
     }
 
-    // GHOSTCENTER
-
     PanelWindow {
-        visible: shell.centerOpen
-
-        anchors {
-            top: true
-            right: true
-        }
-
-        margins {
-            top: 65
-            right: 12
-        }
-
-        implicitWidth: 330
-        implicitHeight: 400
+        id: media
+        screen: Quickshell.screens[0] || null
+        visible: !!shell.player
+        anchors.bottom: true
+        margins.bottom: 12
+        implicitWidth: shell.openPanel === "media" ? 322 : 106
+        implicitHeight: shell.openPanel === "media" ? 116 : 40
         exclusiveZone: 0
         color: "transparent"
-
         Rectangle {
-            anchors.fill: parent
-            radius: 20
-            color: shell.background
-            border.color: shell.accent
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 20
-                spacing: 12
-
-                Text {
-                    text: "GhostCenter"
-                    font.pixelSize: 24
-                    font.bold: true
-                    color: shell.accent
+            anchors.fill: parent; radius: 20; color: shell.bg; border.color: "#51416b"; border.width: 1
+            HoverHandler { onHoveredChanged: hovered ? shell.enter("media") : shell.leave("media") }
+            Row {
+                anchors.centerIn: parent; spacing: 10
+                Rectangle {
+                    width: shell.openPanel === "media" ? 72 : 28; height: width; radius: 10; color: shell.surface; clip: true
+                    Glyph { anchors.centerIn: parent; text: "󰎆" }
+                    Image { anchors.fill: parent; source: shell.player && String(shell.player.trackArtUrl).startsWith("file:") ? shell.player.trackArtUrl : ""; fillMode: Image.PreserveAspectCrop }
                 }
-
-                GhostButton {
-                    Layout.fillWidth: true
-                    label: "Network"
-                    onClicked: shell.launch(
-                        ["kitty", "nmtui"]
-                    )
+                Column {
+                    visible: shell.openPanel === "media"; width: 212; spacing: 6
+                    Text { width: parent.width; text: shell.player ? shell.player.trackTitle : ""; color: shell.ink; elide: Text.ElideRight; font.bold: true }
+                    Text { width: parent.width; text: shell.player ? shell.player.trackArtist : ""; color: shell.muted; elide: Text.ElideRight }
+                    Row {
+                        spacing: 5
+                        Action { icon: "󰒮"; tip: "Previous"; onTriggered: if(shell.player && shell.player.canGoPrevious) shell.player.previous() }
+                        Action { icon: shell.player && shell.player.isPlaying ? "󰏤" : "󰐊"; tip: "Play / pause"; onTriggered: if(shell.player && shell.player.canTogglePlaying) shell.player.togglePlaying() }
+                        Action { icon: "󰒭"; tip: "Next"; onTriggered: if(shell.player && shell.player.canGoNext) shell.player.next() }
+                    }
                 }
-
-                GhostButton {
-                    Layout.fillWidth: true
-                    label: "Audio Settings"
-                    onClicked: shell.launch(
-                        ["pavucontrol"]
-                    )
-                }
-
-                Text {
-                    text: "Set volume"
-                    color: shell.foreground
-                }
-
-                Slider {
-                    Layout.fillWidth: true
-                    from: 0
-                    to: 100
-                    value: 50
-
-                    onMoved: shell.launch([
-                        "wpctl", "set-volume",
-                        "@DEFAULT_AUDIO_SINK@",
-                        Math.round(value) + "%"
-                    ])
-                }
-
-                Text {
-                    text: "Set brightness"
-                    color: shell.foreground
-                }
-
-                Slider {
-                    Layout.fillWidth: true
-                    from: 5
-                    to: 100
-                    value: 70
-
-                    onMoved: shell.launch([
-                        "brightnessctl", "set",
-                        Math.round(value) + "%"
-                    ])
-                }
-
-                GhostButton {
-                    Layout.fillWidth: true
-                    label: "Change Theme"
-                    onClicked: shell.launch(
-                        ["ghost-theme", "menu"]
-                    )
-                }
-
-                GhostButton {
-                    Layout.fillWidth: true
-                    label: "Close"
-                    onClicked: shell.centerOpen = false
-                }
+                Glyph { visible: shell.openPanel !== "media"; text: shell.player && shell.player.isPlaying ? "󰏤" : "󰐊" }
             }
         }
     }

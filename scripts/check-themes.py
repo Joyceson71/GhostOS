@@ -13,7 +13,7 @@ bar=json.loads((root/"config/waybar/config.jsonc").read_text())
 assert bar["height"]==36
 assert "group/presence" in bar["modules-left"] and "custom/ghost" not in bar
 assert bar["image#ghost"]["interval"]==0
-assert bar["group/presence"]["modules"]==["image#ghost","custom/terminal","custom/files","custom/browser","custom/wallpaper","custom/clipboard","custom/capture"]
+assert bar["group/presence"]["modules"]==["image#ghost","custom/terminal","custom/files","custom/browser","custom/windows","custom/wallpaper","custom/clipboard","custom/capture"]
 assert bar["group/heartbeat"]["modules"]==["cpu","memory","disk","power-profiles-daemon","idle_inhibitor"]
 for group in ("group/presence","group/heartbeat"):
     drawer=bar[group]["drawer"]
@@ -23,6 +23,10 @@ assert bar["clock"]["calendar"]["mode"]=="month"
 assert bar["custom/wallpaper"]["on-click"]=="ghost-wallpaper random"
 assert bar["custom/wallpaper"]["on-click-right"]=="ghost-wallpaper menu"
 assert bar["backlight"]["min-brightness"]>=5
+assert bar["wireplumber#mic"]["node-type"]=="Audio/Source"
+assert bar["wireplumber#mic"]["scroll-step"]==0
+assert bar["custom/windows"]["on-click"].endswith(" windows")
+assert bar["custom/capture"]["on-click-right"].endswith(" capture-save")
 assert bar["mpris"]["interval"]==0
 assert bar["disk"]["paths"]==["/"]
 assert {m["type"] for m in bar["privacy"]["modules"]}=={"screenshare","audio-in"}

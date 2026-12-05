@@ -36,3 +36,12 @@ and screen sharing indicators appear for active PipeWire streams; they
 are informational, not a complete privacy audit. No additional persistent
 processes are needed. Notification status polls at 30-second intervals
 and refreshes on click. The GhostOS image logo and 36-pixel layout remain.
+
+### Shared tools
+
+The Presence hover drawer also includes a window finder. Right-click the
+camera icon to save a region under Pictures/Screenshots; left-click still
+copies a region. The microphone icon is a native WirePlumber source status
+module; left-click toggles mute and right-click opens input settings.
+Microphone scrolling is disabled to avoid accidental gain changes.
+These tools are shared with the standalone GhostPresence shell.

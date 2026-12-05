@@ -21,6 +21,7 @@
         "network",
         "bluetooth",
         "backlight",
+        "wireplumber#mic",
         "pulseaudio",
         "battery",
         "custom/notifications",
@@ -153,13 +154,14 @@
         "format": "󰅌",
         "tooltip": true,
         "tooltip-format": "Clipboard history",
-        "on-click": "cliphist list | env LC_ALL=C.UTF-8 rofi -dmenu -i | cliphist decode | wl-copy"
+        "on-click": "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/desktop-actions.sh\" clipboard"
     },
     "custom/capture": {
         "format": "󰄀",
         "tooltip": true,
-        "tooltip-format": "Select area to copy screenshot",
-        "on-click": "region=$(slurp) && grim -g \"$region\" - | wl-copy"
+        "tooltip-format": "Area screenshot · Left: copy | Right: save",
+        "on-click": "region=$(slurp) && grim -g \"$region\" - | wl-copy",
+        "on-click-right": "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/desktop-actions.sh\" capture-save"
     },
     "disk": {
         "interval": 60,
@@ -256,6 +258,7 @@
             "custom/terminal",
             "custom/files",
             "custom/browser",
+            "custom/windows",
             "custom/wallpaper",
             "custom/clipboard",
             "custom/capture"
@@ -296,5 +299,20 @@
         "tooltip": true,
         "tooltip-format": "Browser",
         "on-click": "firefox"
+    },
+    "custom/windows": {
+        "format": "󰖲",
+        "tooltip": true,
+        "tooltip-format": "Find an open window",
+        "on-click": "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/desktop-actions.sh\" windows"
+    },
+    "wireplumber#mic": {
+        "node-type": "Audio/Source",
+        "format": "󰍬",
+        "format-muted": "󰍭",
+        "on-click": "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/desktop-actions.sh\" mic-toggle",
+        "on-click-right": "pavucontrol -t 4",
+        "scroll-step": 0,
+        "tooltip-format": "{node_name} · Left: mute microphone | Right: input settings"
     }
 }
