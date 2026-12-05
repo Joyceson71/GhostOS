@@ -1,19 +1,18 @@
-# Apparitions wallpaper pack
+# Demonic Apparitions wallpapers
 
-The optional ten-image pack is additive: it does not replace the existing
-24 wallpapers or affect boot branding. Export all ten distinct, text-free
-Canva pages as PNGs at full 1920x1080 or greater resolution. Do not use
-thumbnails or screenshots. The import tool accepts the resulting ZIP or
-folder, checks the image count and rejects near-duplicates and undersized
-images. It records source and output hashes and preserves page order.
+The desktop library contains exactly ten user-provided 1920x1080 images
+in branding/wallpapers/apparitions. Their import manifest records source
+and output hashes. The original artwork is preserved; the old themed
+and haunted wallpaper sets are no longer shipped. All 16 color palettes
+use apparition-01.png as their common default.
 
-From the GhostOS repository, after verifying redistribution rights:
+Use Alt+Shift+W to rotate the ten images, or ghost-wallpaper menu
+for manual selection. A stale selection falls back to apparition-01.png.
 
-    python scripts/import-apparitions.py ~/Downloads/Apparitions.zip --confirm-rights
-    python scripts/sync-profile.py --apply
-    python scripts/check-ghost-wallpaper.py
-    bash tools/ghost-wallpaper set apparition-01.png
+The import tool accepts a ZIP or folder containing exactly ten
+full-resolution 16:9 images and rejects near-duplicates or low-resolution
+exports. It refuses to overwrite the existing collection. Back up the
+current pack before replacing it with another authorized export, then
+run scripts/sync-profile.py --apply and source validation before committing.
 
-Use Alt+Shift+W to rotate wallpapers, or use ghost-wallpaper menu.
-Only commit the actual exported artwork and its credits after checking
-the contact sheet. The importer refuses to overwrite an existing pack.
+GRUB, Plymouth and SDDM artwork is maintained separately.

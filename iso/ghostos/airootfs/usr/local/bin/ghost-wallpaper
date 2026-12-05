@@ -6,20 +6,20 @@ pref="$config/wallpaper-override"
 helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
 # A developer checkout uses its own tracked assets; the ISO uses installed art.
 root=/usr/share/backgrounds/ghostos
-if [[ -d "$helper/../branding/wallpapers/themes" ]]; then
+if [[ -d "$helper/../branding/wallpapers/apparitions" ]]; then
     root="$(cd "$helper/../branding/wallpapers" && pwd)"
 fi
 list() {
     local file
-    for file in "$root"/themes/*.png "$root"/haunted/*.png "$root"/apparitions/*.png; do
+    for file in "$root"/apparitions/apparition-*.png; do
         [[ -s "$file" ]] && basename "$file"
     done
     return 0
 }
 path_for() {
     local name="$1" folder
-    [[ "$name" =~ ^[a-zA-Z0-9_-]+\.png$ ]] || return 1
-    for folder in themes haunted apparitions; do
+    [[ "$name" =~ ^apparition-(0[1-9]|10)\.png$ ]] || return 1
+    for folder in apparitions; do
         if [[ -s "$root/$folder/$name" ]]; then
             printf '%s\n' "$root/$folder/$name"
             return 0
@@ -29,8 +29,8 @@ path_for() {
 }
 default_wall() {
     local theme="$1"
-    [[ "$theme" =~ ^[a-zA-Z0-9_-]+$ && -s "$root/themes/$theme.png" ]] || return 1
-    printf '%s\n' "$root/themes/$theme.png"
+    [[ "$theme" =~ ^[a-zA-Z0-9_-]+$ && -s "$root/apparitions/apparition-01.png" ]] || return 1
+    printf '%s\n' "$root/apparitions/apparition-01.png"
 }
 resolve() {
     local name
@@ -63,7 +63,7 @@ select_wall() {
 }
 case "${1:-menu}" in
     import-hyde)
-        echo "The bundled haunted collection replaces imported HyDE art; your existing downloads are retained." ;;
+        echo "Only the ten Apparitions wallpapers are active; your existing downloads are retained." ;;
     default) [[ $# == 2 ]] || exit 2; default_wall "$2" ;;
     list) list ;;
     resolve) resolve ;;
@@ -71,11 +71,12 @@ case "${1:-menu}" in
     random)
         mapfile -t available < <(list)
         if (( ${#available[@]} == 0 )); then
-            echo "No bundled haunted wallpapers found." >&2
+            echo "No bundled Apparitions wallpapers found." >&2
             exit 1
         fi
         current=""
         if [[ -f "$pref" ]]; then IFS= read -r current < "$pref" || true; fi
+        if ! path_for "$current" >/dev/null; then current=apparition-01.png; fi
         choices=()
         for name in "${available[@]}"; do
             if [[ "$name" != "$current" ]]; then choices+=("$name"); fi

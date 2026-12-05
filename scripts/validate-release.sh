@@ -106,11 +106,9 @@ check "Theme JSON" \
 check "16 theme definitions" \
     jq -e 'length >= 16' config/ghostos/themes.json
 
-for theme in $(jq -r 'keys[]' config/ghostos/themes.json); do
-
-    check "Wallpaper: $theme" \
-        test -s "$AIROOT/usr/share/backgrounds/ghostos/themes/$theme.png"
-
+for n in $(seq -w 1 10); do
+    check "Apparitions wallpaper: $n" \
+        test -s "$AIROOT/usr/share/backgrounds/ghostos/apparitions/apparition-$n.png"
 done
 
 # 6. VIRTUALBOX PACKAGE CONFLICT

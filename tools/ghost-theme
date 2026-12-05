@@ -103,7 +103,7 @@ if ! jq -e --arg t "$theme" 'has($t)' "$FILE" >/dev/null; then
     exit 1
 fi
 
-WALL="/usr/share/backgrounds/ghostos/themes/$theme.png"
+WALL="/usr/share/backgrounds/ghostos/apparitions/apparition-01.png"
 if [[ "$PREPARE" == 0 ]]; then
     WALL=$("$HELPER/ghost-wallpaper" resolve) || WALL=$("$HELPER/ghost-wallpaper" default "$theme")
 fi
