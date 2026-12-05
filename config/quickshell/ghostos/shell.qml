@@ -43,7 +43,7 @@ ShellRoot {
         {icon:"󰆍", tip:"Terminal", cmd:["kitty"]},
         {icon:"󰉋", tip:"Files", cmd:["dolphin"]},
         {icon:"󰈹", tip:"Browser", cmd:["firefox"]},
-        {icon:"󰀻", tip:"Applications", cmd:["env","LC_ALL=C.UTF-8","rofi","-show","drun"]},
+        {icon:"󰀻", tip:"GhostCommand", cmd:["ghost-command"]},
         {icon:"󰸉", tip:"Wallpaper library", cmd:["ghost-wallpaper","menu"]},
         {icon:"󰒓", tip:"Settings", cmd:["ghost-control"]},
         {icon:"󰄀", tip:"Area screenshot", cmd:["bash","-c","region=$(slurp) && grim -g \"$region\" - | wl-copy"]},
@@ -300,7 +300,7 @@ ShellRoot {
                 MouseArea {
                     anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: mouse => shell.launch(mouse.button === Qt.RightButton ? ["ghost-control"] : ["env","LC_ALL=C.UTF-8","rofi","-show","drun"])
+                    onClicked: mouse => shell.launch(mouse.button === Qt.RightButton ? ["ghost-control"] : ["ghost-command"])
                 }
             }
         }

@@ -137,10 +137,10 @@
         "on-click-right": "ghost-power"
     },
     "image#ghost": {
-        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Hover: quick actions · Left: apps · Right: settings'",
+        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Hover: quick actions · Left: search · Right: settings'",
         "size": 26,
         "interval": 0,
-        "on-click": "rofi -show drun",
+        "on-click": "ghost-command",
         "on-click-right": "ghost-control",
         "tooltip": true
     },

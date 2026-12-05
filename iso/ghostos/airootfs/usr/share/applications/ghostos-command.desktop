@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GhostCommand
+Comment=Search apps, windows, files and desktop tools
+Exec=ghost-command
+Icon=ghostos
+Terminal=false
+Categories=Utility;

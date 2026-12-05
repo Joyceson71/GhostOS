@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Offline search and launch fixtures, without opening real applications."""
+from pathlib import Path
+import json
+import runpy
+import tempfile
+from unittest.mock import patch
+root=Path(__file__).resolve().parents[1]
+m=runpy.run_path(str(root/"tools/ghost-command"))
+R=m["Result"]
+rows=[R("tool","GhostEye","Network monitor",("ghost-eye",)),
+      R("setting","Network settings","Wi-Fi",("nm-connection-editor",)),
+      R("app","Firefox","Browser","fixture"),
+      R("window","Firefox","Workspace 2","0x1")]
+assert m["match"](rows,"")==rows[:2]
+assert m["match"](rows,"app:fire")==[rows[2]]
+assert m["match"](rows,"WIN:fire")==[rows[3]]
+assert m["match"](rows,"set: wifi")==[]
+assert m["match"](rows,"set: wi-fi")==[rows[1]]
+assert m["match"](rows,"cmd: network")==[rows[0]]
+assert m["match"](rows,"file: firefox")==[]
+assert m["match"](rows,"GhostEye")[0]==rows[0]
+assert m["query_parts"]("file: Report")==("file","report")
+assert m["window_rows"]([{"address":"not-valid","mapped":True}])==[]
+windows=m["window_rows"]([{"address":"0x123","mapped":True,"title":"A\nB","workspace":{"name":"1"}},
+                         {"address":"0x124","mapped":False,"title":"hidden"}])
+assert len(windows)==1 and windows[0].name=="A B"
+with tempfile.TemporaryDirectory() as t:
+    base=Path(t); inside=base/"Documents";inside.mkdir()
+    for name in ("report.pdf","report.desktop","report.sh",".report.pdf","report-executable"):
+        (inside/name).write_text("fixture")
+    (inside/"report-executable").chmod(0o755)
+    (inside/".hidden").mkdir();(inside/".hidden/report-secret.pdf").write_text("fixture")
+    (inside/"node_modules").mkdir();(inside/"node_modules/report-package.pdf").write_text("fixture")
+    (base/"report-outside.pdf").write_text("fixture")
+    (inside/"report-link.pdf").symlink_to(base/"report-outside.pdf")
+    (inside/"linked-dir").symlink_to(base,target_is_directory=True)
+    (inside/"sub").mkdir();(inside/"sub/report-notes.txt").write_text("fixture")
+    found,partial=m["scan_files"]([inside],"report",budget=5)
+    assert {r.name for r in found}=={"report.pdf","report-notes.txt"} and not partial
+    assert m["scan_files"]([inside],"r")==([],False)
+    assert m["scan_files"]([inside],"report",stop=lambda:True)==([],True)
+    assert m["scan_files"]([inside],"report",maximum=1)[1]
+    with patch("subprocess.Popen") as call:
+        m["execute"](rows[0],None)
+        assert call.call_args.args[0]==["ghost-eye"]
+        try:m["execute"](R("tool","bad","","echo arbitrary"),None)
+        except ValueError:pass
+        else:raise AssertionError("Arbitrary command accepted")
+    for bad in ("report.desktop","report-executable","report-link.pdf"):
+        try:m["execute"](R("file",bad,"",str(inside/bad)),None)
+        except RuntimeError:pass
+        else:raise AssertionError("Unsafe file accepted")
+with patch("subprocess.Popen") as call:
+    m["execute"](windows[0],None)
+    assert call.call_args.args[0]==["hyprctl","dispatch","focuswindow","address:0x123"]
+assert 'bindcmd("SUPER + SHIFT + D", "ghost-command")' in (root/"config/hypr/hyprland.lua").read_text()
+assert (root/"config/quickshell/ghostos/shell.qml").read_text().count('["ghost-command"]')==2
+assert json.loads((root/"config/waybar/config.jsonc").read_text())["image#ghost"]["on-click"]=="ghost-command"
+print("GhostCommand fixtures passed: typed providers, ranking, bounded search, hidden/link/executable exclusion, launch allowlist, window validation and integration.")

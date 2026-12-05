@@ -64,6 +64,7 @@ end
 
 bindcmd("SUPER + RETURN", "kitty --single-instance --instance-group ghostos")
 bindcmd("SUPER + D", "rofi -show drun")
+bindcmd("SUPER + SHIFT + D", "ghost-command")
 bindcmd("SUPER + E", "dolphin")
 bindcmd("SUPER + L", "hyprlock")
 bindcmd("SUPER + B", "firefox")
