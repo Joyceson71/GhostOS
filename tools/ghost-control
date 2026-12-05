@@ -176,7 +176,7 @@ case "${1:-menu}" in
     menu) ;;
     *) echo "Usage: ghost-control [menu|status|motion auto|on|off|performance auto|balanced|lightweight]" >&2; exit 2 ;;
 esac
-choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Performance and motion" "Hardware information" "Themes and wallpaper" "Wallpaper library" "Desktop mode" "System health" "Check updates" "Backups and recovery" "Power menu" | rofi -dmenu -i -p "GhostControl") || exit 0
+choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Performance and motion" "Hardware information" "Themes and wallpaper" "Wallpaper library" "Desktop mode" "System health" "Performance report" "Check updates" "Backups and recovery" "Power menu" | rofi -dmenu -i -p "GhostControl") || exit 0
 case "$choice" in
     Network) exec nm-connection-editor ;;
     Bluetooth) exec blueman-manager ;;
@@ -194,6 +194,7 @@ case "$choice" in
     "Wallpaper library") exec ghost-wallpaper menu ;;
     "Desktop mode") exec ghost-shell menu ;;
     "System health") exec kitty --hold ghost-health ;;
+    "Performance report") exec kitty --hold "$helper/ghost-performance" ;;
     "Check updates") exec kitty --hold ghost-update check ;;
     "Backups and recovery")
         action=$(printf '%s\n' "Create backup" "List backups" "Safe desktop" "Factory desktop reset" | rofi -dmenu -i -p "Recovery") || exit 0

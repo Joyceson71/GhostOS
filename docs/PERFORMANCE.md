@@ -1,0 +1,66 @@
+# Phase 09: Performance
+
+Run ghost-performance (or ghost-performance --json) for a one-shot report
+of usable/available RAM, swap, ZRAM, pressure stall information, one-second
+CPU utilization, driver-reported instantaneous GPU activity, previous boot
+timings and readable processes ranked by proportional set size (PSS).
+Unknown sources stay unavailable. PSS groups use Linux process names, not
+application families; inaccessible processes are excluded. The report is
+also available through GhostCommand and GhostControl. No background service.
+
+## Shared motion policy
+
+GhostPresence watches the same performance-mode, performance-effective
+and phantom-motion preference files as Hyprland. No periodic preference
+polling. Explicit on enables motion (72% duration in lightweight mode);
+off disables it; auto enables it only in balanced mode. The user-level
+GhostControl and GhostHardware utilities must be kept current together.
+
+    ghost-control performance lightweight
+    ghost-control motion auto
+    ghost-control motion on
+
+The first two commands select lightweight mode without desktop animations.
+The last explicitly re-enables motion. Visual controls, shortcuts and
+wallpaper artwork remain available. Shorter animation duration reduces
+rendering work, not necessarily resident memory.
+
+## Development-machine audit (2026-12-06)
+
+Ryzen 3 7320U, 7224 MiB usable RAM. Initial used RAM 3222 MiB, available
+4001 MiB, no swap, negligible memory PSI. GhostPresence PSS 191 MiB,
+Hyprland 126 MiB. Firefox subprocesses dominate application memory.
+Boot: firmware 3.567s, loader 10.730s, kernel 5.810s, userspace 2.644s,
+total 22.752s. man-db ran for 16.927s but was not on the graphical target's
+critical chain. No essential services were disabled. The active profile
+was lightweight but motion was explicitly on; this was changed to auto.
+Live IPC verified panel duration 151ms before and 0ms after, and
+Hyprland animations disabled. An on-demand report after deployment showed
+3317 MiB used, so no system-wide memory reduction is claimed.
+
+## Administrator work outstanding
+
+The ISO already includes zram-generator and the ghostos-memory package.
+The older installed development machine has neither package installed.
+Its kernel provides the zram module. After a consistent Arch package
+upgrade, an administrator can install zram-generator and use the repository
+pkgbuilds/ghostos-memory/50-ghostos.conf as an administrator drop-in under
+/etc/systemd/zram-generator.conf.d/ (after checking for existing
+configuration). The shipped policy uses LZ4, half usable RAM capped at
+4096 MiB, priority 100. Reboot or activate the generated swap unit using
+the installed generator's instructions, then verify swapon --show and
+zramctl. Compressed swap uses RAM on demand and improves resilience;
+it does not magically reduce application memory or increase physical RAM.
+
+The installed GRUB timeout remains eight seconds. The existing guarded
+ghost-fastboot script is designed for the stock plain-text configuration;
+do not regenerate or replace a staged/custom graphical menu blindly.
+Verify actual boot configuration and recovery paths first. The observed
+bootloader delay could be reduced by lowering the visible menu countdown,
+but no new boot time has been measured. No boot files changed.
+
+Quickshell 0.3.2 reports it was built against Qt 6.12.0 while installed
+Qt is 6.12.1. Resolve using a matching package build in a coherent system
+upgrade; never downgrade individual Qt libraries or partially upgrade Arch.
+These privileged changes and a clean idle benchmark without browser/remote
+connector require a separate controlled maintenance session.

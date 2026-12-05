@@ -21,6 +21,34 @@ ShellRoot {
     property bool tallSurface: false
     property bool voidActive: false
     property bool voidExplicit: false
+    readonly property string motionConfig: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/ghostos/"
+    property string performanceMode: "balanced"
+    property string performanceEffective: "balanced"
+    property string motionPreference: "auto"
+    readonly property bool lightweight: (performanceMode === "auto" ? performanceEffective : performanceMode) === "lightweight"
+    readonly property bool motionEnabled: motionPreference === "on" || (motionPreference !== "off" && !lightweight)
+    function motionDuration(ms) { return motionEnabled ? (lightweight ? Math.round(ms * 0.72) : ms) : 0 }
+    FileView {
+        path: shell.motionConfig + "performance-mode"
+        watchChanges: true; preload: true; printErrors: false
+        onFileChanged: reload()
+        onLoaded: shell.performanceMode = text().trim()
+        onLoadFailed: shell.performanceMode = "balanced"
+    }
+    FileView {
+        path: shell.motionConfig + "performance-effective"
+        watchChanges: true; preload: true; printErrors: false
+        onFileChanged: reload()
+        onLoaded: shell.performanceEffective = text().trim()
+        onLoadFailed: shell.performanceEffective = "balanced"
+    }
+    FileView {
+        path: shell.motionConfig + "phantom-motion"
+        watchChanges: true; preload: true; printErrors: false
+        onFileChanged: reload()
+        onLoaded: shell.motionPreference = text().trim()
+        onLoadFailed: shell.motionPreference = "auto"
+    }
     property int trayMenus: 0
     property color accent: "#bda0ff"
     readonly property color bg: "#100c19"
@@ -187,6 +215,7 @@ ShellRoot {
     IpcHandler {
         target: "presence"
         function status(): string { return "GhostPresence: " + (shell.voidActive ? "void" : (shell.openPanel || "idle")) }
+        function motionState(): string { return JSON.stringify({lightweight: shell.lightweight, enabled: shell.motionEnabled, panelDuration: shell.motionDuration(210)}) }
         function voidState(): string { return shell.voidActive ? "on" : "off" }
         function setVoid(mode: string): string {
             if (mode !== "on" && mode !== "off") return "invalid"
@@ -234,8 +263,8 @@ ShellRoot {
         border.width: 1
         border.color: mouse.containsMouse ? shell.accent : "#372c48"
         scale: mouse.pressed ? 0.94 : 1
-        Behavior on color { ColorAnimation { duration: 150 } }
-        Behavior on scale { NumberAnimation { duration: 100 } }
+        Behavior on color { ColorAnimation { duration: shell.motionDuration(150) } }
+        Behavior on scale { NumberAnimation { duration: shell.motionDuration(100) } }
         Glyph { anchors.centerIn: parent; text: tile.icon }
         MouseArea {
             id: mouse
@@ -258,7 +287,7 @@ ShellRoot {
         Text { text: shell.pct(parent.amount); color: shell.ink; font.pixelSize: 19; font.bold: true }
         Rectangle {
             width: parent.width; height: 4; radius: 2; color: "#382c49"
-            Rectangle { width: parent.width*Math.max(0, Math.min(100, parent.parent.amount))/100; height: 4; radius: 2; color: shell.accent; Behavior on width { NumberAnimation { duration: 180 } } }
+            Rectangle { width: parent.width*Math.max(0, Math.min(100, parent.parent.amount))/100; height: 4; radius: 2; color: shell.accent; Behavior on width { NumberAnimation { duration: shell.motionDuration(180) } } }
         }
     }
 
@@ -286,8 +315,8 @@ ShellRoot {
             radius: shell.openPanel === "launcher" ? 24 : 23
             color: shell.bg; border.width: 1; border.color: "#51416b"
             clip: true
-            Behavior on width { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
-            Behavior on height { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
             HoverHandler { onHoveredChanged: hovered ? shell.enter("launcher") : shell.leave("launcher") }
             Loader {
                 id: launcherContent
@@ -295,7 +324,7 @@ ShellRoot {
                 active: shell.openPanel === "launcher"
                 sourceComponent: Item {
                 opacity: launcher.width > 200 ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 160 } }
+                Behavior on opacity { NumberAnimation { duration: shell.motionDuration(160) } }
                 Rectangle {
                     x: 49; y: 42; width: 182; height: 182; radius: 91
                     color: "transparent"; border.color: "#4b3b60"; border.width: 1
@@ -326,8 +355,8 @@ ShellRoot {
                 width: shell.openPanel === "launcher" ? 54 : 38
                 height: width; radius: width/2; color: "#1e152c"
                 border.color: shell.accent; border.width: 1
-                Behavior on x { NumberAnimation { duration: 190 } }
-                Behavior on y { NumberAnimation { duration: 190 } }
+                Behavior on x { NumberAnimation { duration: shell.motionDuration(190) } }
+                Behavior on y { NumberAnimation { duration: shell.motionDuration(190) } }
                 Image { anchors.centerIn: parent; width: parent.width-12; height: width; source: "ghost-logo.png"; sourceSize.width: 64; sourceSize.height: 64; fillMode: Image.PreserveAspectFit; smooth: true }
                 MouseArea {
                     anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -344,8 +373,8 @@ ShellRoot {
             height: shell.openPanel === "workspaces" ? 294 : 46
             color: shell.bg; radius: shell.openPanel === "workspaces" ? 22 : 23
             border.color: "#51416b"; border.width: 1; clip: true
-            Behavior on width { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
-            Behavior on height { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
             HoverHandler { onHoveredChanged: hovered ? shell.enter("workspaces") : shell.leave("workspaces") }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter; y: 12; spacing: 7
@@ -428,8 +457,8 @@ ShellRoot {
             height: shell.openPanel === "control" ? 366 : 46
             radius: shell.openPanel === "control" ? 22 : 23
             color: shell.bg; border.color: "#51416b"; border.width: 1; clip: true
-            Behavior on width { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
-            Behavior on height { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { duration: shell.motionDuration(210); easing.type: Easing.OutCubic } }
             HoverHandler { onHoveredChanged: hovered ? shell.enter("control") : shell.leave("control") }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter; y: 12; spacing: 10

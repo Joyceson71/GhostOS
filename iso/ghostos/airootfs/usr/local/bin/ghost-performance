@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Read-only performance report. No background polling or cache dropping."""
+import argparse
+from collections import defaultdict
+import json
+from pathlib import Path
+import re
+import subprocess
+import time
+
+def read(p):
+    try:return p.read_text()
+    except OSError:return ""
+
+def meminfo(text):
+    values={k:int(v) for k,v in re.findall(r"(?m)^(\w+):\s+(\d+)\s+kB",text)}
+    total=values.get("MemTotal")
+    available=values.get("MemAvailable")
+    return {"total_mib":round(total/1024,1) if total else None,
+            "used_mib":round((total-available)/1024,1) if total and available is not None else None,
+            "available_mib":round(available/1024,1) if available is not None else None,
+            "swap_mib":round(values["SwapTotal"]/1024,1) if "SwapTotal" in values else None,
+            "swap_used_mib":round((values["SwapTotal"]-values["SwapFree"])/1024,1) if "SwapTotal" in values and "SwapFree" in values else None}
+
+def pressure(text):
+    return {kind:float(avg) for kind,avg in re.findall(r"(?m)^(some|full) avg10=([\d.]+)",text)}
+
+def cpu(text):
+    line=text.splitlines()[0].split() if text else []
+    if len(line)<5 or line[0]!="cpu":return None
+    try:
+        values=list(map(int,line[1:9]))
+        return sum(values),sum(values[3:5])
+    except ValueError:return None
+
+def utilization(a,b):
+    if not a or not b:return None
+    total=b[0]-a[0];idle=b[1]-a[1]
+    return round(100*(total-idle)/total,1) if total>0 and 0<=idle<=total else None
+
+def process_pss(proc):
+    groups=defaultdict(int);visible=0
+    for p in proc.glob("[0-9]*"):
+        name=read(p/"comm").strip()
+        match=re.search(r"(?m)^Pss:\s+(\d+)\s+kB",read(p/"smaps_rollup"))
+        if name and match:
+            groups[name]+=int(match[1]);visible+=1
+    return {"readable_processes":visible,"top":[{"process":n,"pss_mib":round(v/1024,1)} for n,v in sorted(groups.items(),key=lambda x:-x[1])[:15]]}
+
+def report(proc=Path("/proc"),sys=Path("/sys"),seconds=1):
+    first=cpu(read(proc/"stat"));time.sleep(seconds);last=cpu(read(proc/"stat"))
+    gpus={}
+    for p in sorted((sys/"class/drm").glob("card[0-9]*/device/gpu_busy_percent")):
+        value=read(p).strip()
+        if value.isdecimal() and 0<=int(value)<=100:gpus[p.parent.parent.name]=int(value)
+    try:
+        boot=subprocess.check_output(["systemd-analyze","time"],text=True,stderr=subprocess.DEVNULL,timeout=4).strip()
+    except (OSError,subprocess.SubprocessError):boot=None
+    return {"memory":meminfo(read(proc/"meminfo")),"pressure_avg10":{k:pressure(read(proc/"pressure"/k)) for k in ("memory","cpu","io")},
+            "cpu_busy_percent":utilization(first,last),"gpu_busy_percent":gpus,
+            "zram_active":any(line.split() and line.split()[0].startswith("/dev/zram") for line in read(proc/"swaps").splitlines()[1:]),
+            "boot":boot,"process_memory":process_pss(proc)}
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--json",action="store_true")
+    args=p.parse_args();d=report()
+    if args.json:print(json.dumps(d,indent=2));return
+    print("=== GhostOS performance ===")
+    for k,v in d["memory"].items():print(k+":",v if v is not None else "unavailable")
+    print("ZRAM active:",d["zram_active"])
+    print("CPU busy (1-second sample):",d["cpu_busy_percent"])
+    print("GPU busy (instantaneous; supported drivers only):",d["gpu_busy_percent"] or "unavailable")
+    print("Pressure avg10:",d["pressure_avg10"])
+    print(d["boot"] or "Boot timing unavailable")
+    print("Top readable process groups by PSS (MiB; not a system-wide total):")
+    for row in d["process_memory"]["top"]:print(f'{row["pss_mib"]:8.1f}  {row["process"]}')
+if __name__=="__main__":main()
