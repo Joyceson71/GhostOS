@@ -35,6 +35,22 @@ for p in files:
     with Image.open(p) as im:
         assert im.size==(1920,1080) and im.mode=="RGB",p
         im.verify()
+extra = root/"branding/wallpapers/apparitions"
+if extra.exists():
+    pack = json.loads((extra/"credits.json").read_text())
+    additional = sorted(extra.glob("*.png"))
+    assert len(additional)==10
+    assert {p.name for p in additional}=={entry["file"] for entry in pack["wallpapers"]}
+    for entry in pack["wallpapers"]:
+        p=extra/entry["file"]
+        assert hashlib.sha256(p.read_bytes()).hexdigest()==entry["sha256"]
+        with Image.open(p) as im:
+            assert im.size==(1920,1080) and im.mode=="RGB"
+            im.verify()
+    files += additional
+    assert len({p.name for p in files})==len(files)
+    assert len({hashlib.sha256(p.read_bytes()).digest() for p in files})==len(files)
+
 with tempfile.TemporaryDirectory() as tmp:
     base=Path(tmp)
     tools=base/"tools"
@@ -60,6 +76,14 @@ with tempfile.TemporaryDirectory() as tmp:
     for p in files:
         run("set",p.name)
         assert run("resolve")==str(library/p.parent.name/p.name)
+    extra_fixture=library/"apparitions"/"fixture-apparition.png"
+    extra_fixture.parent.mkdir(exist_ok=True)
+    extra_fixture.write_bytes(b"fixture")
+    assert extra_fixture.name in run("list").splitlines()
+    run("set",extra_fixture.name)
+    assert run("resolve")==str(extra_fixture)
+    extra_fixture.unlink()
+    run("set",files[0].name)
     before=run("resolve")
     run("set","../unknown.png",expected=1)
     assert run("resolve")==before
@@ -72,4 +96,4 @@ with tempfile.TemporaryDirectory() as tmp:
     run("random",expected=1)
     run("resolve",expected=1)
 assert 'bindcmd("ALT + SHIFT + W", "ghost-wallpaper random")' in (root/"config/hypr/hyprland.lua").read_text()
-print("24 photographic wallpaper assets and source credits, selection, random non-repeat, invalid names and shortcut verified.")
+print(f"{len(files)} wallpaper assets and source credits, selection, random non-repeat, invalid names and shortcut verified.")

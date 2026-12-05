@@ -11,7 +11,7 @@ if [[ -d "$helper/../branding/wallpapers/themes" ]]; then
 fi
 list() {
     local file
-    for file in "$root"/themes/*.png "$root"/haunted/*.png; do
+    for file in "$root"/themes/*.png "$root"/haunted/*.png "$root"/apparitions/*.png; do
         [[ -s "$file" ]] && basename "$file"
     done
     return 0
@@ -19,7 +19,7 @@ list() {
 path_for() {
     local name="$1" folder
     [[ "$name" =~ ^[a-zA-Z0-9_-]+\.png$ ]] || return 1
-    for folder in themes haunted; do
+    for folder in themes haunted apparitions; do
         if [[ -s "$root/$folder/$name" ]]; then
             printf '%s\n' "$root/$folder/$name"
             return 0
