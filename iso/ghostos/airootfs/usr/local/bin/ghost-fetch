@@ -6,7 +6,7 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}"
 helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
 wall=$("$helper/ghost-wallpaper" resolve 2>/dev/null) || wall=""
 if [[ -z "$wall" ]]; then
-    theme=$(cat "$config/ghostos/active-theme" 2>/dev/null || echo obsidian)
+    theme=$(cat "$config/ghostos/active-theme" 2>/dev/null || echo void)
     wall=$("$helper/ghost-wallpaper" default "$theme" 2>/dev/null) || wall=""
 fi
 # Avoid sending graphics escapes to pipes, remote terminals or narrow splits.

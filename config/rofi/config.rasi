@@ -1,7 +1,7 @@
 configuration {
     modi: "drun,run";
     show-icons: true;
-    font: "Cantarell 12";
+    font: "JetBrainsMono Nerd Font 12";
     display-drun: "";
     display-run: "";
 }

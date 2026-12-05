@@ -12,10 +12,10 @@
         "foreground": "#F4F4F5"
     },
     "void": {
-        "background": "#000000",
-        "surface": "#141414",
-        "accent": "#FFFFFF",
-        "foreground": "#FFFFFF"
+        "background": "#050507",
+        "surface": "#101014",
+        "accent": "#A99BD0",
+        "foreground": "#D6D6E0"
     },
     "crimson": {
         "background": "#100608",

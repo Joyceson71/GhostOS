@@ -1,10 +1,10 @@
-/* UNSEEN: adaptive accent applies to glyphs, never bar backgrounds. */
+/* VOID: adaptive accent applies to glyphs, never bar backgrounds. */
 #workspaces button.active {
     background: transparent;
     box-shadow: none;
-    color: #B9A9D4;
-    text-shadow: 0 1px 2px #000000, 0 0 7px #B9A9D4;
+    color: #A99BD0;
+    text-shadow: 0 1px 2px #000000, 0 0 7px #A99BD0;
 }
-#custom-seal, #mpris.playing, #heartbeat.expanded #cpu { color: #B9A9D4; }
+#custom-seal, #mpris.playing, #heartbeat.expanded #cpu { color: #A99BD0; }
 #battery.critical { color: #ff879f; }
-tooltip { border-color: #B9A9D4; }
+tooltip { border-color: #A99BD0; }

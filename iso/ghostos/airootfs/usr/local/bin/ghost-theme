@@ -32,7 +32,7 @@ fi
 
 test -f "$FILE"
 
-current=$(cat "$ACTIVE" 2>/dev/null || echo obsidian)
+current=$(cat "$ACTIVE" 2>/dev/null || echo void)
 
 mapfile -t themes < <(jq -r 'keys[]' "$FILE")
 
@@ -88,7 +88,7 @@ case "${1:-menu}" in
         ;;
 
     reset)
-        theme="obsidian"
+        theme="void"
         ;;
 
     *)
@@ -104,6 +104,7 @@ if ! jq -e --arg t "$theme" 'has($t)' "$FILE" >/dev/null; then
 fi
 
 WALL="/usr/share/backgrounds/ghostos/apparitions/apparition-03.png"
+if [[ "$theme" == void ]]; then WALL="/usr/share/backgrounds/ghostos/void/veil.png"; fi
 if [[ "$PREPARE" == 0 ]]; then
     WALL=$("$HELPER/ghost-wallpaper" resolve) || WALL=$("$HELPER/ghost-wallpaper" default "$theme")
 fi
@@ -182,11 +183,11 @@ cat > "$CONFIG/rofi/ghost-theme.rasi" <<ROFI
 window {
     location: center;
     anchor: center;
-    width: 640px;
+    width: 560px;
     border: 1px;
     border-color: $ACCENT;
-    border-radius: 6px;
-    padding: 14px;
+    border-radius: 12px;
+    padding: 20px;
     background-color: $BG;
 }
 mainbox {
@@ -203,12 +204,12 @@ inputbar {
     children: [ entry ];
 }
 prompt { background-color: transparent; text-color: $ACCENT; }
-entry { background-color: transparent; text-color: $FG; placeholder: "Search..."; placeholder-color: $FG; }
+entry { background-color: transparent; text-color: $FG; placeholder: "Summon an application..."; placeholder-color: $FG; }
 listview {
     background-color: $BG;
-    lines: 7;
+    lines: 6;
     columns: 1;
-    spacing: 5px;
+    spacing: 3px;
     scrollbar: false;
     fixed-height: false;
 }
@@ -236,7 +237,7 @@ grep -Fxq '@import "ghost-theme.rasi"' \
 # WAYBAR
 
 cat > "$CONFIG/waybar/ghost-theme.css" <<CSS
-/* UNSEEN: adaptive accent applies to glyphs, never bar backgrounds. */
+/* VOID: adaptive accent applies to glyphs, never bar backgrounds. */
 #workspaces button.active {
     background: transparent;
     box-shadow: none;
@@ -301,10 +302,10 @@ cat > "$CONFIG/dunst/dunstrc" <<DUNST
     offset = (16, 60)
     padding = 14
     horizontal_padding = 16
-    corner_radius = 5
+    corner_radius = 10
     frame_width = 1
     frame_color = "$ACCENT"
-    font = Cantarell 11
+    font = JetBrainsMono Nerd Font 10
 
 [urgency_low]
     background = "$SURFACE"

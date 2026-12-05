@@ -29,8 +29,8 @@ local function anim(leaf, speed, bezier, style)
     if style then a.style = style end
     hl.animation(a)
 end
-anim("windowsIn", 3.8, "ghostSmooth", "popin 76%")
-anim("windowsOut", 3.0, "phantomFade", "popin 87%")
+anim("windowsIn", 5.2, "ghostSmooth", "popin 96%")
+anim("windowsOut", 4.2, "phantomFade", "popin 98%")
 anim("windowsMove", 2.8, "ghostSmooth")
 anim("fade", 3.0, "phantomFade")
 anim("fadeIn", 3.8, "phantomFade")

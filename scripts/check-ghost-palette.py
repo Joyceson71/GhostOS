@@ -27,11 +27,11 @@ with tempfile.TemporaryDirectory() as tmp:
             assert contrast(palette["accent"],palette[bg])>=4.5
         subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),"auto",str(img)],check=True)
         assert json.loads((config/"ghostos/wallpaper-palette.json").read_text())==palette
-        assert (config/"ghostos/active-theme").read_text().strip()=="obsidian"
+        assert (config/"ghostos/active-theme").read_text().strip()=="void"
         assert palette["accent"] in (config/"kitty/ghost-theme.conf").read_text()
         bar=(config/"waybar/style.css").read_text()
         assert palette["accent"] in bar
-        assert "EIDOLON / UNSEEN" in bar and "#090a0f" in bar
+        assert "VOID:" in bar and "#050507" in bar
         assert "0 0 7px "+palette["accent"] in bar
         assert "background: transparent;" in bar.split("/* BEGIN GHOSTTHEME */",1)[1]
         assert "background: #" not in bar.split("/* BEGIN GHOSTTHEME */",1)[1]

@@ -40,7 +40,7 @@ assert bar["custom/seal"]["on-click"]=="hyprlock"
 assert bar["custom/seal"]["on-click-right"]=="ghost-power"
 assert all(module in bar["modules-right"] for module in ("tray","group/heartbeat","network","bluetooth","pulseaudio","battery","custom/seal"))
 
-assert (root/"config/ghostos/active-theme").read_text().strip()=="obsidian"
+assert (root/"config/ghostos/active-theme").read_text().strip()=="void"
 def luminance(color):
     c=[int(color[i:i+2],16)/255 for i in (1,3,5)]
     return sum(x*y for x,y in zip((v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in c),(.2126,.7152,.0722)))
@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert (root/"branding/wallpapers/apparitions/apparition-03.png").is_file()
         subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),name],check=True,stdout=subprocess.DEVNULL)
         assert (config/"ghostos/active-theme").read_text().strip()==name
-        assert (config/"hypr/hyprpaper.conf").read_text().find("/apparitions/apparition-03.png")>=0
+        assert ("/void/veil.png" if name=="void" else "/apparitions/apparition-03.png") in (config/"hypr/hyprpaper.conf").read_text()
         kitty=dict(line.split(maxsplit=1) for line in (config/"kitty/ghost-theme.conf").read_text().splitlines() if line.strip())
         rofi=(config/"rofi/ghost-theme.rasi").read_text()
         assert "element selected.normal" in rofi and "element alternate.normal" in rofi
@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert css.read_text().count("/* BEGIN GHOSTTHEME */")==1 and sentinel in css.read_text()
         subprocess.run(["luac","-p",str(config/"hypr/modules/theme.lua")],check=True)
     subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),"reset"],check=True,stdout=subprocess.DEVNULL)
-    assert (config/"ghostos/active-theme").read_text().strip()=="obsidian"
+    assert (config/"ghostos/active-theme").read_text().strip()=="void"
     assert not (config/"ghostos/.theme.lock").exists()
 assert 'hl.exec_cmd("ghost-theme wallpaper")' in (root/"config/hypr/hyprland.lua").read_text()
 assert "swaybg" in (root/"iso/ghostos/packages.x86_64").read_text().splitlines()

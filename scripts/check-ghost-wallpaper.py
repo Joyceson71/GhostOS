@@ -16,7 +16,7 @@ pack = library_root/"apparitions"
 files = sorted(pack.glob("*.png"))
 assert len(files)==10
 assert {p.name for p in files}=={f"apparition-{n:02}.png" for n in range(1,11)}
-assert set(library_root.rglob("*.png"))==set(files), "Old wallpaper assets still present"
+assert set(library_root.rglob("*.png"))==set(files)|{library_root/"void/veil.png"}, "Unexpected wallpaper assets"
 assert len({hashlib.sha256(p.read_bytes()).digest() for p in files})==10
 manifest=json.loads((pack/"credits.json").read_text())
 entries=manifest["wallpapers"]
@@ -66,6 +66,9 @@ with tempfile.TemporaryDirectory() as tmp:
     run("transition","invalid",expected=2)
     assert run("transition")=="spectral"
     assert set(run("list").splitlines())=={p.name for p in files}
+    (library/"void").mkdir()
+    (library/"void/veil.png").write_bytes(b"fixture")
+    assert run("default","void")==str(library/"void/veil.png")
     assert run("default","obsidian")==str(library/"apparitions/apparition-03.png")
     run("default","../unknown",expected=1)
     run("resolve",expected=1)

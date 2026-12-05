@@ -1,6 +1,6 @@
-/* EIDOLON / UNSEEN: only glyphs survive. All bar surfaces are transparent. */
+/* VOID: spectral glyphs in an empty sky. All bar surfaces are transparent. */
 * {
-    font-family: "Cantarell", "JetBrainsMono Nerd Font", sans-serif;
+    font-family: "JetBrainsMono Nerd Font", "Cantarell", sans-serif;
     font-size: 12px;
     font-weight: 600;
     min-height: 0;
@@ -18,7 +18,7 @@ window#waybar, window#waybar.hidden,
     border: none;
     box-shadow: none;
 }
-window#waybar { color: #f0eff6; }
+window#waybar { color: #d6d6e0; }
 .modules-left, .modules-right { padding: 0 8px; }
 #image.ghost {
     padding: 0 10px;
@@ -30,7 +30,7 @@ window#waybar { color: #f0eff6; }
     -gtk-icon-shadow: 0 0 7px rgba(202,185,255,0.8);
 }
 #clock {
-    color: #f0eff6;
+    color: #d6d6e0;
     padding: 0 12px;
     font-family: "JetBrainsMono Nerd Font", monospace;
     font-size: 13px;
@@ -46,11 +46,11 @@ window#waybar { color: #f0eff6; }
     background: transparent;
     border: none;
     box-shadow: none;
-    text-shadow: 0 1px 2px #000000, 0 0 5px #090a0f;
+    text-shadow: 0 1px 2px #000000, 0 0 5px #050507;
 }
 #workspaces button label {
     font-family: "JetBrainsMono Nerd Font", sans-serif;
-    font-size: 17px;
+    font-size: 15px;
 }
 #workspaces button.active {
     color: #eadfff;
@@ -60,19 +60,19 @@ window#waybar { color: #f0eff6; }
 }
 #workspaces button.urgent { color: #ff879f; }
 #workspaces button:hover { background: transparent; color: #ffffff; }
-#tray { padding: 0 7px; }
+#tray { padding: 0 5px; }
 #cpu, #memory, #network, #bluetooth, #pulseaudio, #battery, #custom-seal,
 #custom-terminal, #custom-files, #custom-browser, #custom-windows,
 #custom-shield, #wireplumber.mic, #custom-wallpaper, #custom-clipboard,
 #custom-capture, #disk, #power-profiles-daemon, #idle_inhibitor, #mpris,
 #backlight, #custom-notifications {
     font-family: "JetBrainsMono Nerd Font", sans-serif;
-    font-size: 17px;
-    min-width: 21px;
-    padding: 0 7px;
+    font-size: 15px;
+    min-width: 19px;
+    padding: 0 5px;
     margin: 0;
     background: transparent;
-    color: #e1dfe9;
+    color: #d6d6e0;
     text-shadow: 0 1px 2px #000000, 0 0 5px rgba(0,0,0,0.9);
 }
 #cpu:hover, #memory:hover, #network:hover, #bluetooth:hover,
@@ -101,24 +101,24 @@ window#waybar { color: #f0eff6; }
 #tray > .needs-attention { -gtk-icon-effect: highlight; }
 /* Popups remain legible against any wallpaper. Only the actual bar vanishes. */
 tooltip, menu {
-    background-color: #090a0f;
-    color: #f0eff6;
-    border: 1px solid #595165;
+    background-color: #050507;
+    color: #d6d6e0;
+    border: 1px solid #433b58;
     border-radius: 5px;
 }
-tooltip label, menuitem { color: #f0eff6; text-shadow: none; }
-menuitem:hover { background-color: #292432; }
+tooltip label, menuitem { color: #d6d6e0; text-shadow: none; }
+menuitem:hover { background-color: #101014; }
 
 /* BEGIN GHOSTTHEME */
-/* UNSEEN: adaptive accent applies to glyphs, never bar backgrounds. */
+/* VOID: adaptive accent applies to glyphs, never bar backgrounds. */
 #workspaces button.active {
     background: transparent;
     box-shadow: none;
-    color: #B9A9D4;
-    text-shadow: 0 1px 2px #000000, 0 0 7px #B9A9D4;
+    color: #A99BD0;
+    text-shadow: 0 1px 2px #000000, 0 0 7px #A99BD0;
 }
-#custom-seal, #mpris.playing, #heartbeat.expanded #cpu { color: #B9A9D4; }
+#custom-seal, #mpris.playing, #heartbeat.expanded #cpu { color: #A99BD0; }
 #battery.critical { color: #ff879f; }
-tooltip { border-color: #B9A9D4; }
+tooltip { border-color: #A99BD0; }
 
 /* END GHOSTTHEME */

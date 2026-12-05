@@ -30,7 +30,11 @@ path_for() {
 default_wall() {
     local theme="$1"
     [[ "$theme" =~ ^[a-zA-Z0-9_-]+$ && -s "$root/apparitions/apparition-03.png" ]] || return 1
-    printf '%s\n' "$root/apparitions/apparition-03.png"
+    if [[ "$theme" == void && -s "$root/void/veil.png" ]]; then
+        printf '%s\n' "$root/void/veil.png"
+    else
+        printf '%s\n' "$root/apparitions/apparition-03.png"
+    fi
 }
 resolve() {
     local name
@@ -106,7 +110,7 @@ case "${1:-menu}" in
         fi ;;
     reset)
         rm -f -- "$pref"
-        "$helper/ghost-theme" "$(cat "$config/active-theme" 2>/dev/null || echo obsidian)" ;;
+        "$helper/ghost-theme" "$(cat "$config/active-theme" 2>/dev/null || echo void)" ;;
     *) echo 'Usage: ghost-wallpaper list|menu|random|set NAME|reset|resolve|default THEME|transition [MODE]' >&2; exit 2 ;;
 esac
 
