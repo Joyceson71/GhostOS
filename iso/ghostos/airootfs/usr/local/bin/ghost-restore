@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""GhostRestore: verified local desktop snapshots and explicit rollback."""
+import argparse
+from contextlib import contextmanager
+from datetime import datetime
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import tempfile
+import uuid
+
+FILES=tuple(sorted("""
+hypr/hyprland.lua
+hypr/hyprlock.conf
+hypr/hyprpaper.conf
+hypr/modules/motion.lua
+hypr/modules/theme.lua
+ghostos/active-theme
+ghostos/desktop-actions.sh
+ghostos/motion.json
+ghostos/phantom-motion
+ghostos/performance-mode
+ghostos/rituals.json
+ghostos/terminal.bash
+ghostos/themes.json
+ghostos/wallpaper-transition
+kitty/kitty.conf
+kitty/ghost-theme.conf
+quickshell/ghostos/shell.qml
+quickshell/ghostos/VeilSlider.qml
+quickshell/ghostos/telemetry.py
+quickshell/ghostos/ghost-logo.png
+rofi/config.rasi
+rofi/ghost-theme.rasi
+waybar/config.jsonc
+waybar/style.css
+waybar/ghost-theme.css
+waybar/ghost-logo.png
+waybar/notifications.sh
+dunst/dunstrc
+fastfetch/config.jsonc
+fastfetch/ghostos.txt
+""".split()))
+MAX_FILE=2*1024*1024
+ID=re.compile(r"\d{8}T\d{6}-[a-f0-9]{12}\Z")
+class RestoreError(Exception):pass
+
+def paths():
+    return (Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config").absolute(),
+            Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share").absolute()/"ghostos/restore")
+
+def safe_dir(path,create=False,private=False):
+    if path.resolve()!=path.absolute():raise RestoreError("Symlink directory paths are not supported.")
+    if create:path.mkdir(mode=0o700,parents=True,exist_ok=True)
+    s=path.lstat()
+    if not stat.S_ISDIR(s.st_mode) or s.st_uid!=os.getuid() or (private and s.st_mode&0o077):
+        raise RestoreError("Expected an owned directory"+(" with private permissions." if private else "."))
+    return path
+
+@contextmanager
+def locked(root):
+    safe_dir(root,True,True)
+    fd=os.open(root/".lock",os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"r+") as handle:
+        fcntl.flock(handle,fcntl.LOCK_EX)
+        yield
+
+def read_file(base,name,private=False):
+    p=base/name
+    if p.resolve()!=p.absolute():raise RestoreError("Symlink path refused: "+name)
+    try:
+        fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    except FileNotFoundError:return None
+    with os.fdopen(fd,"rb") as stream:
+        s=os.fstat(stream.fileno())
+        if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_size>MAX_FILE or (private and s.st_mode&0o077):
+            raise RestoreError("Unsupported file or permissions: "+name)
+        data=stream.read(MAX_FILE+1)
+        if len(data)>MAX_FILE:raise RestoreError("File exceeds snapshot size limit: "+name)
+        mode=stat.S_IMODE(s.st_mode)
+        if mode & 0o7022 or not mode&0o400:raise RestoreError("Unsafe file mode: "+name)
+        return (data,mode)
+
+def capture(config):
+    safe_dir(config)
+    return {n:read_file(config,n) for n in FILES}
+
+def digest(data):return hashlib.sha256(data).hexdigest()
+
+def syncdir(path):
+    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+
+def write_file(path,data,mode):
+    safe_dir(path.parent,True)
+    if path.resolve()!=path.absolute():raise RestoreError("Symlink destination refused.")
+    fd,temp=tempfile.mkstemp(prefix=".ghostrestore-",dir=path.parent)
+    try:
+        with os.fdopen(fd,"wb") as stream:
+            stream.write(data);os.fchmod(stream.fileno(),mode);stream.flush();os.fsync(stream.fileno())
+        os.replace(temp,path)
+        syncdir(path.parent)
+    finally:
+        if os.path.exists(temp):os.unlink(temp)
+
+def create(root,items,label):
+    if not isinstance(label,str) or not label.strip() or len(label)>80 or any(ord(c)<32 for c in label):
+        raise RestoreError("Use a printable snapshot label up to 80 characters.")
+    name=datetime.now().strftime("%Y%m%dT%H%M%S")+"-"+uuid.uuid4().hex[:12]
+    staging=Path(tempfile.mkdtemp(prefix=".snapshot-",dir=root))
+    try:
+        meta={"version":1,"id":name,"created":datetime.now().astimezone().isoformat(),"label":label,"files":{}}
+        for n,item in items.items():
+            if n not in FILES:raise RestoreError("Invalid snapshot path.")
+            if item is None:continue
+            data,mode=item
+            write_file(staging/"files"/n,data,0o600)
+            meta["files"][n]={"sha256":digest(data),"size":len(data),"mode":mode}
+        write_file(staging/"manifest.json",json.dumps(meta,indent=2).encode(),0o600)
+        os.rename(staging,root/name);syncdir(root)
+        return name
+    finally:
+        if staging.exists():shutil.rmtree(staging)
+
+def verify(root,name):
+    if not isinstance(name,str) or not ID.fullmatch(name):raise RestoreError("Invalid snapshot ID.")
+    folder=safe_dir(root/name,private=True)
+    raw=read_file(folder,"manifest.json",True)
+    if raw is None:raise RestoreError("Missing snapshot manifest.")
+    try:
+        meta=json.loads(raw[0])
+        if not isinstance(meta,dict) or meta.get("version")!=1 or meta.get("id")!=name or not isinstance(meta["files"],dict) or not isinstance(meta["label"],str) or not isinstance(meta["created"],str):
+            raise ValueError()
+        if not set(meta["files"]).issubset(FILES):raise ValueError()
+        data={}
+        for n,info in meta["files"].items():
+            item=read_file(folder/"files",n,True)
+            if item is None or not isinstance(info,dict):raise ValueError()
+            payload,stored_mode=item
+            mode=info.get("mode")
+            if (stored_mode!=0o600 or type(mode) is not int or not 0<=mode<=0o777 or mode&0o022
+                or not mode&0o400 or info.get("sha256")!=digest(payload) or info.get("size")!=len(payload)):
+                raise ValueError()
+            data[n]=(payload,mode)
+        return meta,data
+    except (ValueError,TypeError,KeyError) as exc:raise RestoreError("Snapshot integrity verification failed.") from exc
+
+def listing(root):
+    safe_dir(root,True,True)
+    rows=[]
+    for p in sorted(root.iterdir(),reverse=True):
+        if not ID.fullmatch(p.name):continue
+        try:
+            meta,data=verify(root,p.name)
+            rows.append((p.name,meta["label"],len(data),"Verified"))
+        except (OSError,RestoreError):
+            rows.append((p.name,"Unreadable snapshot",0,"Invalid"))
+    return rows
+
+def preview(config,root,name):
+    _,data=verify(root,name)
+    current=capture(config)
+    return [(n,"Create" if current[n] is None else "Replace" if current[n]!=item else "Unchanged") for n,item in data.items()]
+
+def restore(config,root,name):
+    _,data=verify(root,name)
+    before=capture(config)
+    changes=[n for n,item in data.items() if before[n]!=item]
+    if not changes:return None,0
+    backup=create(root,before,"Before restoring "+name)
+    # Check for edits between the snapshot and writing. This is not a
+    # filesystem-wide transaction; users should close config editors.
+    if capture(config)!=before:raise RestoreError("Configuration changed during preparation. Nothing restored; backup "+backup)
+    done=[]
+    try:
+        for n in changes:
+            if read_file(config,n)!=before[n]:raise RestoreError("Concurrent edit: "+n)
+            done.append(n)
+            write_file(config/n,*data[n])
+    except (OSError,RestoreError) as exc:
+        failed=[]
+        for n in reversed(done):
+            try:
+                if before[n] is None:
+                    p=config/n
+                    if p.resolve()!=p.absolute():raise RestoreError("Symlink appeared.")
+                    p.unlink(missing_ok=True);syncdir(p.parent)
+                else:write_file(config/n,*before[n])
+            except (OSError,RestoreError):failed.append(n)
+        if failed:raise RestoreError("Restore failed; manual recovery needed from "+backup+": "+", ".join(failed)) from exc
+        raise RestoreError("Restore failed; written files rolled back. Backup: "+backup) from exc
+    return backup,len(changes)
+
+def gui(config,root):
+    import gi
+    gi.require_version("Gtk","3.0")
+    gi.require_version("Gdk","3.0")
+    from gi.repository import Gtk,Gdk
+    class App(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.ghostos.GhostRestore")
+            self.win=None
+        def label(self,text,style=""):
+            l=Gtk.Label(label=text,xalign=0);l.set_line_wrap(True)
+            if style:l.get_style_context().add_class(style)
+            return l
+        def do_activate(self):
+            if self.win:self.win.present();return
+            css=Gtk.CssProvider()
+            css.load_from_data(b"""
+            window,dialog {background:#100c18;color:#eee6fa;}
+            label {color:#eee6fa;}
+            .hero {font-size:24px;font-weight:bold;color:#c6aaff;}
+            .muted {font-size:12px;color:#b0a2c1;}
+            button,entry {background:#211a30;color:#eee6fa;border-color:#51416b;border-radius:8px;}
+            treeview.view {background:#16111f;color:#eee6fa;}
+            treeview.view:selected {background:#5a437a;color:white;}
+            """)
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostRestore");self.win.set_default_size(820,500)
+            self.win.connect("destroy",lambda *_:setattr(self,"win",None))
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9);box.set_border_width(14);self.win.add(box)
+            box.pack_start(self.label("GhostRestore","hero"),False,False,0)
+            box.pack_start(self.label("Verified desktop snapshots · pre-restore backup · no automatic reload","muted"),False,False,0)
+            row=Gtk.Box(spacing=6);box.pack_start(row,False,False,0)
+            for title,action in (("Create snapshot",self.new),("Preview / restore",self.recover),("Refresh",self.refresh)):
+                b=Gtk.Button(label=title);b.connect("clicked",action);row.pack_start(b,False,False,0)
+            self.model=Gtk.ListStore(str,str,str,str)
+            self.view=Gtk.TreeView(model=self.model)
+            for i,(title,width) in enumerate((("Snapshot ID",210),("Label",170),("Files",45),("Integrity",75))):
+                col=Gtk.TreeViewColumn(title,Gtk.CellRendererText(ellipsize=3),text=i);col.set_min_width(width);col.set_expand(i==1);self.view.append_column(col)
+            scroll=Gtk.ScrolledWindow();scroll.add(self.view);box.pack_start(scroll,True,True,0)
+            self.status=self.label("Ready","muted");box.pack_end(self.status,False,False,0)
+            self.win.show_all();self.refresh()
+        def refresh(self,*_):
+            self.model.clear()
+            try:
+                with locked(root):rows=listing(root)
+                for n,label,count,state in rows:self.model.append([n,label,str(count),state])
+                self.status.set_text(f"{len(rows)} snapshots · Close configuration editors before restoring.")
+            except (OSError,RestoreError) as exc:self.status.set_text(str(exc))
+        def new(self,*_):
+            dialog=Gtk.Dialog(title="Create snapshot",transient_for=self.win,modal=True)
+            dialog.add_button("Cancel",Gtk.ResponseType.CANCEL);dialog.add_button("Create",Gtk.ResponseType.OK)
+            entry=Gtk.Entry();entry.set_text("Manual snapshot")
+            dialog.get_content_area().pack_start(entry,False,False,10);dialog.show_all()
+            accepted=dialog.run()==Gtk.ResponseType.OK;label=entry.get_text();dialog.destroy()
+            if not accepted:return
+            try:
+                with locked(root):name=create(root,capture(config),label)
+                self.refresh();self.status.set_text("Snapshot created: "+name)
+            except (OSError,RestoreError) as exc:self.status.set_text(str(exc))
+        def recover(self,*_):
+            model,it=self.view.get_selection().get_selected()
+            if it is None:return
+            name=model[it][0]
+            try:
+                with locked(root):
+                    snapshot_before=verify(root,name)
+                    current_before=capture(config)
+                    plan=preview(config,root,name)
+            except (OSError,RestoreError) as exc:self.status.set_text(str(exc));return
+            dialog=Gtk.Dialog(title="Review restoration",transient_for=self.win,modal=True)
+            dialog.set_default_size(560,370)
+            dialog.add_button("Cancel",Gtk.ResponseType.CANCEL);dialog.add_button("Restore files",Gtk.ResponseType.OK)
+            area=dialog.get_content_area();area.set_border_width(12);area.set_spacing(8)
+            area.pack_start(self.label("An automatic snapshot of current settings will be created. Existing files not in the snapshot remain untouched. Review before manually reloading the desktop."),False,False,0)
+            view=Gtk.TextView(editable=False,cursor_visible=False,monospace=True)
+            view.get_buffer().set_text("\n".join(f"{state:10} {n}" for n,state in plan))
+            scroll=Gtk.ScrolledWindow();scroll.add(view);area.pack_start(scroll,True,True,0)
+            dialog.show_all();accepted=dialog.run()==Gtk.ResponseType.OK;dialog.destroy()
+            if not accepted:return
+            try:
+                with locked(root):
+                    if verify(root,name)!=snapshot_before or capture(config)!=current_before:
+                        raise RestoreError("Snapshot or configuration changed; review again.")
+                    backup,count=restore(config,root,name)
+                self.refresh();self.status.set_text(f"Restored {count} files. Backup: {backup or 'not needed'}. Reload manually after reviewing.")
+            except (OSError,RestoreError) as exc:self.status.set_text(str(exc))
+    return App().run([])
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("action",nargs="?",default="gui",choices=("gui","create","list","verify","preview","restore"))
+    p.add_argument("value",nargs="?");p.add_argument("--yes",action="store_true",help="Explicitly authorize restore")
+    args=p.parse_args()
+    if os.geteuid()==0:p.error("Run as the normal desktop user.")
+    config,root=paths()
+    try:
+        if args.action=="gui":return gui(config,root)
+        with locked(root):
+            if args.action=="create":print(create(root,capture(config),args.value or "Manual snapshot"))
+            elif args.action=="list":print(json.dumps(listing(root),indent=2))
+            elif args.action=="verify":print(json.dumps(verify(root,args.value)[0],indent=2))
+            elif args.action=="preview":print(json.dumps(preview(config,root,args.value),indent=2))
+            elif args.action=="restore":
+                if not args.yes:raise RestoreError("Review preview first, then specify --yes to restore.")
+                backup,count=restore(config,root,args.value)
+                print(json.dumps({"backup":backup,"restored":count,"reload":"manual"}))
+        return 0
+    except (OSError,RestoreError) as exc:
+        print("GhostRestore: "+str(exc),file=__import__("sys").stderr);return 1
+if __name__=="__main__":raise SystemExit(main())

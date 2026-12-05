@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GhostRestore
+Comment=Verified desktop configuration snapshots
+Exec=ghost-restore
+Icon=ghostos
+Terminal=false
+Categories=System;

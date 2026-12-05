@@ -197,6 +197,7 @@ check "GhostVault encryption round-trip fixtures" python scripts/check-ghost-vau
 check "GhostRitual profile and launch fixtures" python scripts/check-ghost-ritual.py
 check "GhostTrace timeline and navigation fixtures" python scripts/check-ghost-trace.py
 check "GhostVoid focus and restoration fixtures" python scripts/check-ghost-void.py
+check "GhostRestore snapshot and rollback fixtures" python scripts/check-ghost-restore.py
 
 check "ISO publication regression" bash scripts/test-publish-iso.sh
 check "Guest control regression" python scripts/check-vm-control.py

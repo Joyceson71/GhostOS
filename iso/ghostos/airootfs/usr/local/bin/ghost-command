@@ -27,6 +27,7 @@ ACTIONS = (
     ("tool","GhostTrace","Recent workspace visits timeline window navigation",("ghost-trace",)),
     ("tool","GhostVoid focus mode","Hide panels and pause notifications",("ghost-void","on")),
     ("tool","Exit GhostVoid","Restore desktop panels and notification state",("ghost-void","off")),
+    ("tool","GhostRestore","Configuration snapshots backups rollback recovery",("ghost-restore",)),
     ("setting","GhostControl","Desktop settings themes performance",("ghost-control",)),
     ("setting","Network settings","Wi-Fi Ethernet VPN",("nm-connection-editor",)),
     ("setting","Bluetooth settings","Pair devices",("blueman-manager",)),
