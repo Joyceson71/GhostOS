@@ -182,11 +182,11 @@ cat > "$CONFIG/rofi/ghost-theme.rasi" <<ROFI
 window {
     location: center;
     anchor: center;
-    width: 560px;
+    width: 620px;
     border: 1px;
     border-color: $ACCENT;
-    border-radius: 18px;
-    padding: 16px;
+    border-radius: 14px;
+    padding: 20px;
     background-color: $BG;
 }
 mainbox {
@@ -203,16 +203,16 @@ inputbar {
     children: [ prompt, entry ];
 }
 prompt { background-color: transparent; text-color: $ACCENT; }
-entry { background-color: transparent; text-color: $FG; placeholder: "Search applications"; placeholder-color: $FG; }
+entry { background-color: transparent; text-color: $FG; placeholder: "Search the shadows..."; placeholder-color: $FG; }
 listview {
     background-color: $BG;
-    lines: 8;
-    columns: 1;
+    lines: 6;
+    columns: 2;
     spacing: 5px;
     scrollbar: false;
     fixed-height: false;
 }
-element { padding: 10px; spacing: 12px; border-radius: 9px; background-color: $SURFACE; text-color: $FG; }
+element { padding: 12px; spacing: 12px; border-radius: 8px; background-color: $SURFACE; text-color: $FG; }
 element normal.normal, element alternate.normal, element normal.active, element alternate.active, element normal.urgent, element alternate.urgent {
     background-color: $SURFACE;
     text-color: $FG;
@@ -244,7 +244,7 @@ window#waybar {
 .modules-center,
 .modules-right {
     background: $BG;
-    border-color: $SURFACE;
+    border-color: $ACCENT;
 }
 
 #clock,
@@ -265,6 +265,7 @@ window#waybar {
 #workspaces button.active {
     background: $ACCENT;
     color: $SELECT;
+    box-shadow: 0 0 5px $ACCENT;
 }
 
 #battery.critical { color: $RED; }
@@ -331,7 +332,7 @@ cat > "$CONFIG/dunst/dunstrc" <<DUNST
     offset = (16, 60)
     padding = 14
     horizontal_padding = 16
-    corner_radius = 12
+    corner_radius = 10
     frame_width = 2
     frame_color = "$ACCENT"
     font = JetBrainsMono Nerd Font 11

@@ -134,8 +134,29 @@ performance_set() {
     echo "Motion profile: $requested (effective: $(effective_status))"
 }
 
+phantom_motion() {
+    local path="$dir/phantom-motion" old=absent requested="$1"
+    case "$requested" in auto|on|off) ;; *) echo "Choose auto, on or off." >&2; return 2 ;; esac
+    mkdir -p "$dir"
+    exec 8>"$dir/.performance.lock"
+    flock -x 8
+    if [[ -f "$path" ]]; then old=$(cat "$path"); fi
+    save_value "$path" "$requested"
+    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && ! reload_motion; then
+        restore_value "$path" "$old"
+        reload_motion || true
+        echo "Motion preference restored after reload failure." >&2
+        return 1
+    fi
+    echo "Phantom motion: $requested"
+}
+
 case "${1:-menu}" in
     status) printf 'Motion profile: %s (effective: %s)\n' "$(performance_status)" "$(effective_status)"; exit 0 ;;
+    motion)
+        if [[ $# == 1 ]]; then cat "$dir/phantom-motion" 2>/dev/null || echo auto; exit 0; fi
+        [[ $# == 2 ]] || exit 2
+        phantom_motion "$2"; exit ;;
     hardware) exec "$helper/ghost-hardware" ;;
     performance-refresh)
         if [[ "$(performance_status)" != auto ]]; then stop_timer; exit 0; fi
@@ -153,7 +174,7 @@ case "${1:-menu}" in
         if [[ $# != 2 ]]; then echo "Usage: ghost-control performance auto|balanced|lightweight" >&2; exit 2; fi
         performance_set "$2"; exit ;;
     menu) ;;
-    *) echo "Usage: ghost-control [menu|status|performance auto|balanced|lightweight]" >&2; exit 2 ;;
+    *) echo "Usage: ghost-control [menu|status|motion auto|on|off|performance auto|balanced|lightweight]" >&2; exit 2 ;;
 esac
 choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Performance and motion" "Hardware information" "Themes and wallpaper" "Wallpaper library" "Desktop mode" "System health" "Check updates" "Backups and recovery" "Power menu" | rofi -dmenu -i -p "GhostControl") || exit 0
 case "$choice" in

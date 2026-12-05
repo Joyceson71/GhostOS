@@ -16,21 +16,29 @@ window#waybar {
 .modules-right {
     background: #111113;
     border: 1px solid #27272a;
-    border-radius: 12px;
+    border-radius: 9px;
     padding: 3px 8px;
+    box-shadow: 0 0 5px rgba(100, 70, 165, 0.35);
 }
 
 #custom-ghost {
     color: #a78bfa;
     font-weight: bold;
     padding: 0 14px;
+    text-shadow: 0 0 5px #a78bfa;
+    transition: all 250ms ease;
+}
+
+#custom-ghost:hover {
+    text-shadow: 0 0 9px #d8b4fe;
 }
 
 #workspaces button {
     color: #71717a;
     padding: 0 9px;
     margin: 2px;
-    border-radius: 8px;
+    border-radius: 6px;
+    transition: all 220ms ease;
 }
 
 #workspaces button.active {
@@ -85,14 +93,14 @@ tooltip {
 
 /* BEGIN GHOSTTHEME */
 window#waybar {
-    color: #F1F5F9;
+    color: #F4EDFF;
 }
 
 .modules-left,
 .modules-center,
 .modules-right {
-    background: #0B1220;
-    border-color: #172638;
+    background: #0D0916;
+    border-color: #B79AF6;
 }
 
 #clock,
@@ -103,26 +111,27 @@ window#waybar {
 #bluetooth,
 #pulseaudio,
 #battery {
-    color: #66D9E8;
+    color: #B79AF6;
 }
 
 #workspaces button {
-    color: #F1F5F9;
+    color: #F4EDFF;
 }
 
 #workspaces button.active {
-    background: #66D9E8;
+    background: #B79AF6;
     color: #000000;
+    box-shadow: 0 0 5px #B79AF6;
 }
 
 #battery.critical { color: #F87171; }
 
-#workspaces button:hover { background: #172638; color: #F1F5F9; }
+#workspaces button:hover { background: #1C142C; color: #F4EDFF; }
 
 tooltip {
-    background: #172638;
-    color: #F1F5F9;
-    border-color: #66D9E8;
+    background: #1C142C;
+    color: #F4EDFF;
+    border-color: #B79AF6;
 }
 
 /* END GHOSTTHEME */

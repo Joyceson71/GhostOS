@@ -45,6 +45,14 @@ dofile(arg[1])
     assert pref.read_text() == "lightweight\n"
     assert pref.stat().st_mode & 0o777 == 0o600
     assert lua_state() == "false"
+    run("motion","on")
+    assert lua_state()=="true"
+    assert run("motion").strip()=="on"
+    run("motion","off")
+    assert lua_state()=="false"
+    run("motion","invalid",expected=2)
+    run("motion","auto")
+    assert lua_state()=="false"
     run("performance", "invalid", expected=2)
     assert pref.read_text() == "lightweight\n"
     run("performance", "balanced")

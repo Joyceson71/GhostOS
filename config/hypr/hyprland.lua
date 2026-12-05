@@ -37,7 +37,7 @@ hl.monitor({
 
 -- Use the native Xcursor artwork when the GhostOS session selects it.
 -- Keep other user-selected Hyprcursor themes and cursor behavior intact.
-if os.getenv("XCURSOR_THEME") == "GhostOS" then
+if os.getenv("XCURSOR_THEME") == "GhostOS" or os.getenv("XCURSOR_THEME") == "GhostOS-Phantom" then
     hl.config({ cursor = { enable_hyprcursor = false } })
 end
 
@@ -45,6 +45,9 @@ end
 
 hl.on("hyprland.start", function()
     hl.exec_cmd("ghost-shell start")
+    if os.getenv("XCURSOR_THEME") == "GhostOS" or os.getenv("XCURSOR_THEME") == "GhostOS-Phantom" then
+        hl.exec_cmd("hyprctl setcursor GhostOS-Phantom 24")
+    end
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE")
     hl.exec_cmd("ghost-theme wallpaper")
     hl.exec_cmd("ghost-control performance-start")
@@ -62,6 +65,7 @@ end
 bindcmd("SUPER + RETURN", "kitty --single-instance --instance-group ghostos")
 bindcmd("SUPER + D", "rofi -show drun")
 bindcmd("SUPER + E", "dolphin")
+bindcmd("SUPER + L", "hyprlock")
 bindcmd("SUPER + B", "firefox")
 bindcmd("SUPER + V", "cliphist list | rofi -dmenu | cliphist decode | wl-copy")
 

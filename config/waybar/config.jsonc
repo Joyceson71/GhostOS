@@ -27,7 +27,7 @@
         "tooltip": true,
         "on-click": "rofi -show drun",
         "on-click-right": "ghost-control",
-        "tooltip-format": "GhostOS • Left: apps | Right: GhostControl"
+        "tooltip-format": "Phantom • Left: apps | Right: GhostControl"
     },
     "clock": {
         "format": "  {:%H:%M | %d %b}"

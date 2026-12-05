@@ -22,6 +22,7 @@ TREES = (
     ("branding/wallpapers", OVERLAY / "usr/share/backgrounds/ghostos"),
     ("branding/themes", OVERLAY / "usr/share/ghostos/themes"),
     ("branding/cursors/GhostOS", OVERLAY / "usr/share/icons/GhostOS"),
+    ("branding/cursors/GhostOS-Phantom", OVERLAY / "usr/share/icons/GhostOS-Phantom"),
 )
 TOOLS = (
     "ghost-backup", "ghost-doctor", "ghost-health", "ghost-install",

@@ -1,16 +1,17 @@
--- GhostOS motion profile. Missing or invalid preferences retain the default.
+-- Phantom Experience: short-lived compositor animations, no idle render loop.
 local config = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
-local file = io.open(config .. "/ghostos/performance-mode", "r")
-local mode = file and file:read("*l") or "balanced"
-if file then file:close() end
-
-if mode == "auto" then
-    local effective = io.open(config .. "/ghostos/performance-effective", "r")
-    mode = effective and effective:read("*l") or "balanced"
-    if effective then effective:close() end
+local function read(name, fallback)
+    local f = io.open(config .. "/ghostos/" .. name, "r")
+    if not f then return fallback end
+    local value = f:read("*l")
+    f:close()
+    return value or fallback
 end
+local mode = read("performance-mode", "balanced")
+if mode == "auto" then mode = read("performance-effective", "balanced") end
 local light = mode == "lightweight"
--- Opaque windows and no blur/shadow reduce unnecessary compositing.
+local preference = read("phantom-motion", "auto")
+local enabled = preference == "on" or (preference ~= "off" and not light)
 hl.config({
     decoration = {
         active_opacity = 1.0,
@@ -18,62 +19,25 @@ hl.config({
         blur = { enabled = false },
         shadow = { enabled = false },
     },
-    animations = {
-        enabled = not light,
-    },
+    animations = { enabled = enabled },
 })
-
-hl.curve("ghostSmooth", {
-    type = "bezier",
-    points = {{0.16, 1.0}, {0.30, 1.0}}
-})
-
-hl.curve("ghostWorkspace", {
-    type = "bezier",
-    points = {{0.65, 0.05}, {0.36, 1.0}}
-})
-
-hl.animation({
-    leaf = "windowsIn",
-    enabled = true,
-    speed = 2.8,
-    bezier = "ghostSmooth",
-    style = "popin 85%"
-})
-
-hl.animation({
-    leaf = "windowsOut",
-    enabled = true,
-    speed = 2.4,
-    bezier = "ghostSmooth",
-    style = "popin 85%"
-})
-
-hl.animation({
-    leaf = "windowsMove",
-    enabled = true,
-    speed = 2.8,
-    bezier = "ghostSmooth"
-})
-
-hl.animation({
-    leaf = "workspaces",
-    enabled = true,
-    speed = 3,
-    bezier = "ghostWorkspace",
-    style = "slide"
-})
-
-hl.animation({
-    leaf = "fade",
-    enabled = false,
-    speed = 2.4,
-    bezier = "ghostSmooth"
-})
-
-hl.animation({
-    leaf = "border",
-    enabled = false,
-    speed = 3,
-    bezier = "ghostSmooth"
-})
+hl.curve("ghostSmooth", { type = "bezier", points = {{0.16, 1.0}, {0.30, 1.0}} })
+hl.curve("ghostWorkspace", { type = "bezier", points = {{0.65, 0.05}, {0.36, 1.0}} })
+hl.curve("phantomFade", { type = "bezier", points = {{0.35, 0.0}, {0.22, 1.0}} })
+local function anim(leaf, speed, bezier, style)
+    local a = { leaf = leaf, enabled = enabled, speed = light and speed * 0.72 or speed, bezier = bezier }
+    if style then a.style = style end
+    hl.animation(a)
+end
+anim("windowsIn", 3.8, "ghostSmooth", "popin 76%")
+anim("windowsOut", 3.0, "phantomFade", "popin 87%")
+anim("windowsMove", 2.8, "ghostSmooth")
+anim("fade", 3.0, "phantomFade")
+anim("fadeIn", 3.8, "phantomFade")
+anim("fadeOut", 3.0, "phantomFade")
+anim("workspaces", 4.0, "ghostWorkspace", "slidefade 18%")
+anim("layersIn", 3.2, "ghostSmooth", "fade")
+anim("layersOut", 2.6, "phantomFade", "fade")
+anim("fadeLayers", 3.2, "phantomFade")
+-- No perpetual border-angle animation or compositing blur.
+hl.animation({ leaf = "border", enabled = false, speed = 3, bezier = "ghostSmooth" })

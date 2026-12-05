@@ -47,3 +47,23 @@ assert 'XCURSOR_THEME' in (a/"usr/local/bin/ghostos-session").read_text()
 assert 'CursorTheme=GhostOS' in (a/"etc/sddm.conf.d/ghostos.conf").read_text()
 assert 'CursorTheme=GhostOS' in (root/"tools/ghost-install-finalize").read_text()
 print("Ghost emblem PNG, SVG, text, four Xcursor sizes, hotspots, premultiplied pixels and asset mirrors verified; live rendering pending.")
+
+# The desktop-only violet variant must keep the original cursor geometry and
+# alpha channel, and must never overwrite the existing boot/login artwork.
+phantom=root/"branding/cursors/GhostOS-Phantom"
+variant=(phantom/"cursors/left_ptr").read_bytes()
+assert len(variant)==len(raw) and variant!=raw
+assert variant[:header+count*12]==raw[:header+count*12]
+for i,size in enumerate((24,32,48,64)):
+    _,_,pos=struct.unpack_from("<3I",raw,header+12*i)
+    assert variant[pos:pos+36]==raw[pos:pos+36]
+    for old,new in zip(struct.unpack_from(f"<{size*size}I",raw,pos+36),
+                       struct.unpack_from(f"<{size*size}I",variant,pos+36)):
+        assert old>>24==new>>24
+        assert max((new>>16)&255,(new>>8)&255,new&255)<=new>>24
+for name in ("left_ptr","default","arrow","top_left_arrow"):
+    assert (phantom/"cursors"/name).read_bytes()==variant
+for f in phantom.rglob("*"):
+    if f.is_file():
+        assert (a/"usr/share/icons/GhostOS-Phantom"/f.relative_to(phantom)).read_bytes()==f.read_bytes()
+print("Phantom violet cursor: all sizes, hotspots, alpha and mirrors verified.")

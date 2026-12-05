@@ -2,7 +2,7 @@ configuration {
     modi: "drun,run";
     show-icons: true;
     font: "JetBrainsMono Nerd Font 12";
-    display-drun: "Apps";
-    display-run: "Run";
+    display-drun: "󰊠 PHANTOM";
+    display-run: "INVOKE";
 }
 @import "ghost-theme.rasi"
