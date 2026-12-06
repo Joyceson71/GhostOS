@@ -25,6 +25,7 @@ Run `scripts/check-build-host.sh` first. It reports missing build tools and sign
    `git submodule update --init pkgbuilds/calamares`. Review all three PKGBUILDs (calamares, ghostctl, ghostos-memory),
    install their build dependencies and run `makepkg` in each package directory
    as a regular user. Place the resulting packages in `repo/x86_64/`.
+   Run `python scripts/check-unsigned-iso-inputs.py` before signing. It checks the three package versions, architecture, Calamares recipe hash, and core/memory payload consistency. This is an unsigned consistency check, not proof of provenance or a replacement for signature verification.
 2. Use the project signing machine and the fingerprint in SIGNING-KEYS.md.
    Run `scripts/sign-packages.sh FINGERPRINT` on fresh package artifacts.
    Use a fresh unsigned ISO repository directory: existing signatures and
