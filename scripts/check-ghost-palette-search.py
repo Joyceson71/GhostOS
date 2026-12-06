@@ -93,3 +93,6 @@ with patch("subprocess.run",side_effect=FileNotFoundError):
     state=m["center_read"]()
     assert "volume" not in state and "brightness" not in state and not state["powers"]
 print("GhostCenter read-only state and unavailable-provider fixtures passed.")
+
+assert ("ghost-command","--updates") in {row[3] for row in m["ACTIONS"]}
+assert "GhostUpdate" in (root/"config/hypr/hyprland.lua").read_text()

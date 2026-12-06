@@ -17,6 +17,8 @@ mkdir -p "$STATE"
 
 case "${1:-check}" in
 
+    gui) exec ghost-command --updates ;;
+
     status)
         echo "=== GhostOS package channels ==="
         if pacman-conf --repo-list | grep -Fxq ghostos; then
@@ -90,7 +92,7 @@ case "${1:-check}" in
         ;;
 
     *)
-        echo "Usage: ghost-update status|check|upgrade|history|packages"
+        echo "Usage: ghost-update gui|status|check|upgrade|history|packages"
         exit 1
         ;;
 esac

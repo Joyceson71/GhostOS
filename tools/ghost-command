@@ -29,6 +29,7 @@ ACTIONS = (
     ("tool","Exit GhostVoid","Restore desktop panels and notification state",("ghost-void","off")),
     ("tool","GhostRestore","Configuration snapshots backups rollback recovery",("ghost-restore",)),
     ("tool","Performance report","RAM CPU GPU memory pressure boot timing swap",("kitty","--hold","ghost-performance")),
+    ("tool","GhostUpdate","Preview package updates and backups",("ghost-command","--updates")),
     ("setting","GhostCenter","Desktop settings themes performance",("ghost-control",)),
     ("setting","Network settings","Wi-Fi Ethernet VPN",("ghost-command","--network")),
     ("setting","Bluetooth settings","Pair devices",("blueman-manager",)),
@@ -563,7 +564,7 @@ def control_center(Gtk,Gdk,GLib):
             self.links(a,[("Show sidebar",["ghost-sidebar","preview"]),("Hide sidebar",["ghost-sidebar","hide"])])
             maintain=self.page("maintenance","Maintenance")
             m=self.card(maintain,"Diagnostics and updates","These buttons open existing tools. Checking updates does not install them.")
-            self.links(m,[("System health",["kitty","--hold","ghost-health"]),("Check updates",["kitty","--hold","ghost-update","check"])])
+            self.links(m,[("System health",["kitty","--hold","ghost-health"]),("Update center",["ghost-command","--updates"])])
             self.links(m,[("Security review",["ghost-shield"]),("Network monitor",["ghost-eye"])])
             recovery=self.card(maintain,"Backups and recovery","Use the existing recovery tools; destructive actions are not automated here.")
             self.links(recovery,[("Create backup",["kitty","--hold","ghost-backup","create"]),("List backups",["kitty","--hold","ghost-backup","list"])])
@@ -656,8 +657,81 @@ def control_center(Gtk,Gdk,GLib):
     return Center().run([])
 
 
+def update_panel(Gtk,Gdk,GLib):
+    theme=appearance()
+    bg,surface,accent,fg=(theme[k] for k in ("background","surface","accent","foreground"))
+    class Updates(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.ghostos.GhostUpdate")
+            self.win=None;self.busy=False
+        def do_activate(self):
+            if self.win:self.win.present();return
+            css=Gtk.CssProvider()
+            css.load_from_data("""
+            window {background:BG;color:FG;}
+            label {color:FG;}
+            .hero {font-size:23px;font-weight:700;color:ACC;}
+            .hint {font-size:12px;color:FG;}
+            button {background:SURF;color:FG;border:1px solid SURF;border-radius:8px;padding:9px;box-shadow:none;}
+            button:hover {border-color:ACC;}
+            button:disabled {opacity:.5;}
+            textview,textview text {background:SURF;color:FG;}
+            """.replace("SURF",surface).replace("ACC",accent).replace("BG",bg).replace("FG",fg).encode())
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostUpdate")
+            self.win.set_default_size(820,530)
+            self.win.connect("destroy",lambda *_:setattr(self,"win",None))
+            self.win.connect("key-press-event",lambda w,e:(w.destroy() or True) if e.keyval==Gdk.KEY_Escape else False)
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);box.set_border_width(18);self.win.add(box)
+            title=Gtk.Label(label="GHOSTOS / UPDATE CENTER",xalign=0);title.get_style_context().add_class("hero");box.pack_start(title,False,False,0)
+            note=Gtk.Label(label="Preview updates without installing packages. Full upgrades may require a reboot; configuration backups are not package rollback.",xalign=0)
+            note.set_line_wrap(True);note.get_style_context().add_class("hint");box.pack_start(note,False,False,0)
+            row=Gtk.Box(spacing=8);box.pack_start(row,False,False,0);self.buttons=[]
+            for label,action in (("Check updates","check"),("Repository status","status"),("Update history","history")):
+                b=Gtk.Button(label=label);b.connect("clicked",lambda _,a=action:self.read(a));row.pack_start(b,True,True,0);self.buttons.append(b)
+            self.view=Gtk.TextView(editable=False,cursor_visible=False,monospace=True);self.view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            self.view.get_buffer().set_text("Ready. Select Check updates to fetch a preview using checkupdates.")
+            scroll=Gtk.ScrolledWindow();scroll.add(self.view);box.pack_start(scroll,True,True,0)
+            row=Gtk.Box(spacing=8);box.pack_end(row,False,False,0)
+            backup=Gtk.Button(label="Create configuration backup");backup.connect("clicked",lambda *_:self.launch(["kitty","--hold","ghost-backup","create"]));row.pack_start(backup,False,False,0)
+            upgrade=Gtk.Button(label="Review full upgrade…");upgrade.connect("clicked",self.upgrade);row.pack_end(upgrade,False,False,0)
+            self.status=Gtk.Label(label="No packages changed.",xalign=0);box.pack_end(self.status,False,False,0)
+            self.win.show_all()
+        def launch(self,argv):
+            try:subprocess.Popen(argv,start_new_session=True)
+            except OSError:self.status.set_text("Unable to launch "+argv[0])
+        def upgrade(self,*_):
+            dialog=Gtk.MessageDialog(transient_for=self.win,modal=True,message_type=Gtk.MessageType.WARNING,buttons=Gtk.ButtonsType.OK_CANCEL,
+                text="Open the full-upgrade terminal?")
+            dialog.format_secondary_text("No upgrade runs until you confirm again in the terminal. Review Arch maintenance notices first. GhostUpdate creates a configuration backup, not a full system rollback. Updated kernels or services may require a reboot.")
+            accepted=dialog.run()==Gtk.ResponseType.OK;dialog.destroy()
+            if accepted:self.launch(["kitty","--hold","ghost-update","upgrade"])
+        def read(self,action):
+            if self.busy or action not in ("check","status","history"):return
+            self.busy=True
+            for b in self.buttons:b.set_sensitive(False)
+            self.status.set_text("Reading "+action+"…")
+            def worker():
+                try:
+                    r=subprocess.run(["ghost-update",action],capture_output=True,text=True,timeout=90)
+                    output=(r.stdout+"\n"+r.stderr).strip()[:100000] or "No records."
+                    message="Read complete. No packages changed." if r.returncode==0 else "Request failed (exit "+str(r.returncode)+"). No upgrade was started."
+                except (OSError,subprocess.SubprocessError):
+                    output="Provider unavailable or request timed out.";message="Request failed. Retry when ready."
+                GLib.idle_add(self.done,output,message)
+            threading.Thread(target=worker,daemon=True).start()
+        def done(self,output,message):
+            self.busy=False
+            if self.win:
+                self.view.get_buffer().set_text(output);self.status.set_text(message)
+                for b in self.buttons:b.set_sensitive(True)
+            return False
+    return Updates().run([])
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--updates",action="store_true",help="Open GhostUpdate")
     parser.add_argument("--center",action="store_true",help="Open GhostCenter system settings")
     parser.add_argument("--network",action="store_true",help="Open theme-aware NetworkManager panel")
     parser.add_argument("--themes",action="store_true",help="Open the six-theme appearance picker")
@@ -667,6 +741,7 @@ def main():
     gi.require_version("Gtk","3.0")
     gi.require_version("Gdk","3.0")
     from gi.repository import Gtk,Gdk,Gio,GLib,GdkPixbuf
+    if args.updates:return update_panel(Gtk,Gdk,GLib)
     if args.center:return control_center(Gtk,Gdk,GLib)
     if args.network:return network_panel(Gtk,Gdk,GLib)
     if args.themes:return theme_picker(Gtk,Gdk,GdkPixbuf)
