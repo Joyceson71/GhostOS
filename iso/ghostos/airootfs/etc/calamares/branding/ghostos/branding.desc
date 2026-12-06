@@ -3,7 +3,7 @@ componentName: ghostos
 welcomeStyleCalamares: false
 welcomeExpandingLogo: false
 windowExpanding: normal
-windowSize: 800px,520px
+windowSize: 920px,620px
 windowPlacement: center
 sidebar: widget,left
 navigation: widget,bottom
@@ -21,13 +21,13 @@ strings:
 images:
     productIcon: logo.png
     productLogo: logo.png
-    productWelcome: logo.png
+    productWelcome: welcome.png
 
 style:
-    SidebarBackground: "#0B1220"
-    SidebarText: "#F4F4F5"
-    SidebarTextCurrent: "#FFFFFF"
-    SidebarBackgroundCurrent: "#204052"
+    SidebarBackground: "#080609"
+    SidebarText: "#E8E1DA"
+    SidebarTextCurrent: "#F7F1ED"
+    SidebarBackgroundCurrent: "#302530"
 
 slideshow: [logo.png]
 uploadServer:

@@ -33,6 +33,9 @@ brand = root / "installer/calamares/branding/ghostos"
 branding = yaml.safe_load(read(brand / "branding.desc"))
 settings = yaml.safe_load(read(root / "installer/calamares/settings.conf"))
 assert settings["hide-back-and-next-during-exec"] is True
+assert branding["windowSize"]=="920px,620px"
+assert branding["style"]["SidebarBackground"]=="#080609"
+assert settings["prompt-install"] is True and settings["disable-cancel-during-exec"] is True
 assert branding["slideshow"], "Calamares will exit when slideshow is missing"
 slides = branding["slideshow"] if isinstance(branding["slideshow"], list) else [branding["slideshow"]]
 for asset in list(branding["images"].values()) + slides:
