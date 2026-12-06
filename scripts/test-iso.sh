@@ -7,6 +7,17 @@ source "$ROOT/scripts/release-profile.sh"
 ISO="$ROOT/out/$ISO"
 TEST="$ROOT/testing"
 MODE="${1:-uefi}"
+STRICT=false
+if [[ "${2:-}" == --release ]]; then
+    STRICT=true
+elif [[ $# -gt 1 ]]; then
+    echo "Usage: $0 uefi|bios|installed-uefi|installed-bios [--release]" >&2; exit 2
+fi
+[[ $# -le 2 ]] || exit 2
+if [[ "$STRICT" == true ]]; then
+    TEST=$(python "$ROOT/scripts/vm-release-candidate.py" "$ISO" "$TEST")
+fi
+
 # Keep the BIOS and UEFI install tests on separate disposable files.
 case "$MODE" in
     installed) MODE=installed-uefi ;;
@@ -41,7 +52,7 @@ done
     exit 1
 }
 
-if [[ "$LIVE" == true ]]; then
+if [[ "$LIVE" == true && "$STRICT" == false ]]; then
     if [[ -s "$ISO.sha256" ]]; then
         (cd "$(dirname "$ISO")" && sha256sum --strict -c "$(basename "$ISO").sha256")
         if [[ -f "$ISO.build.json" ]]; then
@@ -135,6 +146,7 @@ fi
 echo "================================"
 echo " GhostOS Virtual Machine Test"
 echo " Mode: $MODE"
+echo " Candidate-bound release test: $STRICT"
 echo " Disposable disk: $DISK"
 echo " Memory: ${RAM}MB"
 echo " CPUs: $CPUS"

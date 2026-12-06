@@ -90,3 +90,30 @@ with tempfile.TemporaryDirectory() as tmp:
     else:raise AssertionError("Managed symlink accepted")
     assert (p/"unmanaged").read_text()=="preserve"
 print("Release gate and profile synchronization regressions passed.")
+
+# A release VM must use a verified candidate identity, not a previous test disk.
+import hashlib
+vm=load("vm-release-candidate")
+with tempfile.TemporaryDirectory() as tmp:
+    p=Path(tmp);iso=p/"ghostos.iso";testing=p/"testing"
+    testing.mkdir();iso.write_bytes(b"candidate fixture")
+    digest=hashlib.sha256(iso.read_bytes()).hexdigest()
+    commit="b"*40
+    Path(str(iso)+".sha256").write_text(digest+"  "+iso.name+"\n")
+    Path(str(iso)+".commit").write_text(commit+"\n")
+    record={"schema":1,"iso":iso.name,"sha256":digest,"inputs":{"commit":commit},
+        "packages":{name:"fixture" for name in ("linux","calamares","ghostctl","ghostos-memory","zram-generator","grub","hyprland")}}
+    Path(str(iso)+".build.json").write_text(json.dumps(record))
+    target=vm.candidate(iso,testing)
+    assert target==testing/"candidates"/(commit+"-"+digest) and not target.exists()
+    iso.write_bytes(b"tampered")
+    try:vm.candidate(iso,testing)
+    except ValueError:pass
+    else:raise AssertionError("Tampered ISO accepted")
+    iso.write_bytes(b"candidate fixture")
+    (testing/"candidates").symlink_to(p)
+    try:vm.candidate(iso,testing)
+    except ValueError:pass
+    else:raise AssertionError("Symlinked VM directory accepted")
+assert 'vm-release-candidate.py' in (root/"scripts/test-iso.sh").read_text()
+print("Candidate-specific VM identity and tamper checks passed.")

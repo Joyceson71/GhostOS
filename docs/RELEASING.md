@@ -39,8 +39,8 @@ Run `scripts/check-build-host.sh` first. It reports missing build tools and sign
    candidate. Run the explicit profile sync, review the resulting changes, and commit the prepared profile. Run `scripts/prepare-release.sh`
    for read-only validation, then `scripts/build-iso.sh`. The build records its
    source commit, image digest, exact resolved package inventory, builder versions and local signed-package hashes in out/. Packages still come from rolling mirrors: this is traceability, not bit-for-bit reproducibility.
-4. Run `scripts/test-iso.sh bios`, `scripts/test-iso.sh uefi`, then test the
-   installer on each disposable virtual disk and boot with `scripts/test-iso.sh installed-uefi` and `scripts/test-iso.sh installed-bios`. Use only disposable disks. Create and complete the candidate-bound evidence report below.
+4. Run `scripts/test-iso.sh bios --release`, `scripts/test-iso.sh uefi --release`, then test the
+   installer on each disposable virtual disk and boot with `scripts/test-iso.sh installed-uefi --release` and `scripts/test-iso.sh installed-bios --release`. Release mode requires the ISO checksum, source commit and build provenance, hashes the image, and isolates the BIOS/UEFI disks and UEFI variable store by candidate identity. Legacy VM mode is for development only. Use only disposable disks. Create and complete the candidate-bound evidence report below.
 
 ## Candidate evidence
 
