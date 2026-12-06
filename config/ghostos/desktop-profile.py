@@ -65,12 +65,55 @@ elif layout=="astral":
 # Haunt original 16 palette compatibility: default remains the existing arrangement.
 if layout=="gothic":base["clock#date"]["format"]="{:%a\n%d %b}"
 base["modules-right"]=right
+if name in profiles:
+    for section in ("modules-left","modules-center"):
+        base[section]=[x for x in base[section] if x not in ("custom/terminal","custom/files","custom/browser")]
+    if layout=="minimal":
+        base["modules-center"]=["clock","clock#date"]
+    base["custom/wordmark"]["format"]="GHOSTOS"
+    base["custom/wordmark"]["tooltip-format"]=p["label"]+" · Right click: theme switcher"
+    base["image#ghost"]["size"]=max(28,p["size"]-8)
 # Install changes atomically so a running bar cannot see a partial JSON write.
 def put(path,data):
  fd,tmp=tempfile.mkstemp(dir=path.parent,prefix=".theme-")
  with os.fdopen(fd,"w") as f:f.write(data)
  os.replace(tmp,path)
 put(target,json.dumps(base,ensure_ascii=False,indent=4)+"\n")
+put(d/"active-appearance.json",json.dumps({"key":key,"label":p["label"],"layout":layout,"accent":accent,"foreground":fg,"background":bg,"surface":surface,"radius":p["rounding"],"font":p["font"]},ensure_ascii=False)+"\n")
+# Generate toolkit colors while preserving unrelated application preferences.
+for version in ("gtk-3.0","gtk-4.0"):
+    gtk=c/version
+    gtk.mkdir(exist_ok=True)
+    colors={"theme_selected_bg_color":accent,"theme_selected_fg_color":bg,
+            "theme_bg_color":bg,"theme_fg_color":fg,
+            "theme_base_color":surface,"theme_text_color":fg,
+            "accent_bg_color":accent,"accent_fg_color":bg,
+            "window_bg_color":bg,"window_fg_color":fg,
+            "view_bg_color":surface,"view_fg_color":fg}
+    put(gtk/"ghost-colors.css","".join(f"@define-color {k} {v};\n" for k,v in colors.items()))
+    csspath=gtk/"gtk.css"
+    css=csspath.read_text() if csspath.exists() else ""
+    line='@import url("ghost-colors.css");'
+    if line not in css:put(csspath,line+"\n"+css)
+# KDE applications read their palette from kdeglobals. Patch only managed colors.
+def rgb(value):return ",".join(str(int(value[i:i+2],16)) for i in (1,3,5))
+kde=c/"kdeglobals"
+ktext=kde.read_text() if kde.is_file() else ""
+for group,back,fore in (("Window",bg,fg),("View",surface,fg),("Button",surface,fg),("Selection",accent,bg),("Tooltip",surface,fg)):
+    heading="[Colors:"+group+"]"
+    lines=ktext.splitlines()
+    if heading not in lines:lines.extend(["",heading])
+    start=lines.index(heading)+1
+    end=next((i for i in range(start,len(lines)) if lines[i].startswith("[")),len(lines))
+    values={"BackgroundNormal":rgb(back),"ForegroundNormal":rgb(fore),"DecorationFocus":rgb(accent),"DecorationHover":rgb(accent)}
+    existing=lines[start:end]
+    for k,v in values.items():
+        found=next((i for i,l in enumerate(existing) if l.startswith(k+"=")),None)
+        if found is None:existing.append(k+"="+v)
+        else:existing[found]=k+"="+v
+    lines[start:end]=existing
+    ktext="\n".join(lines)+"\n"
+put(kde,ktext)
 # Use the fixed profile identity for lockscreen art and identity; keep native PAM.
 lock=(d/"hyprlock-base.conf").read_text()
 import re

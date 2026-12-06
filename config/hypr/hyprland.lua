@@ -52,6 +52,7 @@ end
 
 hl.on("hyprland.start", function()
     hl.exec_cmd("ghost-shell start")
+    hl.exec_cmd("ghost-sidebar start")
     if os.getenv("XCURSOR_THEME") == "GhostOS" or os.getenv("XCURSOR_THEME") == "GhostOS-Phantom" then
         hl.exec_cmd("hyprctl setcursor GhostOS-Phantom 24")
     end
@@ -144,7 +145,7 @@ hl.bind("SUPER + T",
     hl.dsp.exec_cmd("ghost-theme menu"))
 
 hl.bind("SUPER + SHIFT + B",
-    hl.dsp.exec_cmd("ghost-void off; ghost-shell fallback"))
+    hl.dsp.exec_cmd("ghost-sidebar off; ghost-void off; ghost-shell fallback"))
 
 
 -- BEGIN GHOSTTHEME 2
@@ -177,13 +178,13 @@ hl.bind("SUPER + SHIFT + R",
     hl.dsp.exec_cmd("hyprctl reload"))
 
 hl.bind("SUPER + ALT + F",
-    hl.dsp.exec_cmd("ghost-void off; ghost-shell fallback"))
+    hl.dsp.exec_cmd("ghost-sidebar off; ghost-void off; ghost-shell fallback"))
 
 hl.bind("SUPER + ALT + S",
-    hl.dsp.exec_cmd("ghost-void off; ghost-shell safe"))
+    hl.dsp.exec_cmd("ghost-sidebar off; ghost-void off; ghost-shell safe"))
 
 hl.bind("SUPER + ALT + N",
-    hl.dsp.exec_cmd("ghost-void off; ghost-shell normal"))
+    hl.dsp.exec_cmd("ghost-sidebar on; ghost-void off; ghost-shell normal"))
 
 hl.bind("SUPER + ALT + L",
     hl.dsp.exec_cmd("kitty ghost-shell logs"))
@@ -230,7 +231,7 @@ hl.bind("CTRL + ALT + H",
     hl.dsp.exec_cmd("kitty ghost-health"))
 
 hl.bind("CTRL + ALT + W",
-    hl.dsp.exec_cmd("ghost-void off; ghost-shell fallback"))
+    hl.dsp.exec_cmd("ghost-theme menu"))
 
 -- END GHOST VM INTEGRATION
 

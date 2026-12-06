@@ -84,7 +84,12 @@ with tempfile.TemporaryDirectory() as temp:
         profiles=json.loads((config/"ghostos/desktop-profiles.json").read_text())
         profile=profiles.get(name,profiles["haunt"])
         assert b["height"]==profile["height"] and b["position"]==profile["position"]
-        assert profile["label"].upper() in b["custom/wordmark"]["format"] or name=="luna-drift"
+        assert profile["label"].upper() in b["custom/wordmark"]["format"] or name in profiles
+        appearance=json.loads((config/"ghostos/active-appearance.json").read_text())
+        assert appearance["label"]==profile["label"]
+        if name in profiles:
+            assert b["position"]=="top"
+            assert all(x not in b["modules-left"]+b["modules-center"] for x in ("custom/terminal","custom/files","custom/browser"))
         assert (config/"waybar/identities"/((name if name in profiles else "haunt")+".png")).is_file()
         assert "Full desktop profile:" in css.read_text()
         assert b["custom/power"]["on-click"]=="ghost-power"

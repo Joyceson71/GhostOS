@@ -43,6 +43,16 @@ default_name() {
 default_wall() {
     local name
     name=$(default_name "$1") || return 1
+    local concept_root="${XDG_DATA_HOME:-$HOME/.local/share}/ghostos/concept-wallpapers"
+    local key="$1"
+    [[ "$key" == void ]] && key=haunt
+    case "$key" in
+        haunt|spectre-core|obsidian-ritual|luna-drift|corpsefield|celestial-phantom)
+            if [[ -s "$concept_root/$key.png" ]]; then
+                printf '%s\n' "$concept_root/$key.png"
+                return 0
+            fi ;;
+    esac
     path_for "$name"
 }
 resolve() {
@@ -75,6 +85,12 @@ select_wall() {
     echo "Wallpaper: $name"
 }
 case "${1:-menu}" in
+    import-concepts)
+        [[ $# -le 2 ]] || exit 2
+        python "${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/import-concept-wallpapers.py" "${2:-$HOME/Downloads/ghostos-concept-wallpapers.zip}"
+        if [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
+            "$helper/ghost-theme" "$(cat "$config/active-theme" 2>/dev/null || echo haunt)"
+        fi ;;
     import-hyde)
         echo "Only the ten Apparitions wallpapers are active; your existing downloads are retained." ;;
     default-name) [[ $# == 2 ]] || exit 2; default_name "$2" ;;
@@ -125,6 +141,6 @@ case "${1:-menu}" in
     reset)
         rm -f -- "$pref"
         "$helper/ghost-theme" "$(cat "$config/active-theme" 2>/dev/null || echo void)" ;;
-    *) echo 'Usage: ghost-wallpaper list|menu|random|set NAME|reset|resolve|default THEME|transition [MODE]' >&2; exit 2 ;;
+    *) echo 'Usage: ghost-wallpaper list|menu|random|set NAME|reset|resolve|default THEME|transition [MODE]|import-concepts [ZIP]' >&2; exit 2 ;;
 esac
 

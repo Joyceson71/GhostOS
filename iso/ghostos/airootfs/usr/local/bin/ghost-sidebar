@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+dir="$config/ghostos"
+mkdir -p "$dir"
+ipc() { qs ipc -c ghost-sidebar call sidebar "$@"; }
+case "${1:-start}" in
+ start)
+    [[ ! -f "$dir/sidebar-disabled" ]] || exit 0
+    command -v qs >/dev/null || exit 0
+    [[ -s "$config/quickshell/ghost-sidebar/shell.qml" ]] || exit 0
+    qs -c ghost-sidebar --no-duplicate --daemonize
+    ;;
+ off) touch "$dir/sidebar-disabled"; ipc disable >/dev/null 2>&1 || true ;;
+ on) rm -f "$dir/sidebar-disabled"; ipc enable >/dev/null 2>&1 || "$0" start ;;
+ status) ipc state ;;
+ preview) ipc reveal ;;
+ hide) ipc hide ;;
+ *) echo "Usage: ghost-sidebar start|on|off|status|preview|hide"; exit 2 ;;
+esac

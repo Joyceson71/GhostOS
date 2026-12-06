@@ -361,11 +361,11 @@ GhostOS ships six complete appearance profiles in addition to the original 16 pa
 | The Haunt | Cracked mirror, bone-white Gothic | Top; ornate center clock and Roman workspaces |
 | Spectre Core | Violet spectral instrumentation | Top; system readings beside the launcher |
 | Obsidian Ritual | Crimson accents and ritual glyphs | Top; rune workspaces and diamond clock |
-| Luna Drift | Quiet moonlit minimalism | Bottom; compact launcher, dots and clock |
+| Luna Drift | Quiet moonlit minimalism | Top; compact moonlit controls and dots |
 | Corpsefield | War-torn charcoal and faded crimson | Top; rectangular controls and split telemetry |
 | Celestial Phantom | Blue-violet astral accents | Top; lunar workspace symbols and stellar clock |
 
-Open the theme switcher with **Super+Alt+T**, or click the theme button on Waybar.
+Open the six-profile theme switcher with **Ctrl+Alt+W**, or click the theme button on Waybar. Use `ghost-theme palettes` for the legacy colour-only palette menu.
 Use **Super+Alt+Left/Right** to cycle; **Super+Alt+R** selects a different random profile when a full profile is active.
 Right-click the GhostOS wordmark to open the menu.
 
@@ -381,4 +381,13 @@ ghost-theme haunt
 Full profiles change bar arrangement, typography, accents, identity artwork, default wallpaper,
 lock-screen art, window gaps and rounding, launcher columns, terminal and notification colours.
 Explicit theme selection restores that theme's wallpaper; wallpaper rotation remains available.
-The design uses one Waybar process and static ornament assets. No additional side dock or widget daemon is required.
+The design uses one Waybar process, static ornament assets, and one Quickshell instance for the hover sidebar and theme-specific desktop cards.
+Hover at the middle of the left screen edge to reveal the application dock. The dashboard stays behind ordinary windows. The recovery shortcut disables the extra desktop surfaces; run `ghost-sidebar on` to restore them.
+
+For the six concept-board wallpaper crops, save `ghostos-concept-wallpapers.zip` in Downloads and run:
+
+```sh
+ghost-wallpaper import-concepts
+```
+
+The import validates all six 1920×1080 PNGs and installs them in the user's data directory without deleting the original Apparitions wallpaper collection. Each full profile automatically selects its imported wallpaper. The crops are upscaled visible areas from the composite design board, not independent original full-resolution artwork.

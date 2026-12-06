@@ -44,7 +44,7 @@
     "luna-drift": {
         "label": "Luna Drift",
         "height": 43,
-        "position": "bottom",
+        "position": "top",
         "size": 35,
         "font": "DejaVu Sans",
         "layout": "minimal",

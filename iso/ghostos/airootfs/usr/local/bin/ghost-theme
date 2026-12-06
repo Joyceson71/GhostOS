@@ -53,17 +53,21 @@ case "${1:-menu}" in
         exit 0
         ;;
 
-    menu)
-        theme=$(
-            { for t in "${full_themes[@]}"; do
-                printf '%s  |  %s\n' "$t" "$(jq -r --arg t "$t" '.[$t].label' "$PROFILE_FILE")"
-              done
-              for t in "${themes[@]}"; do
-                [[ -s "$PROFILE_FILE" ]] && jq -e --arg t "$t" 'has($t)' "$PROFILE_FILE" >/dev/null && continue
-                printf '%s  |  Colour palette\n' "$t"
-              done
-            } | rofi -dmenu -i -p "GhostOS Appearance"
-        ) || exit 0
+    menu|palettes)
+        if [[ "${1:-menu}" == menu && ${#full_themes[@]} -gt 0 ]]; then
+            theme=$(
+                for t in "${full_themes[@]}"; do
+                    printf '%s  |  %s\n' "$t" "$(jq -r --arg t "$t" '.[$t].label' "$PROFILE_FILE")"
+                done | rofi -dmenu -i -p "GhostOS Appearance"
+            ) || exit 0
+        else
+            theme=$(
+                for t in "${themes[@]}"; do
+                    [[ -s "$PROFILE_FILE" ]] && jq -e --arg t "$t" 'has($t)' "$PROFILE_FILE" >/dev/null && continue
+                    printf '%s  |  Colour palette\n' "$t"
+                done | rofi -dmenu -i -p "GhostOS Palettes"
+            ) || exit 0
+        fi
         theme=${theme%% *}
         ;;
 
