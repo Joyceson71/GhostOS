@@ -20,6 +20,26 @@ for script in ("sign-packages.sh","sign-update-repo.sh"):
     assert '--include-sigs ghostos.db.tar.gz' in signing
     assert 'gpg --batch --list-secret-keys "$KEY"' in signing
 assert 'python "$ROOT/scripts/check-local-repo.py"' in (root/"scripts/sign-packages.sh").read_text()
+signing=(root/"scripts/sign-packages.sh").read_text()
+assert signing.index('python "$ROOT/scripts/check-unsigned-iso-inputs.py" "$PWD"') < signing.index('gpg --local-user "$KEY" --detach-sign')
+unsigned=load("check-unsigned-iso-inputs")
+with tempfile.TemporaryDirectory() as tmp:
+    directory=Path(tmp)/"packages"
+    directory.mkdir()
+    def reject_inputs():
+        try:unsigned.verify(directory)
+        except ValueError:pass
+        else:raise AssertionError("Invalid ISO package inventory accepted")
+    reject_inputs()
+    stray=directory/"unexpected.pkg.tar.zst"
+    stray.write_bytes(b"fixture")
+    from unittest.mock import patch
+    with patch.object(unsigned,"fields",return_value={"pkgname":["unexpected"]}):
+        reject_inputs()
+    stray.unlink()
+    stray.symlink_to(directory/"absent")
+    reject_inputs()
+
 
 
 with tempfile.TemporaryDirectory() as tmp:

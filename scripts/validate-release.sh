@@ -248,6 +248,7 @@ source "$ROOT/scripts/release-profile.sh"
 check "Version matches live system" grep -Fxq "VERSION_ID=\"$iso_version\"" "$AIROOT/etc/ghostos-release"
 check "System metadata matches" cmp "$AIROOT/etc/ghostos-release" "$AIROOT/etc/os-release"
 if [[ "$MODE" == --full ]]; then
+check "ISO package input consistency" python scripts/check-unsigned-iso-inputs.py
 keyring=$(mktemp -d) || exit 1
 trap 'rm -rf -- "$keyring"' EXIT
 check "Import project public key" gpg --batch --dearmor --output "$keyring/public.gpg" "$ROOT/keys/ghostos-release-v2.asc"

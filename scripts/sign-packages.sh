@@ -27,6 +27,9 @@ for entry in ghostos.db ghostos.db.sig ghostos.db.tar.gz ghostos.db.tar.gz.sig g
     }
 done
 
+# Reject incomplete, stale or unexpected inputs before creating any signatures.
+python "$ROOT/scripts/check-unsigned-iso-inputs.py" "$PWD"
+
 keyring=$(mktemp -d)
 trap 'rm -rf -- "$keyring"' EXIT
 gpg --batch --dearmor --output "$keyring/public.gpg" "$ROOT/keys/ghostos-release-v2.asc"
