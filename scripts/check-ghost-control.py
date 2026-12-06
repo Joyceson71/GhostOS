@@ -19,12 +19,12 @@ with tempfile.TemporaryDirectory(prefix="ghostos-control-") as tmp:
         assert result.returncode == expected, result.stdout + result.stderr
         return result.stdout
 
-    def lua_state():
+    def lua_state(inactive_opacity=0.94):
         script = """
 hl = {
     config = function(config)
         assert(config.decoration.active_opacity == 1.0)
-        assert(config.decoration.inactive_opacity == 1.0)
+        assert(config.decoration.inactive_opacity == tonumber(arg[2]))
         assert(config.decoration.shadow.enabled == false)
         assert(config.decoration.blur.enabled == false)
         print(config.animations.enabled)
@@ -36,7 +36,7 @@ dofile(arg[1])
 """
         fixture = base / "fixture.lua"
         fixture.write_text(script)
-        return subprocess.check_output(["lua", str(fixture), str(motion)], env=env, text=True).strip()
+        return subprocess.check_output(["lua", str(fixture), str(motion), str(inactive_opacity)], env=env, text=True).strip()
 
     pref = base / "config/ghostos/performance-mode"
     assert "balanced" in run("status")
@@ -44,15 +44,15 @@ dofile(arg[1])
     run("performance", "lightweight")
     assert pref.read_text() == "lightweight\n"
     assert pref.stat().st_mode & 0o777 == 0o600
-    assert lua_state() == "false"
+    assert lua_state(1.0) == "false"
     run("motion","on")
-    assert lua_state()=="true"
+    assert lua_state(1.0)=="true"
     assert run("motion").strip()=="on"
     run("motion","off")
-    assert lua_state()=="false"
+    assert lua_state(1.0)=="false"
     run("motion","invalid",expected=2)
     run("motion","auto")
-    assert lua_state()=="false"
+    assert lua_state(1.0)=="false"
     run("performance", "invalid", expected=2)
     assert pref.read_text() == "lightweight\n"
     run("performance", "balanced")

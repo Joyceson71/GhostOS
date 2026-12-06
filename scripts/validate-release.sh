@@ -116,13 +116,21 @@ fi
 check "Theme JSON" \
     python -m json.tool config/ghostos/themes.json
 
-check "16 theme definitions" \
-    jq -e 'length >= 16' config/ghostos/themes.json
+check "Exactly six theme definitions" \
+    jq -e 'keys == ["celestial-phantom","corpsefield","haunt","luna-drift","obsidian-ritual","spectre-core"]' config/ghostos/themes.json
 
-for n in $(seq -w 1 10); do
-    check "Apparitions wallpaper: $n" \
-        test -s "$AIROOT/usr/share/backgrounds/ghostos/apparitions/apparition-$n.png"
+check "Theme profiles match palette definitions" \
+    jq -e -s '(.[0] | keys) == (.[1] | keys)' config/ghostos/themes.json config/ghostos/desktop-profiles.json
+
+for n in haunt spectre-core obsidian-ritual luna-drift corpsefield celestial-phantom; do
+    check "Concept wallpaper: $n" \
+        test -s "$AIROOT/usr/share/backgrounds/ghostos/concepts/$n.png"
+    check "Concept wallpaper mirror: $n" \
+        cmp "branding/wallpapers/concepts/$n.png" "$AIROOT/usr/share/backgrounds/ghostos/concepts/$n.png"
 done
+
+check "Exactly six installed wallpaper PNGs" \
+    bash -c 'test "$(find "$1" -type f -iname "*.png" | wc -l)" -eq 6' _ "$AIROOT/usr/share/backgrounds/ghostos"
 
 # 6. VIRTUALBOX PACKAGE CONFLICT
 
