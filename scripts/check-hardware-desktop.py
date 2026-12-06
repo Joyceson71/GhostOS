@@ -10,7 +10,7 @@ a=profile/"airootfs"
 packages=set((profile/"packages.x86_64").read_text().splitlines())
 required={"network-manager-applet","nm-connection-editor","bluez","bluez-utils","blueman",
           "upower","power-profiles-daemon","pipewire-alsa","wpa_supplicant","linux-firmware",
-          "quickshell","lua","imagemagick","qt6ct","uwsm"}
+          "quickshell","gtk-layer-shell","lua","imagemagick","qt6ct","uwsm"}
 assert required<=packages, required-packages
 cfg=configparser.ConfigParser()
 cfg.read(a/"etc/NetworkManager/conf.d/20-ghostos.conf")

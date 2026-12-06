@@ -11,7 +11,7 @@ if [[ "$mode" == display ]]; then
     monitors=$(hyprctl monitors -j 2>/dev/null) || { printf '%s\n' "$wall"; exit 0; }
 fi
 exec python - "$wall" "$monitors" "$mode" <<'PYTHON'
-import hashlib, json, os, sys, tempfile
+import hashlib, json, os, sys, tempfile, time
 from pathlib import Path
 from PIL import Image, ImageOps
 
@@ -36,7 +36,20 @@ def preview():
     cache = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home()/".cache")) / "ghostos/wallpapers"
     if mode == "thumbnail": cache = cache / "thumbnails"
     target = cache / (token + ".png")
+    def prune():
+        # Bound derived cache only, not the originals or the renderer's active image.
+        # Keep the newest twelve display sizes and at least six complete theme copies.
+        try:
+            candidates=sorted((p for p in cache.glob("*.png") if p.is_file() and not p.is_symlink()
+                and len(p.stem)==64 and all(c in "0123456789abcdef" for c in p.stem)),
+                key=lambda p:p.stat().st_atime_ns,reverse=True)
+            for item in candidates[12:]:
+                if item != target and str(item) not in os.environ.get("GHOST_WALLPAPER_ACTIVE","").splitlines():item.unlink(missing_ok=True)
+        except OSError:pass
     if target.is_file() and target.stat().st_size:
+        try:os.utime(target,ns=(time.time_ns(),target.stat().st_mtime_ns))
+        except OSError:pass
+        prune()
         return target
     with Image.open(original) as im:
         # Avoid unnecessary resampling for images already near display size.
@@ -57,6 +70,7 @@ def preview():
             os.replace(temp, target)
         finally:
             temp.unlink(missing_ok=True)
+    prune()
     return target
 try:
     print(preview())

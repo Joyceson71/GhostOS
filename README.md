@@ -359,3 +359,12 @@ Each uses its own bundled reference wallpaper, matching Waybar, launcher and app
 Press **Ctrl+Alt+W** to switch themes. Wallpaper switching selects the associated theme.
 Hover over the middle of the left edge to reveal the application sidebar. Floating desktop widgets have been removed.
 The six wallpapers and decorative assets are bundled, so no separate download is required.
+
+### Lightweight desktop runtime
+
+The hover sidebar uses GTK layer shell by default, with the existing Quickshell implementation
+as a recovery fallback. It only redraws on hover or a theme change. The seven-pixel edge trigger
+does not reserve desktop space. The wallpaper renderer skips an upload when all outputs already
+show the same cached image, and the derived image cache retains the twelve most recently used
+copies per cache directory, preserving the active image. Original 1920×1080 wallpapers remain
+unchanged.

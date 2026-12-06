@@ -6,7 +6,7 @@ import sys
 TOOLS = (
     "ghost-backup", "ghost-control", "ghost-doctor", "ghost-fetch", "ghost-health",
     "ghost-maintenance", "ghost-palette", "ghost-power", "ghost-recovery",
-    "ghost-render-wallpaper", "ghost-report", "ghost-shell", "ghost-theme",
+    "ghost-render-wallpaper", "ghost-report", "ghost-shell", "ghost-sidebar", "ghost-theme",
     "ghost-update", "ghost-vm-check", "ghost-wallpaper", "ghost-wallpaper-cache",
     "ghost-desktop-status", "ghost-desktop-migrate", "ghost-hardware",
     "ghost-eye", "ghost-shield", "ghost-command", "ghost-vault", "ghost-ritual",

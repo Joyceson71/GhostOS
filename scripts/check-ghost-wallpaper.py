@@ -35,4 +35,12 @@ with tempfile.TemporaryDirectory() as t:
     run("transition","invalid",expected=2)
 qml=(root/"config/quickshell/ghost-sidebar/shell.qml").read_text()
 assert "ghost-dashboard" not in qml and qml.count("PanelWindow {")==1
-print("Exactly six matching wallpapers; legacy selections rejected; sidebar only.")
+import runpy
+native=runpy.run_path(str(root/"config/ghostos/sidebar.py"))
+assert len(native["ACTIONS"])==7
+assert all(isinstance(a[2],list) and a[2] for a in native["ACTIONS"])
+assert native["DEFAULT"]["key"]=="haunt"
+source=(root/"config/ghostos/sidebar.py").read_text()
+assert 'monitor_directory' in source and 'input_shape_combine_region' in source
+assert 'ghost-dashboard' not in source and 'repeat:true' not in source
+print("Exactly six matching wallpapers; legacy selections rejected; event-driven sidebar only.")

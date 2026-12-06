@@ -53,7 +53,22 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
         duration=1.15
     fi
     helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
-    display_wall=$("$helper/ghost-wallpaper-cache" "$wall") || display_wall="$wall"
+    current=$(awww query 2>/dev/null || true)
+    active=$(printf '%s\n' "$current" | sed -n 's/^.*currently displaying: image: //p')
+    display_wall=$(GHOST_WALLPAPER_ACTIVE="$active" "$helper/ghost-wallpaper-cache" "$wall") || display_wall="$wall"
+    # Avoid decoding, uploading and animating an already displayed image.
+    # Only skip when every reported output is showing this exact cache version.
+    if [[ -n "$current" ]] && (( ! fresh )); then
+        same=1
+        while IFS= read -r line; do
+            [[ "$line" == *"currently displaying: image: $display_wall" ]] || same=0
+        done <<< "$current"
+        if (( same )); then
+            pkill -x -u "$uid" swaybg || true
+            pkill -x -u "$uid" hyprpaper || true
+            exit 0
+        fi
+    fi
     # First handover is immediate. Later reveals reuse the live daemon.
     if (( fresh )); then
         effect=none

@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as temp:
         else:
             subprocess.run(["bash","-n",str(path)],check=True)
     # Explicit coverage rather than comparing an incomplete inventory to itself.
-    native={"ghost-eye","ghost-shield","ghost-command","ghost-vault","ghost-ritual",
+    native={"ghost-sidebar","ghost-eye","ghost-shield","ghost-command","ghost-vault","ghost-ritual",
             "ghost-trace","ghost-void","ghost-restore","ghost-performance"}
     assert native <= set(mod.TOOLS)
     migration=(root/"tools/ghost-desktop-migrate").read_text()
@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert native <= set(migratable) <= set(mod.TOOLS)
     recipe=(root/"pkgbuilds/ghostos-desktop/PKGBUILD").read_text()
     deps=set(shlex.split(re.search(r"^depends=\(([^\n]*)\)$",recipe,re.M)[1]))
-    assert {"gtk3","python-gobject","python-cairo","gnupg","iproute2","ghostctl>=0.6.0",
+    assert {"gtk3","gtk-layer-shell","python-gobject","python-cairo","gnupg","iproute2","ghostctl>=0.6.0",
             "cliphist","wl-clipboard","grim","slurp","xdg-user-dirs","brightnessctl","btop"} <= deps
     for name in native:
         assert (root/"iso/ghostos/airootfs/usr/local/bin"/name).read_bytes()==(target/"usr/bin"/name).read_bytes()

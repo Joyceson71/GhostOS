@@ -235,6 +235,7 @@ zram-generator
 ghostos-memory
 
 gtk3
+gtk-layer-shell
 
 python-gobject
 

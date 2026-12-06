@@ -64,12 +64,23 @@ with tempfile.TemporaryDirectory() as tmp:
     assert cached(MONITORS=json.dumps([m,m]))==large
     assert cached(HYPRLAND_INSTANCE_SIGNATURE="")==large
     assert cached(MONITORS=json.dumps([dict(m,transform=1)]))!=first
+    # Cache retention evicts derived images, never the active or original wallpaper.
+    import time
+    old=[]
+    for n in range(18):
+        item=first.parent/(f"{n:064x}"+".png")
+        item.write_bytes(b"fixture")
+        os.utime(item,(1+n,1+n))
+        old.append(item)
+    assert cached(GHOST_WALLPAPER_ACTIVE=str(old[0]))==first
+    assert first.is_file() and large.is_file() and old[0].is_file()
+    assert len(list(first.parent.glob("*.png")))<=13
     # Fake awww to verify no restart on an existing daemon and ordering.
     bin_dir=base/"bin"
     bin_dir.mkdir()
     log=base/"events"
     for name,body in {
-        "awww": '#!/bin/bash\nprintf "awww %s\\n" "$*" >> "$EVENTS"\nif [[ "$1" == query ]]; then test -e "$READY"; elif [[ "$1" == img ]]; then test "${FAIL_IMG:-0}" = 0; fi\n',
+        "awww": '#!/bin/bash\nprintf "awww %s\\n" "$*" >> "$EVENTS"\nif [[ "$1" == query ]]; then test -e "$READY" && { if [[ -n "${CURRENT_WALL:-}" ]]; then echo ": fixture: currently displaying: image: $CURRENT_WALL"; fi; }; elif [[ "$1" == img ]]; then test "${FAIL_IMG:-0}" = 0; fi\n',
         "awww-daemon": '#!/bin/bash\necho daemon >> "$EVENTS"\ntouch "$READY"\n',
         "pkill": '#!/bin/bash\necho "retire $*" >> "$EVENTS"\n',
     }.items():
@@ -94,6 +105,9 @@ with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(render,env=env,check=True)
         assert "--transition-type "+effect+" " in log.read_text()
         assert "daemon" not in log.read_text()
+    log.write_text("")
+    subprocess.run(render,env=dict(env,CURRENT_WALL=str(img)),check=True)
+    assert not any(line.startswith("awww img ") for line in log.read_text().splitlines())
     (config/"ghostos/performance-mode").write_text("lightweight\n")
     log.write_text("")
     subprocess.run(render,env=env,check=True)

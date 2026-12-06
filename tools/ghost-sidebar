@@ -3,10 +3,30 @@ set -euo pipefail
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 dir="$config/ghostos"
 mkdir -p "$dir"
-ipc() { qs ipc -c ghost-sidebar call sidebar "$@"; }
+native="$dir/sidebar.py"
+ipc() {
+    if [[ -s "$native" ]] && python "$native" "$@" 2>/dev/null; then return 0; fi
+    command -v qs >/dev/null && qs ipc -c ghost-sidebar call sidebar "$@"
+}
 case "${1:-start}" in
  start)
     [[ ! -f "$dir/sidebar-disabled" ]] || exit 0
+    if [[ -s "$native" ]] && [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
+        if python "$native" state >/dev/null 2>&1; then
+            if command -v qs >/dev/null; then qs kill -c ghost-sidebar >/dev/null 2>&1 || true; fi
+            exit 0
+        fi
+        if python -c 'import gi; gi.require_version("GtkLayerShell","0.1"); from gi.repository import GtkLayerShell' 2>/dev/null; then
+            nohup python "$native" serve >"$XDG_RUNTIME_DIR/ghost-sidebar.log" 2>&1 </dev/null &
+            for _ in {1..20}; do
+                if python "$native" state >/dev/null 2>&1; then
+                    if command -v qs >/dev/null; then qs kill -c ghost-sidebar >/dev/null 2>&1 || true; fi
+                    exit 0
+                fi
+                sleep .1
+            done
+        fi
+    fi
     command -v qs >/dev/null || exit 0
     [[ -s "$config/quickshell/ghost-sidebar/shell.qml" ]] || exit 0
     qs -c ghost-sidebar --no-duplicate --daemonize
@@ -14,7 +34,8 @@ case "${1:-start}" in
  off) touch "$dir/sidebar-disabled"; ipc disable >/dev/null 2>&1 || true ;;
  on) rm -f "$dir/sidebar-disabled"; ipc enable >/dev/null 2>&1 || "$0" start ;;
  status) ipc state ;;
+ stop) python "$native" quit >/dev/null 2>&1 || true; command -v qs >/dev/null && qs kill -c ghost-sidebar >/dev/null 2>&1 || true ;;
  preview) ipc reveal ;;
  hide) ipc hide ;;
- *) echo "Usage: ghost-sidebar start|on|off|status|preview|hide"; exit 2 ;;
+ *) echo "Usage: ghost-sidebar start|stop|on|off|status|preview|hide"; exit 2 ;;
 esac

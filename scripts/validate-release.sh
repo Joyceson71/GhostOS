@@ -48,6 +48,7 @@ check "No os-release package conflict" \
 
 for tool in \
     ghost-shell \
+    ghost-sidebar \
     ghost-theme \
     ghost-health \
     ghost-control \
