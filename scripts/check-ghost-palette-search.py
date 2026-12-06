@@ -266,3 +266,30 @@ with tempfile.TemporaryDirectory() as tmp,patch("shutil.which",return_value="/us
 with patch("shutil.which",return_value=None):
     assert m["desktop_preferences"]()=={}
 print("Central settings preferences and battery handler wiring passed.")
+
+import sys
+from pathlib import Path
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(root/"config/ghostos"))
+design=runpy.run_path(str(root/"config/ghostos/design.py"))
+native=runpy.run_path(str(root/"config/ghostos/native-shell.py"))
+for name,palette in json.loads((root/"config/ghostos/themes.json").read_text()).items():
+    with tempfile.TemporaryDirectory() as tmp:
+        path=Path(tmp)/"appearance.json"
+        path.write_text(json.dumps(palette))
+        theme=design["tokens"](path)
+        css=design["stylesheet"](theme)
+        assert theme["accent"] in css and "button:focus" in css and "notebook tab:checked" in css
+        path.write_text('{"accent":"invalid"}')
+        assert design["tokens"](path)["accent"]==design["DEFAULT"]["accent"]
+assert native["workspace_command"](3)==["hyprctl","dispatch",'hl.dsp.focus({ workspace = "3" })']
+for bad in (0,11,"1; command"):
+    try:native["workspace_command"](bad)
+    except ValueError:pass
+    else:raise AssertionError("Invalid workspace accepted")
+assert native["ACTIONS"]["applications"]==("ghost-command","--overview")
+assert 'bindcmd("SUPER + D", "ghost-command --overview")' in (root/"config/hypr/hyprland.lua").read_text()
+assert 'bindcmd("SUPER + CTRL + D", "rofi -show drun")' in (root/"config/hypr/hyprland.lua").read_text()
+print("Native shell and shared design fixtures passed.")
+
+assert [r.name for r in m["match"]([R("app","Zebra","","z"),R("app","Alpha","","a")],"app:")]==["Alpha","Zebra"]

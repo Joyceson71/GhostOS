@@ -45,6 +45,12 @@ case "${1:-start}" in
         echo "Waybar exited: $rc"
         exit "$rc"
         ;;
+    preview)
+        [[ -s "$DIR/native-shell.py" && -s "$DIR/design.py" ]] || { echo "Native panel files missing." >&2; exit 1; }
+        exec 8>"$RUNTIME/ghost-native-preview.lock"
+        flock -n 8 || exit 0
+        exec python "$DIR/native-shell.py"
+        ;;
     classic|fallback|safe|normal|ghostos|menu)
         select_waybar || exit 1
         nohup "$0" start </dev/null >/dev/null 2>&1 &
@@ -55,5 +61,5 @@ case "${1:-start}" in
         pgrep -a -u "$(id -u)" 'quickshell|qs|waybar|dunst' || true
         ;;
     logs) tail -n 100 "$LOG" ;;
-    *) echo "Usage: ghost-shell start|menu|classic|ghostos|fallback|safe|normal|status|logs"; exit 1 ;;
+    *) echo "Usage: ghost-shell start|menu|classic|ghostos|fallback|safe|normal|preview|status|logs"; exit 1 ;;
 esac

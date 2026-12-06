@@ -79,7 +79,8 @@ local function bindcmd(key, command)
 end
 
 bindcmd("SUPER + RETURN", "kitty --single-instance --instance-group ghostos")
-bindcmd("SUPER + D", "rofi -show drun")
+bindcmd("SUPER + D", "ghost-command --overview")
+bindcmd("SUPER + CTRL + D", "rofi -show drun")
 bindcmd("SUPER + SHIFT + D", "ghost-command")
 bindcmd("SUPER + E", "dolphin")
 bindcmd("SUPER + L", "hyprlock")

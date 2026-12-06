@@ -441,3 +441,18 @@ distribution base, running kernel, architecture and active appearance.
 The sidebar disable marker is included in future configuration snapshots.
 Restoring a snapshot restores files; restart or reload the appropriate
 desktop component to apply recovered state.
+
+### Native desktop shell preview and design system
+
+Super+D opens the native application overview; Super+Ctrl+D retains Rofi
+as a fallback. The optional `ghost-shell preview` opens a native GTK
+layer-shell panel at the bottom, with workspace navigation, clock,
+battery indicator, network, notifications, settings, lock and power.
+Close preview removes it. It does not replace the active Waybar or reserve
+screen space. Tray, media, privacy and multi-monitor parity remain
+requirements before replacing Waybar.
+
+Native GhostCommand interfaces use a shared design stylesheet and theme
+tokens from `config/ghostos/design.py`. Six theme palettes and wallpapers
+remain intact. This standardizes typography, spacing, borders, focus,
+selection and disabled states while keeping application-specific layouts.

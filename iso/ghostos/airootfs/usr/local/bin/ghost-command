@@ -20,6 +20,7 @@ class Result:
 
 # Explicit argv lists only; search input is never a command.
 ACTIONS = (
+    ("tool","Desktop shell preview","Preview the native GhostOS panel",("ghost-shell","preview")),
     ("setting","Notifications","Notification history and Do Not Disturb",("ghost-command","--notifications")),
     ("tool","GhostLab","Personal security workspace and offline practice",("ghost-command","--lab")),
     ("tool","GhostEye","Network monitor traffic connections",("ghost-eye",)),
@@ -68,6 +69,7 @@ def match(rows,query,limit=60):
     kind,needle=query_parts(query)
     if kind=="file":return []
     if not needle and not kind:return [r for r in rows if r.kind in ("tool","setting")][:limit]
+    if not needle and kind=="app":return sorted((r for r in rows if r.kind=="app"),key=lambda r:r.name.casefold())[:limit]
     found=[]
     for row in rows:
         if kind and row.kind!=kind:continue
@@ -174,6 +176,22 @@ def execute(row,Gio):
         subprocess.Popen(list(row.target),start_new_session=True)
     else:raise ValueError("Unknown result")
 
+def design_module():
+    import importlib.util
+    config=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos"
+    path=config/"design.py"
+    if not path.is_file():
+        path=Path(__file__).resolve().parent.parent/"config/ghostos/design.py"
+    if not path.is_file():return None
+    import sys
+    previous=sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode=True
+        spec=importlib.util.spec_from_file_location("ghost_design",path)
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    finally:sys.dont_write_bytecode=previous
+    return module
+
 def appearance():
     default={"background":"#080611","surface":"#19112B","accent":"#C4A4FF","foreground":"#EFE7FF","label":"GhostOS"}
     path=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos/active-appearance.json"
@@ -184,6 +202,12 @@ def appearance():
         default["label"]=clean(data.get("label")) or "GhostOS"
     except (OSError,ValueError,TypeError):pass
     return default
+
+def shared_style(theme):
+    try:
+        design=design_module()
+        return design.stylesheet(theme) if design else ""
+    except (OSError,ValueError,ImportError,AttributeError,SyntaxError):return ""
 
 def theme_picker(Gtk,Gdk,GdkPixbuf):
     theme=appearance()
@@ -1379,6 +1403,7 @@ def notification_panel(Gtk,Gdk,GLib):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--overview",action="store_true",help="Open native application overview")
     parser.add_argument("--notifications",action="store_true",help="Open notification center")
     parser.add_argument("--lab",action="store_true",help="Open GhostLab security workspace")
     parser.add_argument("--luna",action="store_true",help="Open local Luna assistant")
@@ -1394,6 +1419,10 @@ def main():
     gi.require_version("Gtk","3.0")
     gi.require_version("Gdk","3.0")
     from gi.repository import Gtk,Gdk,Gio,GLib,GdkPixbuf
+    common=Gtk.CssProvider()
+    common.load_from_data(shared_style(appearance()).encode())
+    screen=Gdk.Screen.get_default()
+    if screen:Gtk.StyleContext.add_provider_for_screen(screen,common,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+1)
     if args.notifications:return notification_panel(Gtk,Gdk,GLib)
     if args.lab:return lab_panel(Gtk,Gdk,GLib)
     if args.luna:return luna_panel(Gtk,Gdk,GLib)
@@ -1484,7 +1513,9 @@ def main():
             self.rows=builtin_rows();self.roots=file_roots(GLib);self.results=[]
             self.provider_window=self.win;self.providers_pending=2
             self.win.show_all();self.populate(match(self.rows,""),"Loading apps and windows…")
+            if args.overview:self.entry.set_text("app: ")
             self.entry.grab_focus()
+            if args.overview:self.entry.set_position(-1);self.entry.select_region(-1,-1)
             # Each provider completes independently; GTK changes stay on the main thread.
             # No periodic polling or persistent index is needed.
             window=self.provider_window
