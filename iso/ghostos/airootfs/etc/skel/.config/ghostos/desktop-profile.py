@@ -23,6 +23,8 @@ base["image#ghost"]["exec"]='printf \'%s\\n%s\\n\' "${XDG_CONFIG_HOME:-$HOME/.co
 base["custom/wordmark"].update(format="GHOSTOS\\n"+p["label"].upper(),**{"on-click-right":"ghost-theme menu","tooltip-format":"Left: controls · Right: theme switcher"})
 # Waybar accepts an actual newline, not a literal backslash-n.
 base["custom/wordmark"]["format"]=base["custom/wordmark"]["format"].replace("\\n","\n")
+# Migrate the old terminal launcher without overwriting custom network actions.
+if base["network"].get("on-click")=="kitty nmtui":base["network"]["on-click"]="ghost-command --network"
 base["custom/theme"]={"format":"󰔎","tooltip":True,"tooltip-format":"Switch GhostOS appearance","on-click":"ghost-theme menu"}
 base["custom/power"]={"format":"󰐥","tooltip":True,"tooltip-format":"Power menu","on-click":"ghost-power"}
 base["clock#date"]["format"]="{:%a %d %b}"

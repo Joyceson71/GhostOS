@@ -67,7 +67,7 @@ end)
 -- Keep launcher dialogs centered without retiling existing applications.
 hl.window_rule({
     name = "ghost-launcher-dialogs",
-    match = { title = "^(GhostCommand|GhostThemePicker)$" },
+    match = { title = "^(GhostCommand|GhostThemePicker|GhostNetwork)$" },
     float = true,
     center = true,
 })
@@ -244,7 +244,7 @@ hl.bind("CTRL + ALT + W",
 -- END GHOST VM INTEGRATION
 
 -- GhostOS connectivity and desktop controls
-bindcmd("CTRL + ALT + N", "kitty nmtui")
+bindcmd("CTRL + ALT + N", "ghost-command --network")
 bindcmd("CTRL + ALT + E", "ghost-eye")
 bindcmd("CTRL + ALT + S", "ghost-shield")
 bindcmd("CTRL + ALT + V", "ghost-vault")

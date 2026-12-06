@@ -68,7 +68,7 @@
         "format-wifi": "",
         "format-ethernet": "",
         "format-disconnected": "",
-        "on-click": "kitty nmtui",
+        "on-click": "ghost-command --network",
         "on-click-right": "nm-connection-editor",
         "tooltip-format-wifi": "{essid} | {signalStrength}% · Middle: GhostEye",
         "tooltip-format-disconnected": "Wi-Fi settings: click to connect · Middle: GhostEye",

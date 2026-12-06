@@ -30,7 +30,7 @@ ACTIONS = (
     ("tool","GhostRestore","Configuration snapshots backups rollback recovery",("ghost-restore",)),
     ("tool","Performance report","RAM CPU GPU memory pressure boot timing swap",("kitty","--hold","ghost-performance")),
     ("setting","GhostControl","Desktop settings themes performance",("ghost-control",)),
-    ("setting","Network settings","Wi-Fi Ethernet VPN",("nm-connection-editor",)),
+    ("setting","Network settings","Wi-Fi Ethernet VPN",("ghost-command","--network")),
     ("setting","Bluetooth settings","Pair devices",("blueman-manager",)),
     ("setting","Audio settings","Speakers microphone volume",("pavucontrol",)),
     ("tool","Theme switcher","Choose one of six matching desktop themes",("ghost-theme","menu")),
@@ -268,8 +268,196 @@ def theme_picker(Gtk,Gdk,GdkPixbuf):
             self.win.destroy()
     return Picker().run([])
 
+def network_panel(Gtk,Gdk,GLib):
+    """On-demand native NetworkManager panel; no shell or password arguments."""
+    import gi
+    try:
+        gi.require_version("NM","1.0")
+        from gi.repository import NM
+    except (ImportError,ValueError):
+        subprocess.Popen(["nm-connection-editor"],start_new_session=True)
+        return 0
+    theme=appearance()
+    bg,surface,accent,fg=(theme[k] for k in ("background","surface","accent","foreground"))
+    security=getattr(NM,"80211ApSecurityFlags")
+    apflags=getattr(NM,"80211ApFlags")
+    def ssid(ap):
+        value=ap.get_ssid()
+        return NM.utils_ssid_to_utf8(list(value.get_data())) if value else ""
+    class Network(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.ghostos.GhostNetwork")
+            self.win=None
+            self.client=None
+            self.pending=False
+        def do_activate(self):
+            if self.win:self.win.present();return
+            css=Gtk.CssProvider()
+            css.load_from_data("""
+            * {font-family:"DejaVu Sans",sans-serif;}
+            window,dialog {background:BG;color:FG;}
+            label {color:FG;}
+            .title {color:ACC;font-size:20px;font-weight:700;letter-spacing:1px;}
+            .hint {font-size:11px;opacity:0.8;}
+            .section {font-size:12px;font-weight:700;color:ACC;}
+            .name {font-size:14px;font-weight:600;}
+            .connected {color:ACC;font-weight:700;}
+            list {background:BG;}
+            row {background:SURF;border:1px solid SURF;border-radius:8px;margin-bottom:5px;}
+            row:selected,row:hover {background:SURF;border-color:ACC;}
+            button,entry {background:SURF;color:FG;border:1px solid SURF;border-radius:8px;padding:8px 12px;box-shadow:none;}
+            button:hover,button:focus,entry:focus {border-color:ACC;}
+            button:disabled {opacity:0.5;}
+            .primary {background:ACC;color:BG;}
+            .primary label {color:BG;font-weight:700;}
+            scrollbar slider {background:ACC;min-width:4px;}
+            """.replace("SURF",surface).replace("ACC",accent).replace("BG",bg).replace("FG",fg).encode())
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostNetwork")
+            self.win.set_default_size(620,480);self.win.set_position(Gtk.WindowPosition.CENTER)
+            self.win.connect("key-press-event",lambda w,e: (w.destroy() or True) if e.keyval==Gdk.KEY_Escape else False)
+            self.win.connect("destroy",lambda *_:setattr(self,"win",None))
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);box.set_border_width(18);self.win.add(box)
+            header=Gtk.Box(spacing=8)
+            title=Gtk.Label(label="GHOSTOS / NETWORK",xalign=0);title.get_style_context().add_class("title")
+            tag=Gtk.Label(label=theme["label"].upper());tag.get_style_context().add_class("hint")
+            header.pack_start(title,True,True,0);header.pack_end(tag,False,False,0);box.pack_start(header,False,False,0)
+            self.status=Gtk.Label(label="Reading NetworkManager…",xalign=0);self.status.set_line_wrap(True)
+            self.status.get_style_context().add_class("connected");box.pack_start(self.status,False,False,0)
+            section=Gtk.Box(spacing=8);label=Gtk.Label(label="AVAILABLE WI-FI",xalign=0);label.get_style_context().add_class("section")
+            self.scan=Gtk.Button(label="Refresh");self.scan.connect("clicked",self.rescan)
+            section.pack_start(label,True,True,0);section.pack_end(self.scan,False,False,0);box.pack_start(section,False,False,0)
+            self.list=Gtk.ListBox();self.list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+            self.list.connect("row-selected",lambda *_:self.update_buttons())
+            self.list.connect("row-activated",lambda _,row:self.connect_row(row))
+            scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC);scroll.add(self.list)
+            box.pack_start(scroll,True,True,0)
+            self.note=Gtk.Label(label="Select a network to connect. Existing connections are not changed automatically.",xalign=0)
+            self.note.get_style_context().add_class("hint");self.note.set_line_wrap(True);box.pack_start(self.note,False,False,0)
+            footer=Gtk.Box(spacing=8)
+            editor=Gtk.Button(label="Advanced settings");editor.connect("clicked",lambda *_:subprocess.Popen(["nm-connection-editor"],start_new_session=True))
+            self.connect_button=Gtk.Button(label="Connect");self.connect_button.get_style_context().add_class("primary")
+            self.connect_button.connect("clicked",lambda *_:self.connect_row(self.list.get_selected_row()))
+            footer.pack_start(editor,False,False,0);footer.pack_end(self.connect_button,False,False,0)
+            box.pack_end(footer,False,False,0)
+            self.win.show_all()
+            try:self.client=NM.Client.new(None)
+            except GLib.Error:
+                self.status.set_text("NetworkManager is unavailable.");self.scan.set_sensitive(False);self.update_buttons();return
+            self.populate()
+        def wifi_devices(self):
+            return [d for d in self.client.get_devices() if isinstance(d,NM.DeviceWifi) and d.get_managed()] if self.client else []
+        def populate(self):
+            if not self.win:return
+            for row in self.list.get_children():self.list.remove(row)
+            devices=self.wifi_devices()
+            primary=self.client.get_primary_connection()
+            self.status.set_text("Connected · "+clean(primary.get_id()) if primary else "No active primary connection")
+            if not self.client.wireless_get_enabled():
+                self.note.set_text("Wi-Fi is disabled. Enable it in system network settings.");self.scan.set_sensitive(False)
+            elif not devices:
+                self.note.set_text("No managed Wi-Fi adapter detected.");self.scan.set_sensitive(False)
+            else:
+                self.scan.set_sensitive(not self.pending)
+            found={}
+            for dev in devices:
+                active=dev.get_active_access_point()
+                for ap in dev.get_access_points():
+                    name=ssid(ap)
+                    if not name:continue
+                    connected=bool(active and active.get_path()==ap.get_path())
+                    key=(name,int(ap.get_flags()),int(ap.get_wpa_flags()),int(ap.get_rsn_flags()))
+                    old=found.get(key)
+                    if not old or connected or (not old[2] and ap.get_strength()>old[1].get_strength()):found[key]=(dev,ap,connected)
+            for dev,ap,connected in sorted(found.values(),key=lambda v:(not v[2],-v[1].get_strength(),ssid(v[1]).casefold())):
+                saved=next((c for c in self.client.get_connections() if ap.connection_valid(c)),None)
+                secure=bool(ap.get_flags() & apflags.PRIVACY)
+                row=Gtk.ListBoxRow();row.network=(dev,ap,connected,saved)
+                content=Gtk.Box(spacing=12);content.set_border_width(11);row.add(content)
+                labels=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4)
+                name=Gtk.Label(label=clean(ssid(ap)),xalign=0);name.set_ellipsize(3);name.get_style_context().add_class("name")
+                detail=Gtk.Label(label=("Connected" if connected else "Saved network" if saved else "Secured" if secure else "Open network"),xalign=0)
+                detail.get_style_context().add_class("connected" if connected else "hint")
+                labels.pack_start(name,False,False,0);labels.pack_start(detail,False,False,0);content.pack_start(labels,True,True,0)
+                strength=Gtk.Label(label=str(ap.get_strength())+"%");strength.get_style_context().add_class("connected")
+                content.pack_end(strength,False,False,0);self.list.add(row)
+            if not found and devices and self.client.wireless_get_enabled():self.note.set_text("No cached networks. Press Refresh to scan.")
+            self.list.show_all();self.update_buttons()
+        def update_buttons(self):
+            row=self.list.get_selected_row()
+            self.connect_button.set_sensitive(bool(row and not row.network[2] and not self.pending))
+        def rescan(self,*_):
+            devices=self.wifi_devices()
+            if not devices or self.pending:return
+            self.scan.set_sensitive(False);self.note.set_text("Scanning for nearby networks…")
+            def done(dev,result,*_):
+                if not self.win:return
+                try:dev.request_scan_finish(result);self.note.set_text("Scan requested. Nearby networks update as results arrive.")
+                except GLib.Error:self.note.set_text("Scan unavailable. Try again.")
+                GLib.timeout_add(1800,self.finish_scan)
+            devices[0].request_scan_async(None,done,None)
+        def finish_scan(self):
+            if self.win:self.populate()
+            return False
+        def connect_row(self,row):
+            if not row or self.pending:return
+            dev,ap,connected,saved=row.network
+            if connected:return
+            if not saved:
+                flags=ap.get_wpa_flags() | ap.get_rsn_flags()
+                secure=bool(ap.get_flags() & apflags.PRIVACY)
+                psk=bool(flags & security.KEY_MGMT_PSK)
+                sae=bool(flags & getattr(security,"KEY_MGMT_SAE",0))
+                # Enterprise, WEP, OWE and unusual modes belong in the native editor.
+                if (secure and not (psk or sae)) or (not secure and int(flags)):
+                    self.note.set_text("This security type requires Advanced settings.");return
+                password=None
+                if secure:
+                    dialog=Gtk.Dialog(title="Wi-Fi authentication",transient_for=self.win,modal=True)
+                    dialog.add_button("Cancel",Gtk.ResponseType.CANCEL);dialog.add_button("Connect",Gtk.ResponseType.OK)
+                    dialog.set_default_response(Gtk.ResponseType.OK)
+                    area=dialog.get_content_area();area.set_border_width(14);area.set_spacing(8)
+                    area.add(Gtk.Label(label="Password for "+clean(ssid(ap)),xalign=0))
+                    entry=Gtk.Entry();entry.set_visibility(False);entry.set_activates_default(True);area.add(entry)
+                    dialog.show_all();response=dialog.run();password=entry.get_text();entry.set_text("");dialog.destroy()
+                    if response!=Gtk.ResponseType.OK:return
+                    if not password:self.note.set_text("Enter a password to connect.");return
+                connection=NM.SimpleConnection.new()
+                setting=NM.SettingConnection.new()
+                import uuid
+                setting.props.id=ssid(ap);setting.props.uuid=str(uuid.uuid4());setting.props.type="802-11-wireless"
+                connection.add_setting(setting)
+                wireless=NM.SettingWireless.new();wireless.props.ssid=ap.get_ssid();wireless.props.mode="infrastructure";connection.add_setting(wireless)
+                if secure:
+                    sec=NM.SettingWirelessSecurity.new();sec.props.key_mgmt="wpa-psk" if psk else "sae";sec.props.psk=password;connection.add_setting(sec)
+                self.pending=True;self.update_buttons();self.note.set_text("Requesting connection…")
+                self.client.add_and_activate_connection_async(connection,dev,ap.get_path(),None,self.activated,True)
+            else:
+                self.pending=True;self.update_buttons();self.note.set_text("Requesting saved connection…")
+                self.client.activate_connection_async(saved,dev,ap.get_path(),None,self.activated,False)
+        def activated(self,client,result,added):
+            self.pending=False
+            if not self.win:return
+            try:
+                active=client.add_and_activate_connection_finish(result) if added else client.activate_connection_finish(result)
+                self.note.set_text("Connection requested. Waiting for NetworkManager.")
+                active.connect("notify::state",lambda *_:self.connection_state(active))
+                self.connection_state(active)
+            except GLib.Error:
+                self.note.set_text("Connection request failed. Check credentials or Advanced settings.")
+            self.populate()
+        def connection_state(self,active):
+            if not self.win:return
+            state=active.get_state()
+            if state==NM.ActiveConnectionState.ACTIVATED:self.note.set_text("Connection established.")
+            elif state==NM.ActiveConnectionState.DEACTIVATED:self.note.set_text("Connection failed or ended. Check Advanced settings.")
+            self.populate()
+    return Network().run([])
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--network",action="store_true",help="Open theme-aware NetworkManager panel")
     parser.add_argument("--themes",action="store_true",help="Open the six-theme appearance picker")
     parser.add_argument("--check",action="store_true",help="Check available providers without listing personal results")
     args=parser.parse_args()
@@ -277,6 +465,7 @@ def main():
     gi.require_version("Gtk","3.0")
     gi.require_version("Gdk","3.0")
     from gi.repository import Gtk,Gdk,Gio,GLib,GdkPixbuf
+    if args.network:return network_panel(Gtk,Gdk,GLib)
     if args.themes:return theme_picker(Gtk,Gdk,GdkPixbuf)
     if args.check:
         from collections import Counter

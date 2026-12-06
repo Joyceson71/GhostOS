@@ -20,7 +20,9 @@ assert not (a/"etc/systemd/system/multi-user.target.wants/iwd.service").is_symli
 assert (a/"etc/systemd/system/bluetooth.target.wants/bluetooth.service").is_symlink()
 bar=json.loads((root/"config/waybar/config.jsonc").read_text())
 assert "tray" in bar["modules-right"]
-assert "nmtui" in bar["network"]["on-click"]
+assert bar["network"]["on-click"]=="ghost-command --network"
+assert 'bindcmd("CTRL + ALT + N", "ghost-command --network")' in (root/"config/hypr/hyprland.lua").read_text()
+assert "GhostNetwork" in (root/"config/hypr/hyprland.lua").read_text()
 assert bar["pulseaudio"]["on-click"]=="pavucontrol"
 hypr=(root/"config/hypr/hyprland.lua").read_text()
 assert "nm-applet --indicator" not in hypr and "blueman-applet" not in hypr

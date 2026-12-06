@@ -178,7 +178,7 @@ case "${1:-menu}" in
 esac
 choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Performance and motion" "Hardware information" "Themes and wallpaper" "Wallpaper library" "Desktop mode" "System health" "Performance report" "Check updates" "Backups and recovery" "Power menu" | rofi -dmenu -i -p "GhostControl") || exit 0
 case "$choice" in
-    Network) exec nm-connection-editor ;;
+    Network) exec ghost-command --network ;;
     Bluetooth) exec blueman-manager ;;
     Audio) exec pavucontrol ;;
     "Power profiles")

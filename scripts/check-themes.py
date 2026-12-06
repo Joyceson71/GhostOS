@@ -79,6 +79,9 @@ with tempfile.TemporaryDirectory() as temp:
         assert "/concepts/"+wall in (config/"hypr/hyprlock.conf").read_text()
         b=json.loads((config/"waybar/config.jsonc").read_text())
         assert b["custom/sleep"]["on-click"]=="systemctl suspend"
+        assert b["network"]["on-click"]=="ghost-command --network"
+        assert b["network"]["on-click-right"]=="nm-connection-editor"
+        assert b["network"]["on-click-middle"]=="ghost-eye"
         assert "custom/theme" in b["modules-right"]
         assert b["custom/theme"]["on-click"]=="ghost-theme menu"
         profiles=json.loads((config/"ghostos/desktop-profiles.json").read_text())

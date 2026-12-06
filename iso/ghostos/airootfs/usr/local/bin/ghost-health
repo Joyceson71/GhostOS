@@ -44,7 +44,7 @@ nmcli -f DEVICE,TYPE,STATE device status || true
 rfkill list || true
 lspci -nnk | grep -A3 -Ei 'network controller|wireless|ethernet' || true
 systemctl is-active NetworkManager.service systemd-resolved.service bluetooth.service || true
-echo "Wi-Fi settings: nmtui (Ctrl+Alt+N)"
+echo "Wi-Fi settings: GhostNetwork (Ctrl+Alt+N)"
 echo "Bluetooth settings: blueman-manager (Ctrl+Alt+B)"
 echo "Audio settings: pavucontrol (Ctrl+Alt+P)"
 
