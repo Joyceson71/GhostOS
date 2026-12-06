@@ -173,8 +173,13 @@ case "${1:-menu}" in
     performance)
         if [[ $# != 2 ]]; then echo "Usage: ghost-control performance auto|balanced|lightweight" >&2; exit 2; fi
         performance_set "$2"; exit ;;
-    menu) ;;
-    *) echo "Usage: ghost-control [menu|status|motion auto|on|off|performance auto|balanced|lightweight]" >&2; exit 2 ;;
+    menu)
+        if [[ -n "${WAYLAND_DISPLAY:-}" || -n "${DISPLAY:-}" ]]; then
+            exec ghost-command --center
+        fi
+        ;;
+    legacy-menu) ;;
+    *) echo "Usage: ghost-control [menu|legacy-menu|status|motion auto|on|off|performance auto|balanced|lightweight]" >&2; exit 2 ;;
 esac
 choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Performance and motion" "Hardware information" "Themes and wallpaper" "Wallpaper library" "Desktop mode" "System health" "Performance report" "Check updates" "Backups and recovery" "Power menu" | rofi -dmenu -i -p "GhostControl") || exit 0
 case "$choice" in

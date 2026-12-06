@@ -58,3 +58,38 @@ assert 'bindcmd("SUPER + SHIFT + D", "ghost-command")' in (root/"config/hypr/hyp
 assert (root/"config/quickshell/ghostos/shell.qml").read_text().count('["ghost-command"]')==2
 assert json.loads((root/"config/waybar/config.jsonc").read_text())["image#ghost"]["on-click"]=="ghost-command"
 print("GhostCommand fixtures passed: typed providers, ranking, bounded search, hidden/link/executable exclusion, launch allowlist, window validation and integration.")
+
+# GhostCenter uses validated, non-shell commands, with no settings writes on read.
+assert m["center_command"]("volume",50)==["wpctl","set-volume","@DEFAULT_AUDIO_SINK@","50%"]
+assert m["center_command"]("brightness",5)==["brightnessctl","-c","backlight","set","5%"]
+assert m["center_command"]("performance","lightweight")==["ghost-control","performance","lightweight"]
+for key,value in (("volume",101),("brightness",0),("power","invalid"),("motion","; command"),("unknown",1)):
+    try:m["center_command"](key,value)
+    except ValueError:pass
+    else:raise AssertionError("Invalid setting accepted")
+assert "GhostCenter" in (root/"config/hypr/hyprland.lua").read_text()
+print("GhostCenter settings allowlist passed.")
+
+# Exercise the state reader without contacting hardware or writing settings.
+from subprocess import CompletedProcess
+responses={
+    ("wpctl","get-volume","@DEFAULT_AUDIO_SINK@"):"Volume: 0.45 [MUTED]",
+    ("brightnessctl","-m","-c","backlight"):"panel,backlight,20,20%,100",
+    ("powerprofilesctl","get"):"balanced",
+    ("powerprofilesctl","list"):"* balanced:\n  power-saver:",
+    ("ghost-control","status"):"Motion profile: auto (effective: lightweight)",
+    ("ghost-control","motion"):"off",
+    ("nmcli","-t","-f","STATE","general"):"connected",
+}
+def read_fixture(args,**kwargs):
+    assert args in responses, args
+    return CompletedProcess(args,0,responses[args],"")
+with patch("subprocess.run",side_effect=read_fixture):
+    state=m["center_read"]()
+    assert state["volume"]==45 and state["muted"] and state["brightness"]==20
+    assert state["powers"]==["balanced","power-saver"]
+    assert state["effective"]=="lightweight" and state["motion"]=="off"
+with patch("subprocess.run",side_effect=FileNotFoundError):
+    state=m["center_read"]()
+    assert "volume" not in state and "brightness" not in state and not state["powers"]
+print("GhostCenter read-only state and unavailable-provider fixtures passed.")

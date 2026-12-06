@@ -368,3 +368,7 @@ does not reserve desktop space. The wallpaper renderer skips an upload when all 
 show the same cached image, and the derived image cache retains the twelve most recently used
 copies per cache directory, preserving the active image. Original 1920×1080 wallpapers remain
 unchanged.
+
+### GhostCenter
+
+Open system settings with **Super+Alt+C**, the sidebar settings button, or the GhostOS emblem's right-click action. GhostCenter provides network and Bluetooth shortcuts, volume and brightness adjustments, power and animation policies, themes, diagnostics and backup tools. Settings are read on demand and applied only through explicit Apply actions. The previous menu remains available as `ghost-control legacy-menu`.
