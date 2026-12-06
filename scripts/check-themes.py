@@ -105,6 +105,11 @@ with tempfile.TemporaryDirectory() as temp:
         assert "text-color: inherit" in rofi and theme["surface"] in rofi
         assert kitty["background"]==theme["background"]
         assert kitty["foreground"]==theme["foreground"]
+        assert kitty["color13"]==theme["accent"]
+        assert kitty["active_tab_background"]==theme["accent"]
+        assert contrast(kitty["active_tab_foreground"],kitty["active_tab_background"])>=4.5
+        assert all("color"+str(i) in kitty for i in range(16))
+
         assert contrast(kitty["selection_foreground"],kitty["selection_background"])>=4.5
         assert css.read_text().count("/* BEGIN GHOSTTHEME */")==1 and sentinel in css.read_text()
         subprocess.run(["luac","-p",str(config/"hypr/modules/theme.lua")],check=True)
@@ -114,3 +119,12 @@ with tempfile.TemporaryDirectory() as temp:
 assert 'hl.exec_cmd("ghost-theme wallpaper")' in (root/"config/hypr/hyprland.lua").read_text()
 assert "swaybg" in (root/"iso/ghostos/packages.x86_64").read_text().splitlines()
 print("All six theme configurations and wallpaper assets passed; selected-text contrast >= 4.5:1.")
+
+# Source the prompt in an isolated interactive shell; preserve user hooks.
+with tempfile.TemporaryDirectory() as temp:
+    env=dict(os.environ,HOME=temp,KITTY_WINDOW_ID="",GHOST_FETCH_SHOWN="1")
+    env.pop("PROMPT_COMMAND",None)
+    path=str(root/"config/ghostos/terminal.bash")
+    command='PROMPT_COMMAND=(":" ); source "$1"; source "$1"; [[ ${#PROMPT_COMMAND[@]} == 2 && ${PROMPT_COMMAND[0]} == __ghost_prompt ]] || exit 1; false; __ghost_prompt; [[ $__ghost_exit == "  exit:1" ]]'
+    subprocess.run(["bash","--noprofile","--norc","-ic",command,"bash",path],env=env,cwd=temp,check=True,capture_output=True)
+print("Terminal prompt hooks and exit-status fixture passed.")

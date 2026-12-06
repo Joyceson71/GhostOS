@@ -456,3 +456,13 @@ Native GhostCommand interfaces use a shared design stylesheet and theme
 tokens from `config/ghostos/design.py`. Six theme palettes and wallpapers
 remain intact. This standardizes typography, spacing, borders, focus,
 selection and disabled states while keeping application-specific layouts.
+
+### Spectral terminal
+
+Kitty uses JetBrainsMono Nerd Font Mono, theme-aware ANSI colors and tabs,
+and a compact two-line Bash prompt with Git branch, tracked changes, and
+nonzero command exit status. Git lookups are bounded and do not enumerate
+untracked files. The terminal starts with a small text greeting; run
+`fastfetch` for the matching wallpaper and system information, or set
+`GHOST_TERMINAL_FETCH=1` before starting an interactive shell to restore
+the full startup display. No external prompt framework is needed.

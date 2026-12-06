@@ -186,6 +186,22 @@ color4 $BLUE
 color5 $MAGENTA
 color6 $CYAN
 color7 $FG
+color8 $FG
+color9 $RED
+color10 $GREEN
+color11 $YELLOW
+color12 $BLUE
+color13 $ACCENT
+color14 $CYAN
+color15 $FG
+active_tab_background $ACCENT
+active_tab_foreground $SELECT
+inactive_tab_background $BG
+inactive_tab_foreground $FG
+tab_bar_background $BG
+active_border_color $ACCENT
+inactive_border_color $BG
+url_color $CYAN
 KITTY
 
 touch "$CONFIG/kitty/kitty.conf"
