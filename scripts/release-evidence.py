@@ -4,6 +4,7 @@
 A completed report is a maintainer attestation, not an automated runtime test.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -16,12 +17,20 @@ GATES=(
     "installed_package_trust","installed_update","recovery",
     "ghostpresence_and_waybar","native_utilities","vault_roundtrip",
     "focus_and_snapshot_recovery","zram_and_performance","boot_artwork_and_qt",
+    "six_theme_profiles","native_hover_sidebar","ghostcenter_controls",
+    "ghostnetwork_connectivity","ghostupdate_and_battery","themed_maintenance",
 )
 def identity(iso):
     digest,name=Path(str(iso)+".sha256").read_text().strip().split()
     commit=Path(str(iso)+".commit").read_text().strip()
     if name!=iso.name or not re.fullmatch("[0-9a-f]{64}",digest) or not re.fullmatch("[0-9a-f]{40}",commit):
         raise ValueError("Invalid ISO identity")
+    if iso.is_symlink() or not iso.is_file() or not iso.stat().st_size:
+        raise ValueError("Expected a nonempty regular ISO")
+    with iso.open("rb") as stream:
+        actual=hashlib.file_digest(stream,"sha256").hexdigest()
+    if actual!=digest:
+        raise ValueError("ISO bytes do not match checksum")
     return {"schema":1,"iso":iso.name,"sha256":digest,"commit":commit}
 def template(iso):
     return {**identity(iso),"tests":{gate:{"status":"pending","evidence":""} for gate in GATES}}
@@ -31,8 +40,11 @@ def validate(iso,report):
         if data.get(key)!=value:
             raise ValueError(f"Runtime report does not match candidate: {key}")
     tests=data.get("tests",{})
+    if not isinstance(tests,dict):
+        raise ValueError("Invalid runtime test inventory")
     if set(tests)!=set(GATES):
-        raise ValueError("Runtime report is missing required test gates")
+        raise ValueError("Runtime test inventory mismatch; missing: "+", ".join(sorted(set(GATES)-set(tests)))+
+                         "; unexpected: "+", ".join(sorted(set(tests)-set(GATES))))
     pending=[]
     for gate in GATES:
         test=tests[gate]

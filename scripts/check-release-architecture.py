@@ -12,7 +12,8 @@ def load(name):
     spec.loader.exec_module(mod)
     return mod
 gates=load("release-evidence")
-assert {"ghostpresence_and_waybar","native_utilities","vault_roundtrip",
+assert {"six_theme_profiles","native_hover_sidebar","ghostcenter_controls","ghostnetwork_connectivity","ghostupdate_and_battery","themed_maintenance",
+        "ghostpresence_and_waybar","native_utilities","vault_roundtrip",
         "focus_and_snapshot_recovery","zram_and_performance","boot_artwork_and_qt"} <= set(gates.GATES)
 sync=load("sync-profile")
 for script in ("sign-packages.sh","sign-update-repo.sh"):
@@ -45,7 +46,10 @@ with tempfile.TemporaryDirectory() as tmp:
 with tempfile.TemporaryDirectory() as tmp:
     p=Path(tmp)
     iso=p/"ghostos-0.5.2-alpha-x86_64.iso"
-    Path(str(iso)+".sha256").write_text("a"*64+"  "+iso.name+"\n")
+    import hashlib
+    iso.write_bytes(b"release evidence fixture")
+    digest=hashlib.sha256(iso.read_bytes()).hexdigest()
+    Path(str(iso)+".sha256").write_text(digest+"  "+iso.name+"\n")
     Path(str(iso)+".commit").write_text("b"*40+"\n")
     report=p/"report.json"
     data=gates.template(iso)
@@ -58,9 +62,18 @@ with tempfile.TemporaryDirectory() as tmp:
     for test in data["tests"].values():
         test.update(status="pass",evidence="synthetic regression fixture")
     save();gates.validate(iso,report)
+    iso.write_bytes(b"changed after test")
+    reject()
+    iso.write_bytes(b"release evidence fixture")
+    gates.validate(iso,report)
+    data["tests"]["ghostnetwork_connectivity"]["status"]="pending"
+    save();reject()
+    data["tests"]["ghostnetwork_connectivity"]["status"]="pass"
+    save();gates.validate(iso,report)
+
     data["sha256"]="c"*64
     save();reject()
-    data["sha256"]="a"*64
+    data["sha256"]=digest
     data["tests"][gates.GATES[0]]["evidence"]=""
     save();reject()
     data["tests"].pop(gates.GATES[1])

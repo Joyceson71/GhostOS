@@ -41,6 +41,13 @@ and the following additional checks:
 | zram_and_performance | Installed swap configuration, observed pressure behavior, idle RAM and boot timing on specified hardware/workload. |
 | boot_artwork_and_qt | Actual bootloader, Plymouth and SDDM rendering, recovery access and matching Qt/Quickshell without mismatch warnings. |
 
+| six_theme_profiles | Cycle through all six named profiles; verify matching wallpaper, Waybar, sidebar, dialogs, lock screen and persistence across guest login. |
+| native_hover_sidebar | Test actual hover enter/leave, all actions, seven-pixel trigger, no duplicate runtime, fallback and memory usage. |
+| ghostcenter_controls | Open each page; verify read-only opening, explicit volume/brightness and power/motion changes on supported guest hardware, missing-provider handling and legacy menu. |
+| ghostnetwork_connectivity | Verify connected state, refresh and saved/open/secured Wi-Fi connection on a disposable supported network device. No credentials in evidence; a wired-only VM does not establish Wi-Fi support. |
+| ghostupdate_and_battery | Check preview, repository status and history without installing; confirm backup-before-upgrade in a disposable guest. Verify battery health/charge distinctions on supported hardware and absence handling in a desktop guest. |
+| themed_maintenance | Inspect GhostUpdate, GhostRestore and GhostShield across theme switches; exercise disposable snapshot integrity and read-only security results, including unavailable providers. |
+
 No synthetic fixture should be used as a runtime attestation.
 The update package must also pass exact payload verification, signature
 verification and a real installed upgrade on a disposable guest before
@@ -66,3 +73,13 @@ exists, but the fallback image is missing and the preset declares only default.
 Restore a fallback through reviewed administrator maintenance before boot
 experiments. Neither the current boot files nor package installation state
 were modified by this preparation.
+
+## Latest release preparation (2026-12-06)
+
+The earlier audit above is historical. The development host now has the build
+tools, QEMU/KVM and OVMF, all three unsigned ISO packages have passed input
+consistency checks, and the fallback initramfs is present. BIOS and UEFI
+paused VM initialization succeeded, not guest installation. The current
+release signing key and signed repository remain unavailable. No fresh ISO
+or release runtime report has been generated. The release candidate must
+pass every current gate, including the six new desktop-specific gates.

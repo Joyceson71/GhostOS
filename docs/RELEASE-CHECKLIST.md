@@ -7,9 +7,14 @@ Complete these tests on the exact built ISO before publication. The candidate-bo
 - [ ] Plymouth splash
 - [ ] SDDM authentication
 - [ ] Hyprland configuration errors
-- [ ] GhostShell stability
+- [ ] GhostShell stability and GTK hover sidebar fallback
 - [ ] Waybar recovery
-- [ ] All 16 themes
+- [ ] All six theme profiles with matching wallpapers
+- [ ] GhostCenter controls and legacy fallback
+- [ ] GhostNetwork open/saved/secured connection workflows on a disposable test network
+- [ ] GhostUpdate preview and history; backup before confirmed upgrade
+- [ ] GhostBattery metrics and unavailable-provider behavior
+- [ ] GhostRestore and GhostShield theme consistency
 - [ ] Keyboard shortcuts
 - [ ] Audio playback
 - [ ] Wi-Fi connectivity
