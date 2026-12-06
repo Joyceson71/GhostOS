@@ -411,3 +411,13 @@ control center session; it refuses to overwrite newer manual changes.
 Reconnecting AC does not automatically restore settings. No background
 service or automatic policy change is introduced. Actual battery life
 depends on the workload and must be measured while unplugged.
+
+### GhostLab personal security workspace
+
+Open `ghost-command --lab`, search for GhostLab, or use GhostCenter →
+Maintenance. GhostLab brings the existing defensive utilities together,
+provides on-demand local read-only diagnostics, displays installed tool
+availability, and includes offline HTTP-header, SHA-256 integrity and
+private socket-pair exercises. It does not install tools, scan remote
+systems, capture packets, or start background services. External tools
+open only when explicitly selected; use them only on authorized systems.

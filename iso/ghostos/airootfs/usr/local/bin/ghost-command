@@ -20,6 +20,7 @@ class Result:
 
 # Explicit argv lists only; search input is never a command.
 ACTIONS = (
+    ("tool","GhostLab","Personal security workspace and offline practice",("ghost-command","--lab")),
     ("tool","GhostEye","Network monitor traffic connections",("ghost-eye",)),
     ("tool","GhostShield","Security audit firewall listening sockets",("ghost-shield",)),
     ("tool","GhostVault","Encrypted files password protection",("ghost-vault",)),
@@ -694,7 +695,7 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             m=self.card(maintain,"Diagnostics and updates","These buttons open existing tools. Checking updates does not install them.")
             self.links(m,[("System health",["kitty","--hold","ghost-health"]),("Update center",["ghost-command","--updates"])])
             self.links(m,[("Security review",["ghost-shield"]),("Network monitor",["ghost-eye"])])
-            self.links(m,[("Luna local assistant",["ghost-command","--luna"])])
+            self.links(m,[("Luna local assistant",["ghost-command","--luna"]),("GhostLab",["ghost-command","--lab"])])
             recovery=self.card(maintain,"Backups and recovery","Use the existing recovery tools; destructive actions are not automated here.")
             self.links(recovery,[("Create backup",["kitty","--hold","ghost-backup","create"]),("List backups",["kitty","--hold","ghost-backup","list"])])
             self.links(recovery,[("Restore center",["ghost-restore"]),("Legacy settings",["ghost-control","legacy-menu"])])
@@ -1019,8 +1020,169 @@ def luna_panel(Gtk,Gdk,GLib):
     return Luna().run([])
 
 
+LAB_TOOLS=(
+    ("nmap","Network discovery"),("wireshark","Packet analysis"),("tshark","Packet analysis CLI"),
+    ("tcpdump","Packet capture"),("curl","HTTP client"),("dig","DNS diagnostics"),
+    ("openssl","TLS and cryptography"),("git","Version control"),("python","Scripting"),
+    ("john","Password auditing"),("hydra","Authentication testing"),("gobuster","Content discovery"),
+    ("ffuf","Web testing"),("sqlmap","Database security testing"),("nikto","Web server auditing"),
+)
+LAB_ACTIONS={
+    "shield":("ghost-shield",),
+    "eye":("ghost-eye",),
+    "vault":("ghost-vault",),
+    "ritual":("ghost-ritual",),
+    "terminal":("kitty",),
+    "packets":("wireshark",),
+}
+LAB_REPORTS={
+    "listeners":("ss","-lnt"),
+    "interfaces":("ip","-brief","link"),
+    "routes":("ip","-brief","address"),
+    "tls":("openssl","version"),
+}
+def lab_inventory():
+    return [(name,detail,bool(shutil.which(name))) for name,detail in LAB_TOOLS]
+
+def lab_report(key):
+    if key not in LAB_REPORTS:raise ValueError("Unknown local diagnostic")
+    try:
+        result=subprocess.run(LAB_REPORTS[key],capture_output=True,text=True,timeout=5,check=True)
+        return result.stdout[:24000] or "No records."
+    except (OSError,subprocess.SubprocessError):return "Diagnostic unavailable."
+
+def lab_exercise(key):
+    """Self-contained practice fixtures; no external hosts, files or privileged operations."""
+    if key=="integrity":
+        import hashlib
+        original=b"GhostLab training document"
+        altered=original+b"!"
+        expected=hashlib.sha256(original).hexdigest()
+        actual=hashlib.sha256(altered).hexdigest()
+        return ("SHA-256 integrity exercise\n\nOriginal: "+expected+
+                "\nChanged:  "+actual+"\n\nMatch: "+str(expected==actual)+
+                "\nA changed document produces a different digest. A digest alone does not authenticate its author.")
+    if key=="headers":
+        headers={"content-type":"text/html; charset=utf-8","x-content-type-options":"nosniff",
+                 "content-security-policy":"default-src 'self'","referrer-policy":"no-referrer"}
+        checks=("content-security-policy","x-content-type-options","referrer-policy","strict-transport-security")
+        return ("HTTP response header exercise (synthetic HTTPS response)\n\n"+
+                "\n".join(k+": "+headers.get(k,"MISSING — review") for k in checks)+
+                "\n\nHSTS is absent in this fixture. Header presence is not a complete security audit.")
+    if key=="socket":
+        import socket
+        left,right=socket.socketpair()
+        with left,right:
+            left.settimeout(1);right.settimeout(1)
+            left.sendall(b"GhostLab")
+            received=right.recv(64)
+        return ("Local socket-pair exercise\n\nSent 8 bytes through a private connected socket pair.\nReceived: "+
+                received.decode("ascii")+"\n\nNo network interface or listening port was opened.")
+    raise ValueError("Unknown practice fixture")
+
+def lab_panel(Gtk,Gdk,GLib):
+    theme=appearance()
+    class Lab(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.ghostos.GhostLab")
+            self.win=None;self.busy=False;self.report_buttons=[]
+        def do_activate(self):
+            if self.win:self.win.present();return
+            css=Gtk.CssProvider()
+            style="""window {background:BG;} label {color:FG;}
+            .hero {font-size:24px;font-weight:700;color:ACC;}
+            .heading {font-size:15px;font-weight:700;color:ACC;}
+            .hint {font-size:12px;opacity:.85;}
+            .card {background:SURF;border-radius:10px;padding:12px;}
+            button {background:SURF;color:FG;border:1px solid SURF;border-radius:8px;padding:9px;box-shadow:none;}
+            button:hover {border-color:ACC;} button:disabled {opacity:.45;}
+            notebook,notebook header,notebook stack {background:BG;color:FG;border-color:SURF;}
+            notebook tab:checked {background:SURF;border-bottom:2px solid ACC;}
+            textview,textview text {background:SURF;color:FG;}
+            scrollbar slider {background:ACC;}"""
+            for token,key in (("BG","background"),("FG","foreground"),("ACC","accent"),("SURF","surface")):
+                style=style.replace(token,theme[key])
+            css.load_from_data(style.encode())
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostLab");self.win.set_default_size(900,620)
+            self.win.connect("destroy",lambda *_:setattr(self,"win",None))
+            self.win.connect("key-press-event",lambda w,e:(w.destroy() or True) if e.keyval==Gdk.KEY_Escape else False)
+            root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);root.set_border_width(18);self.win.add(root)
+            root.pack_start(self.label("GHOSTOS / GHOSTLAB","hero"),False,False,0)
+            root.pack_start(self.label("Personal security workspace · Local diagnostics · Authorized testing only","hint"),False,False,0)
+            tabs=Gtk.Notebook();root.pack_start(tabs,True,True,0)
+            workspace=self.page(tabs,"Workspace")
+            workspace.pack_start(self.label("DEFENSIVE TOOLKIT","heading"),False,False,0)
+            for label,desc,key in (("GhostShield","Review local security posture and listening services","shield"),
+                ("GhostEye","Inspect local connections and network activity","eye"),
+                ("GhostVault","Encrypt and recover your own files","vault"),
+                ("GhostRitual","Launch your existing application profiles","ritual"),
+                ("Terminal","Open a normal terminal; no commands run automatically","terminal"),
+                ("Wireshark","Open packet analysis if installed","packets")):
+                row=Gtk.Box(spacing=12);row.get_style_context().add_class("card")
+                details=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
+                details.pack_start(self.label(label,"heading"),False,False,0);details.pack_start(self.label(desc,"hint"),False,False,0)
+                row.pack_start(details,True,True,0)
+                b=Gtk.Button(label="Open" if shutil.which(LAB_ACTIONS[key][0]) else "Not installed")
+                b.set_sensitive(bool(shutil.which(LAB_ACTIONS[key][0])));b.connect("clicked",lambda _,k=key:self.launch(k));row.pack_end(b,False,False,0)
+                workspace.pack_start(row,False,False,0)
+            diagnostics=self.page(tabs,"Local diagnostics")
+            diagnostics.pack_start(self.label("Read-only queries on this machine. No packets are captured and no remote hosts are queried.","hint"),False,False,0)
+            row=Gtk.Box(spacing=8);diagnostics.pack_start(row,False,False,0)
+            for name,key in (("Listening TCP","listeners"),("Interfaces","interfaces"),("Addresses","routes"),("TLS version","tls")):
+                b=Gtk.Button(label=name);b.connect("clicked",lambda _,k=key:self.report(k));row.pack_start(b,True,True,0);self.report_buttons.append(b)
+            self.output=self.output_view(diagnostics,"Choose a local diagnostic.")
+            practice=self.page(tabs,"Practice")
+            practice.pack_start(self.label("Offline exercises. All examples are built in; no live target, external network or user files are accessed.","hint"),False,False,0)
+            row=Gtk.Box(spacing=8);practice.pack_start(row,False,False,0)
+            self.practice=self.output_view(practice,"Choose an exercise to inspect its output.")
+            for label,key in (("File integrity","integrity"),("HTTP headers","headers"),("Socket pair","socket")):
+                b=Gtk.Button(label=label);b.connect("clicked",lambda _,k=key:self.practice.get_buffer().set_text(lab_exercise(k)));row.pack_start(b,True,True,0)
+            inventory=self.page(tabs,"Tool inventory")
+            inventory.pack_start(self.label("Availability only. Tools are not installed or run from this page.","hint"),False,False,0)
+            for name,detail,ready in lab_inventory():
+                row=Gtk.Box(spacing=8);row.pack_start(self.label(name),False,False,0)
+                row.pack_start(self.label(detail,"hint"),True,True,0)
+                row.pack_end(self.label("Available" if ready else "Missing","heading" if ready else "hint"),False,False,0)
+                inventory.pack_start(row,False,False,0)
+            self.status=self.label("Ready. No security tools started automatically.","hint");root.pack_end(self.status,False,False,0)
+            self.win.show_all()
+        def label(self,text,style=""):
+            label=Gtk.Label(label=text,xalign=0);label.set_line_wrap(True)
+            if style:label.get_style_context().add_class(style)
+            return label
+        def page(self,tabs,name):
+            content=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);content.set_border_width(10)
+            scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC);scroll.add(content)
+            tabs.append_page(scroll,Gtk.Label(label=name));return content
+        def output_view(self,parent,initial):
+            view=Gtk.TextView(editable=False,cursor_visible=False,monospace=True,wrap_mode=Gtk.WrapMode.WORD_CHAR)
+            view.set_left_margin(10);view.set_right_margin(10);view.set_top_margin(10);view.set_size_request(-1,300)
+            view.get_buffer().set_text(initial)
+            parent.pack_start(view,True,True,0);return view
+        def launch(self,key):
+            if key not in LAB_ACTIONS:return
+            try:subprocess.Popen(LAB_ACTIONS[key],start_new_session=True)
+            except OSError:self.status.set_text("Tool unavailable.")
+        def report(self,key):
+            if self.busy:return
+            self.busy=True
+            for b in self.report_buttons:b.set_sensitive(False)
+            self.status.set_text("Reading local diagnostic…")
+            def worker():GLib.idle_add(self.done,lab_report(key))
+            threading.Thread(target=worker,daemon=True).start()
+        def done(self,result):
+            self.busy=False
+            if not self.win:return False
+            self.output.get_buffer().set_text(result);self.status.set_text("Local read complete.")
+            for b in self.report_buttons:b.set_sensitive(True)
+            return False
+    return Lab().run([])
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lab",action="store_true",help="Open GhostLab security workspace")
     parser.add_argument("--luna",action="store_true",help="Open local Luna assistant")
     parser.add_argument("--updates",action="store_true",help="Open GhostUpdate")
     parser.add_argument("--battery",action="store_true",help="Open GhostBattery power settings")
@@ -1033,6 +1195,7 @@ def main():
     gi.require_version("Gtk","3.0")
     gi.require_version("Gdk","3.0")
     from gi.repository import Gtk,Gdk,Gio,GLib,GdkPixbuf
+    if args.lab:return lab_panel(Gtk,Gdk,GLib)
     if args.luna:return luna_panel(Gtk,Gdk,GLib)
     if args.updates:return update_panel(Gtk,Gdk,GLib)
     if args.battery:return control_center(Gtk,Gdk,GLib,"power")

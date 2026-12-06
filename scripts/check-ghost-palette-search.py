@@ -203,3 +203,19 @@ assert current["power"]=="performance" and current["brightness"]==80
 print("Battery saver fixtures passed: AC refusal, brightness cap, undo, failure rollback, stale preview.")
 
 assert ("ghost-command","--battery") in {row[3] for row in m["ACTIONS"]}
+
+assert ("ghost-command","--lab") in {row[3] for row in m["ACTIONS"]}
+assert "Match: False" in m["lab_exercise"]("integrity")
+assert "strict-transport-security: MISSING" in m["lab_exercise"]("headers")
+assert "Received: GhostLab" in m["lab_exercise"]("socket")
+with patch("subprocess.run",return_value=CompletedProcess([],0,"fixture","")) as run:
+    assert m["lab_report"]("listeners")=="fixture"
+    assert run.call_args.args==(("ss","-lnt"),)
+    try:m["lab_report"]("unknown")
+    except ValueError:pass
+    else:raise AssertionError("Unknown diagnostic accepted")
+    assert run.call_count==1
+with patch("shutil.which",return_value=None):
+    assert all(not ready for _,_,ready in m["lab_inventory"]())
+assert "GhostLab" in (root/"config/hypr/hyprland.lua").read_text()
+print("GhostLab fixtures passed: fixed diagnostics, offline practice, optional tools and launcher integration.")
