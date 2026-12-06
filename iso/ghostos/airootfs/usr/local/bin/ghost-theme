@@ -55,12 +55,9 @@ case "${1:-menu}" in
         ;;
 
     menu)
-        theme=$(
-            for t in "${full_themes[@]}"; do
-                printf '%s  |  %s\n' "$t" "$(jq -r --arg t "$t" '.[$t].label' "$PROFILE_FILE")"
-            done | rofi -dmenu -i -p "GhostOS Appearance"
-        ) || exit 0
-        theme=${theme%% *}
+        # The picker is independent of the generic Rofi application launcher.
+        if (( ! PREPARE )); then exec 9>&-; fi
+        exec "$HELPER/ghost-command" --themes
         ;;
 
     next|prev)
@@ -225,7 +222,7 @@ textbox-ghostheader {
     str: "󰊠   G H O S T O S  /  $LABEL";
     text-color: $ACCENT;
     font: "JetBrainsMono Nerd Font Bold 16";
-    padding: 4px 0px 13px 0px;
+    padding: 4px 0px 7px 0px;
     border: 0px 0px 1px 0px;
     border-color: $ACCENT;
 }

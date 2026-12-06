@@ -64,6 +64,14 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
 end)
 
+-- Keep launcher dialogs centered without retiling existing applications.
+hl.window_rule({
+    name = "ghost-launcher-dialogs",
+    match = { title = "^(GhostCommand|GhostThemePicker)$" },
+    float = true,
+    center = true,
+})
+
 -- Application shortcuts
 
 local function bindcmd(key, command)
