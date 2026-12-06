@@ -67,7 +67,7 @@ end)
 -- Keep launcher dialogs centered without retiling existing applications.
 hl.window_rule({
     name = "ghost-launcher-dialogs",
-    match = { title = "^(GhostCommand|GhostThemePicker|GhostNetwork|GhostCenter|GhostUpdate)$" },
+    match = { title = "^(GhostCommand|GhostThemePicker|GhostNetwork|GhostCenter|GhostUpdate|GhostRestore)$" },
     float = true,
     center = true,
 })

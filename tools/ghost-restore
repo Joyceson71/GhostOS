@@ -21,6 +21,12 @@ hypr/hyprpaper.conf
 hypr/modules/motion.lua
 hypr/modules/theme.lua
 ghostos/active-theme
+ghostos/active-appearance.json
+ghostos/desktop-profiles.json
+ghostos/desktop-profile.py
+ghostos/waybar-base.json
+ghostos/hyprlock-base.conf
+ghostos/sidebar.py
 ghostos/desktop-actions.sh
 ghostos/motion.json
 ghostos/phantom-motion
@@ -32,6 +38,7 @@ ghostos/wallpaper-transition
 kitty/kitty.conf
 kitty/ghost-theme.conf
 quickshell/ghostos/shell.qml
+quickshell/ghost-sidebar/shell.qml
 quickshell/ghostos/VeilSlider.qml
 quickshell/ghostos/telemetry.py
 quickshell/ghostos/ghost-logo.png
@@ -42,6 +49,24 @@ waybar/style.css
 waybar/ghost-theme.css
 waybar/ghost-logo.png
 waybar/notifications.sh
+waybar/reference-art/haunt.png
+waybar/reference-art/haunt-clock.png
+waybar/reference-art/haunt-sidebar.png
+waybar/reference-art/spectre-core.png
+waybar/reference-art/spectre-core-clock.png
+waybar/reference-art/spectre-core-sidebar.png
+waybar/reference-art/obsidian-ritual.png
+waybar/reference-art/obsidian-ritual-clock.png
+waybar/reference-art/obsidian-ritual-sidebar.png
+waybar/reference-art/luna-drift.png
+waybar/reference-art/luna-drift-clock.png
+waybar/reference-art/luna-drift-sidebar.png
+waybar/reference-art/corpsefield.png
+waybar/reference-art/corpsefield-clock.png
+waybar/reference-art/corpsefield-sidebar.png
+waybar/reference-art/celestial-phantom.png
+waybar/reference-art/celestial-phantom-clock.png
+waybar/reference-art/celestial-phantom-sidebar.png
 dunst/dunstrc
 fastfetch/config.jsonc
 fastfetch/ghostos.txt
@@ -197,6 +222,16 @@ def restore(config,root,name):
         raise RestoreError("Restore failed; written files rolled back. Backup: "+backup) from exc
     return backup,len(changes)
 
+def ui_colors():
+    colors={"background":"#090a0f","surface":"#171821","accent":"#b9a9d4","foreground":"#e8e8ef"}
+    try:
+        cfg=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")
+        data=json.loads((cfg/"ghostos/active-appearance.json").read_text())
+        for key in colors:
+            if re.fullmatch(r"#[0-9a-fA-F]{6}",str(data.get(key,""))):colors[key]=data[key]
+    except (OSError,ValueError,TypeError,AttributeError):pass
+    return colors
+
 def gui(config,root):
     import gi
     gi.require_version("Gtk","3.0")
@@ -213,23 +248,24 @@ def gui(config,root):
         def do_activate(self):
             if self.win:self.win.present();return
             css=Gtk.CssProvider()
-            css.load_from_data(b"""
-            window,dialog {background:#090a0f;color:#e8e8ef;}
-            label {color:#e8e8ef;}
-            .hero {font-size:24px;font-weight:600;color:#d8d6e8;}
-            .muted {font-size:12px;color:#a7a6b5;}
-            button,entry {background:#171821;color:#e8e8ef;border-color:#363342;border-radius:5px;}
-            treeview.view {background:#13141c;color:#e8e8ef;}
-            treeview.view:selected {background:#454052;color:white;}
+            colors=ui_colors()
+            css.load_from_data("""
+            window,dialog {background:BG;color:FG;}
+            label {color:FG;}
+            .hero {font-size:24px;font-weight:600;color:ACC;}
+            .muted {font-size:12px;color:FG;}
+            button,entry {background:SURF;color:FG;border-color:SURF;border-radius:8px;}
+            treeview.view {background:SURF;color:FG;}
+            treeview.view:selected {background:ACC;color:BG;}
 
             * { font-family: Cantarell, sans-serif; }
-            button:hover { background:#30313c; border-color:#b9a9d4; }
-            """)
+            button:hover { background:BG; border-color:ACC; }
+            """.replace("BG",colors["background"]).replace("SURF",colors["surface"]).replace("ACC",colors["accent"]).replace("FG",colors["foreground"]).encode())
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-            self.win=Gtk.ApplicationWindow(application=self,title="GhostRestore");self.win.set_default_size(820,500)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostRestore");self.win.set_default_size(850,530);self.win.set_position(Gtk.WindowPosition.CENTER)
             self.win.connect("destroy",lambda *_:setattr(self,"win",None))
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9);box.set_border_width(14);self.win.add(box)
-            box.pack_start(self.label("GhostRestore","hero"),False,False,0)
+            box.pack_start(self.label("GHOSTOS / RECOVERY CENTER","hero"),False,False,0)
             box.pack_start(self.label("Verified desktop snapshots · pre-restore backup · no automatic reload","muted"),False,False,0)
             row=Gtk.Box(spacing=6);box.pack_start(row,False,False,0)
             for title,action in (("Create snapshot",self.new),("Preview / restore",self.recover),("Refresh",self.refresh)):

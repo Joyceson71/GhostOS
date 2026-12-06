@@ -50,6 +50,8 @@ restore_configs() {
 
 case "${1:-help}" in
 
+    gui) exec ghost-restore gui ;;
+
     safe)
         ghost-shell safe
         echo "Safe mode will activate on next login."
@@ -96,6 +98,7 @@ case "${1:-help}" in
 
     *)
         echo "GhostRecovery commands:"
+        echo "  gui"
         echo "  safe"
         echo "  normal"
         echo "  list"
