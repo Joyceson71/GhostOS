@@ -110,3 +110,43 @@ with tempfile.TemporaryDirectory() as t:
     (bat/"present").write_text("0")
     assert not m["battery_state"](root_supply)["batteries"]
 print("GhostBattery read-only sysfs fixtures passed.")
+
+# Luna talks to a local model endpoint only and never interprets answers as actions.
+from unittest.mock import MagicMock
+assert m["luna_models"]({"models":[{"name":"qwen3:1.7b","size":1200000000},
+    {"name":"qwen3:1.7b","size":1200000000},{"name":"big","size":5*1024**3},
+    {"name":"model:cloud","size":10},{"name":"remote","size":10,"remote_host":"example.com"},
+    {"name":"invalid name","size":10},{}]})==["qwen3:1.7b"]
+payload=m["luna_payload"]("qwen3:1.7b","Test",[
+    {"role":"system","content":"ignored"},{"role":"user","content":"hello"}])
+assert payload["keep_alive"]==0 and payload["stream"] is False
+assert payload["options"]=={"num_ctx":2048,"num_predict":384}
+assert [x["role"] for x in payload["messages"]]==["system","user","user"]
+assert "tools" not in payload
+for bad in ("","a"*4001):
+    try:m["luna_payload"]("qwen3:1.7b",bad,[])
+    except ValueError:pass
+    else:raise AssertionError("Invalid message accepted")
+try:m["luna_api"]("/api/pull",{})
+except ValueError:pass
+else:raise AssertionError("Unexpected endpoint accepted")
+with patch("http.client.HTTPConnection") as client:
+    conn=client.return_value;response=conn.getresponse.return_value
+    response.status=200;response.read.return_value=b'{"models":[]}'
+    assert m["luna_api"]("/api/tags")=={"models":[]}
+    client.assert_called_once_with("127.0.0.1",11434,timeout=5)
+    assert conn.request.call_args.args==("GET","/api/tags")
+    response.read.return_value=b'{"message":{"content":"fixture"}}'
+    assert m["luna_api"]("/api/chat",payload)["message"]["content"]=="fixture"
+    assert conn.request.call_args.args==("POST","/api/chat")
+    response.status=302
+    try:m["luna_api"]("/api/tags")
+    except ValueError:pass
+    else:raise AssertionError("Redirect accepted")
+    response.status=200;response.read.return_value=b"x"*1048577
+    try:m["luna_api"]("/api/tags")
+    except ValueError:pass
+    else:raise AssertionError("Oversize response accepted")
+    assert conn.close.call_count==4
+assert ("ghost-command","--luna") in {row[3] for row in m["ACTIONS"]}
+print("Luna fixtures passed: local endpoint, model limits, bounded context, chat response, redirect and size rejection.")

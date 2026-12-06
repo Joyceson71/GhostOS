@@ -379,3 +379,24 @@ Open system settings with **Super+Alt+C**, the sidebar settings button, or the G
 - **GhostRecovery:** `ghost-recovery gui` or `ghost-restore`. Verified snapshot previews, backup-before-restore, and expanded coverage of six theme assets and the sidebar. Restore files explicitly; review before reloading.
 - **GhostBattery:** GhostCenter → Power & performance. On-demand charge, reported power, capacity-based health and cycle count where supported, with explicit power profile controls.
 - **GhostShield:** Theme-aware read-only security center. No automatic firewall, permission or service changes.
+
+### Luna local assistant (optional)
+
+Open `ghost-command --luna`, search for Luna in GhostCommand, or open
+GhostCenter → Maintenance. Luna uses the theme-aware GTK interface and an
+independently started Ollama server bound to 127.0.0.1:11434. No model is
+downloaded automatically. On low-memory machines start with a small local
+model; only installed models with reported size up to 4 GiB are listed.
+The client requests a 2048-token context, up to 384 output tokens and
+immediate model unloading after each reply. This limits usage but does
+not guarantee a particular RAM footprint. Conversation history stays in
+the open session; the optional System summary button fills an editable
+prompt, not an automatic upload. Model answers are displayed as text,
+never executed. Configure the Ollama server for local-only operation
+before using private prompts. The client itself uses loopback only.
+
+On an installed Arch system, install Ollama using the normal system
+package manager after reviewing the transaction. Start its local server
+manually when needed and install a small local model separately. Luna
+shows a clear unavailable state if the service is not running. Neither a
+startup service nor an AI model is required by the GhostOS desktop.
