@@ -120,16 +120,25 @@ def scan_files(roots,needle,stop=lambda:False,budget=0.85,maximum=12000):
     rows.sort(key=lambda r:ranking(r,needle))
     return rows[:60],partial or len(rows)>60
 
-def load_rows(Gio):
-    rows=[Result(k,n,d,cmd) for k,n,d,cmd in ACTIONS if shutil.which(cmd[0])]
+def builtin_rows():
+    available={name:shutil.which(name) for name in {cmd[0] for _,_,_,cmd in ACTIONS}}
+    return [Result(k,n,d,cmd) for k,n,d,cmd in ACTIONS if available[cmd[0]]]
+
+def application_rows(Gio):
+    rows=[]
     for app in Gio.AppInfo.get_all():
         if app.should_show() and app.get_id():
             rows.append(Result("app",clean(app.get_display_name()),clean(app.get_description()),app))
+    return rows
+
+def compositor_rows():
     try:
         data=json.loads(subprocess.check_output(["hyprctl","-j","clients"],text=True,timeout=2,stderr=subprocess.DEVNULL))
-        rows.extend(window_rows(data))
-    except (OSError,ValueError,subprocess.SubprocessError):pass
-    return rows
+        return window_rows(data) if isinstance(data,list) else []
+    except (OSError,ValueError,subprocess.SubprocessError):return []
+
+def load_rows(Gio):
+    return builtin_rows()+application_rows(Gio)+compositor_rows()
 
 def file_roots(GLib):
     home=Path.home().resolve()
@@ -1017,9 +1026,28 @@ def main():
             hints.get_style_context().add_class("muted")
             footer.pack_start(self.status,True,True,0);footer.pack_end(hints,False,False,0)
             box.pack_end(footer,False,False,0)
-            self.rows=load_rows(Gio);self.roots=file_roots(GLib);self.results=[]
-            self.win.show_all();self.populate(match(self.rows,""),"Type to search")
+            self.rows=builtin_rows();self.roots=file_roots(GLib);self.results=[]
+            self.provider_window=self.win;self.providers_pending=2
+            self.win.show_all();self.populate(match(self.rows,""),"Loading apps and windows…")
             self.entry.grab_focus()
+            # Each provider completes independently; GTK changes stay on the main thread.
+            # No periodic polling or persistent index is needed.
+            window=self.provider_window
+            def collect(provider):
+                def worker():
+                    try:rows=provider()
+                    except Exception:rows=[]
+                    GLib.idle_add(self.provider_done,window,rows)
+                threading.Thread(target=worker,daemon=True).start()
+            collect(lambda:application_rows(Gio))
+            collect(compositor_rows)
+        def provider_done(self,window,rows):
+            if not self.win or self.win is not window:return False
+            self.rows.extend(rows);self.providers_pending-=1
+            query=self.entry.get_text()
+            if query_parts(query)[0]!="file":
+                self.populate(match(self.rows,query),"Loading apps and windows…" if self.providers_pending else "",preserve=True)
+            return False
         def filter_changed(self,button,prefix):
             if self.syncing or not button.get_active():return
             raw=self.entry.get_text()
@@ -1031,11 +1059,17 @@ def main():
             self.cancel.set();self.generation+=1
             if self.timer:GLib.source_remove(self.timer);self.timer=0
             self.win=None
-        def populate(self,rows,note):
+        def populate(self,rows,note,preserve=False):
             if not self.win:return
+            selected=None
+            if preserve:
+                model,it=self.view.get_selection().get_selected()
+                if it is not None:selected=self.results[model[it][3]]
             self.results=rows;self.model.clear()
             for i,r in enumerate(rows):self.model.append([{"app":"APP","window":"WIN","setting":"SETTING","tool":"TOOL","file":"FILE"}[r.kind],r.name,r.detail,i])
-            if rows:self.view.get_selection().select_path(Gtk.TreePath.new_from_indices([0]))
+            if rows:
+                idx=next((i for i,r in enumerate(rows) if r==selected),0)
+                self.view.get_selection().select_path(Gtk.TreePath.new_from_indices([idx]))
             self.status.set_text(f"{len(rows)} results"+(" · "+note if note else ""))
         def changed(self,*_):
             self.cancel.set();self.cancel=threading.Event();self.generation+=1
@@ -1045,7 +1079,7 @@ def main():
             self.syncing=True
             try:self.filters[prefix].set_active(True)
             finally:self.syncing=False
-            if kind!="file":self.populate(match(self.rows,query),"");return
+            if kind!="file":self.populate(match(self.rows,query),"Loading apps and windows…" if self.providers_pending else "");return
             self.populate([],"Enter at least two filename characters" if len(needle)<2 else "Searching selected user folders…")
             if len(needle)<2:return
             token=self.generation;cancel=self.cancel

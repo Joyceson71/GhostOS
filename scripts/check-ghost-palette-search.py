@@ -150,3 +150,20 @@ with patch("http.client.HTTPConnection") as client:
     assert conn.close.call_count==4
 assert ("ghost-command","--luna") in {row[3] for row in m["ACTIONS"]}
 print("Luna fixtures passed: local endpoint, model limits, bounded context, chat response, redirect and size rejection.")
+
+# The initial launcher list no longer depends on application or compositor discovery.
+with patch("shutil.which",return_value="/usr/bin/fixture") as which:
+    builtins=m["builtin_rows"]()
+    assert len(builtins)==len(m["ACTIONS"])
+    assert which.call_count==len({row[3][0] for row in m["ACTIONS"]})
+with patch("subprocess.check_output",return_value='{"not":"a window list"}'):
+    assert m["compositor_rows"]()==[]
+with patch("subprocess.check_output",side_effect=FileNotFoundError):
+    assert m["compositor_rows"]()==[]
+with patch("subprocess.check_output",return_value='[{"address":"0x12","mapped":true,"title":"Fixture"}]'):
+    assert m["compositor_rows"]()[0].name=="Fixture"
+source=(root/"tools/ghost-command").read_text()
+assert source.index('self.win.show_all();self.populate(match(self.rows,""),"Loading apps and windows…")')<source.index('collect(lambda:application_rows(Gio))')
+assert 'if not self.win or self.win is not window:return False' in source
+assert 'if query_parts(query)[0]!="file":' in source
+print("GhostCommand nonblocking provider fixtures passed.")
