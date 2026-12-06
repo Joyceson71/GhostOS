@@ -167,3 +167,39 @@ assert source.index('self.win.show_all();self.populate(match(self.rows,""),"Load
 assert 'if not self.win or self.win is not window:return False' in source
 assert 'if query_parts(query)[0]!="file":' in source
 print("GhostCommand nonblocking provider fixtures passed.")
+
+# Battery saver must not apply on AC or brighten an already dim screen.
+from copy import deepcopy
+state={"power":"performance","powers":["performance","balanced","power-saver"],
+       "brightness":100,"battery":{"ac":False,"batteries":[{}]}}
+plan=m["battery_saver_plan"](state)
+assert plan==[("power","performance","power-saver"),("brightness",100,50)]
+assert m["battery_saver_plan"](dict(state,brightness=30))==[("power","performance","power-saver")]
+for ac in (True,None):
+    try:m["battery_saver_plan"](dict(state,battery={"ac":ac,"batteries":[{}]}))
+    except ValueError:pass
+    else:raise AssertionError("Unsafe battery preset accepted")
+current=deepcopy(state)
+def read():return deepcopy(current)
+def write(key,value):current[key]=value
+m["battery_saver_transaction"](plan,read,write)
+assert current["power"]=="power-saver" and current["brightness"]==50
+current["battery"]["ac"]=True
+m["battery_saver_transaction"](plan,read,write,restore=True)
+assert current["power"]=="performance" and current["brightness"]==100
+current=deepcopy(state)
+def fail(key,value):
+    if key=="brightness":raise OSError("fixture")
+    write(key,value)
+try:m["battery_saver_transaction"](plan,read,fail)
+except ValueError:pass
+else:raise AssertionError("Failed setting not detected")
+assert current==state
+current["brightness"]=80
+try:m["battery_saver_transaction"](plan,read,write)
+except ValueError:pass
+else:raise AssertionError("Stale preview accepted")
+assert current["power"]=="performance" and current["brightness"]==80
+print("Battery saver fixtures passed: AC refusal, brightness cap, undo, failure rollback, stale preview.")
+
+assert ("ghost-command","--battery") in {row[3] for row in m["ACTIONS"]}

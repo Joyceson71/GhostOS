@@ -400,3 +400,14 @@ package manager after reviewing the transaction. Start its local server
 manually when needed and install a small local model separately. Luna
 shows a clear unavailable state if the service is not running. Neither a
 startup service nor an AI model is required by the GhostOS desktop.
+
+### GhostBattery saver
+
+Open `ghost-command --battery` or search GhostBattery in GhostCommand.
+On confirmed battery power, the optional preset selects power-saver and
+caps the display brightness at 50%, without increasing a lower brightness.
+Review and confirm the proposed changes. Undo is available in the same open
+control center session; it refuses to overwrite newer manual changes.
+Reconnecting AC does not automatically restore settings. No background
+service or automatic policy change is introduced. Actual battery life
+depends on the workload and must be measured while unplugged.
