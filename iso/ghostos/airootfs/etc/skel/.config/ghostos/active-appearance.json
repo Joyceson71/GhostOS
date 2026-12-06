@@ -1,1 +1,1 @@
-{"key": "haunt", "label": "The Haunt", "layout": "gothic", "accent": "#C4B6C2", "foreground": "#E8E1DA", "background": "#080609", "surface": "#151117", "radius": 3, "font": "DejaVu Serif", "referenceArt": false}
+{"key": "haunt", "label": "The Haunt", "layout": "gothic", "accent": "#C4B6C2", "foreground": "#E8E1DA", "background": "#080609", "surface": "#151117", "radius": 3, "font": "DejaVu Serif", "referenceArt": true}

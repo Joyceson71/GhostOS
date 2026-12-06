@@ -32,7 +32,8 @@ fi
 
 test -f "$FILE"
 
-current=$(cat "$ACTIVE" 2>/dev/null || echo void)
+current=$(cat "$ACTIVE" 2>/dev/null || echo haunt)
+jq -e --arg t "$current" 'has($t)' "$FILE" >/dev/null || current=haunt
 
 mapfile -t themes < <(jq -r 'keys[]' "$FILE")
 PROFILE_FILE="$DIR/desktop-profiles.json"
@@ -53,21 +54,12 @@ case "${1:-menu}" in
         exit 0
         ;;
 
-    menu|palettes)
-        if [[ "${1:-menu}" == menu && ${#full_themes[@]} -gt 0 ]]; then
-            theme=$(
-                for t in "${full_themes[@]}"; do
-                    printf '%s  |  %s\n' "$t" "$(jq -r --arg t "$t" '.[$t].label' "$PROFILE_FILE")"
-                done | rofi -dmenu -i -p "GhostOS Appearance"
-            ) || exit 0
-        else
-            theme=$(
-                for t in "${themes[@]}"; do
-                    [[ -s "$PROFILE_FILE" ]] && jq -e --arg t "$t" 'has($t)' "$PROFILE_FILE" >/dev/null && continue
-                    printf '%s  |  Colour palette\n' "$t"
-                done | rofi -dmenu -i -p "GhostOS Palettes"
-            ) || exit 0
-        fi
+    menu)
+        theme=$(
+            for t in "${full_themes[@]}"; do
+                printf '%s  |  %s\n' "$t" "$(jq -r --arg t "$t" '.[$t].label' "$PROFILE_FILE")"
+            done | rofi -dmenu -i -p "GhostOS Appearance"
+        ) || exit 0
         theme=${theme%% *}
         ;;
 
@@ -103,7 +95,7 @@ case "${1:-menu}" in
         ;;
 
     auto)
-        AUTO=1
+        if (( PREPARE )); then AUTO=1; fi
         theme="$current"
         ;;
     wallpaper)
@@ -111,7 +103,7 @@ case "${1:-menu}" in
         ;;
 
     reset)
-        theme="void"
+        theme="haunt"
         ;;
 
     *)
@@ -127,14 +119,12 @@ if ! jq -e --arg t "$theme" 'has($t)' "$FILE" >/dev/null; then
 fi
 
 name=$("$HELPER/ghost-wallpaper" default-name "$theme")
-DEFAULT_WALL="/usr/share/backgrounds/ghostos/apparitions/$name"
+DEFAULT_WALL="/usr/share/backgrounds/ghostos/concepts/$name"
 if [[ "$PREPARE" == 0 ]]; then
     DEFAULT_WALL=$("$HELPER/ghost-wallpaper" default "$theme")
 fi
 WALL="$DEFAULT_WALL"
-if [[ "$PREPARE" == 0 && ( "$AUTO" == 1 || "${1:-}" == wallpaper ) ]]; then
-    WALL=$("$HELPER/ghost-wallpaper" resolve) || WALL="$DEFAULT_WALL"
-fi
+
 if [[ "$PREPARE" == 0 && ! -s "$WALL" ]]; then
     echo "Missing theme wallpaper: $WALL" >&2; exit 1
 fi

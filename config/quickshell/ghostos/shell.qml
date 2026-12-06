@@ -202,7 +202,7 @@ ShellRoot {
     Process {
         id: themeReader
         running: true
-        command: ["bash","-c","d=${XDG_CONFIG_HOME:-$HOME/.config}/ghostos; if [ -s \"$d/wallpaper-palette.json\" ]; then cat \"$d/wallpaper-palette.json\"; else t=$(cat \"$d/active-theme\" 2>/dev/null || echo obsidian); jq -c --arg t \"$t\" '.[$t]' \"$d/themes.json\"; fi"]
+        command: ["bash","-c","d=${XDG_CONFIG_HOME:-$HOME/.config}/ghostos; if [ -s \"$d/wallpaper-palette.json\" ]; then cat \"$d/wallpaper-palette.json\"; else t=$(cat \"$d/active-theme\" 2>/dev/null || echo haunt); jq -c --arg t \"$t\" '.[$t]' \"$d/themes.json\"; fi"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {

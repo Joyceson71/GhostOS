@@ -8,7 +8,7 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]
 themes=json.loads((root/"config/ghostos/themes.json").read_text())
-assert len(themes)==22 and "obsidian" in themes
+assert set(themes)=={"haunt","spectre-core","obsidian-ritual","luna-drift","corpsefield","celestial-phantom"}
 bar=json.loads((root/"config/waybar/config.jsonc").read_text())
 assert bar["height"]==70
 assert "group/presence" in bar["modules-left"] and "custom/ghost" not in bar
@@ -39,14 +39,14 @@ assert bar["hyprland/workspaces"]["format-icons"]["active"]=="◈"
 assert "custom/sleep" in bar["modules-right"]
 assert "memory" in bar["modules-right"] and "{usage:02}%" in bar["cpu"]["format"]
 assert "custom/wordmark" in bar["modules-left"]
-assert all(x in bar["modules-left"] for x in ("custom/terminal","custom/files","custom/browser"))
-assert bar["modules-center"]==["clock#date","clock","hyprland/workspaces"]
+assert not any(x in bar["modules-left"] for x in ("custom/terminal","custom/files","custom/browser"))
+assert bar["modules-center"]==["clock"]
 assert bar["custom/sleep"]["on-click"]=="systemctl suspend"
 assert bar["custom/seal"]["on-click"]=="hyprlock"
 assert bar["custom/seal"]["on-click-right"]=="ghost-power"
 assert all(module in bar["modules-right"] for module in ("tray","group/heartbeat","network","bluetooth","pulseaudio","battery","custom/seal"))
 
-assert (root/"config/ghostos/active-theme").read_text().strip()=="void"
+assert (root/"config/ghostos/active-theme").read_text().strip()=="haunt"
 def luminance(color):
     c=[int(color[i:i+2],16)/255 for i in (1,3,5)]
     return sum(x*y for x,y in zip((v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in c),(.2126,.7152,.0722)))
@@ -71,12 +71,12 @@ with tempfile.TemporaryDirectory() as temp:
     sentinel="/* Custom rule after generated block */"
     css.write_text(css.read_text()+"\n"+sentinel+"\n")
     for name,theme in themes.items():
-        assert (root/"branding/wallpapers/apparitions/apparition-03.png").is_file()
+        assert (root/"branding/wallpapers/concepts"/(name+".png")).is_file()
         subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),name],check=True,stdout=subprocess.DEVNULL)
         assert (config/"ghostos/active-theme").read_text().strip()==name
         wall=subprocess.check_output([str(root/"tools/ghost-wallpaper"),"default-name",name],text=True).strip()
-        assert "/apparitions/"+wall in (config/"hypr/hyprpaper.conf").read_text()
-        assert "/apparitions/"+wall in (config/"hypr/hyprlock.conf").read_text()
+        assert "/concepts/"+wall in (config/"hypr/hyprpaper.conf").read_text()
+        assert "/concepts/"+wall in (config/"hypr/hyprlock.conf").read_text()
         b=json.loads((config/"waybar/config.jsonc").read_text())
         assert b["custom/sleep"]["on-click"]=="systemctl suspend"
         assert "custom/theme" in b["modules-right"]
@@ -105,8 +105,8 @@ with tempfile.TemporaryDirectory() as temp:
         assert css.read_text().count("/* BEGIN GHOSTTHEME */")==1 and sentinel in css.read_text()
         subprocess.run(["luac","-p",str(config/"hypr/modules/theme.lua")],check=True)
     subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),"reset"],check=True,stdout=subprocess.DEVNULL)
-    assert (config/"ghostos/active-theme").read_text().strip()=="void"
+    assert (config/"ghostos/active-theme").read_text().strip()=="haunt"
     assert not (config/"ghostos/.theme.lock").exists()
 assert 'hl.exec_cmd("ghost-theme wallpaper")' in (root/"config/hypr/hyprland.lua").read_text()
 assert "swaybg" in (root/"iso/ghostos/packages.x86_64").read_text().splitlines()
-print("All 22 theme configurations and wallpaper assets passed; selected-text contrast >= 4.5:1.")
+print("All six theme configurations and wallpaper assets passed; selected-text contrast >= 4.5:1.")

@@ -9,21 +9,16 @@
     "modules-left": [
         "group/presence",
         "custom/wordmark",
-        "custom/terminal",
-        "custom/files",
-        "custom/browser",
-        "mpris"
-    ],
-    "modules-center": [
-        "clock#date",
-        "clock",
         "hyprland/workspaces"
     ],
+    "modules-center": [
+        "clock"
+    ],
     "modules-right": [
-        "privacy",
-        "tray",
         "group/heartbeat",
         "memory",
+        "privacy",
+        "tray",
         "network",
         "bluetooth",
         "backlight",
@@ -37,7 +32,7 @@
         "custom/power"
     ],
     "clock": {
-        "format": "{:%H:%M}",
+        "format": "{:%H:%M}\n<span size='small' weight='normal'>{:%a, %d %b}</span>",
         "tooltip-format": "<big>{:%A, %d %B %Y}</big>\n<tt>{calendar}</tt>",
         "calendar": {
             "mode": "month",
@@ -153,8 +148,8 @@
         "on-click-right": "ghost-power"
     },
     "image#ghost": {
-        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/identities/haunt.png\" \"GhostOS · hover for actions\"",
-        "size": 66,
+        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/reference-art/haunt.png\" \"GhostOS · hover for actions\"",
+        "size": 58,
         "interval": 0,
         "on-click": "ghost-command",
         "on-click-right": "ghost-control",
@@ -342,9 +337,9 @@
         "on-click": "systemctl suspend"
     },
     "custom/wordmark": {
-        "format": "GHOSTOS\nTHE HAUNT",
+        "format": "GHOSTOS",
         "tooltip": true,
-        "tooltip-format": "Left: controls · Right: theme switcher",
+        "tooltip-format": "The Haunt · Right click: theme switcher",
         "on-click": "ghost-control",
         "on-click-right": "ghost-theme menu"
     },

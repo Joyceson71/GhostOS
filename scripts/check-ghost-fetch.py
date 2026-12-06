@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix="ghost-fetch-") as tmp:
     bin_dir = base / "bin"
     for d in (config, library, bin_dir):
         d.mkdir(parents=True)
-    wall = root / "branding/wallpapers/apparitions/apparition-01.png"
+    wall = root / "branding/wallpapers/concepts/obsidian-ritual.png"
     (config / "wallpaper-override").write_text(wall.name + "\n")
     for name, body in {
         "fastfetch": '#!/bin/bash\npython3 -c \'import json,sys;print(json.dumps(sys.argv[1:]))\' "$@"\n',

@@ -23,3 +23,14 @@ tooltip { border-color: #C4B6C2; }
 #custom-sleep, #custom-seal, #custom-theme, #custom-power { font-family: "JetBrainsMono Nerd Font", sans-serif; font-size: 18px; padding: 0 5px; margin: 19px 1px; border: 1px solid #C4B6C2; border-radius: 0px; color: #E8E1DA; background: transparent; }
 #custom-sleep:hover, #custom-seal:hover, #custom-theme:hover, #custom-power:hover { color: #ffffff; text-shadow: 0 0 7px #C4B6C2; }
 #cpu, #memory { color: #C4B6C2; font-size: 12px; }
+
+/* Reference composition */
+window#waybar { background: transparent; }
+#custom-wordmark { font-size: 14px; letter-spacing: 2px; border-right: none; margin: 0 8px; }
+#clock:not(.date) { background-image: url("reference-art/haunt-clock.png"); background-size: 100% 100%; background-repeat: no-repeat; background-position: center; padding: 0 38px; font-size: 28px; }
+#clock.date { padding: 0 4px; }
+#workspaces { margin-left: 4px; }
+#workspaces button { border-radius: 2px; margin: 13px 1px; padding: 0 7px; }
+#custom-theme, #custom-sleep, #custom-seal, #custom-power { border-radius: 2px; border: none; padding: 0 6px; margin: 12px 0; }
+#custom-theme:hover, #custom-sleep:hover, #custom-seal:hover, #custom-power:hover { border-bottom: 1px solid #C4B6C2; }
+#workspaces button.active { border: 1px solid #C4B6C2; border-radius: 6px; }

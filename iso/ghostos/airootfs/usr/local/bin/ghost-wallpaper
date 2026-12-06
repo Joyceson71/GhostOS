@@ -4,95 +4,32 @@ umask 077
 config="${XDG_CONFIG_HOME:-$HOME/.config}/ghostos"
 pref="$config/wallpaper-override"
 helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
-# A developer checkout uses its own tracked assets; the ISO uses installed art.
-root=/usr/share/backgrounds/ghostos
-if [[ -d "$helper/../branding/wallpapers/apparitions" ]]; then
-    root="$(cd "$helper/../branding/wallpapers" && pwd)"
+# Exactly six named wallpapers; no independent legacy wallpaper rotation.
+root=/usr/share/backgrounds/ghostos/concepts
+if [[ -d "$helper/../branding/wallpapers/concepts" ]]; then
+    root="$(cd "$helper/../branding/wallpapers/concepts" && pwd)"
 fi
-list() {
-    local file
-    for file in "$root"/apparitions/apparition-*.png; do
-        [[ -s "$file" ]] && basename "$file"
-    done
-    return 0
-}
-path_for() {
-    local name="$1" folder
-    [[ "$name" =~ ^apparition-(0[1-9]|10)\.png$ ]] || return 1
-    for folder in apparitions; do
-        if [[ -s "$root/$folder/$name" ]]; then
-            printf '%s\n' "$root/$folder/$name"
-            return 0
-        fi
+names=(haunt spectre-core obsidian-ritual luna-drift corpsefield celestial-phantom)
+default_name() {
+    local n
+    for n in "${names[@]}"; do
+        [[ "$1" == "$n" ]] && { printf '%s.png\n' "$n"; return 0; }
     done
     return 1
-}
-default_name() {
-    local theme="$1"
-    [[ "$theme" =~ ^[a-zA-Z0-9_-]+$ ]] || return 1
-    case "$theme" in
-        void|haunt) echo apparition-07.png ;;
-        spectre-core) echo apparition-02.png ;;
-        obsidian-ritual) echo apparition-01.png ;;
-        luna-drift) echo apparition-05.png ;;
-        corpsefield) echo apparition-08.png ;;
-        celestial-phantom) echo apparition-03.png ;;
-        *) echo apparition-03.png ;;
-    esac
 }
 default_wall() {
     local name
     name=$(default_name "$1") || return 1
-    local concept_root="${XDG_DATA_HOME:-$HOME/.local/share}/ghostos/concept-wallpapers"
-    local key="$1"
-    [[ "$key" == void ]] && key=haunt
-    case "$key" in
-        haunt|spectre-core|obsidian-ritual|luna-drift|corpsefield|celestial-phantom)
-            if [[ -s "$concept_root/$key.png" ]]; then
-                printf '%s\n' "$concept_root/$key.png"
-                return 0
-            fi ;;
-    esac
-    path_for "$name"
+    [[ -s "$root/$name" ]] || return 1
+    printf '%s\n' "$root/$name"
 }
-resolve() {
-    local name
-    [[ -f "$pref" ]] || return 1
-    IFS= read -r name < "$pref" || return 1
-    path_for "$name"
-}
-apply_wall() {
-    "$helper/ghost-render-wallpaper" "$1"
-}
-select_wall() {
-    local name="$1" tmp wall
-    wall=$(path_for "$name") || { echo "Unknown wallpaper: $name" >&2; return 1; }
-    mkdir -p "$config"
-    exec 9>"$config/.theme.lock"
-    flock -x 9
-    tmp=$(mktemp "$config/.wallpaper.XXXXXXXX")
-    printf '%s\n' "$name" > "$tmp"
-    if ! apply_wall "$wall"; then
-        rm -f -- "$tmp"
-        return 1
-    fi
-    mv -fT -- "$tmp" "$pref"
-    # Release the shared lock before the theme engine takes it.
-    exec 9>&-
-    if [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
-        "$helper/ghost-theme" auto
-    fi
-    echo "Wallpaper: $name"
+current_theme() {
+    local t
+    t=$(cat "$config/active-theme" 2>/dev/null || echo haunt)
+    default_name "$t" >/dev/null || t=haunt
+    printf '%s\n' "$t"
 }
 case "${1:-menu}" in
-    import-concepts)
-        [[ $# -le 2 ]] || exit 2
-        python "${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/import-concept-wallpapers.py" "${2:-$HOME/Downloads/ghostos-reference-pack.zip}"
-        if [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
-            "$helper/ghost-theme" "$(cat "$config/active-theme" 2>/dev/null || echo haunt)"
-        fi ;;
-    import-hyde)
-        echo "Only the ten Apparitions wallpapers are active; your existing downloads are retained." ;;
     default-name) [[ $# == 2 ]] || exit 2; default_name "$2" ;;
     default) [[ $# == 2 ]] || exit 2; default_wall "$2" ;;
     transition)
@@ -108,39 +45,16 @@ case "${1:-menu}" in
             echo "Choose spectral, dissolve, mist, portal, shadow or off." >&2
             exit 2
         fi ;;
-    list) list ;;
-    resolve) resolve ;;
-    set) [[ $# == 2 ]] || exit 2; select_wall "$2" ;;
-    random)
-        mapfile -t available < <(list)
-        if (( ${#available[@]} == 0 )); then
-            echo "No bundled Apparitions wallpapers found." >&2
-            exit 1
-        fi
-        current=""
-        if [[ -f "$pref" ]]; then IFS= read -r current < "$pref" || true; fi
-        if ! path_for "$current" >/dev/null; then
-            theme=$(cat "$config/active-theme" 2>/dev/null || echo void)
-            current=$(default_wall "$theme") || current="$root/apparitions/apparition-03.png"
-            current=$(basename "$current")
-        fi
-        choices=()
-        for name in "${available[@]}"; do
-            if [[ "$name" != "$current" ]]; then choices+=("$name"); fi
-        done
-        if (( ${#choices[@]} == 0 )); then choices=("${available[@]}"); fi
-        select_wall "$(printf '%s\n' "${choices[@]}" | shuf -n 1)"
-        ;;
-    menu)
-        choice=$( { list; printf '%s\n' 'Use theme wallpaper'; } | env LC_ALL=C.UTF-8 rofi -dmenu -i -p 'GhostWallpaper') || exit 0
-        if [[ "$choice" == 'Use theme wallpaper' ]]; then
-            "$0" reset
-        elif [[ -n "$choice" ]]; then
-            select_wall "$choice"
-        fi ;;
-    reset)
-        rm -f -- "$pref"
-        "$helper/ghost-theme" "$(cat "$config/active-theme" 2>/dev/null || echo void)" ;;
-    *) echo 'Usage: ghost-wallpaper list|menu|random|set NAME|reset|resolve|default THEME|transition [MODE]|import-concepts [ZIP]' >&2; exit 2 ;;
+    list) printf '%s.png\n' "${names[@]}" ;;
+    resolve) default_wall "$(current_theme)" ;;
+    set)
+        [[ $# == 2 ]] || exit 2
+        theme="${2%.png}"
+        default_name "$theme" >/dev/null || { echo "Unknown wallpaper: $2" >&2; exit 1; }
+        exec "$helper/ghost-theme" "$theme" ;;
+    random) exec "$helper/ghost-theme" random ;;
+    menu) exec "$helper/ghost-theme" menu ;;
+    reset) exec "$helper/ghost-theme" "$(current_theme)" ;;
+    *) echo 'Usage: ghost-wallpaper list|menu|random|set NAME|reset|resolve|default THEME|transition [MODE]' >&2; exit 2 ;;
 esac
 

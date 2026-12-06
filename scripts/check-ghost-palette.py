@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert contrast(palette["accent"],palette[bg])>=4.5
         subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),"auto",str(img)],check=True)
         assert json.loads((config/"ghostos/wallpaper-palette.json").read_text())==palette
-        assert (config/"ghostos/active-theme").read_text().strip()=="void"
+        assert (config/"ghostos/active-theme").read_text().strip()=="haunt"
         assert palette["accent"] in (config/"kitty/ghost-theme.conf").read_text()
         bar=(config/"waybar/style.css").read_text()
         assert palette["accent"] in bar

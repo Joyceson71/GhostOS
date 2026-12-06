@@ -6,7 +6,7 @@ import shutil
 c=Path(sys.argv[1]);name,wall,bg,surface,accent,fg=sys.argv[2:]
 d=c/"ghostos"
 profiles=json.loads((d/"desktop-profiles.json").read_text())
-key=name if name in profiles else "haunt"
+key=name
 p=profiles[key]; layout=p["layout"]
 base=json.loads((d/"waybar-base.json").read_text())
 target=c/"waybar/config.jsonc"
