@@ -8,7 +8,7 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]
 themes=json.loads((root/"config/ghostos/themes.json").read_text())
-assert len(themes)==16 and "obsidian" in themes
+assert len(themes)==22 and "obsidian" in themes
 bar=json.loads((root/"config/waybar/config.jsonc").read_text())
 assert bar["height"]==70
 assert "group/presence" in bar["modules-left"] and "custom/ghost" not in bar
@@ -74,7 +74,20 @@ with tempfile.TemporaryDirectory() as temp:
         assert (root/"branding/wallpapers/apparitions/apparition-03.png").is_file()
         subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),name],check=True,stdout=subprocess.DEVNULL)
         assert (config/"ghostos/active-theme").read_text().strip()==name
-        assert ("/apparitions/apparition-07.png" if name=="void" else "/apparitions/apparition-03.png") in (config/"hypr/hyprpaper.conf").read_text()
+        wall=subprocess.check_output([str(root/"tools/ghost-wallpaper"),"default-name",name],text=True).strip()
+        assert "/apparitions/"+wall in (config/"hypr/hyprpaper.conf").read_text()
+        assert "/apparitions/"+wall in (config/"hypr/hyprlock.conf").read_text()
+        b=json.loads((config/"waybar/config.jsonc").read_text())
+        assert b["custom/sleep"]["on-click"]=="systemctl suspend"
+        assert "custom/theme" in b["modules-right"]
+        assert b["custom/theme"]["on-click"]=="ghost-theme menu"
+        profiles=json.loads((config/"ghostos/desktop-profiles.json").read_text())
+        profile=profiles.get(name,profiles["haunt"])
+        assert b["height"]==profile["height"] and b["position"]==profile["position"]
+        assert profile["label"].upper() in b["custom/wordmark"]["format"] or name=="luna-drift"
+        assert (config/"waybar/identities"/((name if name in profiles else "haunt")+".png")).is_file()
+        assert "Full desktop profile:" in css.read_text()
+        assert b["custom/power"]["on-click"]=="ghost-power"
         kitty=dict(line.split(maxsplit=1) for line in (config/"kitty/ghost-theme.conf").read_text().splitlines() if line.strip())
         rofi=(config/"rofi/ghost-theme.rasi").read_text()
         assert "element selected.normal" in rofi and "element alternate.normal" in rofi
@@ -89,4 +102,4 @@ with tempfile.TemporaryDirectory() as temp:
     assert not (config/"ghostos/.theme.lock").exists()
 assert 'hl.exec_cmd("ghost-theme wallpaper")' in (root/"config/hypr/hyprland.lua").read_text()
 assert "swaybg" in (root/"iso/ghostos/packages.x86_64").read_text().splitlines()
-print("All 16 theme configurations and wallpaper assets passed; selected-text contrast >= 4.5:1.")
+print("All 22 theme configurations and wallpaper assets passed; selected-text contrast >= 4.5:1.")

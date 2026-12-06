@@ -1,0 +1,353 @@
+{
+    "layer": "top",
+    "position": "top",
+    "height": 70,
+    "spacing": 0,
+    "margin-top": 2,
+    "margin-left": 8,
+    "margin-right": 8,
+    "modules-left": [
+        "group/presence",
+        "custom/wordmark",
+        "custom/terminal",
+        "custom/files",
+        "custom/browser",
+        "mpris"
+    ],
+    "modules-center": [
+        "clock#date",
+        "clock",
+        "hyprland/workspaces"
+    ],
+    "modules-right": [
+        "privacy",
+        "tray",
+        "group/heartbeat",
+        "memory",
+        "network",
+        "bluetooth",
+        "backlight",
+        "wireplumber#mic",
+        "pulseaudio",
+        "battery",
+        "custom/notifications",
+        "custom/sleep",
+        "custom/seal"
+    ],
+    "clock": {
+        "format": "{:%H:%M}",
+        "tooltip-format": "<big>{:%A, %d %B %Y}</big>\n<tt>{calendar}</tt>",
+        "calendar": {
+            "mode": "month",
+            "weeks-pos": "left",
+            "on-scroll": 1,
+            "format": {
+                "today": "<b><u>{}</u></b>",
+                "weekdays": "<b>{}</b>"
+            }
+        },
+        "actions": {
+            "on-scroll-up": "shift_up",
+            "on-scroll-down": "shift_down"
+        }
+    },
+    "cpu": {
+        "format": "󰍛 {usage:02}%",
+        "interval": 10,
+        "tooltip": true,
+        "on-click": "kitty btop",
+        "tooltip-format": "CPU: {usage}% · Hover to reveal system controls · Click: Btop"
+    },
+    "memory": {
+        "format": "󰘚 {percentage:02}%",
+        "interval": 20,
+        "tooltip-format": "RAM: {percentage}% · {used:0.1f} GiB used",
+        "on-click": "kitty btop"
+    },
+    "network": {
+        "format-wifi": "",
+        "format-ethernet": "",
+        "format-disconnected": "",
+        "on-click": "kitty nmtui",
+        "on-click-right": "nm-connection-editor",
+        "tooltip-format-wifi": "{essid} | {signalStrength}% · Middle: GhostEye",
+        "tooltip-format-disconnected": "Wi-Fi settings: click to connect · Middle: GhostEye",
+        "interval": 15,
+        "format-linked": "",
+        "on-click-middle": "ghost-eye"
+    },
+    "pulseaudio": {
+        "format": "{icon}",
+        "on-click": "pavucontrol",
+        "format-muted": "",
+        "format-icons": {
+            "default": [
+                "",
+                "",
+                ""
+            ]
+        },
+        "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+        "scroll-step": 5,
+        "max-volume": 100,
+        "tooltip-format": "Volume: {volume}% · Scroll to adjust | Right: mute"
+    },
+    "battery": {
+        "format": "{icon} {capacity}%",
+        "format-charging": " {capacity}%",
+        "format-plugged": " {capacity}%",
+        "format-icons": [
+            "",
+            "",
+            "",
+            "",
+            ""
+        ],
+        "interval": 60,
+        "states": {
+            "warning": 25,
+            "critical": 10
+        },
+        "tooltip-format": "Battery: {capacity}% · {timeTo}"
+    },
+    "tray": {
+        "icon-size": 16,
+        "spacing": 5
+    },
+    "bluetooth": {
+        "format": "",
+        "format-off": "",
+        "format-disabled": "",
+        "format-connected": "",
+        "format-no-controller": "",
+        "tooltip-format": "Bluetooth: {status}",
+        "tooltip-format-connected": "Bluetooth: {num_connections} connected",
+        "on-click": "blueman-manager"
+    },
+    "hyprland/workspaces": {
+        "format": "{icon}",
+        "format-icons": {
+            "1": "Ⅰ",
+            "2": "Ⅱ",
+            "3": "Ⅲ",
+            "4": "Ⅳ",
+            "5": "Ⅴ",
+            "active": "◈",
+            "urgent": "◆",
+            "default": "◇"
+        },
+        "on-click": "activate",
+        "sort-by-number": true,
+        "tooltip": true,
+        "persistent-workspaces": {
+            "*": 5
+        }
+    },
+    "custom/seal": {
+        "format": "󰌾",
+        "tooltip": true,
+        "tooltip-format": "Lock · Right click: power menu",
+        "on-click": "hyprlock",
+        "on-click-right": "ghost-power"
+    },
+    "image#ghost": {
+        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Hover: quick actions · Left: search · Right: settings'",
+        "size": 66,
+        "interval": 0,
+        "on-click": "ghost-command",
+        "on-click-right": "ghost-control",
+        "tooltip": true
+    },
+    "custom/wallpaper": {
+        "format": "󰸉",
+        "tooltip": true,
+        "tooltip-format": "Wallpaper · Left: random | Right: library",
+        "on-click": "ghost-wallpaper random",
+        "on-click-right": "ghost-wallpaper menu"
+    },
+    "custom/clipboard": {
+        "format": "󰅌",
+        "tooltip": true,
+        "tooltip-format": "Clipboard history",
+        "on-click": "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/desktop-actions.sh\" clipboard"
+    },
+    "custom/capture": {
+        "format": "󰄀",
+        "tooltip": true,
+        "tooltip-format": "Area screenshot · Left: copy | Right: save",
+        "on-click": "region=$(slurp) && grim -g \"$region\" - | wl-copy",
+        "on-click-right": "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/desktop-actions.sh\" capture-save"
+    },
+    "disk": {
+        "interval": 60,
+        "format": "󰋊",
+        "tooltip-format": "Root disk: {percentage_used}% used · {free} free",
+        "states": {
+            "warning": 85,
+            "critical": 95
+        },
+        "on-click": "kitty --hold df -h /",
+        "paths": [
+            "/"
+        ]
+    },
+    "power-profiles-daemon": {
+        "format": "{icon}",
+        "format-icons": {
+            "default": "󰾅",
+            "performance": "󰓅",
+            "balanced": "󰾅",
+            "power-saver": "󰌪"
+        },
+        "tooltip-format": "Power profile: {profile} · Click to cycle"
+    },
+    "idle_inhibitor": {
+        "format": "{icon}",
+        "format-icons": {
+            "activated": "󰈈",
+            "deactivated": "󰈉"
+        },
+        "tooltip": true
+    },
+    "mpris": {
+        "format": "{status_icon}",
+        "format-paused": "{status_icon}",
+        "format-stopped": "{status_icon}",
+        "status-icons": {
+            "playing": "󰏤",
+            "paused": "󰐊",
+            "stopped": "󰝛"
+        },
+        "tooltip-format": "{artist} · {title}\nLeft: play/pause | Middle: previous | Right: next",
+        "interval": 0
+    },
+    "privacy": {
+        "icon-spacing": 4,
+        "icon-size": 15,
+        "transition-duration": 180,
+        "modules": [
+            {
+                "type": "screenshare",
+                "tooltip": true
+            },
+            {
+                "type": "audio-in",
+                "tooltip": true
+            }
+        ],
+        "ignore-monitor": true
+    },
+    "backlight": {
+        "format": "{icon}",
+        "format-icons": [
+            "󰃞",
+            "󰃟",
+            "󰃠"
+        ],
+        "interval": 10,
+        "scroll-step": 5,
+        "min-brightness": 5,
+        "tooltip-format": "Brightness: {percent}% · Scroll to adjust"
+    },
+    "custom/notifications": {
+        "exec": "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/notifications.sh\"",
+        "return-type": "json",
+        "interval": 30,
+        "format": "{text}",
+        "on-click": "dunstctl history-pop",
+        "on-click-right": "dunstctl set-paused toggle",
+        "exec-on-event": true
+    },
+    "group/presence": {
+        "orientation": "inherit",
+        "drawer": {
+            "transition-duration": 140,
+            "reveal-delay": 180,
+            "transition-left-to-right": true,
+            "click-to-reveal": false,
+            "children-class": "spectral-child",
+            "start-expanded": false
+        },
+        "modules": [
+            "image#ghost",
+            "custom/windows",
+            "custom/wallpaper",
+            "custom/clipboard",
+            "custom/capture",
+            "custom/shield"
+        ]
+    },
+    "group/heartbeat": {
+        "orientation": "inherit",
+        "drawer": {
+            "transition-duration": 140,
+            "reveal-delay": 180,
+            "transition-left-to-right": false,
+            "click-to-reveal": false,
+            "children-class": "spectral-child",
+            "start-expanded": false
+        },
+        "modules": [
+            "cpu",
+            "disk",
+            "power-profiles-daemon",
+            "idle_inhibitor"
+        ]
+    },
+    "custom/terminal": {
+        "format": "󰆍",
+        "tooltip": true,
+        "tooltip-format": "Terminal",
+        "on-click": "kitty --single-instance --instance-group ghostos"
+    },
+    "custom/files": {
+        "format": "󰉋",
+        "tooltip": true,
+        "tooltip-format": "Files",
+        "on-click": "dolphin"
+    },
+    "custom/browser": {
+        "format": "󰈹",
+        "tooltip": true,
+        "tooltip-format": "Browser",
+        "on-click": "firefox"
+    },
+    "custom/windows": {
+        "format": "󰖲",
+        "tooltip": true,
+        "tooltip-format": "Find an open window",
+        "on-click": "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/desktop-actions.sh\" windows"
+    },
+    "wireplumber#mic": {
+        "node-type": "Audio/Source",
+        "format": "󰍬",
+        "format-muted": "󰍭",
+        "on-click": "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/desktop-actions.sh\" mic-toggle",
+        "on-click-right": "pavucontrol -t 4",
+        "scroll-step": 0,
+        "tooltip-format": "{node_name} · Left: mute microphone | Right: input settings"
+    },
+    "custom/shield": {
+        "format": "󰒃",
+        "tooltip": true,
+        "tooltip-format": "GhostShield security review",
+        "on-click": "ghost-shield"
+    },
+    "custom/sleep": {
+        "format": "󰤄",
+        "tooltip": true,
+        "tooltip-format": "Sleep · Suspend laptop",
+        "on-click": "systemctl suspend"
+    },
+    "custom/wordmark": {
+        "format": "GHOSTOS\n<span size='x-small' foreground='#b0a5b0'>T H E   H A U N T</span>",
+        "tooltip": true,
+        "tooltip-format": "GhostOS · Control center",
+        "on-click": "ghost-control"
+    },
+    "clock#date": {
+        "format": "{:%a\n%d %b}",
+        "tooltip-format": "{:%A, %d %B %Y}",
+        "interval": 60
+    }
+}

@@ -35,6 +35,12 @@ test -f "$FILE"
 current=$(cat "$ACTIVE" 2>/dev/null || echo void)
 
 mapfile -t themes < <(jq -r 'keys[]' "$FILE")
+PROFILE_FILE="$DIR/desktop-profiles.json"
+if [[ -s "$PROFILE_FILE" ]]; then
+    mapfile -t full_themes < <(jq -r 'keys_unsorted[]' "$PROFILE_FILE")
+else
+    full_themes=()
+fi
 
 case "${1:-menu}" in
     list)
@@ -49,12 +55,22 @@ case "${1:-menu}" in
 
     menu)
         theme=$(
-            printf '%s\n' "${themes[@]}" |
-            rofi -dmenu -i -p "GhostTheme"
+            { for t in "${full_themes[@]}"; do
+                printf '%s  |  %s\n' "$t" "$(jq -r --arg t "$t" '.[$t].label' "$PROFILE_FILE")"
+              done
+              for t in "${themes[@]}"; do
+                [[ -s "$PROFILE_FILE" ]] && jq -e --arg t "$t" 'has($t)' "$PROFILE_FILE" >/dev/null && continue
+                printf '%s  |  Colour palette\n' "$t"
+              done
+            } | rofi -dmenu -i -p "GhostOS Appearance"
         ) || exit 0
+        theme=${theme%% *}
         ;;
 
     next|prev)
+        if [[ -s "$PROFILE_FILE" ]] && jq -e --arg t "$current" 'has($t)' "$PROFILE_FILE" >/dev/null; then
+            themes=("${full_themes[@]}")
+        fi
         index=0
 
         for i in "${!themes[@]}"; do
@@ -76,7 +92,10 @@ case "${1:-menu}" in
         ;;
 
     random)
-        theme=$(printf '%s\n' "${themes[@]}" | shuf -n 1)
+        if [[ -s "$PROFILE_FILE" ]] && jq -e --arg t "$current" 'has($t)' "$PROFILE_FILE" >/dev/null; then
+            themes=("${full_themes[@]}")
+        fi
+        theme=$(printf '%s\n' "${themes[@]}" | grep -Fxv -- "$current" | shuf -n 1)
         ;;
 
     auto)
@@ -103,10 +122,14 @@ if ! jq -e --arg t "$theme" 'has($t)' "$FILE" >/dev/null; then
     exit 1
 fi
 
-WALL="/usr/share/backgrounds/ghostos/apparitions/apparition-03.png"
-if [[ "$theme" == void ]]; then WALL="/usr/share/backgrounds/ghostos/apparitions/apparition-07.png"; fi
+name=$("$HELPER/ghost-wallpaper" default-name "$theme")
+DEFAULT_WALL="/usr/share/backgrounds/ghostos/apparitions/$name"
 if [[ "$PREPARE" == 0 ]]; then
-    WALL=$("$HELPER/ghost-wallpaper" resolve) || WALL=$("$HELPER/ghost-wallpaper" default "$theme")
+    DEFAULT_WALL=$("$HELPER/ghost-wallpaper" default "$theme")
+fi
+WALL="$DEFAULT_WALL"
+if [[ "$PREPARE" == 0 && ( "$AUTO" == 1 || "${1:-}" == wallpaper ) ]]; then
+    WALL=$("$HELPER/ghost-wallpaper" resolve) || WALL="$DEFAULT_WALL"
 fi
 if [[ "$PREPARE" == 0 && ! -s "$WALL" ]]; then
     echo "Missing theme wallpaper: $WALL" >&2; exit 1
@@ -146,6 +169,15 @@ print(sel,colors)
 COLORS
 )
 mkdir -p "$CONFIG"/{kitty,rofi,waybar,dunst,hypr/modules}
+LABEL="THE HAUNT"
+LAUNCH_WIDTH=760
+COLS=2
+ROUNDING=3
+GAP=12
+if [[ -s "$PROFILE_FILE" ]]; then
+    read -r LAUNCH_WIDTH COLS ROUNDING GAP < <(jq -r --arg t "$theme" '(.[$t] // .haunt) | [.launcher_width,.columns,.rounding,.gap] | @tsv' "$PROFILE_FILE")
+    LABEL=$(jq -r --arg t "$theme" '(.[$t] // .haunt).label | ascii_upcase' "$PROFILE_FILE")
+fi
 
 # KITTY
 
@@ -183,7 +215,7 @@ cat > "$CONFIG/rofi/ghost-theme.rasi" <<ROFI
 window {
     location: center;
     anchor: center;
-    width: 760px;
+    width: ${LAUNCH_WIDTH}px;
     border: 1px;
     border-color: $ACCENT;
     border-radius: 12px;
@@ -196,7 +228,7 @@ mainbox {
     children: [ textbox-ghostheader, inputbar, listview, message, textbox-ghostfooter ];
 }
 textbox-ghostheader {
-    str: "󰊠   G H O S T O S  /  THE HAUNT";
+    str: "󰊠   G H O S T O S  /  $LABEL";
     text-color: $ACCENT;
     font: "JetBrainsMono Nerd Font Bold 16";
     padding: 4px 0px 13px 0px;
@@ -222,7 +254,7 @@ entry { background-color: transparent; text-color: $FG; placeholder: "Search app
 listview {
     background-color: $BG;
     lines: 5;
-    columns: 2;
+    columns: $COLS;
     spacing: 8px;
     scrollbar: false;
     fixed-height: false;
@@ -266,6 +298,10 @@ cat > "$CONFIG/waybar/ghost-theme.css" <<CSS
 #battery.critical { color: #ff879f; }
 tooltip { border-color: $ACCENT; }
 CSS
+
+if [[ -s "$DIR/desktop-profile.py" && -s "$PROFILE_FILE" ]]; then
+    python "$DIR/desktop-profile.py" "$CONFIG" "$theme" "$DEFAULT_WALL" "$BG" "$SURFACE" "$ACCENT" "$FG"
+fi
 
 # GTK CSS imports must precede style rules.
 
@@ -352,9 +388,11 @@ DUNST
 cat > "$CONFIG/hypr/modules/theme.lua" <<LUA
 hl.config({
     general = {
+        gaps_out = $GAP,
         ["col.active_border"] = "rgba(${ACCENT#\#}ff)",
         ["col.inactive_border"] = "rgba(${SURFACE#\#}ff)",
     },
+    decoration = { rounding = $ROUNDING },
 })
 LUA
 
@@ -404,6 +442,7 @@ if (( AUTO )); then
     echo "[OK] Wallpaper palette applied"
 else
     refresh_wallpaper
+    rm -f -- "$DIR/wallpaper-override"
     notify-send "GhostTheme" "Activated: $theme" || true
     echo "[OK] Active theme: $theme"
 fi

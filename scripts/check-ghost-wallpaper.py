@@ -67,6 +67,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert run("transition")=="spectral"
     assert set(run("list").splitlines())=={p.name for p in files}
     assert run("default","void")==str(library/"apparitions/apparition-07.png")
+    assert run("default","spectre-core")==str(library/"apparitions/apparition-02.png")
+    assert run("default","obsidian-ritual")==str(library/"apparitions/apparition-01.png")
+    assert run("default","luna-drift")==str(library/"apparitions/apparition-05.png")
+    assert run("default","corpsefield")==str(library/"apparitions/apparition-08.png")
+    assert run("default","celestial-phantom")==str(library/"apparitions/apparition-03.png")
     assert run("default","obsidian")==str(library/"apparitions/apparition-03.png")
     run("default","../unknown",expected=1)
     run("resolve",expected=1)

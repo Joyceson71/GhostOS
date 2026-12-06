@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Apply a complete visual profile using the existing Waybar process and theme palette."""
+import json,sys,os,tempfile
+from pathlib import Path
+import shutil
+c=Path(sys.argv[1]);name,wall,bg,surface,accent,fg=sys.argv[2:]
+d=c/"ghostos"
+profiles=json.loads((d/"desktop-profiles.json").read_text())
+key=name if name in profiles else "haunt"
+p=profiles[key]; layout=p["layout"]
+base=json.loads((d/"waybar-base.json").read_text())
+target=c/"waybar/config.jsonc"
+old=json.loads(target.read_text()) if target.is_file() else {}
+# Keep user-adjusted module actions and settings not owned by the visual profile.
+for module,value in old.items():
+ if isinstance(value,dict) and module in base and isinstance(base[module],dict):
+  for k,v in value.items():
+   if k.startswith("on-click") or k.startswith("on-scroll"):base[module][k]=v
+ elif module not in base:base[module]=value
+base.update(height=p["height"],position=p["position"],**{"margin-top":4 if p["position"]=="top" else 0,"margin-bottom":5 if p["position"]=="bottom" else 0})
+base["image#ghost"].update(size=p["size"])
+base["image#ghost"]["exec"]='printf \'%s\\n%s\\n\' "${XDG_CONFIG_HOME:-$HOME/.config}/waybar/identities/'+key+'.png" "GhostOS · hover for actions"'
+base["custom/wordmark"].update(format="GHOSTOS\\n"+p["label"].upper(),**{"on-click-right":"ghost-theme menu","tooltip-format":"Left: controls · Right: theme switcher"})
+# Waybar accepts an actual newline, not a literal backslash-n.
+base["custom/wordmark"]["format"]=base["custom/wordmark"]["format"].replace("\\n","\n")
+base["custom/theme"]={"format":"󰔎","tooltip":True,"tooltip-format":"Switch GhostOS appearance","on-click":"ghost-theme menu"}
+base["custom/power"]={"format":"󰐥","tooltip":True,"tooltip-format":"Power menu","on-click":"ghost-power"}
+base["clock#date"]["format"]="{:%a %d %b}"
+base["clock"]["format"]="{:%H:%M}"
+base["hyprland/workspaces"]["format"]="{icon}"
+icons={
+ "roman":["Ⅰ","Ⅱ","Ⅲ","Ⅳ","Ⅴ"],
+ "numbers":["1","2","3","4","5"],
+ "runes":["◇","△","✦","▽","○"],
+ "dots":["•","•","•","•","•"],
+ "moons":["☾","◐","○","◑","☽"],
+}
+active={"roman":"◈","numbers":"●","runes":"✷","dots":"◉","moons":"☉"}[p["workspace"]]
+base["hyprland/workspaces"]["format-icons"]={str(i+1):v for i,v in enumerate(icons[p["workspace"]])}|{"active":active,"urgent":"◆","default":"◇"}
+left=["group/presence","custom/wordmark","custom/terminal","custom/files","custom/browser"]
+right=base["modules-right"][:]
+right.insert(right.index("custom/sleep"),"custom/theme")
+right.append("custom/power")
+# Same controls, six genuine layout arrangements.
+if layout=="gothic":
+ base["modules-left"]=left+["mpris"];base["modules-center"]=["clock#date","clock","hyprland/workspaces"]
+elif layout=="instrument":
+ base["modules-left"]=left+["group/heartbeat","memory"];base["modules-center"]=["hyprland/workspaces","clock","clock#date"]
+ right=[x for x in right if x not in ("group/heartbeat","memory")];right.insert(0,"mpris")
+elif layout=="ritual":
+ base["modules-left"]=left+["hyprland/workspaces"];base["modules-center"]=["clock","clock#date"]
+ right.insert(0,"mpris")
+elif layout=="minimal":
+ base["modules-left"]=left[:2]+["hyprland/workspaces"];base["modules-center"]=["custom/terminal","custom/files","custom/browser","mpris","clock"]
+ right=[x for x in right if x not in ("group/heartbeat","memory","backlight","wireplumber#mic","bluetooth")]
+ # Hide optional controls inside the ghost drawer, not remove functionality.
+ base["group/presence"]["modules"]+=["cpu","memory","disk","power-profiles-daemon","idle_inhibitor","backlight","wireplumber#mic","bluetooth"]
+ base["custom/wordmark"]["format"]="GHOSTOS  /  LUNA"
+elif layout=="field":
+ base["modules-left"]=left+["hyprland/workspaces","group/heartbeat"];base["modules-center"]=["clock#date","clock"]
+ right=[x for x in right if x!="group/heartbeat"];right.insert(0,"mpris")
+ base["cpu"]["format"]="CPU {usage:02}%";base["memory"]["format"]="RAM {percentage:02}%"
+elif layout=="astral":
+ base["modules-left"]=left+["mpris"];base["modules-center"]=["hyprland/workspaces","clock","clock#date"]
+# Haunt original 16 palette compatibility: default remains the existing arrangement.
+if layout=="gothic":base["clock#date"]["format"]="{:%a\n%d %b}"
+base["modules-right"]=right
+# Install changes atomically so a running bar cannot see a partial JSON write.
+def put(path,data):
+ fd,tmp=tempfile.mkstemp(dir=path.parent,prefix=".theme-")
+ with os.fdopen(fd,"w") as f:f.write(data)
+ os.replace(tmp,path)
+put(target,json.dumps(base,ensure_ascii=False,indent=4)+"\n")
+# Use the fixed profile identity for lockscreen art and identity; keep native PAM.
+lock=(d/"hyprlock-base.conf").read_text()
+import re
+lock=re.sub(r"(?m)^    path = .*$","    path = "+wall,lock)
+lock=lock.replace("GHOSTOS / THE HAUNT","GHOSTOS / "+p["label"].upper())
+lock=lock.replace("c4b6c2",accent[1:].lower()).replace("e8e1da",fg[1:].lower())
+lock=lock.replace("position = 110,","position = "+str(p["lock_x"])+",")
+put(c/"hypr/hyprlock.conf",lock)
+# Append profile rules to generated palette. The transparent bar stays transparent.
+font=p["font"]
+shape={"gothic":0,"instrument":12,"ritual":0,"minimal":20,"field":1,"astral":18}[layout]
+clock={"gothic":28,"instrument":23,"ritual":25,"minimal":17,"field":22,"astral":25}[layout]
+margin=max(3,(p["height"]-32)//2)
+css=f"""
+/* Full desktop profile: {key} */
+#custom-wordmark {{ font-family: "{font}", sans-serif; font-size: {17 if layout=="gothic" else 13}px; letter-spacing: {2 if layout in ("gothic","astral") else 1}px; color: {fg}; margin: {margin}px 5px {margin}px 0; padding: 0 9px 0 0; border-right-color: {accent}; }}
+#image.ghost {{ padding: 0 2px; -gtk-icon-shadow: 0 0 4px {accent}; }}
+#clock.date {{ font-family: "{font}", sans-serif; font-size: 11px; color: {fg}; padding: 0 5px; }}
+#clock:not(.date) {{ font-family: "{font}", sans-serif; font-size: {clock}px; padding: 0 {12 if layout=="minimal" else 23}px; background-image: url("identities/{key}-clock.png"); background-size: 100% 100%; color: {fg}; text-shadow: 0 0 6px {accent}, 1px 2px #000000; }}
+#workspaces button {{ border-radius: {shape}px; border: 1px solid transparent; border-bottom-color: {accent}; margin: {margin}px 1px; padding: 0 3px; min-width: {16 if layout=="minimal" else 20}px; }}
+#workspaces button label {{ font-family: "{font}", "JetBrainsMono Nerd Font", sans-serif; font-size: {15 if layout!="minimal" else 13}px; }}
+#workspaces button.active {{ border: 1px solid {accent}; border-radius: {shape}px; color: {accent}; background: transparent; }}
+#custom-terminal, #custom-files, #custom-browser {{ margin: {margin}px 0; border-bottom: 1px solid {accent}; color: {fg}; padding: 0 5px; }}
+#custom-sleep, #custom-seal, #custom-theme, #custom-power {{ font-family: "JetBrainsMono Nerd Font", sans-serif; font-size: 18px; padding: 0 5px; margin: {margin}px 1px; border: 1px solid {accent}; border-radius: {shape}px; color: {fg}; background: transparent; }}
+#custom-sleep:hover, #custom-seal:hover, #custom-theme:hover, #custom-power:hover {{ color: #ffffff; text-shadow: 0 0 7px {accent}; }}
+#cpu, #memory {{ color: {accent}; font-size: 12px; }}
+"""
+if layout=="minimal":css+="#clock:not(.date) { background-image: none; }\n#workspaces button { border: none; }\n#workspaces button.active { border-bottom: 2px solid "+accent+"; }\n#custom-wordmark { border-right: none; }\n"
+elif layout=="field":css+="#cpu, #memory { border-top: 1px solid "+accent+"; border-bottom: 1px solid "+accent+"; }\n"
+elif layout=="ritual":css+="#workspaces button { border-top: 1px solid "+accent+"; }\n"
+elif layout=="instrument":css+="#cpu, #memory { border: 1px solid "+accent+"; border-radius: 8px; margin: 11px 2px; }\n"
+elif layout=="astral":css+="#workspaces button { border: 1px solid "+accent+"; }\n"
+with (c/"waybar/ghost-theme.css").open("a") as f:f.write(css)

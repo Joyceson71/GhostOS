@@ -10,3 +10,16 @@
 #custom-sleep, #custom-seal { border-color: #C4B6C2; }
 #battery.critical { color: #ff879f; }
 tooltip { border-color: #C4B6C2; }
+
+/* Full desktop profile: haunt */
+#custom-wordmark { font-family: "DejaVu Serif", sans-serif; font-size: 17px; letter-spacing: 2px; color: #E8E1DA; margin: 19px 5px 19px 0; padding: 0 9px 0 0; border-right-color: #C4B6C2; }
+#image.ghost { padding: 0 2px; -gtk-icon-shadow: 0 0 4px #C4B6C2; }
+#clock.date { font-family: "DejaVu Serif", sans-serif; font-size: 11px; color: #E8E1DA; padding: 0 5px; }
+#clock:not(.date) { font-family: "DejaVu Serif", sans-serif; font-size: 28px; padding: 0 23px; background-image: url("identities/haunt-clock.png"); background-size: 100% 100%; color: #E8E1DA; text-shadow: 0 0 6px #C4B6C2, 1px 2px #000000; }
+#workspaces button { border-radius: 0px; border: 1px solid transparent; border-bottom-color: #C4B6C2; margin: 19px 1px; padding: 0 3px; min-width: 20px; }
+#workspaces button label { font-family: "DejaVu Serif", "JetBrainsMono Nerd Font", sans-serif; font-size: 15px; }
+#workspaces button.active { border: 1px solid #C4B6C2; border-radius: 0px; color: #C4B6C2; background: transparent; }
+#custom-terminal, #custom-files, #custom-browser { margin: 19px 0; border-bottom: 1px solid #C4B6C2; color: #E8E1DA; padding: 0 5px; }
+#custom-sleep, #custom-seal, #custom-theme, #custom-power { font-family: "JetBrainsMono Nerd Font", sans-serif; font-size: 18px; padding: 0 5px; margin: 19px 1px; border: 1px solid #C4B6C2; border-radius: 0px; color: #E8E1DA; background: transparent; }
+#custom-sleep:hover, #custom-seal:hover, #custom-theme:hover, #custom-power:hover { color: #ffffff; text-shadow: 0 0 7px #C4B6C2; }
+#cpu, #memory { color: #C4B6C2; font-size: 12px; }

@@ -3,7 +3,7 @@
     "position": "top",
     "height": 70,
     "spacing": 0,
-    "margin-top": 2,
+    "margin-top": 4,
     "margin-left": 8,
     "margin-right": 8,
     "modules-left": [
@@ -31,8 +31,10 @@
         "pulseaudio",
         "battery",
         "custom/notifications",
+        "custom/theme",
         "custom/sleep",
-        "custom/seal"
+        "custom/seal",
+        "custom/power"
     ],
     "clock": {
         "format": "{:%H:%M}",
@@ -151,7 +153,7 @@
         "on-click-right": "ghost-power"
     },
     "image#ghost": {
-        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Hover: quick actions · Left: search · Right: settings'",
+        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/identities/haunt.png\" \"GhostOS · hover for actions\"",
         "size": 66,
         "interval": 0,
         "on-click": "ghost-command",
@@ -340,14 +342,28 @@
         "on-click": "systemctl suspend"
     },
     "custom/wordmark": {
-        "format": "GHOSTOS\n<span size='x-small' foreground='#b0a5b0'>T H E   H A U N T</span>",
+        "format": "GHOSTOS\nTHE HAUNT",
         "tooltip": true,
-        "tooltip-format": "GhostOS · Control center",
-        "on-click": "ghost-control"
+        "tooltip-format": "Left: controls · Right: theme switcher",
+        "on-click": "ghost-control",
+        "on-click-right": "ghost-theme menu"
     },
     "clock#date": {
         "format": "{:%a\n%d %b}",
         "tooltip-format": "{:%A, %d %B %Y}",
         "interval": 60
+    },
+    "margin-bottom": 0,
+    "custom/theme": {
+        "format": "󰔎",
+        "tooltip": true,
+        "tooltip-format": "Switch GhostOS appearance",
+        "on-click": "ghost-theme menu"
+    },
+    "custom/power": {
+        "format": "󰐥",
+        "tooltip": true,
+        "tooltip-format": "Power menu",
+        "on-click": "ghost-power"
     }
 }

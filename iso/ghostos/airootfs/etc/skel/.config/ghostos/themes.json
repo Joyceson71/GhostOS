@@ -94,5 +94,41 @@
         "surface": "#122012",
         "accent": "#39FF14",
         "foreground": "#D7FFD0"
+    },
+    "haunt": {
+        "background": "#080609",
+        "surface": "#151117",
+        "accent": "#C4B6C2",
+        "foreground": "#E8E1DA"
+    },
+    "spectre-core": {
+        "background": "#080611",
+        "surface": "#19112B",
+        "accent": "#C4A4FF",
+        "foreground": "#EFE7FF"
+    },
+    "obsidian-ritual": {
+        "background": "#0D0708",
+        "surface": "#251014",
+        "accent": "#F38B85",
+        "foreground": "#F7E5E1"
+    },
+    "luna-drift": {
+        "background": "#080910",
+        "surface": "#131522",
+        "accent": "#C5B6ED",
+        "foreground": "#E9E8F6"
+    },
+    "corpsefield": {
+        "background": "#0E0B0C",
+        "surface": "#25191C",
+        "accent": "#EEA09A",
+        "foreground": "#F2E5E1"
+    },
+    "celestial-phantom": {
+        "background": "#080B19",
+        "surface": "#121B31",
+        "accent": "#AEB9FF",
+        "foreground": "#EFF0FF"
     }
 }

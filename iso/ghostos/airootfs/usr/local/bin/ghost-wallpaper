@@ -27,14 +27,23 @@ path_for() {
     done
     return 1
 }
-default_wall() {
+default_name() {
     local theme="$1"
-    [[ "$theme" =~ ^[a-zA-Z0-9_-]+$ && -s "$root/apparitions/apparition-03.png" ]] || return 1
-    if [[ "$theme" == void && -s "$root/apparitions/apparition-07.png" ]]; then
-        printf '%s\n' "$root/apparitions/apparition-07.png"
-    else
-        printf '%s\n' "$root/apparitions/apparition-03.png"
-    fi
+    [[ "$theme" =~ ^[a-zA-Z0-9_-]+$ ]] || return 1
+    case "$theme" in
+        void|haunt) echo apparition-07.png ;;
+        spectre-core) echo apparition-02.png ;;
+        obsidian-ritual) echo apparition-01.png ;;
+        luna-drift) echo apparition-05.png ;;
+        corpsefield) echo apparition-08.png ;;
+        celestial-phantom) echo apparition-03.png ;;
+        *) echo apparition-03.png ;;
+    esac
+}
+default_wall() {
+    local name
+    name=$(default_name "$1") || return 1
+    path_for "$name"
 }
 resolve() {
     local name
@@ -68,6 +77,7 @@ select_wall() {
 case "${1:-menu}" in
     import-hyde)
         echo "Only the ten Apparitions wallpapers are active; your existing downloads are retained." ;;
+    default-name) [[ $# == 2 ]] || exit 2; default_name "$2" ;;
     default) [[ $# == 2 ]] || exit 2; default_wall "$2" ;;
     transition)
         if [[ $# == 1 ]]; then
