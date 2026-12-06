@@ -148,7 +148,7 @@
     },
     "image#ghost": {
         "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Hover: quick actions · Left: search · Right: settings'",
-        "size": 39,
+        "size": 44,
         "interval": 0,
         "on-click": "ghost-command",
         "on-click-right": "ghost-control",
@@ -336,9 +336,9 @@
         "on-click": "systemctl suspend"
     },
     "custom/wordmark": {
-        "format": "G H O S T",
+        "format": "GHOSTOS",
         "tooltip": true,
-        "tooltip-format": "GhostOS / spectral interface · Click: control center",
+        "tooltip-format": "GhostOS / Apparition · Click: control center",
         "on-click": "ghost-control"
     },
     "clock#date": {

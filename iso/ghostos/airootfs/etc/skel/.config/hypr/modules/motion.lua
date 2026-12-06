@@ -15,7 +15,7 @@ local enabled = preference == "on" or (preference ~= "off" and not light)
 hl.config({
     decoration = {
         active_opacity = 1.0,
-        inactive_opacity = 1.0,
+        inactive_opacity = light and 1.0 or 0.94,
         blur = { enabled = false },
         shadow = { enabled = false },
     },
@@ -29,13 +29,13 @@ local function anim(leaf, speed, bezier, style)
     if style then a.style = style end
     hl.animation(a)
 end
-anim("windowsIn", 5.2, "ghostSmooth", "popin 96%")
-anim("windowsOut", 4.2, "phantomFade", "popin 98%")
+anim("windowsIn", 5.2, "ghostSmooth", "popin 89%")
+anim("windowsOut", 4.2, "phantomFade", "popin 92%")
 anim("windowsMove", 2.8, "ghostSmooth")
 anim("fade", 3.0, "phantomFade")
 anim("fadeIn", 3.8, "phantomFade")
 anim("fadeOut", 3.0, "phantomFade")
-anim("workspaces", 4.0, "ghostWorkspace", "slidefade 18%")
+anim("workspaces", 4.0, "ghostWorkspace", "slidefade 8%")
 anim("layersIn", 3.2, "ghostSmooth", "fade")
 anim("layersOut", 2.6, "phantomFade", "fade")
 anim("fadeLayers", 3.2, "phantomFade")

@@ -182,6 +182,36 @@ menuitem:hover { background-color: #101014; }
 #custom-terminal, #custom-files, #custom-browser { margin-top: 11px; margin-bottom: 11px; }
 #custom-terminal:hover, #custom-files:hover, #custom-browser:hover { color: #ffffff; }
 
+/* Apparition: luminous ghost-shaped mark and suspended controls. */
+#image.ghost {
+    margin: 0 1px 0 0;
+    padding: 0 4px;
+    -gtk-icon-shadow: 0 0 5px rgba(163,126,255,0.65);
+}
+#custom-wordmark {
+    font-size: 14px;
+    letter-spacing: 2px;
+    color: #f0eaff;
+    border-right-color: #9980c9;
+}
+#workspaces button {
+    border-radius: 9px 9px 2px 2px;
+}
+#workspaces button.active {
+    border-bottom-width: 3px;
+    text-shadow: 0 0 9px #9b7fff;
+}
+#custom-sleep, #custom-seal {
+    border-radius: 10px 10px 3px 3px;
+}
+#custom-terminal, #custom-files, #custom-browser {
+    border-bottom: 1px solid #665b7f;
+}
+#clock:not(.date) {
+    color: #f0eaff;
+    text-shadow: 0 0 11px #8d68cf, 0 1px 3px #000000;
+}
+
 /* BEGIN GHOSTTHEME */
 /* VOID: adaptive accent applies to glyphs, never bar backgrounds. */
 #workspaces button.active {

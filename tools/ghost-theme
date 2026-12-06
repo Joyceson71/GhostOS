@@ -183,17 +183,31 @@ cat > "$CONFIG/rofi/ghost-theme.rasi" <<ROFI
 window {
     location: center;
     anchor: center;
-    width: 620px;
+    width: 760px;
     border: 1px;
     border-color: $ACCENT;
-    border-radius: 2px;
-    padding: 20px;
+    border-radius: 12px;
+    padding: 24px;
     background-color: $BG;
 }
 mainbox {
     background-color: $BG;
     spacing: 10px;
-    children: [ inputbar, listview, message ];
+    children: [ textbox-ghostheader, inputbar, listview, message, textbox-ghostfooter ];
+}
+textbox-ghostheader {
+    str: "󰊠   G H O S T O S  /  APPARITION";
+    text-color: $ACCENT;
+    font: "JetBrainsMono Nerd Font Bold 16";
+    padding: 4px 0px 13px 0px;
+    border: 0px 0px 1px 0px;
+    border-color: $ACCENT;
+}
+textbox-ghostfooter {
+    str: "↵  SELECT     •     ESC  RETURN";
+    text-color: $FG;
+    font: "JetBrainsMono Nerd Font 10";
+    padding: 10px 0px 0px 0px;
 }
 inputbar {
     background-color: $SURFACE;
@@ -204,16 +218,16 @@ inputbar {
     children: [ entry ];
 }
 prompt { background-color: transparent; text-color: $ACCENT; }
-entry { background-color: transparent; text-color: $FG; placeholder: "Search applications"; placeholder-color: $FG; }
+entry { background-color: transparent; text-color: $FG; placeholder: "Search the veil..."; placeholder-color: $FG; }
 listview {
     background-color: $BG;
-    lines: 6;
-    columns: 1;
-    spacing: 3px;
+    lines: 5;
+    columns: 2;
+    spacing: 8px;
     scrollbar: false;
     fixed-height: false;
 }
-element { padding: 10px; spacing: 16px; border-radius: 2px; background-color: $BG; text-color: $FG; }
+element { padding: 12px; spacing: 10px; border-radius: 6px; background-color: $BG; text-color: $FG; }
 element normal.normal, element alternate.normal, element normal.active, element alternate.active, element normal.urgent, element alternate.urgent {
     background-color: $BG;
     text-color: $FG;
@@ -301,15 +315,20 @@ PY
 
 cat > "$CONFIG/dunst/dunstrc" <<DUNST
 [global]
-    width = 340
+    width = 360
     origin = top-right
-    offset = (16, 60)
+    offset = (16, 70)
     padding = 14
     horizontal_padding = 16
-    corner_radius = 2
-    frame_width = 1
+    corner_radius = 9
+    frame_width = 2
+    separator_height = 1
+    progress_bar = true
+    progress_bar_height = 5
+    icon_position = left
+    max_icon_size = 44
     frame_color = "$ACCENT"
-    font = JetBrainsMono Nerd Font 10
+    font = JetBrainsMono Nerd Font 11
 
 [urgency_low]
     background = "$SURFACE"

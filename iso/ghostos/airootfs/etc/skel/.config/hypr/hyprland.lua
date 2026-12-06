@@ -4,13 +4,13 @@
 hl.config({
     general = {
         gaps_in = 4,
-        gaps_out = 10,
+        gaps_out = 13,
         border_size = 1,
         layout = "dwindle",
     },
 
     decoration = {
-        rounding = 5,
+        rounding = 11,
         active_opacity = 1.0,
         inactive_opacity = 1.0,
         blur = {
@@ -122,7 +122,7 @@ hl.config({
     },
 
     decoration = {
-        rounding = 5,
+        rounding = 11,
         active_opacity = 1.0,
         inactive_opacity = 1.0,
     },

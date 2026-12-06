@@ -1,13 +1,18 @@
 [global]
-    width = 340
+    width = 360
     origin = top-right
-    offset = (16, 60)
+    offset = (16, 70)
     padding = 14
     horizontal_padding = 16
-    corner_radius = 2
-    frame_width = 1
+    corner_radius = 9
+    frame_width = 2
+    separator_height = 1
+    progress_bar = true
+    progress_bar_height = 5
+    icon_position = left
+    max_icon_size = 44
     frame_color = "#A99BD0"
-    font = JetBrainsMono Nerd Font 10
+    font = JetBrainsMono Nerd Font 11
 
 [urgency_low]
     background = "#101014"

@@ -8,7 +8,7 @@ if command -v ghost-fetch >/dev/null 2>&1; then
     fastfetch() { ghost-fetch "$@"; }
 fi
 # A readable two-line prompt with the active terminal palette.
-PS1='\[\e[1;36m\]\u@\h\[\e[0m\] \[\e[1;34m\]\w\[\e[0m\]\n\[\e[1;36m\]❯\[\e[0m\] '
+PS1='\[\e[38;5;141m\]╭─ 󰊠  \u@\h\[\e[0m\]  \[\e[38;5;252m\]\w\[\e[0m\]\n\[\e[38;5;141m\]╰─❯\[\e[0m\] '
 if [[ -n "${KITTY_WINDOW_ID:-}" && -t 1 && -z "${GHOST_FETCH_SHOWN:-}" ]] && declare -F fastfetch >/dev/null; then
     export GHOST_FETCH_SHOWN=1
     fastfetch
