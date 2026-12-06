@@ -123,6 +123,16 @@ def snapshot():
                 listeners=listeners,events=events,journal_note=note,
                 time=datetime.now().strftime("%H:%M:%S"))
 
+def ui_colors():
+    colors={"background":"#090a0f","surface":"#171821","accent":"#b9a9d4","foreground":"#e8e8ef"}
+    try:
+        config=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")
+        data=json.loads((config/"ghostos/active-appearance.json").read_text())
+        for key in colors:
+            if re.fullmatch(r"#[0-9a-fA-F]{6}",str(data.get(key,""))):colors[key]=data[key]
+    except (OSError,ValueError,TypeError,AttributeError):pass
+    return colors
+
 def gui():
     import gi
     gi.require_version("Gtk","3.0")
@@ -165,30 +175,31 @@ def gui():
         def do_activate(self):
             if self.win:self.win.present();return
             css=Gtk.CssProvider()
-            css.load_from_data(b"""
-            window, notebook, notebook stack {background:#090a0f;color:#e8e8ef;}
-            label {color:#e8e8ef;}
-            .muted {color:#a7a6b5;font-size:12px;}
-            .hero {color:#d8d6e8;font-weight:bold;font-size:25px;}
+            colors=ui_colors()
+            css.load_from_data("""
+            window, notebook, notebook stack {background:BG;color:FG;}
+            label {color:FG;}
+            .muted {color:FG;font-size:12px;}
+            .hero {color:ACC;font-weight:bold;font-size:25px;}
             .metric {font-size:26px;font-weight:bold;}
-            .card {background:#181922;border:1px solid #363342;border-radius:5px;padding:12px;}
-            .pass {color:#a7d8bd;} .review {color:#f0c18a;} .unknown {color:#a7a6b5;}
-            button, entry {background:#171821;color:#e8e8ef;border-color:#363342;border-radius:5px;}
-            treeview.view {background:#13141c;color:#e8e8ef;}
-            treeview.view:selected {background:#454052;color:white;}
-            notebook header {background:#16171e;} notebook tab:checked {background:#292837;box-shadow:inset 0 -2px #b9a9d4;}
+            .card {background:SURF;border:1px solid SURF;border-radius:9px;padding:12px;}
+            .pass {color:#a7d8bd;} .review {color:#f0c18a;} .unknown {color:FG;}
+            button, entry {background:SURF;color:FG;border-color:SURF;border-radius:9px;}
+            treeview.view {background:SURF;color:FG;}
+            treeview.view:selected {background:ACC;color:BG;}
+            notebook header {background:BG;} notebook tab:checked {background:SURF;box-shadow:inset 0 -2px ACC;}
 
             * { font-family: Cantarell, sans-serif; }
-            button:hover { background:#30313c; border-color:#b9a9d4; }
-            """)
+            button:hover { background:BG; border-color:ACC; }
+            """.replace("BG",colors["background"]).replace("SURF",colors["surface"]).replace("ACC",colors["accent"]).replace("FG",colors["foreground"]).encode())
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
             self.win=Gtk.ApplicationWindow(application=self,title="GhostShield")
-            self.win.set_default_size(880,620)
+            self.win.set_default_size(880,620);self.win.set_position(Gtk.WindowPosition.CENTER)
             self.win.connect("destroy",lambda *_:setattr(self,"win",None))
             root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);root.set_border_width(16);self.win.add(root)
             header=Gtk.Box(spacing=8);root.pack_start(header,False,False,0)
             intro=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
-            intro.pack_start(self.label("GhostShield","hero"),False,False,0)
+            intro.pack_start(self.label("GHOSTOS / SECURITY CENTER","hero"),False,False,0)
             intro.pack_start(self.label("Local security review / read-only snapshot","muted"),False,False,0)
             header.pack_start(intro,True,True,0)
             self.refresh=Gtk.Button(label="Refresh");self.refresh.connect("clicked",lambda *_:self.start())

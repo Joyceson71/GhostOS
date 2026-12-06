@@ -372,3 +372,10 @@ unchanged.
 ### GhostCenter
 
 Open system settings with **Super+Alt+C**, the sidebar settings button, or the GhostOS emblem's right-click action. GhostCenter provides network and Bluetooth shortcuts, volume and brightness adjustments, power and animation policies, themes, diagnostics and backup tools. Settings are read on demand and applied only through explicit Apply actions. The previous menu remains available as `ghost-control legacy-menu`.
+
+### No-reboot maintenance interfaces
+
+- **GhostUpdate:** `ghost-update gui` or GhostCenter → Maintenance. Read-only update previews, repository status and history. Full upgrades remain explicitly confirmed in the terminal and may need a reboot. Configuration backups are not package rollbacks.
+- **GhostRecovery:** `ghost-recovery gui` or `ghost-restore`. Verified snapshot previews, backup-before-restore, and expanded coverage of six theme assets and the sidebar. Restore files explicitly; review before reloading.
+- **GhostBattery:** GhostCenter → Power & performance. On-demand charge, reported power, capacity-based health and cycle count where supported, with explicit power profile controls.
+- **GhostShield:** Theme-aware read-only security center. No automatic firewall, permission or service changes.
