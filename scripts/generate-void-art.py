@@ -1,35 +1,36 @@
 #!/usr/bin/env python3
-"""Reproducible spectral desktop mark: an empty hood, torn fabric and luminous edges."""
+"""Derive the desktop's spectral portrait from the bundled cracked-mirror artwork."""
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter
-import math
+from PIL import Image, ImageOps, ImageEnhance, ImageDraw
+import math,random
 root=Path(__file__).resolve().parents[1]
-S=4; N=128*S
-def pts(a):return [(int(x*S),int(y*S)) for x,y in a]
-mask=Image.new("L",(N,N)); d=ImageDraw.Draw(mask)
-hood=[(64,5),(51,7),(38,17),(28,32),(23,49),(25,67),(18,88),(8,117),(31,106),(38,122),(53,112),(63,126),(76,111),(92,122),(96,106),(120,117),(110,88),(103,67),(105,49),(100,32),(90,17),(77,7)]
-d.polygon(pts(hood),fill=255)
-mask=mask.filter(ImageFilter.GaussianBlur(1.0*S))
-im=Image.new("RGBA",(N,N))
-p=im.load(); m=mask.load()
-for y in range(N):
- for x in range(N):
-  X,Y=x/S,y/S
-  if not m[x,y]:continue
-  rim=math.exp(-((abs(X-64)-max(10,38-Y*.12))/6)**2)
-  fold=(math.sin(X*.35+Y*.13)+1)/2
-  light=min(1,.18+.58*rim+.24*fold)
-  p[x,y]=(int(75+156*light),int(67+151*light),int(112+127*light),m[x,y])
-d=ImageDraw.Draw(im)
-d.ellipse((38*S,24*S,90*S,83*S),fill=(9,7,18,255))
-d.polygon(pts([(38,44),(42,31),(53,26),(64,22),(76,26),(86,32),(90,44),(84,67),(76,83),(64,93),(52,83),(44,67)]),fill=(9,7,18,255))
-# Two narrow, spectral points within the dark hood, not a smiling face.
-d.polygon(pts([(45,52),(58,55),(57,59),(48,58)]),fill=(223,210,255,255))
-d.polygon(pts([(83,52),(70,55),(71,59),(80,58)]),fill=(223,210,255,255))
-d.line(pts([(24,50),(28,32),(38,17),(51,7),(64,5),(77,7),(90,17),(100,32),(104,50)]),fill=(222,216,240,255),width=2*S)
-for a in [[(29,78),(23,99),(15,111)],[(46,84),(39,110)],[(79,84),(91,110)],[(99,78),(105,99),(113,111)]]:
- d.line(pts(a),fill=(177,164,221,230),width=2*S)
-glow=Image.new("RGBA",(N,N),(115,82,194,0));glow.putalpha(mask.filter(ImageFilter.GaussianBlur(5*S)).point(lambda v:v//3))
-im=Image.alpha_composite(glow,im).resize((128,128),Image.Resampling.LANCZOS)
+src=Image.open(root/"branding/wallpapers/apparitions/apparition-07.png").convert("RGB")
+# Focus on the ghost's face, not the surrounding mirror frame.
+src=src.crop((1090,90,1730,850)).resize((256,256),Image.Resampling.LANCZOS)
+gray=ImageOps.autocontrast(ImageOps.grayscale(src),cutoff=2)
+gray=ImageEnhance.Contrast(gray).enhance(1.12)
+im=ImageOps.colorize(gray,"#08070b","#ece8e3").convert("RGBA")
+mask=Image.new("L",(256,256)); p=mask.load(); g=gray.load()
+for y in range(256):
+ for x in range(256):
+  r=math.sqrt(((x-135)/125)**2+((y-130)/126)**2)
+  fade=max(0,min(1,(1-r)*4))
+  p[x,y]=int(255*fade*min(1,.28+g[x,y]/95))
+im.putalpha(mask)
+im=im.resize((128,128),Image.Resampling.LANCZOS)
 for name in ("waybar","quickshell/ghostos"):
  im.save(root/"config"/name/"ghost-logo.png",optimize=True)
+# Original transparent fractured engraving for the central clock.
+art=Image.new("RGBA",(640,144)); d=ImageDraw.Draw(art)
+rng=random.Random(73)
+for side in (-1,1):
+ def coord(x,y):return (320+side*x,y)
+ for base in (24,118):
+  line=[coord(104,base),coord(145,base+side*3),coord(173,base-4),coord(199,base+6),coord(246,base-2),coord(302,base)]
+  d.line(line,fill=(169,159,177,180),width=2)
+  for x in (150,199,245):
+   y=base
+   d.line([coord(x,y),coord(x+9,y+(-1 if base>72 else 1)*rng.randint(12,23)),coord(x+24,y+(-1 if base>72 else 1)*rng.randint(16,27))],fill=(154,141,161,130),width=2)
+ for x,y in [(110,72),(270,72),(300,72)]:
+  d.polygon([coord(x,y-5),coord(x+5,y),coord(x,y+5),coord(x-5,y)],outline=(193,183,198,180),width=2)
+art.save(root/"config/waybar/haunt-engraving.png",optimize=True)

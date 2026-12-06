@@ -1,4 +1,4 @@
-/* VOID: WRAITH CONSOLE spectral instrumentation. All bar surfaces are transparent. */
+/* VOID: THE HAUNT / fractured mirror instrumentation. All bar surfaces are transparent. */
 * {
     font-family: "JetBrainsMono Nerd Font", "Cantarell", sans-serif;
     font-size: 12px;
@@ -18,7 +18,7 @@ window#waybar, window#waybar.hidden,
     border: none;
     box-shadow: none;
 }
-window#waybar { color: #d6d6e0; }
+window#waybar { color: #e1ddd8; }
 .modules-left, .modules-right { padding: 0 4px; }
 #image.ghost {
     padding: 0 5px;
@@ -30,7 +30,7 @@ window#waybar { color: #d6d6e0; }
     -gtk-icon-shadow: 0 0 7px rgba(202,185,255,0.8);
 }
 #clock {
-    color: #d6d6e0;
+    color: #e1ddd8;
     padding: 0 10px;
     font-family: "JetBrainsMono Nerd Font", monospace;
     font-size: 14px;
@@ -73,7 +73,7 @@ window#waybar { color: #d6d6e0; }
     padding: 0 6px;
     margin: 0;
     background: transparent;
-    color: #d6d6e0;
+    color: #e1ddd8;
     text-shadow: 0 1px 2px #000000, 0 0 5px rgba(0,0,0,0.9);
 }
 #cpu:hover, #memory:hover, #network:hover, #bluetooth:hover,
@@ -95,7 +95,7 @@ window#waybar { color: #d6d6e0; }
 #custom-notifications.paused { color: #efc78e; }
 #battery.critical, #disk.critical, #privacy { color: #ff879f; }
 #battery.charging, #battery.plugged { color: #f1e7ff; }
-#custom-seal { margin-left: 3px; color: #b9a9d4; }
+#custom-seal { margin-left: 3px; color: #b8aab7; }
 #privacy { padding: 0 5px; }
 #privacy-item { margin: 0 2px; }
 #tray > .passive { -gtk-icon-effect: dim; }
@@ -103,113 +103,96 @@ window#waybar { color: #d6d6e0; }
 /* Popups remain legible against any wallpaper. Only the actual bar vanishes. */
 tooltip, menu {
     background-color: #050507;
-    color: #d6d6e0;
+    color: #e1ddd8;
     border: 1px solid #433b58;
     border-radius: 5px;
 }
-tooltip label, menuitem { color: #d6d6e0; text-shadow: none; }
+tooltip label, menuitem { color: #e1ddd8; text-shadow: none; }
 menuitem:hover { background-color: #101014; }
 
-/* Signal rails: no filled containers, only fine strokes and luminous glyphs. */
+
+/* THE HAUNT. Static distressed art, no opaque bar surface or animated render loop. */
+#image.ghost {
+    margin: 0;
+    padding: 0;
+    -gtk-icon-shadow: 0 0 5px rgba(188,180,190,0.55);
+}
 #custom-wordmark {
-    font-family: "JetBrainsMono Nerd Font", monospace;
-    font-size: 13px;
-    font-weight: 800;
-    color: #eae6f4;
-    padding: 0 10px 0 2px;
-    margin: 11px 4px 11px 0;
-    border-right: 1px solid #77718c;
-    text-shadow: 0 0 8px #776499, 0 1px 3px #000000;
+    font-family: "DejaVu Serif", serif;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    padding: 0 12px 0 0;
+    margin: 10px 6px 10px 0;
+    color: #e8e1da;
+    border-right: 1px solid #746977;
+    text-shadow: 2px 2px #100c11, 0 0 9px #8b7d87;
 }
 #custom-wordmark:hover { color: #ffffff; }
-#workspaces button {
-    border: 1px solid transparent;
-    border-radius: 2px;
-    font-weight: 500;
+#clock.date {
+    font-family: "DejaVu Serif", serif;
+    font-size: 11px;
+    font-weight: 600;
+    color: #bcb2bc;
+    padding: 0 5px;
+    margin: 0;
 }
-#workspaces button.empty { color: #aaa2b9; }
+#clock:not(.date) {
+    font-family: "DejaVu Serif", serif;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #e8e1da;
+    background-image: url("haunt-engraving.png");
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    background-position: center;
+    padding: 0 28px;
+    margin: 2px 0;
+    text-shadow: 0 0 8px #897c86, 2px 2px #000000;
+}
+#workspaces { padding: 0 6px; }
+#workspaces button {
+    min-width: 14px;
+    padding: 0 4px;
+    margin: 15px 1px;
+    border: 1px solid transparent;
+    border-top-color: #685c66;
+    border-bottom-color: #685c66;
+    color: #b2a8b2;
+    border-radius: 0;
+}
+#workspaces button label { font-family: "DejaVu Serif", "JetBrainsMono Nerd Font", serif; font-size: 15px; }
 #workspaces button.active {
-    border: 1px solid #a99bd0;
+    border: 1px solid #bbb0b9;
+    border-radius: 1px;
     font-weight: 800;
 }
-#workspaces button:hover { border-bottom-color: #a99bd0; }
-#cpu, #memory, #battery, #pulseaudio {
+#workspaces button:hover { border-color: #d9d1cc; }
+#custom-terminal, #custom-files, #custom-browser {
+    font-size: 20px;
+    color: #d8cfd7;
+    padding: 0 7px;
+    margin: 18px 0;
+    border-bottom: 1px solid #716573;
+}
+#cpu, #memory, #battery {
     font-size: 12px;
-    font-weight: 600;
     padding: 0 5px;
 }
-#cpu { color: #d1c4eb; }
-#memory { color: #b8c9da; }
 #custom-sleep, #custom-seal {
-    font-size: 19px;
-    margin: 9px 2px;
-    padding: 0 7px;
-    border: 1px solid #665b7f;
-    border-radius: 3px;
+    font-size: 22px;
+    padding: 0 8px;
+    margin: 16px 2px;
+    color: #e3d8d5;
+    border-top: 1px solid #897a84;
+    border-bottom: 1px solid #897a84;
+    border-radius: 0;
 }
-#custom-sleep { color: #d1c4eb; }
 #custom-sleep:hover, #custom-seal:hover {
-    border-color: #e3d6ff;
     color: #ffffff;
-}
-#clock {
-    border-bottom: 1px solid #665b7f;
-    margin: 8px 0;
-}
-
-/* The date/time pair and always-visible quick-launch constellation. */
-#clock.date {
-    color: #bcb2ce;
-    font-size: 11px;
-    font-weight: 500;
-    border-bottom: none;
-    border-right: 1px solid #665b7f;
-    margin: 13px 0;
-    padding: 0 10px;
-}
-#clock:not(.date) {
-    font-size: 20px;
-    font-weight: 800;
-    padding: 0 13px;
-    text-shadow: 0 0 7px #776499, 0 1px 3px #000000;
-}
-#custom-terminal, #custom-files, #custom-browser {
-    color: #c9bce7;
-    font-size: 18px;
-    padding: 0 7px;
-}
-#custom-terminal { margin-left: 6px; border-left: 1px solid #665b7f; }
-#custom-terminal, #custom-files, #custom-browser { margin-top: 11px; margin-bottom: 11px; }
-#custom-terminal:hover, #custom-files:hover, #custom-browser:hover { color: #ffffff; }
-
-/* Apparition: luminous ghost-shaped mark and suspended controls. */
-#image.ghost {
-    margin: 0 1px 0 0;
-    padding: 0 4px;
-    -gtk-icon-shadow: 0 0 5px rgba(163,126,255,0.65);
-}
-#custom-wordmark {
-    font-size: 14px;
-    letter-spacing: 2px;
-    color: #f0eaff;
-    border-right-color: #9980c9;
-}
-#workspaces button {
-    border-radius: 9px 9px 2px 2px;
-}
-#workspaces button.active {
-    border-bottom-width: 3px;
-    text-shadow: 0 0 9px #9b7fff;
-}
-#custom-sleep, #custom-seal {
-    border-radius: 10px 10px 3px 3px;
-}
-#custom-terminal, #custom-files, #custom-browser {
-    border-bottom: 1px solid #665b7f;
-}
-#clock:not(.date) {
-    color: #f0eaff;
-    text-shadow: 0 0 11px #8d68cf, 0 1px 3px #000000;
+    border-color: #e0d4dc;
+    text-shadow: 0 0 10px #b5a0b4;
 }
 
 /* BEGIN GHOSTTHEME */
@@ -217,13 +200,13 @@ menuitem:hover { background-color: #101014; }
 #workspaces button.active {
     background: transparent;
     box-shadow: none;
-    color: #A99BD0;
-    border-color: #A99BD0;
-    text-shadow: 0 1px 2px #000000, 0 0 7px #A99BD0;
+    color: #C4B6C2;
+    border-color: #C4B6C2;
+    text-shadow: 0 1px 2px #000000, 0 0 7px #C4B6C2;
 }
-#custom-seal, #mpris.playing, #heartbeat.expanded #cpu { color: #A99BD0; }
-#custom-sleep, #custom-seal, #clock { border-color: #A99BD0; }
+#custom-seal, #mpris.playing, #heartbeat.expanded #cpu { color: #C4B6C2; }
+#custom-sleep, #custom-seal { border-color: #C4B6C2; }
 #battery.critical { color: #ff879f; }
-tooltip { border-color: #A99BD0; }
+tooltip { border-color: #C4B6C2; }
 
 /* END GHOSTTHEME */

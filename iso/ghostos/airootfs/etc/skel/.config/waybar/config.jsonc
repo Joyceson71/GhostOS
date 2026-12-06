@@ -1,15 +1,14 @@
 {
     "layer": "top",
     "position": "top",
-    "height": 48,
+    "height": 70,
     "spacing": 0,
-    "margin-top": 6,
-    "margin-left": 12,
-    "margin-right": 12,
+    "margin-top": 2,
+    "margin-left": 8,
+    "margin-right": 8,
     "modules-left": [
         "group/presence",
         "custom/wordmark",
-        "hyprland/workspaces",
         "custom/terminal",
         "custom/files",
         "custom/browser",
@@ -17,7 +16,8 @@
     ],
     "modules-center": [
         "clock#date",
-        "clock"
+        "clock",
+        "hyprland/workspaces"
     ],
     "modules-right": [
         "privacy",
@@ -77,7 +77,7 @@
         "on-click-middle": "ghost-eye"
     },
     "pulseaudio": {
-        "format": "{icon} {volume}%",
+        "format": "{icon}",
         "on-click": "pavucontrol",
         "format-muted": "",
         "format-icons": {
@@ -125,11 +125,15 @@
         "on-click": "blueman-manager"
     },
     "hyprland/workspaces": {
-        "format": "{name}",
+        "format": "{icon}",
         "format-icons": {
+            "1": "Ⅰ",
+            "2": "Ⅱ",
+            "3": "Ⅲ",
+            "4": "Ⅳ",
+            "5": "Ⅴ",
             "active": "◈",
             "urgent": "◆",
-            "empty": "·",
             "default": "◇"
         },
         "on-click": "activate",
@@ -148,7 +152,7 @@
     },
     "image#ghost": {
         "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Hover: quick actions · Left: search · Right: settings'",
-        "size": 44,
+        "size": 66,
         "interval": 0,
         "on-click": "ghost-command",
         "on-click-right": "ghost-control",
@@ -336,13 +340,13 @@
         "on-click": "systemctl suspend"
     },
     "custom/wordmark": {
-        "format": "GHOSTOS",
+        "format": "GHOSTOS\n<span size='x-small' foreground='#b0a5b0'>T H E   H A U N T</span>",
         "tooltip": true,
-        "tooltip-format": "GhostOS / Apparition · Click: control center",
+        "tooltip-format": "GhostOS · Control center",
         "on-click": "ghost-control"
     },
     "clock#date": {
-        "format": "{:%a %d %b}",
+        "format": "{:%a\n%d %b}",
         "tooltip-format": "{:%A, %d %B %Y}",
         "interval": 60
     }

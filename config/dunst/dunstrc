@@ -11,21 +11,21 @@
     progress_bar_height = 5
     icon_position = left
     max_icon_size = 44
-    frame_color = "#A99BD0"
+    frame_color = "#C4B6C2"
     font = JetBrainsMono Nerd Font 11
 
 [urgency_low]
-    background = "#101014"
-    foreground = "#D6D6E0"
+    background = "#151117"
+    foreground = "#E8E1DA"
     timeout = 3
 
 [urgency_normal]
-    background = "#101014"
-    foreground = "#D6D6E0"
+    background = "#151117"
+    foreground = "#E8E1DA"
     timeout = 5
 
 [urgency_critical]
-    background = "#101014"
-    foreground = "#D6D6E0"
+    background = "#151117"
+    foreground = "#E8E1DA"
     frame_color = "#EF4444"
     timeout = 0

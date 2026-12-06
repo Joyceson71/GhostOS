@@ -30,8 +30,8 @@ path_for() {
 default_wall() {
     local theme="$1"
     [[ "$theme" =~ ^[a-zA-Z0-9_-]+$ && -s "$root/apparitions/apparition-03.png" ]] || return 1
-    if [[ "$theme" == void && -s "$root/apparitions/apparition-10.png" ]]; then
-        printf '%s\n' "$root/apparitions/apparition-10.png"
+    if [[ "$theme" == void && -s "$root/apparitions/apparition-07.png" ]]; then
+        printf '%s\n' "$root/apparitions/apparition-07.png"
     else
         printf '%s\n' "$root/apparitions/apparition-03.png"
     fi
