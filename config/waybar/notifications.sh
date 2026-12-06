@@ -8,5 +8,5 @@ case "$paused" in
     *) icon='󰂚'; state=unavailable; tip='Notification service unavailable' ;;
 esac
 jq -cn --arg text "$icon" --arg class "$state" \
-    --arg tooltip "$tip · Left: last notification | Right: toggle DND" \
+    --arg tooltip "$tip · Left: notification center | Right: toggle DND" \
     '{text:$text,class:$class,tooltip:$tooltip}'

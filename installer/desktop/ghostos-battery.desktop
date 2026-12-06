@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Power & Battery
+Comment=Manage power and battery settings
+Exec=ghost-command --battery
+Icon=battery
+Terminal=false
+Categories=Settings;

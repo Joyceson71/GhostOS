@@ -251,7 +251,7 @@
         "return-type": "json",
         "interval": 30,
         "format": "{text}",
-        "on-click": "dunstctl history-pop",
+        "on-click": "ghost-command --notifications",
         "on-click-right": "dunstctl set-paused toggle",
         "exec-on-event": true
     },

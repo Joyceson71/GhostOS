@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Luna
+Comment=Local AI assistant
+Exec=ghost-command --luna
+Icon=applications-utilities
+Terminal=false
+Categories=Utility;

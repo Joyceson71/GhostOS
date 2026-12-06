@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Network Settings
+Comment=Manage local network connections
+Exec=ghost-command --network
+Icon=preferences-system-network
+Terminal=false
+Categories=Settings;

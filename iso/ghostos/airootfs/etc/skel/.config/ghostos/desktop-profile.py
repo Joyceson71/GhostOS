@@ -25,6 +25,7 @@ base["custom/wordmark"].update(format="GHOSTOS\\n"+p["label"].upper(),**{"on-cli
 base["custom/wordmark"]["format"]=base["custom/wordmark"]["format"].replace("\\n","\n")
 # Migrate the old terminal launcher without overwriting custom network actions.
 if base["network"].get("on-click")=="kitty nmtui":base["network"]["on-click"]="ghost-command --network"
+if base["custom/notifications"].get("on-click")=="dunstctl history-pop":base["custom/notifications"]["on-click"]="ghost-command --notifications"
 base["custom/theme"]={"format":"󰔎","tooltip":True,"tooltip-format":"Switch GhostOS appearance","on-click":"ghost-theme menu"}
 base["custom/power"]={"format":"󰐥","tooltip":True,"tooltip-format":"Power menu","on-click":"ghost-power"}
 base["clock#date"]["format"]="{:%a %d %b}"

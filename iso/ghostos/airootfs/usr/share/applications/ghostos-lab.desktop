@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Security Workspace
+Comment=Local diagnostics and security utilities
+Exec=ghost-command --lab
+Icon=security-high
+Terminal=false
+Categories=System;

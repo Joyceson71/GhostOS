@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=System Updates
+Comment=Review available updates and history
+Exec=ghost-command --updates
+Icon=system-software-update
+Terminal=false
+Categories=System;

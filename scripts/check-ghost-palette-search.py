@@ -219,3 +219,24 @@ with patch("shutil.which",return_value=None):
     assert all(not ready for _,_,ready in m["lab_inventory"]())
 assert "GhostLab" in (root/"config/hypr/hyprland.lua").read_text()
 print("GhostLab fixtures passed: fixed diagnostics, offline practice, optional tools and launcher integration.")
+
+assert ("ghost-command","--notifications") in {row[3] for row in m["ACTIONS"]}
+fixture={"data":[[{"id":{"data":1},"summary":{"data":"<b>Plain</b>"},"body":{"data":"https://example.invalid"}}, {"id":{"data":1}},{"id":{"data":"2"}}]]}
+rows=m["notification_rows"](fixture)
+assert len(rows)==1 and rows[0]["summary"]=="<b>Plain</b>"
+assert m["notification_command"]("history-pop",1)==["dunstctl","history-pop","1"]
+assert m["notification_command"]("pause",100)==["dunstctl","set-pause-level","100"]
+for action,value in (("history-clear",None),("history-rm","1"),("pause",101)):
+    try:m["notification_command"](action,value)
+    except ValueError:pass
+    else:raise AssertionError("Invalid notification action accepted")
+print("Notification history and action fixtures passed.")
+
+import configparser
+for name,arg in (("notifications","--notifications"),("network","--network"),("battery","--battery"),
+                 ("update","--updates"),("luna","--luna"),("lab","--lab")):
+    path=root/"installer/desktop"/("ghostos-"+name+".desktop")
+    desktop=configparser.ConfigParser(interpolation=None);desktop.read(path)
+    assert desktop["Desktop Entry"]["Exec"]=="ghost-command "+arg
+    assert desktop["Desktop Entry"]["Terminal"]=="false"
+    assert path.read_bytes()==(root/"iso/ghostos/airootfs/usr/share/applications"/path.name).read_bytes()

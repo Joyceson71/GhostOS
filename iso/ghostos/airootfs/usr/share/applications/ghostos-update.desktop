@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=GhostUpdate
-Comment=Check GhostOS package updates
-Exec=ghost-update check
+Name=System Updates
+Comment=Review available updates and history
+Exec=ghost-command --updates
 Icon=system-software-update
-Terminal=true
+Terminal=false
 Categories=System;

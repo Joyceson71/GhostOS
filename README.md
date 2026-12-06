@@ -421,3 +421,12 @@ availability, and includes offline HTTP-header, SHA-256 integrity and
 private socket-pair exercises. It does not install tools, scan remote
 systems, capture packets, or start background services. External tools
 open only when explicitly selected; use them only on authorized systems.
+
+### Integrated desktop services
+
+The notification icon opens Notifications: searchable Dunst history,
+plain-text message details, explicit replay/removal, and Do Not Disturb.
+Right-click retains the existing DND shortcut. The center reads on open
+and refresh, stores no extra history, and starts no notification daemon.
+Core applications have standard desktop menu entries with descriptive
+names, independent of the selected visual theme.

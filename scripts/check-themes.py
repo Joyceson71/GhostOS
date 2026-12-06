@@ -30,6 +30,7 @@ assert bar["custom/capture"]["on-click-right"].endswith(" capture-save")
 assert bar["mpris"]["interval"]==0
 assert bar["disk"]["paths"]==["/"]
 assert {m["type"] for m in bar["privacy"]["modules"]}=={"screenshare","audio-in"}
+assert bar["custom/notifications"]["on-click"]=="ghost-command --notifications"
 assert bar["custom/notifications"]["interval"]>=30
 assert bar["custom/notifications"]["on-click-right"]=="dunstctl set-paused toggle"
 

@@ -571,7 +571,7 @@ ShellRoot {
                     Action { icon: shell.keepAwake ? "󰈈" : "󰈉"; tip: shell.keepAwake ? "Keep awake on (click to restore idle locking)" : "Keep awake off"; onTriggered: shell.keepAwake = !shell.keepAwake }
                     Action { icon: "󰸉"; tip: "Random wallpaper"; cmd: ["ghost-wallpaper","random"] }
                     Action { icon: "󰒓"; tip: "Quick settings"; cmd: ["ghost-control"] }
-                    Action { icon: "󰂚"; tip: "Recall notification"; cmd: ["dunstctl","history-pop"] }
+                    Action { icon: "󰂚"; tip: "Notification center"; cmd: ["ghost-command","--notifications"] }
                     Action { icon: "󰍬"; tip: "Toggle microphone mute"; cmd: ["bash",shell.actionsScript,"mic-toggle"] }
                     Action { icon: "󰒃"; tip: "GhostShield security review"; cmd: ["ghost-shield"] }
                 }
