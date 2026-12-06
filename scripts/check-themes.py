@@ -89,6 +89,8 @@ with tempfile.TemporaryDirectory() as temp:
         assert appearance["label"]==profile["label"]
         if name in profiles:
             assert b["position"]=="top"
+            assert b["modules-left"]==["group/presence","custom/wordmark","hyprland/workspaces"]
+            assert "clock" in b["modules-center"]
             assert all(x not in b["modules-left"]+b["modules-center"] for x in ("custom/terminal","custom/files","custom/browser"))
         assert (config/"waybar/identities"/((name if name in profiles else "haunt")+".png")).is_file()
         assert "Full desktop profile:" in css.read_text()

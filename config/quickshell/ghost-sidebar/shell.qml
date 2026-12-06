@@ -86,9 +86,16 @@ ShellRoot {
                 anchors.fill: parent
                 color: root.revealed ? Qt.rgba(0.035,0.025,0.05,0.94) : "transparent"
                 border.color: root.profile.accent
-                border.width: root.revealed ? 1 : 0
+                border.width: root.revealed && !root.profile.referenceArt ? 1 : 0
                 radius: root.profile.radius
                 Rectangle { width: 3; height: root.revealed ? parent.height * 0.52 : 64; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; color: root.profile.accent; opacity: root.revealed ? 0.8 : 0.46 }
+            }
+            Image {
+                anchors.fill: parent
+                visible: root.revealed && !!root.profile.referenceArt
+                source: visible ? Quickshell.shellDir+"/../../waybar/reference-art/"+root.profile.key+"-sidebar.png" : ""
+                fillMode: Image.Stretch
+                smooth: true
             }
             Column {
                 anchors.centerIn: parent
@@ -137,9 +144,16 @@ ShellRoot {
             id: card
             anchors.fill: parent
             color: root.profile.layout === "minimal" ? "transparent" : Qt.rgba(0.025,0.018,0.035,0.84)
-            border.width: root.profile.layout === "minimal" ? 0 : 1
+            border.width: root.profile.layout === "minimal" || root.profile.referenceArt ? 0 : 1
             border.color: root.profile.accent
             radius: root.profile.radius
+            Image {
+                anchors.fill: parent
+                visible: !!root.profile.referenceArt && root.profile.layout !== "minimal"
+                source: visible ? Quickshell.shellDir+"/../../waybar/reference-art/"+root.profile.key+"-widget.png" : ""
+                fillMode: Image.Stretch
+                smooth: true
+            }
             Column {
                 anchors.fill: parent
                 anchors.margins: 13

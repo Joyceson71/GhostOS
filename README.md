@@ -384,10 +384,10 @@ Explicit theme selection restores that theme's wallpaper; wallpaper rotation rem
 The design uses one Waybar process, static ornament assets, and one Quickshell instance for the hover sidebar and theme-specific desktop cards.
 Hover at the middle of the left screen edge to reveal the application dock. The dashboard stays behind ordinary windows. The recovery shortcut disables the extra desktop surfaces; run `ghost-sidebar on` to restore them.
 
-For the six concept-board wallpaper crops, save `ghostos-concept-wallpapers.zip` in Downloads and run:
+For the six concept-board wallpaper crops, save `ghostos-reference-pack.zip` in Downloads and run:
 
 ```sh
 ghost-wallpaper import-concepts
 ```
 
-The import validates all six 1920×1080 PNGs and installs them in the user's data directory without deleting the original Apparitions wallpaper collection. Each full profile automatically selects its imported wallpaper. The crops are upscaled visible areas from the composite design board, not independent original full-resolution artwork.
+The import validates all six 1920×1080 PNGs and 24 optional reference-derived UI ornament PNGs and installs them in the user's data directory without deleting the original Apparitions wallpaper collection. Each full profile automatically selects its imported wallpaper. The crops are upscaled visible areas from the composite design board, not independent original full-resolution artwork.

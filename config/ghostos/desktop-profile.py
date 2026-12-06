@@ -73,13 +73,34 @@ if name in profiles:
     base["custom/wordmark"]["format"]="GHOSTOS"
     base["custom/wordmark"]["tooltip-format"]=p["label"]+" · Right click: theme switcher"
     base["image#ghost"]["size"]=max(28,p["size"]-8)
+    # Reference composition: emblem + workspaces left, prominent clock center, controls right.
+    base["modules-left"]=["group/presence","custom/wordmark","hyprland/workspaces"]
+    base["modules-center"]=["clock","clock#date"]
+    base["modules-right"]=[x for x in right if x not in ("group/heartbeat","memory","mpris")]
+    if layout!="minimal":
+        base["modules-right"][0:0]=["group/heartbeat","memory"]
+    else:
+        # CPU and RAM are in the reference's compact right-hand status area.
+        base["modules-right"][0:0]=["cpu","memory"]
+        base["group/presence"]["modules"]=[x for x in base["group/presence"]["modules"] if x not in ("cpu","memory")]
+    if layout in ("gothic","field","ritual"):
+        base["clock"]["format"]="{:%H:%M}\n<span size='small' weight='normal'>{:%a, %d %b}</span>"
+        base["modules-center"]=["clock"]
+    base["custom/wordmark"]["format"]="GHOSTOS"
+    base["pulseaudio"]["format"]="{icon}"
+    base["custom/wordmark"]["on-click-right"]="ghost-theme menu"
+    ref=c/"waybar/reference-art"
+    has_art=(ref/(key+".png")).is_file() and (ref/(key+"-clock.png")).is_file()
+    if has_art:
+        base["image#ghost"]["exec"]=base["image#ghost"]["exec"].replace("/waybar/identities/","/waybar/reference-art/")
+
 # Install changes atomically so a running bar cannot see a partial JSON write.
 def put(path,data):
  fd,tmp=tempfile.mkstemp(dir=path.parent,prefix=".theme-")
  with os.fdopen(fd,"w") as f:f.write(data)
  os.replace(tmp,path)
 put(target,json.dumps(base,ensure_ascii=False,indent=4)+"\n")
-put(d/"active-appearance.json",json.dumps({"key":key,"label":p["label"],"layout":layout,"accent":accent,"foreground":fg,"background":bg,"surface":surface,"radius":p["rounding"],"font":p["font"]},ensure_ascii=False)+"\n")
+put(d/"active-appearance.json",json.dumps({"key":key,"label":p["label"],"layout":layout,"accent":accent,"foreground":fg,"background":bg,"surface":surface,"radius":p["rounding"],"font":p["font"],"referenceArt":bool(name in profiles and has_art)},ensure_ascii=False)+"\n")
 # Generate toolkit colors while preserving unrelated application preferences.
 for version in ("gtk-3.0","gtk-4.0"):
     gtk=c/version
@@ -146,4 +167,27 @@ elif layout=="field":css+="#cpu, #memory { border-top: 1px solid "+accent+"; bor
 elif layout=="ritual":css+="#workspaces button { border-top: 1px solid "+accent+"; }\n"
 elif layout=="instrument":css+="#cpu, #memory { border: 1px solid "+accent+"; border-radius: 8px; margin: 11px 2px; }\n"
 elif layout=="astral":css+="#workspaces button { border: 1px solid "+accent+"; }\n"
+if name in profiles:
+    # Edge ornamentation belongs to the theme, not the wallpaper. Keep the actual bar transparent.
+    ornament="reference-art" if has_art else "identities"
+    radius={"gothic":2,"instrument":10,"ritual":1,"minimal":12,"field":0,"astral":17}[layout]
+    css+=f"""
+/* Reference composition */
+window#waybar {{ background: transparent; }}
+#custom-wordmark {{ font-size: 14px; letter-spacing: 2px; border-right: none; margin: 0 8px; }}
+#clock:not(.date) {{ background-image: url("{ornament}/{key}-clock.png"); background-size: 100% 100%; background-repeat: no-repeat; background-position: center; padding: 0 38px; font-size: {clock}px; }}
+#clock.date {{ padding: 0 4px; }}
+#workspaces {{ margin-left: 4px; }}
+#workspaces button {{ border-radius: {radius}px; margin: 13px 1px; padding: 0 7px; }}
+#custom-theme, #custom-sleep, #custom-seal, #custom-power {{ border-radius: {radius}px; border: none; padding: 0 6px; margin: 12px 0; }}
+#custom-theme:hover, #custom-sleep:hover, #custom-seal:hover, #custom-power:hover {{ border-bottom: 1px solid {accent}; }}
+"""
+    if layout=="minimal":
+        css+="#clock:not(.date) { background-image: none; padding: 0 8px; }\n#workspaces button { border: none; padding: 0 4px; margin: 5px 1px; }\n"
+    elif layout=="astral":
+        css+=f".modules-left, .modules-right {{ border-top: 1px solid {accent}; border-bottom: 1px solid {accent}; border-radius: 16px; }}\n"
+    elif layout=="gothic":
+        css+=f"#workspaces button.active {{ border: 1px solid {accent}; border-radius: 6px; }}\n"
+    elif layout=="field":
+        css+=f"#workspaces button {{ border: 1px solid {accent}; border-radius: 0; }}\n"
 with (c/"waybar/ghost-theme.css").open("a") as f:f.write(css)

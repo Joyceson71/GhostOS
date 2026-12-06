@@ -87,7 +87,7 @@ select_wall() {
 case "${1:-menu}" in
     import-concepts)
         [[ $# -le 2 ]] || exit 2
-        python "${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/import-concept-wallpapers.py" "${2:-$HOME/Downloads/ghostos-concept-wallpapers.zip}"
+        python "${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/import-concept-wallpapers.py" "${2:-$HOME/Downloads/ghostos-reference-pack.zip}"
         if [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
             "$helper/ghost-theme" "$(cat "$config/active-theme" 2>/dev/null || echo haunt)"
         fi ;;
