@@ -78,7 +78,7 @@ local function bindcmd(key, command)
     hl.bind(key, hl.dsp.exec_cmd(command))
 end
 
-bindcmd("SUPER + RETURN", "kitty --single-instance --instance-group ghostos")
+bindcmd("SUPER + RETURN", "kitty --single-instance --instance-group ghostos-console")
 bindcmd("SUPER + D", "ghost-command --overview")
 bindcmd("SUPER + CTRL + D", "rofi -show drun")
 bindcmd("SUPER + SHIFT + D", "ghost-command")
@@ -181,7 +181,7 @@ hl.bind("SUPER + ALT + T",
 -- BEGIN GHOSTOS RECOVERY
 
 hl.bind("SUPER + SHIFT + T",
-    hl.dsp.exec_cmd("kitty --single-instance --instance-group ghostos"))
+    hl.dsp.exec_cmd("kitty --single-instance --instance-group ghostos-console"))
 
 hl.bind("SUPER + SHIFT + R",
     hl.dsp.exec_cmd("hyprctl reload"))
@@ -222,7 +222,7 @@ hl.on("hyprland.start", function()
 end)
 
 hl.bind("CTRL + ALT + T",
-    hl.dsp.exec_cmd("kitty --single-instance --instance-group ghostos"))
+    hl.dsp.exec_cmd("kitty --single-instance --instance-group ghostos-console"))
 
 hl.bind("CTRL + ALT + A",
     hl.dsp.exec_cmd("rofi -show drun"))
