@@ -27,6 +27,7 @@ ghostos/desktop-profile.py
 ghostos/waybar-base.json
 ghostos/hyprlock-base.conf
 ghostos/sidebar.py
+ghostos/sidebar-disabled
 ghostos/desktop-actions.sh
 ghostos/motion.json
 ghostos/phantom-motion

@@ -46,7 +46,7 @@ assert "ghost-control" in hypr
 subprocess.run(["bash","-n",str(root/"tools/ghost-control")],check=True)
 launcher=configparser.ConfigParser(interpolation=None)
 launcher.read(a/"usr/share/applications/ghostos-control.desktop")
-assert launcher["Desktop Entry"]["Exec"] == "/usr/local/bin/ghost-control"
+assert launcher["Desktop Entry"]["Exec"] == "ghost-command --center"
 migration=(root/"scripts/migrate-installed-obsidian.sh").read_text()
 assert migration.index("install -d -m 0755 /var/backups") < migration.index("mktemp -d /var/backups/")
 assert "ghostos-control.desktop" in migration

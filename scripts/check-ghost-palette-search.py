@@ -240,3 +240,29 @@ for name,arg in (("notifications","--notifications"),("network","--network"),("b
     assert desktop["Desktop Entry"]["Exec"]=="ghost-command "+arg
     assert desktop["Desktop Entry"]["Terminal"]=="false"
     assert path.read_bytes()==(root/"iso/ghostos/airootfs/usr/share/applications"/path.name).read_bytes()
+
+# Verify that the battery controls are wired to actual methods on Center.
+import ast
+tree=ast.parse((root/"tools/ghost-command").read_text())
+center=next(n for n in ast.walk(tree) if isinstance(n,ast.ClassDef) and n.name=="Center")
+picker=next(n for n in ast.walk(tree) if isinstance(n,ast.ClassDef) and n.name=="Picker")
+methods=lambda cls:{n.name for n in cls.body if isinstance(n,ast.FunctionDef)}
+assert {"change_saver","saver_done","after_apply"} <= methods(center)
+assert "change_saver" not in methods(picker)
+assert m["center_command"]("transition","off")==["ghost-wallpaper","transition","off"]
+assert m["center_command"]("sidebar","off")==["ghost-sidebar","off"]
+for key,value in (("transition","bad"),("sidebar","start")):
+    try:m["center_command"](key,value)
+    except ValueError:pass
+    else:raise AssertionError("Invalid preference accepted")
+with tempfile.TemporaryDirectory() as tmp,patch("shutil.which",return_value="/usr/bin/fixture"):
+    config=Path(tmp)
+    assert m["desktop_preferences"](config)=={"transition":"spectral","sidebar":"on"}
+    (config/"wallpaper-transition").write_text("off")
+    (config/"sidebar-disabled").touch()
+    assert m["desktop_preferences"](config)=={"transition":"off","sidebar":"off"}
+    (config/"wallpaper-transition").write_text("invalid")
+    assert "transition" not in m["desktop_preferences"](config)
+with patch("shutil.which",return_value=None):
+    assert m["desktop_preferences"]()=={}
+print("Central settings preferences and battery handler wiring passed.")

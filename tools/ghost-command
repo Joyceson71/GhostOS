@@ -276,35 +276,6 @@ def theme_picker(Gtk,Gdk,GdkPixbuf):
                 i=available.index(focus);delta={Gdk.KEY_Up:-3,Gdk.KEY_Down:3,Gdk.KEY_Left:-1,Gdk.KEY_Right:1}[event.keyval]
                 available[(i+delta)%len(available)].grab_focus();return True
             return False
-        def change_saver(self,restore):
-            if self.busy:return
-            try:plan=self.saver_plan[:] if restore else battery_saver_plan(self.state)
-            except ValueError as exc:self.status.set_text(str(exc));return
-            if not plan:return
-            dialog=Gtk.MessageDialog(transient_for=self.win,modal=True,message_type=Gtk.MessageType.QUESTION,
-                buttons=Gtk.ButtonsType.OK_CANCEL,text="Undo battery saver?" if restore else "Apply battery saver?")
-            dialog.format_secondary_text("\n".join(f"{key}: {new if restore else old} → {old if restore else new}" for key,old,new in plan))
-            accepted=dialog.run()==Gtk.ResponseType.OK;dialog.destroy()
-            if not accepted:return
-            self.busy=True;self.refresh_button.set_sensitive(False)
-            self.saver_apply.set_sensitive(False);self.saver_restore.set_sensitive(False)
-            for b in self.apply_buttons.values():b.set_sensitive(False)
-            self.status.set_text("Applying battery settings…")
-            def worker():
-                try:
-                    def write(key,value):
-                        subprocess.run(center_command(key,value),check=True,capture_output=True,text=True,timeout=10)
-                    battery_saver_transaction(plan,center_read,write,restore)
-                    saved=[] if restore else plan
-                    message="Previous settings restored." if restore else "Battery saver applied. Keep this window open for Undo."
-                except (OSError,ValueError,subprocess.SubprocessError) as exc:
-                    saved=self.saver_plan
-                    message=str(exc)
-                GLib.idle_add(self.saver_done,saved,message)
-            threading.Thread(target=worker,daemon=True).start()
-        def saver_done(self,saved,message):
-            self.saver_plan=saved
-            return self.after_apply(message)
         def apply(self,key):
             if key not in profiles:return
             subprocess.Popen(["ghost-theme",key],start_new_session=True)
@@ -498,6 +469,37 @@ def network_panel(Gtk,Gdk,GLib):
     return Network().run([])
 
 
+DESKTOP_PREFERENCES={
+    "transition":("Wallpaper transition",("spectral","dissolve","mist","portal","shadow","off"),"wallpaper-transition"),
+    "sidebar":("Hover sidebar",("on","off"),"sidebar-disabled"),
+}
+
+def desktop_preferences(config=None):
+    config=Path(config) if config is not None else Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos"
+    result={}
+    try:
+        transition=(config/"wallpaper-transition").read_text().strip()
+    except FileNotFoundError:transition="spectral"
+    except OSError:transition=None
+    if transition in DESKTOP_PREFERENCES["transition"][1] and shutil.which("ghost-wallpaper"):
+        result["transition"]=transition
+    if shutil.which("ghost-sidebar"):
+        result["sidebar"]="off" if (config/"sidebar-disabled").exists() else "on"
+    return result
+
+def system_identity():
+    values={}
+    try:
+        for line in Path("/etc/os-release").read_text().splitlines():
+            key,sep,value=line.partition("=")
+            if sep and key in ("PRETTY_NAME","VERSION_ID","ID_LIKE"):
+                values[key]=value.strip('"')[:160]
+    except OSError:pass
+    info=os.uname()
+    return {"os":values.get("PRETTY_NAME","Unavailable"),"base":values.get("ID_LIKE","Unavailable"),
+            "kernel":info.release,"architecture":info.machine,
+            "session":os.environ.get("XDG_SESSION_TYPE","Unknown"),"theme":appearance()["label"]}
+
 def center_command(kind,value):
     """Return only fixed, validated settings actions."""
     if kind in ("volume","brightness"):
@@ -505,6 +507,10 @@ def center_command(kind,value):
             raise ValueError("Percentage out of range")
         if kind=="volume":return ["wpctl","set-volume","@DEFAULT_AUDIO_SINK@",str(value)+"%"]
         return ["brightnessctl","-c","backlight","set",str(value)+"%"]
+    if kind in DESKTOP_PREFERENCES:
+        if value not in DESKTOP_PREFERENCES[kind][1]:raise ValueError("Invalid desktop preference")
+        if kind=="transition":return ["ghost-wallpaper","transition",value]
+        return ["ghost-sidebar",value]
     choices={"power":("power-saver","balanced","performance"),
              "performance":("auto","balanced","lightweight"),"motion":("auto","on","off")}
     if kind not in choices or value not in choices[kind]:raise ValueError("Invalid setting")
@@ -561,6 +567,8 @@ def center_read():
     result["motion"]=read("ghost-control","motion")
     result["network"]=read("nmcli","-t","-f","STATE","general")
     result["battery"]=battery_state()
+    result.update(desktop_preferences())
+    result["identity"]=system_identity()
     return result
 
 def battery_saver_plan(state):
@@ -646,10 +654,10 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             self.win.connect("key-press-event",lambda w,e:(w.destroy() or True) if e.keyval==Gdk.KEY_Escape else False)
             root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);root.set_border_width(18);self.win.add(root)
             header=Gtk.Box(spacing=10)
-            title=Gtk.Label(label="GHOSTOS / CONTROL CENTER",xalign=0);title.get_style_context().add_class("title")
+            title=Gtk.Label(label="System Settings",xalign=0);title.get_style_context().add_class("title")
             tag=Gtk.Label(label=theme["label"].upper(),xalign=1);tag.get_style_context().add_class("section")
             header.pack_start(title,True,True,0);header.pack_end(tag,False,False,0);root.pack_start(header,False,False,0)
-            sub=Gtk.Label(label="System controls, appearance and maintenance in one place.",xalign=0)
+            sub=Gtk.Label(label="Manage this device · Changes are applied explicitly",xalign=0)
             sub.get_style_context().add_class("hint");root.pack_start(sub,False,False,0)
             body=Gtk.Box(spacing=14);root.pack_start(body,True,True,0)
             self.stack=Gtk.Stack();self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
@@ -692,7 +700,10 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             looks=self.page("appearance","Appearance")
             a=self.card(looks,"Six GhostOS identities","Wallpaper, Waybar, sidebar and application colours switch together.")
             self.links(a,[("Choose theme",["ghost-theme","menu"]),("Desktop mode",["ghost-shell","menu"])])
-            self.links(a,[("Show sidebar",["ghost-sidebar","preview"]),("Hide sidebar",["ghost-sidebar","hide"])])
+            desktop=self.card(looks,"Desktop preferences","Persistent preferences; the same controls are used by the command line and desktop session.")
+            self.combo(desktop,"sidebar","Hover sidebar",[("on","Enabled"),("off","Disabled")])
+            self.combo(desktop,"transition","Wallpaper effect",[(key,key.title() if key!="off" else "None") for key in DESKTOP_PREFERENCES["transition"][1]])
+            self.links(desktop,[("Preview sidebar",["ghost-sidebar","preview"]),("Hide temporarily",["ghost-sidebar","hide"])])
             maintain=self.page("maintenance","Maintenance")
             m=self.card(maintain,"Diagnostics and updates","These buttons open existing tools. Checking updates does not install them.")
             self.links(m,[("System health",["kitty","--hold","ghost-health"]),("Update center",["ghost-command","--updates"])])
@@ -701,6 +712,12 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             recovery=self.card(maintain,"Backups and recovery","Use the existing recovery tools; destructive actions are not automated here.")
             self.links(recovery,[("Create backup",["kitty","--hold","ghost-backup","create"]),("List backups",["kitty","--hold","ghost-backup","list"])])
             self.links(recovery,[("Restore center",["ghost-restore"]),("Legacy settings",["ghost-control","legacy-menu"])])
+            about=self.page("about","About this device")
+            device=self.card(about,"System information","Read-only system identity and current desktop configuration.")
+            self.identity_label=Gtk.Label(label="Reading device information…",xalign=0)
+            self.identity_label.set_line_wrap(True);self.identity_label.set_selectable(True);device.pack_start(self.identity_label,False,False,0)
+            self.links(device,[("Hardware details",["kitty","--hold","ghost-hardware"]),("Performance report",["kitty","--hold","ghost-performance"])])
+            self.links(device,[("Boot readiness",["kitty","--hold","ghost-boot"]),("Configuration audit",["kitty","--hold","ghost-desktop-status"])])
             footer=Gtk.Box(spacing=8)
             self.status=Gtk.Label(label="Reading system state…",xalign=0);self.status.set_line_wrap(True);self.status.get_style_context().add_class("hint")
             self.refresh_button=Gtk.Button(label="Refresh");self.refresh_button.connect("clicked",lambda *_:self.refresh())
@@ -778,6 +795,9 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             ac=battery.get("ac")
             self.battery_hint.set_text("On external power." if ac is True else "On battery: select Power saver and Lightweight below to reduce consumption." if ac is False and cells else "External power state unavailable.")
 
+            identity=data.get("identity",{})
+            self.identity_label.set_text("\n".join(label+": "+identity.get(key,"Unavailable") for key,label in (
+                ("os","Operating system"),("base","Distribution base"),("kernel","Kernel"),("architecture","Architecture"),("session","Session"),("theme","Appearance"))))
             self.state=data
             try:can_apply=bool(battery_saver_plan(data))
             except ValueError:can_apply=False
@@ -785,6 +805,35 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             self.saver_restore.set_sensitive(bool(self.saver_plan))
             self.status.set_text(message or ("Settings loaded. Changes require Apply." if data else "System state unavailable."))
             return False
+        def change_saver(self,restore):
+            if self.busy:return
+            try:plan=self.saver_plan[:] if restore else battery_saver_plan(self.state)
+            except ValueError as exc:self.status.set_text(str(exc));return
+            if not plan:return
+            dialog=Gtk.MessageDialog(transient_for=self.win,modal=True,message_type=Gtk.MessageType.QUESTION,
+                buttons=Gtk.ButtonsType.OK_CANCEL,text="Undo battery saver?" if restore else "Apply battery saver?")
+            dialog.format_secondary_text("\n".join(f"{key}: {new if restore else old} → {old if restore else new}" for key,old,new in plan))
+            accepted=dialog.run()==Gtk.ResponseType.OK;dialog.destroy()
+            if not accepted:return
+            self.busy=True;self.refresh_button.set_sensitive(False)
+            self.saver_apply.set_sensitive(False);self.saver_restore.set_sensitive(False)
+            for b in self.apply_buttons.values():b.set_sensitive(False)
+            self.status.set_text("Applying battery settings…")
+            def worker():
+                try:
+                    def write(key,value):
+                        subprocess.run(center_command(key,value),check=True,capture_output=True,text=True,timeout=10)
+                    battery_saver_transaction(plan,center_read,write,restore)
+                    saved=[] if restore else plan
+                    message="Previous settings restored." if restore else "Battery saver applied. Keep this window open for Undo."
+                except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                    saved=self.saver_plan
+                    message=str(exc)
+                GLib.idle_add(self.saver_done,saved,message)
+            threading.Thread(target=worker,daemon=True).start()
+        def saver_done(self,saved,message):
+            self.saver_plan=saved
+            return self.after_apply(message)
         def apply(self,key):
             if self.busy:return
             widget=self.controls[key]
@@ -798,8 +847,10 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             def worker():
                 try:
                     subprocess.run(argv,check=True,capture_output=True,text=True,timeout=15)
+                    if key in DESKTOP_PREFERENCES and desktop_preferences().get(key)!=value:
+                        raise ValueError("Preference not confirmed")
                     message="Setting applied."
-                except (OSError,subprocess.SubprocessError):message="Setting could not be applied. Current values refreshed."
+                except (OSError,ValueError,subprocess.SubprocessError):message="Setting could not be confirmed. Current values refreshed."
                 GLib.idle_add(self.after_apply,message)
             threading.Thread(target=worker,daemon=True).start()
         def after_apply(self,message):
@@ -1334,6 +1385,7 @@ def main():
     parser.add_argument("--updates",action="store_true",help="Open GhostUpdate")
     parser.add_argument("--battery",action="store_true",help="Open GhostBattery power settings")
     parser.add_argument("--center",action="store_true",help="Open GhostCenter system settings")
+    parser.add_argument("--settings-page",choices=("controls","power","appearance","maintenance","about"),help="Open a specific System Settings page")
     parser.add_argument("--network",action="store_true",help="Open theme-aware NetworkManager panel")
     parser.add_argument("--themes",action="store_true",help="Open the six-theme appearance picker")
     parser.add_argument("--check",action="store_true",help="Check available providers without listing personal results")
@@ -1347,6 +1399,7 @@ def main():
     if args.luna:return luna_panel(Gtk,Gdk,GLib)
     if args.updates:return update_panel(Gtk,Gdk,GLib)
     if args.battery:return control_center(Gtk,Gdk,GLib,"power")
+    if args.settings_page:return control_center(Gtk,Gdk,GLib,args.settings_page)
     if args.center:return control_center(Gtk,Gdk,GLib)
     if args.network:return network_panel(Gtk,Gdk,GLib)
     if args.themes:return theme_picker(Gtk,Gdk,GdkPixbuf)

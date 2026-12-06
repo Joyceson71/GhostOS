@@ -430,3 +430,14 @@ Right-click retains the existing DND shortcut. The center reads on open
 and refresh, stores no extra history, and starts no notification daemon.
 Core applications have standard desktop menu entries with descriptive
 names, independent of the selected visual theme.
+
+### System Settings
+
+Open System Settings using the application menu or `ghost-control`.
+The existing GhostCenter now exposes persistent sidebar and wallpaper
+transition preferences, with the original command-line providers as the
+source of truth. About this device displays the actual OS identity,
+distribution base, running kernel, architecture and active appearance.
+The sidebar disable marker is included in future configuration snapshots.
+Restoring a snapshot restores files; restart or reload the appropriate
+desktop component to apply recovered state.

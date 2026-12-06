@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=GhostControl
-Comment=GhostOS desktop and system settings
-Exec=/usr/local/bin/ghost-control
+Name=System Settings
+Comment=Manage this device, desktop preferences and recovery
+Exec=ghost-command --center
 Icon=preferences-system
 Terminal=false
 Categories=Settings;
