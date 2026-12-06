@@ -1,23 +1,29 @@
 {
     "layer": "top",
     "position": "top",
-    "height": 40,
+    "height": 48,
     "spacing": 0,
-    "margin-top": 7,
-    "margin-left": 18,
-    "margin-right": 18,
+    "margin-top": 6,
+    "margin-left": 12,
+    "margin-right": 12,
     "modules-left": [
         "group/presence",
+        "custom/wordmark",
         "hyprland/workspaces",
+        "custom/terminal",
+        "custom/files",
+        "custom/browser",
         "mpris"
     ],
     "modules-center": [
+        "clock#date",
         "clock"
     ],
     "modules-right": [
         "privacy",
         "tray",
         "group/heartbeat",
+        "memory",
         "network",
         "bluetooth",
         "backlight",
@@ -29,7 +35,7 @@
         "custom/seal"
     ],
     "clock": {
-        "format": "{:%H:%M  ·  %a %d}",
+        "format": "{:%H:%M}",
         "tooltip-format": "<big>{:%A, %d %B %Y}</big>\n<tt>{calendar}</tt>",
         "calendar": {
             "mode": "month",
@@ -46,14 +52,14 @@
         }
     },
     "cpu": {
-        "format": "󰍛",
+        "format": "󰍛 {usage:02}%",
         "interval": 10,
         "tooltip": true,
         "on-click": "kitty btop",
         "tooltip-format": "CPU: {usage}% · Hover to reveal system controls · Click: Btop"
     },
     "memory": {
-        "format": "󰘚",
+        "format": "󰘚 {percentage:02}%",
         "interval": 20,
         "tooltip-format": "RAM: {percentage}% · {used:0.1f} GiB used",
         "on-click": "kitty btop"
@@ -71,7 +77,7 @@
         "on-click-middle": "ghost-eye"
     },
     "pulseaudio": {
-        "format": "{icon}",
+        "format": "{icon} {volume}%",
         "on-click": "pavucontrol",
         "format-muted": "",
         "format-icons": {
@@ -87,9 +93,9 @@
         "tooltip-format": "Volume: {volume}% · Scroll to adjust | Right: mute"
     },
     "battery": {
-        "format": "{icon}",
-        "format-charging": "",
-        "format-plugged": "",
+        "format": "{icon} {capacity}%",
+        "format-charging": " {capacity}%",
+        "format-plugged": " {capacity}%",
         "format-icons": [
             "",
             "",
@@ -106,7 +112,7 @@
     },
     "tray": {
         "icon-size": 16,
-        "spacing": 8
+        "spacing": 5
     },
     "bluetooth": {
         "format": "",
@@ -119,7 +125,7 @@
         "on-click": "blueman-manager"
     },
     "hyprland/workspaces": {
-        "format": "{icon}",
+        "format": "{name}",
         "format-icons": {
             "active": "◈",
             "urgent": "◆",
@@ -142,7 +148,7 @@
     },
     "image#ghost": {
         "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/ghost-logo.png\" 'Hover: quick actions · Left: search · Right: settings'",
-        "size": 30,
+        "size": 39,
         "interval": 0,
         "on-click": "ghost-command",
         "on-click-right": "ghost-control",
@@ -260,9 +266,6 @@
         },
         "modules": [
             "image#ghost",
-            "custom/terminal",
-            "custom/files",
-            "custom/browser",
             "custom/windows",
             "custom/wallpaper",
             "custom/clipboard",
@@ -282,7 +285,6 @@
         },
         "modules": [
             "cpu",
-            "memory",
             "disk",
             "power-profiles-daemon",
             "idle_inhibitor"
@@ -328,9 +330,20 @@
         "on-click": "ghost-shield"
     },
     "custom/sleep": {
-        "format": "󰒲",
+        "format": "󰤄",
         "tooltip": true,
         "tooltip-format": "Sleep · Suspend laptop",
         "on-click": "systemctl suspend"
+    },
+    "custom/wordmark": {
+        "format": "G H O S T",
+        "tooltip": true,
+        "tooltip-format": "GhostOS / spectral interface · Click: control center",
+        "on-click": "ghost-control"
+    },
+    "clock#date": {
+        "format": "{:%a %d %b}",
+        "tooltip-format": "{:%A, %d %B %Y}",
+        "interval": 60
     }
 }

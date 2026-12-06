@@ -10,11 +10,11 @@ root=Path(__file__).resolve().parents[1]
 themes=json.loads((root/"config/ghostos/themes.json").read_text())
 assert len(themes)==16 and "obsidian" in themes
 bar=json.loads((root/"config/waybar/config.jsonc").read_text())
-assert bar["height"]==40
+assert bar["height"]==48
 assert "group/presence" in bar["modules-left"] and "custom/ghost" not in bar
 assert bar["image#ghost"]["interval"]==0
-assert bar["group/presence"]["modules"]==["image#ghost","custom/terminal","custom/files","custom/browser","custom/windows","custom/wallpaper","custom/clipboard","custom/capture","custom/shield"]
-assert bar["group/heartbeat"]["modules"]==["cpu","memory","disk","power-profiles-daemon","idle_inhibitor"]
+assert bar["group/presence"]["modules"]==["image#ghost","custom/windows","custom/wallpaper","custom/clipboard","custom/capture","custom/shield"]
+assert bar["group/heartbeat"]["modules"]==["cpu","disk","power-profiles-daemon","idle_inhibitor"]
 for group in ("group/presence","group/heartbeat"):
     drawer=bar[group]["drawer"]
     assert drawer["click-to-reveal"] is False and drawer["start-expanded"] is False
@@ -34,9 +34,13 @@ assert bar["custom/notifications"]["interval"]>=30
 assert bar["custom/notifications"]["on-click-right"]=="dunstctl set-paused toggle"
 
 assert (root/"config/waybar/ghost-logo.png").read_bytes()==(root/"config/quickshell/ghostos/ghost-logo.png").read_bytes()
-assert bar["hyprland/workspaces"]["format"]=="{icon}"
+assert bar["hyprland/workspaces"]["format"]=="{name}"
 assert bar["hyprland/workspaces"]["format-icons"]["active"]=="◈"
 assert "custom/sleep" in bar["modules-right"]
+assert "memory" in bar["modules-right"] and "{usage:02}%" in bar["cpu"]["format"]
+assert "custom/wordmark" in bar["modules-left"]
+assert all(x in bar["modules-left"] for x in ("custom/terminal","custom/files","custom/browser"))
+assert bar["modules-center"]==["clock#date","clock"]
 assert bar["custom/sleep"]["on-click"]=="systemctl suspend"
 assert bar["custom/seal"]["on-click"]=="hyprlock"
 assert bar["custom/seal"]["on-click-right"]=="ghost-power"
