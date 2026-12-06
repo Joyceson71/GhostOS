@@ -96,3 +96,17 @@ print("GhostCenter read-only state and unavailable-provider fixtures passed.")
 
 assert ("ghost-command","--updates") in {row[3] for row in m["ACTIONS"]}
 assert "GhostUpdate" in (root/"config/hypr/hyprland.lua").read_text()
+
+with tempfile.TemporaryDirectory() as t:
+    root_supply=Path(t);bat=root_supply/"BAT0";bat.mkdir()
+    ac=root_supply/"AC";ac.mkdir()
+    for key,value in {"type":"Battery","present":"1","capacity":"60","status":"Discharging","energy_full":"40000000","energy_full_design":"50000000","cycle_count":"120","power_now":"5000000"}.items():
+        (bat/key).write_text(value)
+    (ac/"type").write_text("Mains");(ac/"online").write_text("0")
+    data=m["battery_state"](root_supply)
+    assert data=={"batteries":[{"charge":60,"status":"Discharging","health":80.0,"cycles":120,"watts":5.0}],"ac":False}
+    (bat/"energy_full_design").write_text("0")
+    assert m["battery_state"](root_supply)["batteries"][0]["health"] is None
+    (bat/"present").write_text("0")
+    assert not m["battery_state"](root_supply)["batteries"]
+print("GhostBattery read-only sysfs fixtures passed.")
