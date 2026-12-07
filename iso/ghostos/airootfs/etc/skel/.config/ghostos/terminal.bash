@@ -8,25 +8,62 @@ if command -v ghost-fetch >/dev/null 2>&1; then
     fastfetch() { ghost-fetch "$@"; }
 fi
 
-# Only fixed ANSI sequences are interpreted; branch text remains data.
-# Bounded Git queries avoid scanning untracked files or holding up a prompt.
+# HyDE-inspired, compact Bash prompt. Dynamic values are expanded as data,
+# never inserted into the PS1 source. All Git queries are time-bounded.
 __ghost_prompt() {
-    local code=$? branch='' changes=''
+    local code=$? branch='' status='' header='' line='' changes=0 sync='' venv=''
     __ghost_git=''
     __ghost_exit=''
+    __ghost_env=''
     if command -v git >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
-        if branch=$(timeout .15s git --no-optional-locks symbolic-ref --quiet --short HEAD 2>/dev/null) ||
-           branch=$(timeout .15s git --no-optional-locks rev-parse --short HEAD 2>/dev/null); then
+        if status=$(LC_ALL=C timeout .15s git --no-optional-locks status --porcelain=v1 --branch -uno 2>/dev/null); then
+            header=${status%%$'\n'*}
+            branch=${header#\#\# }
+            case "$branch" in
+                'No commits yet on '*) branch=${branch#No commits yet on };;
+                'Initial commit on '*) branch=${branch#Initial commit on };;
+                'HEAD (no branch)') branch=$(timeout .15s git --no-optional-locks rev-parse --short HEAD 2>/dev/null) || branch=detached;;
+            esac
+            if [[ $branch =~ ahead\ ([0-9]+) ]]; then sync=" ↑${BASH_REMATCH[1]}"; fi
+            if [[ $branch =~ behind\ ([0-9]+) ]]; then sync+=" ↓${BASH_REMATCH[1]}"; fi
+            branch=${branch%%...*}
             branch=${branch//[[:cntrl:]]/?}
-            branch=${branch:0:72}
-            if changes=$(timeout .15s git --no-optional-locks status --porcelain -uno 2>/dev/null); then
-                if [[ -n $changes ]]; then __ghost_git="  git:$branch *"; else __ghost_git="  git:$branch"; fi
-            else
-                __ghost_git="  git:$branch"
+            branch=${branch:0:48}
+            if [[ $status == *$'\n'* ]]; then
+                while IFS= read -r line; do
+                    if [[ -n $line ]]; then ((changes+=1)); fi
+                done <<< "${status#*$'\n'}"
+            fi
+            if [[ -n $branch ]]; then
+                __ghost_git="  $branch$sync"
+                if ((changes)); then __ghost_git+=" ~${changes}"; fi
+                __ghost_git+=" "
             fi
         fi
     fi
+    if [[ -n ${VIRTUAL_ENV:-} ]]; then
+        venv=${VIRTUAL_ENV%/}; venv=${venv##*/}
+        venv=${venv//[[:cntrl:]]/?}
+        __ghost_env="  py:${venv:0:24}"
+    elif [[ -f package.json ]]; then __ghost_env="  node"
+    elif [[ -f Cargo.toml ]]; then __ghost_env="  rust"
+    elif [[ -f go.mod ]]; then __ghost_env="  go"
+    elif [[ -f pyproject.toml ]]; then __ghost_env="  python"
+    fi
     if ((code)); then __ghost_exit="  exit:$code"; fi
+    PS1='\[\e[95m\]󰊠 \[\e[0m\]\[\e[1;96m\]\w\[\e[0m\]'
+    if [[ -n $__ghost_git ]]; then
+        PS1+=' \[\e[105;30m\]${__ghost_git}\[\e[0m\]'
+    fi
+    PS1+='\[\e[93m\]${__ghost_env}\[\e[0m\]\[\e[91m\]${__ghost_exit}\[\e[0m\]'
+    if [[ ${COLUMNS:-0} =~ ^[0-9]+$ ]] && (( ${COLUMNS:-0} == 0 || ${COLUMNS:-0} >= 70 )); then
+        PS1+='  \[\e[2;37m\]\A\[\e[0m\]'
+    fi
+    if ((code)); then
+        PS1+=' \[\e[91m\]❯\[\e[0m\] '
+    else
+        PS1+=' \[\e[95m\]❯\[\e[0m\] '
+    fi
     return "$code"
 }
 
@@ -42,7 +79,8 @@ else
         fi
     fi
 fi
-PS1='\[\e[95m\]╭─ 󰊠  GHOST\[\e[0m\] \[\e[2m\]\u@\h\[\e[0m\]  \[\e[1;37m\]\w\[\e[0m\]\[\e[96m\]${__ghost_git}\[\e[0m\]\[\e[91m\]${__ghost_exit}\[\e[0m\]\n\[\e[95m\]╰─❯\[\e[0m\] '
+PS1='\[\e[95m\]󰊠 \[\e[0m\]\w ❯ '
+PS2='\[\e[95m\]› \[\e[0m\]'
 
 # Compact by default. Full themed artwork is available on demand with fastfetch.
 if [[ -n ${KITTY_WINDOW_ID:-} && -t 1 && -z ${GHOST_FETCH_SHOWN:-} ]]; then

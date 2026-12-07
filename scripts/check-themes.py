@@ -128,3 +128,13 @@ with tempfile.TemporaryDirectory() as temp:
     command='PROMPT_COMMAND=(":" ); source "$1"; source "$1"; [[ ${#PROMPT_COMMAND[@]} == 2 && ${PROMPT_COMMAND[0]} == __ghost_prompt ]] || exit 1; false; __ghost_prompt; [[ $__ghost_exit == "  exit:1" ]]'
     subprocess.run(["bash","--noprofile","--norc","-ic",command,"bash",path],env=env,cwd=temp,check=True,capture_output=True)
 print("Terminal prompt hooks and exit-status fixture passed.")
+
+with tempfile.TemporaryDirectory() as temp:
+    env=dict(os.environ,HOME=temp,KITTY_WINDOW_ID="",GHOST_FETCH_SHOWN="1",LC_ALL="C")
+    env.pop("PROMPT_COMMAND",None)
+    subprocess.run(["git","init","-q","-b","fixture",temp],check=True)
+    file=Path(temp)/"package.json";file.write_text("{}")
+    subprocess.run(["git","-C",temp,"add","package.json"],check=True)
+    command='source "$1"; true; __ghost_prompt; [[ $__ghost_git == *"fixture ~1"* && $__ghost_env == "  node" ]] || exit 1; false; __ghost_prompt; [[ $__ghost_exit == "  exit:1" ]]'
+    subprocess.run(["bash","--noprofile","--norc","-ic",command,"bash",str(root/"config/ghostos/terminal.bash")],env=env,cwd=temp,check=True,capture_output=True)
+print("HyDE-style project context and Git status fixture passed.")

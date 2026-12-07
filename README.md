@@ -460,8 +460,8 @@ selection and disabled states while keeping application-specific layouts.
 ### Spectral terminal
 
 Kitty uses JetBrainsMono Nerd Font, theme-aware ANSI colors and tabs,
-and a compact two-line Bash prompt with Git branch, tracked changes, and
-nonzero command exit status. Git lookups are bounded and do not enumerate
+and a compact HyDE-inspired Bash prompt with Git branch, tracked changes,
+ahead/behind counts, project context, clock and nonzero exit status. Git lookups are bounded and do not enumerate
 untracked files. The terminal starts with a small text greeting; run
 `fastfetch` for the matching wallpaper and system information, or set
 `GHOST_TERMINAL_FETCH=1` before starting an interactive shell to restore
