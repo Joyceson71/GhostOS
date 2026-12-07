@@ -16,7 +16,7 @@ sys.path.insert(0,str(root/"lib/ghostos"))
 from luna_core.memory import Memory
 from luna_core.provider import Ollama,Settings,BackendError
 from luna_core.cli import parser
-from luna_core import projects
+from luna_core import projects,actions
 
 class Response(io.BytesIO):
     status=200
@@ -51,7 +51,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(db.sessions()[0]["messages"],2)
             self.assertEqual(path.stat().st_mode&0o777,0o600)
             with db.connect() as conn:
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],2)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],3)
                 self.assertEqual(conn.execute("SELECT outcome FROM audit").fetchone()[0],"completed")
             db.delete(ident);self.assertEqual(db.sessions(),[])
             with db.connect() as conn:self.assertEqual(conn.execute("SELECT count(*) FROM messages").fetchone()[0],0)
@@ -99,6 +99,65 @@ class Tests(unittest.TestCase):
             self.assertFalse(projects.tasks(db,"Fixture",True))
             with self.assertRaises(ValueError):projects.change_task(db,ident,"pending")
             with self.assertRaises(ValueError):projects.register(db,"Other",root/"untracked.txt")
+    def action_fixture(self,tmp):
+        base=Path(tmp);repo=base/"repo";repo.mkdir()
+        (repo/"main.py").write_text("print('original')\n")
+        subprocess.run(["git","-C",str(repo),"init","-b","main"],check=True,capture_output=True)
+        subprocess.run(["git","-C",str(repo),"add","main.py"],check=True)
+        subprocess.run(["git","-C",str(repo),"-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","-m","fixture"],check=True,capture_output=True)
+        db=Memory(base/"private"/"memory.sqlite3")
+        projects.register(db,"Fixture",repo)
+        return db,repo
+    def test_actions_permissions_and_backups(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            old=(repo/"main.py").read_bytes()
+            new=b"print('changed')\n"
+            self.assertEqual(actions.list_files(db,"Fixture"),["main.py"])
+            self.assertEqual(actions.read(db,"Fixture","main.py"),old.decode())
+            self.assertEqual(len(actions.search(db,"Fixture","original")["matches"]),1)
+            self.assertEqual(actions.review(db,"Fixture")["current"]["branch"],"main")
+            self.assertFalse(actions.edit(db,"Fixture","main.py",new)["applied"])
+            self.assertFalse(actions.edit(db,"Fixture","main.py",new,lambda *_:False)["applied"])
+            self.assertEqual((repo/"main.py").read_bytes(),old)
+            result=actions.edit(db,"Fixture","main.py",new,lambda *_:True)
+            self.assertTrue(result["applied"])
+            self.assertEqual((repo/"main.py").read_bytes(),new)
+            self.assertEqual(Path(result["backup"]).read_bytes(),old)
+            self.assertEqual(Path(result["backup"]).stat().st_mode&0o777,0o600)
+            self.assertTrue(actions.edit(db,"Fixture","new.txt",b"new",lambda *_:True)["applied"])
+            for path in ("../outside.txt","/etc/passwd","./main.py",".env","secret.txt"):
+                with self.assertRaises((ValueError,OSError)):actions.read(db,"Fixture",path)
+            outside=Path(tmp)/"outside.txt";outside.write_text("outside")
+            (repo/"linked.txt").symlink_to(outside)
+            with self.assertRaises((ValueError,OSError)):actions.read(db,"Fixture","linked.txt")
+            os.link(outside,repo/"hard.txt")
+            with self.assertRaises(ValueError):actions.read(db,"Fixture","hard.txt")
+            def stale(*_):
+                (repo/"main.py").write_text("concurrent change")
+                return True
+            with self.assertRaises(ValueError):actions.edit(db,"Fixture","main.py",b"overwrite",stale)
+            self.assertEqual((repo/"main.py").read_text(),"concurrent change")
+            self.assertEqual(actions.activity(Memory(db.path),"Fixture")[0]["state"],"failed")
+            self.assertTrue(any(a["state"]=="cancelled" for a in actions.activity(db,"Fixture")))
+    def test_capture(self):
+        out=actions.capture([sys.executable,"-c","import sys; print('out'); print('err',file=sys.stderr); sys.exit(7)"],3)
+        self.assertEqual((out["state"],out["exit_code"]),("failed",7))
+        self.assertEqual(out["stdout"].strip(),"out");self.assertEqual(out["stderr"].strip(),"err")
+        self.assertEqual(actions.capture([sys.executable,"-c","import time; time.sleep(10)"],1)["state"],"timed_out")
+        self.assertEqual(actions.capture([sys.executable,"-c","print('x'*100000)"],3)["state"],"output_limit")
+    def test_test_approval_and_audit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            with patch.object(actions,"sandbox_argv",return_value=["fixture"]),patch.object(actions,"capture",return_value={"state":"completed","exit_code":0,"seconds":.1,"stdout":"passed","stderr":""}) as run:
+                self.assertFalse(actions.test(db,"Fixture","main.py")["executed"])
+                self.assertEqual(actions.test(db,"Fixture","main.py",confirm=lambda *_:False)["state"],"cancelled")
+                run.assert_not_called()
+                result=actions.test(db,"Fixture","main.py",confirm=lambda *_:True,record_output=True)
+                self.assertEqual(result["exit_code"],0)
+                self.assertEqual(actions.activity(db,"Fixture")[0]["result"]["stdout"],"passed")
+                actions.test(db,"Fixture","main.py",confirm=lambda *_:True)
+                self.assertNotIn("stdout",actions.activity(db,"Fixture")[0]["result"])
     def test_v1_migration(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"memory.sqlite3"

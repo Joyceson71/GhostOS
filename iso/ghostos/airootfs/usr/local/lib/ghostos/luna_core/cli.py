@@ -7,7 +7,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError
-from . import projects
+from . import projects,actions
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -30,7 +30,27 @@ def parser():
     task=sub.add_parser("task");task.add_argument("project");task.add_argument("title")
     listing=sub.add_parser("tasks");listing.add_argument("project")
     transition=sub.add_parser("task-state");transition.add_argument("id");transition.add_argument("state",choices=projects.STATES)
+    files=sub.add_parser("files");files.add_argument("project")
+    read=sub.add_parser("read");read.add_argument("project");read.add_argument("path")
+    edit=sub.add_parser("edit");edit.add_argument("project");edit.add_argument("path")
+    edit.add_argument("--apply",action="store_true",help="Preview then require interactive approval; replacement from stdin")
+    test=sub.add_parser("test");test.add_argument("project");test.add_argument("script")
+    test.add_argument("--timeout",type=int,default=30)
+    test.add_argument("--run",action="store_true",help="Preview then require interactive approval")
+    test.add_argument("--record-output",action="store_true",help="Opt in to storing screened stdout and stderr")
+    search=sub.add_parser("search");search.add_argument("project");search.add_argument("query")
+    review=sub.add_parser("review");review.add_argument("project")
+    activity=sub.add_parser("activity");activity.add_argument("project")
     return p
+
+def confirm_action(ident,preview):
+    # A pipe, model response or --apply flag is not approval.
+    try:
+        with open("/dev/tty","w",encoding="utf-8") as tty,open("/dev/tty","r",encoding="utf-8") as reader:
+            tty.write("\n"+preview+"\n\nType APPROVE "+ident+" to execute this exact action: ")
+            tty.flush()
+            return reader.readline().strip()=="APPROVE "+ident
+    except OSError:raise ValueError("Interactive terminal approval required")
 
 def main(argv=None):
     args=parser().parse_args(argv)
@@ -42,7 +62,28 @@ def main(argv=None):
         memory=Memory()
         backend=Ollama()
         cmd=args.command
-        if cmd=="register":
+        if cmd=="files":
+            print(json.dumps(actions.list_files(memory,args.project),indent=2))
+        elif cmd=="search":
+            print(json.dumps(actions.search(memory,args.project,args.query),indent=2,ensure_ascii=False))
+        elif cmd=="review":
+            print(json.dumps(actions.review(memory,args.project),indent=2))
+        elif cmd=="read":
+            print(actions.read(memory,args.project,args.path))
+        elif cmd=="edit":
+            if sys.stdin.isatty():raise ValueError("Pipe replacement text into stdin; preview is the default")
+            data=sys.stdin.buffer.read(actions.MAX_FILE+1)
+            result=actions.edit(memory,args.project,args.path,data,confirm_action if args.apply else None)
+            if "preview" in result:print(result["preview"])
+            else:print(json.dumps(result,indent=2))
+            if args.apply and not result["applied"]:return 1
+        elif cmd=="test":
+            result=actions.test(memory,args.project,args.script,args.timeout,confirm_action if args.run else None,args.record_output)
+            print(json.dumps(result,indent=2,ensure_ascii=False))
+            if args.run and result["state"]!="completed":return 1
+        elif cmd=="activity":
+            print(json.dumps(actions.activity(memory,args.project),indent=2,ensure_ascii=False))
+        elif cmd=="register":
             print(json.dumps(projects.register(memory,args.name,args.path),indent=2))
         elif cmd=="projects":
             print(json.dumps(projects.projects(memory),indent=2))
@@ -110,5 +151,7 @@ def main(argv=None):
                 memory.audit("chat","failed");raise
             finally:stream.close()
         return 0
+    except KeyboardInterrupt:
+        print("Luna: cancelled; check activity for any unconfirmed outcome",file=sys.stderr);return 130
     except (ValueError,OSError,sqlite3.Error,BackendError) as exc:
         print("Luna:",str(exc),file=sys.stderr);return 1

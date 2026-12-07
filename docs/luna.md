@@ -70,7 +70,7 @@ database readback from a new process. This is not a throughput benchmark.
 
 ## Remaining phases
 
-Controlled filesystem/Git actions and approvals; native workspace
+Additional controlled Git actions; native workspace
 integration and user service; optional offline voice. No model output is
 executed in Phase 1.
 
@@ -103,5 +103,55 @@ replayed or marked successful. The database migrates from schema 1 to 2
 without removing existing conversation records.
 
 The CLI can run project inspection even when Ollama is unavailable.
-No file edits, arbitrary command execution, commits, pushes, voice,
-or automated service startup are available through Luna yet.
+Phase 3 adds approved text-file edits and isolated Python tests; arbitrary commands, commits, pushes, voice and automated startup remain unavailable.
+
+
+## Phase 3: controlled actions
+
+The CLI provides explicit user-driven operations. Model responses remain
+plain text and cannot invoke tools. Use a trusted registered repository:
+
+    luna files GhostOS
+    luna read GhostOS README.md
+    luna search GhostOS "Luna"
+    luna review GhostOS
+    luna activity GhostOS
+
+Preview a proposed replacement using standard input:
+
+    luna edit GhostOS README.md < proposed-readme.txt
+    luna edit GhostOS README.md --apply < proposed-readme.txt
+
+The second command still requires typing APPROVE and the displayed
+one-time action ID in a controlling terminal. An apply flag alone does
+not authorize a write. Only bounded UTF-8 text files in existing project
+directories are supported. Hidden/sensitive names, traversal, symlinks,
+hardlinks and detected secrets are refused. A private backup of the old
+bytes is saved under the Luna data directory before replacement. Atomic
+replacement preserves the existing file mode. There is no automatic
+backup restoration yet. Avoid concurrent edits during approval; these
+checks are not protection against a malicious process running as your user.
+
+Test commands are preview-only unless explicitly requested:
+
+    luna test GhostOS scripts/check-luna.py
+    luna test GhostOS scripts/check-luna.py --run --timeout 60
+
+The test runner requires Bubblewrap and refuses unsandboxed execution.
+It mounts the registered project and /usr read-only, supplies temporary
+/tmp, isolates namespaces including network, clears the inherited
+environment and runs a specified Python script with -I -B. The test can
+read all files within its mounted project; register only trusted projects
+and run trusted tests. Scripts requiring writes to the project, network,
+home or unmounted dependencies can fail. The preview fingerprints the
+script and Git state but does not hash every untracked dependency.
+The sandbox is not an absolute security boundary.
+
+Execution is bounded to 1–120 seconds and 64 KiB combined output.
+The audit includes real exit codes, durations and output hashes. Use
+--record-output to retain screened output text; sensitive pattern
+detection is incomplete, so omit this option for private test data.
+Interrupted running actions have an unconfirmed outcome and must be
+reviewed, never automatically replayed. Git commits and pushes,
+unrestricted shell commands, arbitrary patch application, automatic
+model tool dispatch and GUI approval prompts remain future milestones.
