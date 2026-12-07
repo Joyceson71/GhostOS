@@ -4,7 +4,7 @@ pkgrel=1
 pkgdesc="GhostOS desktop and maintenance utilities with opt-in profile templates"
 arch=('any')
 depends=('bash' 'coreutils' 'procps-ng' 'util-linux' 'pacman' 'pacman-contrib' 'sudo' 'python' 'python-pillow' 'lua' 'jq' 'hyprland' 'awww' 'swaybg' 'waybar' 'kitty' 'fastfetch' 'rofi' 'dunst' 'libnotify' 'curl' 'git' 'rsync' 'networkmanager' 'nm-connection-editor' 'blueman' 'pavucontrol' 'power-profiles-daemon' 'pipewire' 'wireplumber' 'gtk3' 'gtk-layer-shell' 'python-gobject' 'python-cairo' 'gnupg' 'iproute2' 'ghostctl>=0.6.0' 'cliphist' 'wl-clipboard' 'grim' 'slurp' 'xdg-user-dirs' 'brightnessctl' 'btop')
-optdepends=('quickshell: optional GhostPresence desktop' 'ollama: local Luna inference backend' 'bubblewrap: isolated Luna Python test runner')
+optdepends=('quickshell: optional GhostPresence desktop' 'ollama: local Luna inference backend' 'espeak-ng: offline Luna speech' 'libpulse: offline Luna playback' 'bubblewrap: isolated Luna Python test runner')
 options=('!strip' '!debug')
 # Payload is staged from a clean, committed checkout by build-update-repo.sh.
 # The verifier compares every installed byte and path against that checkout.

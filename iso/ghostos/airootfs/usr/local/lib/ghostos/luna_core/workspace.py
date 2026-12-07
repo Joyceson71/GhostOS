@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import subprocess
 
-from . import actions,projects,service
+from . import actions,projects,service,voice
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled
 
@@ -70,7 +70,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             super().__init__(application_id=application_id)
             self.memory=memory or Memory();self.backend=backend or Ollama()
             self.win=None;self.busy=False;self.cancel=None;self.session=None
-            self.chat_history=[];self.chat_project=None;self.report=None;self.report_project=None;self.controls=[]
+            self.chat_history=[];self.chat_project=None;self.last_answer='';self.report=None;self.report_project=None;self.controls=[]
         def label(self,text="",cls=None):
             w=Gtk.Label(label=text,xalign=0);w.set_line_wrap(True)
             if cls:w.get_style_context().add_class(cls)
@@ -87,7 +87,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);box.set_border_width(14)
             box.pack_start(self.label(title,"luna-title"),False,False,0)
             box.pack_start(self.label(description,"luna-hint"),False,False,0)
-            if key=="projects":
+            if key in ("projects","settings"):
                 scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
                 scroll.set_propagate_natural_height(False);scroll.add(box)
                 self.stack.add_titled(scroll,key,title)
@@ -189,12 +189,13 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             p=self.page("chat","Chat","Local inference. Project reports are sent only when you explicitly include them.")
             row=self.row(p);self.remember=Gtk.CheckButton(label="Remember conversation");row.pack_start(self.remember,False,False,0);self.controls.append(self.remember)
             self.button(row,"New chat",self.new_chat)
+            self.button(row,"Speak reply",self.speak_reply)
             self.chat=self.output(p)
             row=self.row(p);self.prompt=self.entry(row,"Ask Luna…");self.prompt.set_max_length(4000);self.prompt.connect("activate",self.send)
             self.send_button=self.button(row,"Send",self.send);self.send_button.get_style_context().add_class("suggested-action")
             self.cancel_button=self.button(row,"Cancel",lambda *_:self.cancel.cancel() if self.cancel else None,False)
         def new_chat(self,*_):
-            self.session=None;self.chat_history=[];self.chat_project=None;self.set_text(self.chat,"")
+            self.session=None;self.chat_history=[];self.chat_project=None;self.last_answer="";self.set_text(self.chat,"")
             self.remember.set_active(False)
         def send(self,*_):
             if self.busy:return
@@ -230,8 +231,10 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             def done(result,error):
                 if error:self.append(self.chat,"\n[Incomplete response; not saved]\n");return
                 answer,self.session,note=result
+                self.last_answer=answer
                 self.chat_history=(history+[{"role":"user","content":prompt},{"role":"assistant","content":answer}])[-4:]
                 self.append(self.chat,"\n");self.status.set_text(note);self.reload_memory()
+                if self.auto_voice.get_active():self.speak_reply()
             self.work(run,done,"Generating locally…",cancellation)
         def build_projects(self):
             p=self.page("projects","Projects","Register repositories, track tasks and prepare approved operations.")
@@ -330,6 +333,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             if not self.project.set_active_id(name):self.status.set_text("Saved project unavailable");return
             self.chat_project=session["project_id"];self.session=ident
             self.chat_history=self.memory.history(ident);self.remember.set_active(True)
+            self.last_answer=next((r["content"] for r in reversed(self.chat_history) if r["role"]=="assistant"),"")
             if not self.model.set_active_id(session["model"]):self.model.set_active(-1)
             self.set_text(self.chat,"\n\n".join(r["role"].upper()+"\n"+r["content"] for r in self.memory.history(ident,100)))
             self.stack.set_visible_child_name("chat");self.update_enabled()
@@ -360,7 +364,26 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             row=self.row(p);self.button(row,"Save preferences",self.save_settings)
             p.pack_start(self.label("Memory: "+str(self.memory.path),"luna-hint"),False,False,0)
             p.pack_start(self.label("Permissions: interactive approval for edits and tests. No arbitrary shell, commits, pushes or browser actions.","luna-hint"),False,False,0)
-            p.pack_start(self.label("Voice: not installed. Login service stays idle until backend start is requested.","luna-hint"),False,False,0)
+            p.pack_start(self.label("Offline voice · eSpeak NG (synthetic speech)","luna-heading"),False,False,0)
+            row=self.row(p);self.voice_choice=Gtk.ComboBoxText()
+            for key,label in voice.VOICES.items():self.voice_choice.append(key,label)
+            if not self.voice_choice.set_active_id(self.memory.get("voice","en-us+f3")):self.voice_choice.set_active(0)
+            row.pack_start(self.voice_choice,True,True,0);self.controls.append(self.voice_choice)
+            self.voice_rate=Gtk.SpinButton.new_with_range(120,220,5)
+            try:rate=int(self.memory.get("voice_rate",165))
+            except ValueError:rate=165
+            self.voice_rate.set_value(max(120,min(220,rate)));row.pack_start(self.voice_rate,False,False,0);self.controls.append(self.voice_rate)
+            self.button(row,"Test voice",lambda *_:self.speak("Hello, I am Luna. Your local GhostOS assistant."))
+            self.auto_voice=Gtk.CheckButton(label="Read new replies aloud (may expose private text nearby)")
+            self.auto_voice.set_active(self.memory.get("auto_voice","0")=="1");p.pack_start(self.auto_voice,False,False,0);self.controls.append(self.auto_voice)
+            p.pack_start(self.label("Voice available" if voice.available() else "Offline audio dependencies missing","luna-hint"),False,False,0)
+        def speak_reply(self,*_):
+            self.speak(self.last_answer)
+        def speak(self,text):
+            if not text:self.status.set_text("No reply to speak.");return
+            speaker=voice.Speech();name=self.voice_choice.get_active_id();rate=self.voice_rate.get_value_as_int()
+            self.work(lambda:speaker.speak(text,name,rate),message="Speaking locally… Cancel to stop.",cancel=speaker)
+
         def check_service(self,*_):
             def done(result,error):
                 self.service_label.set_text(error or ("Login startup: "+result["state"]+" · service: "+result["service"]))
@@ -393,6 +416,9 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             model=self.model.get_active_id()
             if model:self.memory.set("model",model)
             for key in ("context","predict","timeout"):self.memory.set(key,getattr(self,key).get_value_as_int())
+            self.memory.set("voice",self.voice_choice.get_active_id())
+            self.memory.set("voice_rate",self.voice_rate.get_value_as_int())
+            self.memory.set("auto_voice","1" if self.auto_voice.get_active() else "0")
             self.status.set_text("Preferences saved.")
     return Workspace()
 

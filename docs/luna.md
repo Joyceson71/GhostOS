@@ -209,3 +209,16 @@ the unit and program files. Actual startup after a fresh login remains a
 separate runtime test. The service is not a remote agent and accepts only
 status and explicit backend-start requests. Test-finished notifications
 contain no project content, and are sent only when the workspace is inactive.
+
+## Phase 5: offline voice (initial implementation)
+
+Luna uses the installed eSpeak NG and local PulseAudio-compatible playback.
+Open Settings to select a female English variant and speaking rate, then
+Test voice and Save preferences. Chat includes Speak reply and an opt-in
+automatic read-aloud setting. Speech is capped at 1200 characters; Cancel
+stops active playback. Audio is synthesized locally, without microphone
+access or saved audio files. The voice is synthetic, not a neural voice.
+
+    luna speak "Hello, I am Luna."
+
+Push-to-talk recognition and natural neural speech are not implemented.

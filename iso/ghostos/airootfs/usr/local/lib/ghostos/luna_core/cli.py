@@ -42,6 +42,7 @@ def parser():
     review=sub.add_parser("review");review.add_argument("project")
     activity=sub.add_parser("activity");activity.add_argument("project")
     startup=sub.add_parser("startup");startup.add_argument("operation",choices=("status","enable","disable"))
+    speak=sub.add_parser("speak");speak.add_argument("text",nargs="+")
     return p
 
 def confirm_action(ident,preview):
@@ -71,6 +72,12 @@ def main(argv=None):
             result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
             print(json.dumps(result,indent=2))
             return 1 if result.get("error") else 0
+        if cmd=="speak":
+            from .voice import Speech
+            speech=Speech()
+            try:speech.speak(" ".join(args.text),memory.get("voice","en-us+f3"),int(memory.get("voice_rate",165)))
+            except KeyboardInterrupt:speech.cancel();raise
+            return 0
         if cmd=="files":
             print(json.dumps(actions.list_files(memory,args.project),indent=2))
         elif cmd=="search":

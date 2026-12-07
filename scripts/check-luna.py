@@ -198,6 +198,15 @@ class Tests(unittest.TestCase):
                     proc.terminate();proc.communicate(timeout=5)
                 self.assertEqual(proc.returncode,0)
                 self.assertFalse(service.socket_path().exists())
+    def test_offline_voice(self):
+        from luna_core import voice
+        self.assertEqual(voice.speech_args()[:3],["espeak-ng","-v","en-us+f3"])
+        self.assertEqual(len(voice.speech_text("x"*2000)),1200)
+        with self.assertRaises(ValueError):voice.speech_args("invalid")
+        with self.assertRaises(ValueError):voice.speech_args(rate=999)
+        with self.assertRaises(ValueError):voice.speech_text("")
+        speaker=voice.Speech();speaker.cancel()
+        with self.assertRaises(ValueError):speaker.run(["fixture"],b"",1)
     def test_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             env=dict(os.environ,XDG_DATA_HOME=tmp)
