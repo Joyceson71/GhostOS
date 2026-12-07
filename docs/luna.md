@@ -70,7 +70,38 @@ database readback from a new process. This is not a throughput benchmark.
 
 ## Remaining phases
 
-Project registration, session/task linkage and verified continuation;
-controlled filesystem/Git actions and approvals; native workspace
+Controlled filesystem/Git actions and approvals; native workspace
 integration and user service; optional offline voice. No model output is
 executed in Phase 1.
+
+
+## Phase 2: project awareness
+
+Register a trusted local Git repository at its root. This does not
+grant the model access to it.
+
+    luna register GhostOS ~/GhostOS
+    luna projects
+    luna task GhostOS "Review release validation"
+    luna tasks GhostOS
+    luna task-state TASK_ID in_progress
+    luna continue GhostOS
+    luna chat --project GhostOS --remember "Plan the next safe change"
+
+Task states are explicit user records (pending, in_progress, blocked,
+completed, failed, cancelled), not proof that an action occurred.
+The continuation report includes the latest linked saved chat, unfinished
+tasks, current and previous branch/HEAD, dirty-file and conflict counts,
+and hashes of status and tracked diffs. It suggests a next step without
+executing it. Untracked file contents and external work are not inspected;
+changes to those contents alone are not detected. Git inspection is
+bounded by an eight-second deadline and a 4 MiB output limit per call.
+Register only repositories whose local Git configuration you trust;
+this is not a sandbox for hostile repositories.
+An interrupted in-progress task remains unfinished, never automatically
+replayed or marked successful. The database migrates from schema 1 to 2
+without removing existing conversation records.
+
+The CLI can run project inspection even when Ollama is unavailable.
+No file edits, arbitrary command execution, commits, pushes, voice,
+or automated service startup are available through Luna yet.

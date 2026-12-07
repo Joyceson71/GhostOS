@@ -7,7 +7,7 @@ import sqlite3
 import stat
 import uuid
 
-SCHEMA=1
+SCHEMA=2
 # Conservative detection, not a guarantee that every possible secret is recognized.
 SENSITIVE=re.compile(r"-----BEGIN [^-\n]*PRIVATE KEY-----|\b(?:password|passwd|api[_ -]?key|access[_ -]?token|authorization|secret|bearer)\s*[:= ]\s*\S+|\b(?:gh[pousr]_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{10,})",re.I)
 def safe_text(text):
@@ -45,6 +45,15 @@ class Memory:
                     "CREATE TABLE audit(id INTEGER PRIMARY KEY, operation TEXT NOT NULL, outcome TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
                 ):db.execute(sql)
                 db.execute("PRAGMA user_version=1")
+                version=1
+            if version==1:
+                for sql in (
+                    "CREATE TABLE projects(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL,path TEXT UNIQUE NOT NULL,snapshot TEXT NOT NULL,updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+                    "CREATE TABLE tasks(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,title TEXT NOT NULL,state TEXT NOT NULL CHECK(state IN ('pending','in_progress','blocked','completed','failed','cancelled')),updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+                    "CREATE TABLE project_checks(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,snapshot TEXT NOT NULL,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+                    "ALTER TABLE sessions ADD COLUMN project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL",
+                ):db.execute(sql)
+                db.execute("PRAGMA user_version=2")
 
     @contextmanager
     def connect(self):
@@ -59,9 +68,9 @@ class Memory:
     def audit(self,operation,outcome):
         with self.connect() as db:db.execute("INSERT INTO audit(operation,outcome) VALUES(?,?)",(operation,outcome))
 
-    def new_session(self,model):
+    def new_session(self,model,project_id=None):
         ident=uuid.uuid4().hex
-        with self.connect() as db:db.execute("INSERT INTO sessions(id,model) VALUES(?,?)",(ident,model))
+        with self.connect() as db:db.execute("INSERT INTO sessions(id,model,project_id) VALUES(?,?,?)",(ident,model,project_id))
         return ident
 
     def session(self,ident):

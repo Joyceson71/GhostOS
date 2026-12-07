@@ -16,6 +16,7 @@ sys.path.insert(0,str(root/"lib/ghostos"))
 from luna_core.memory import Memory
 from luna_core.provider import Ollama,Settings,BackendError
 from luna_core.cli import parser
+from luna_core import projects
 
 class Response(io.BytesIO):
     status=200
@@ -50,7 +51,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(db.sessions()[0]["messages"],2)
             self.assertEqual(path.stat().st_mode&0o777,0o600)
             with db.connect() as conn:
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],1)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],2)
                 self.assertEqual(conn.execute("SELECT outcome FROM audit").fetchone()[0],"completed")
             db.delete(ident);self.assertEqual(db.sessions(),[])
             with db.connect() as conn:self.assertEqual(conn.execute("SELECT count(*) FROM messages").fetchone()[0],0)
@@ -76,6 +77,35 @@ class Tests(unittest.TestCase):
     def test_settings(self):
         with self.assertRaises(ValueError):Settings(context=99999)
         self.assertTrue(parser().parse_args(["chat","hi","--remember"]).remember)
+    def test_projects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/"repo";root.mkdir()
+            def git(*args):subprocess.run(["git","-C",str(root),*args],check=True,capture_output=True)
+            git("init","-b","main");git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","--allow-empty","-m","init")
+            private=Path(tmp)/"private";private.mkdir(mode=0o700)
+            db=Memory(private/"memory.sqlite3")
+            self.assertEqual(projects.register(db,"Fixture",root)["branch"],"main")
+            pid=projects.project(db,"Fixture")["id"]
+            sid=db.new_session("qwen3:1.7b",pid);db.save_turn(sid,"Review the project","Suggested action")
+            ident=projects.add_task(db,"Fixture","Review tests")
+            projects.change_task(db,ident,"in_progress")
+            (root/"untracked.txt").write_text("fixture")
+            info=projects.continuation(Memory(db.path),"Fixture")
+            self.assertEqual(info["current"]["untracked"],1)
+            self.assertTrue(info["changed_since_last_check"])
+            self.assertEqual(info["latest_saved_chat"]["id"],sid)
+            self.assertEqual(info["unfinished_tasks"][0]["state"],"in_progress")
+            projects.change_task(db,ident,"completed")
+            self.assertFalse(projects.tasks(db,"Fixture",True))
+            with self.assertRaises(ValueError):projects.change_task(db,ident,"pending")
+            with self.assertRaises(ValueError):projects.register(db,"Other",root/"untracked.txt")
+    def test_v1_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"memory.sqlite3"
+            db=sqlite3.connect(p)
+            db.executescript("CREATE TABLE sessions(id TEXT PRIMARY KEY,created TEXT,model TEXT); CREATE TABLE messages(id INTEGER PRIMARY KEY,session_id TEXT,role TEXT,content TEXT,created TEXT); CREATE TABLE preferences(key TEXT PRIMARY KEY,value TEXT); CREATE TABLE audit(id INTEGER PRIMARY KEY,operation TEXT,outcome TEXT,created TEXT); INSERT INTO sessions VALUES('old','2026-01-01','qwen3:1.7b'); INSERT INTO messages VALUES(1,'old','user','saved before migration','2026-01-01'); PRAGMA user_version=1;")
+            db.close();p.chmod(0o600)
+            self.assertEqual(Memory(p).history("old")[0]["content"],"saved before migration")
     def test_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             env=dict(os.environ,XDG_DATA_HOME=tmp)

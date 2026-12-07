@@ -7,11 +7,12 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError
+from . import projects
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
     sub=p.add_subparsers(dest="command")
-    for name in ("status","models","history","ui"):sub.add_parser(name)
+    for name in ("status","models","history","ui","projects"):sub.add_parser(name)
     chat=sub.add_parser("chat")
     chat.add_argument("prompt",nargs="+")
     chat.add_argument("--model")
@@ -19,10 +20,16 @@ def parser():
     chat.add_argument("--predict",type=int)
     chat.add_argument("--timeout",type=int)
     chat.add_argument("--remember",action="store_true",help="Store this conversation locally; avoid sensitive text")
+    chat.add_argument("--project",help="Attach remembered conversation to a registered project")
     chat.add_argument("--session",help="Resume a saved chat (implies --remember)")
     show=sub.add_parser("show");show.add_argument("session")
     delete=sub.add_parser("forget");delete.add_argument("session");delete.add_argument("--yes",action="store_true")
     cfg=sub.add_parser("model");cfg.add_argument("name")
+    register=sub.add_parser("register");register.add_argument("name");register.add_argument("path")
+    resume=sub.add_parser("continue");resume.add_argument("name",nargs="?")
+    task=sub.add_parser("task");task.add_argument("project");task.add_argument("title")
+    listing=sub.add_parser("tasks");listing.add_argument("project")
+    transition=sub.add_parser("task-state");transition.add_argument("id");transition.add_argument("state",choices=projects.STATES)
     return p
 
 def main(argv=None):
@@ -35,7 +42,19 @@ def main(argv=None):
         memory=Memory()
         backend=Ollama()
         cmd=args.command
-        if cmd=="status":
+        if cmd=="register":
+            print(json.dumps(projects.register(memory,args.name,args.path),indent=2))
+        elif cmd=="projects":
+            print(json.dumps(projects.projects(memory),indent=2))
+        elif cmd=="continue":
+            print(json.dumps(projects.continuation(memory,args.name),indent=2))
+        elif cmd=="task":
+            print("Task:",projects.add_task(memory,args.project,args.title))
+        elif cmd=="tasks":
+            print(json.dumps(projects.tasks(memory,args.project),indent=2))
+        elif cmd=="task-state":
+            projects.change_task(memory,args.id,args.state);print("Task state recorded:",args.state)
+        elif cmd=="status":
             print("Luna memory:",memory.path)
             print("Ollama executable:", "installed" if shutil.which("ollama") else "not found")
             print("Preferred model:",memory.get("model","automatic (smallest eligible Qwen first)"))
@@ -58,6 +77,10 @@ def main(argv=None):
             if not args.yes:raise ValueError("Pass --yes to delete this specific saved conversation")
             memory.delete(args.session);print("Conversation deleted from Luna database")
         elif cmd=="chat":
+            project_id=projects.project(memory,args.project)["id"] if args.project else None
+            if args.session and project_id is not None and memory.session(args.session)["project_id"]!=project_id:
+                raise ValueError("Saved conversation belongs to another project")
+            if args.project and not (args.remember or args.session):raise ValueError("--project requires --remember or --session")
             model=args.model or memory.get("model","")
             if args.session and not args.model:model=memory.session(args.session)["model"]
             available=dict(backend.models())
@@ -77,7 +100,7 @@ def main(argv=None):
                 print()
                 if not "".join(answer).strip():raise BackendError("Model returned no visible response")
                 if args.remember or args.session:
-                    ident=args.session or memory.new_session(model)
+                    ident=args.session or memory.new_session(model,project_id)
                     if memory.save_turn(ident,prompt,"".join(answer)):print("Saved session:",ident,file=sys.stderr)
                     else:print("Conversation not saved: possible secret detected",file=sys.stderr)
                 memory.audit("chat","completed")
