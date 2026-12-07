@@ -140,6 +140,29 @@ hl.config({
 })
 
 hl.bind("SUPER + F", hl.dsp.window.fullscreen())
+
+-- GhostOS window management: minimize without terminating the application.
+hl.bind("SUPER + UP", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }),
+    { description = "Maximize or restore window" })
+
+local minimized_workspace = "special:ghostos-minimized"
+hl.bind("SUPER + DOWN", function()
+    local window = hl.get_active_window()
+    if not window or window.pinned or hl.get_active_special_workspace() then return end
+    hl.dispatch(hl.dsp.window.move({ window = window, workspace = minimized_workspace, follow = false }))
+end, { description = "Minimize focused window" })
+
+hl.bind("SUPER + SHIFT + DOWN", function()
+    local hidden = hl.get_workspace(minimized_workspace)
+    local target = hl.get_active_workspace()
+    if not hidden or not target then return end
+    local windows = hl.get_windows({ workspace = hidden })
+    local window = windows[#windows]
+    if window then
+        hl.dispatch(hl.dsp.window.move({ window = window, workspace = target, follow = true }))
+    end
+end, { description = "Restore a minimized window to current workspace" })
+
 hl.bind("SUPER + SPACE", hl.dsp.window.float({ action = "toggle" }))
 
 hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("ghost-power"))

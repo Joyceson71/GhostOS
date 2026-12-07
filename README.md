@@ -521,3 +521,14 @@ The original product-symbol font is generated with
 Use `python scripts/check-vscode-themes.py` to check generated files.
 The native VS Code application logo and unmodified built-in symbols remain;
 no internal application assets are patched.
+
+### Window management shortcuts
+
+- Super+Up: toggle maximize (keep the panel and margins).
+- Super+Down: minimize the focused regular window without closing it.
+- Super+Shift+Down: restore one minimized window onto the current workspace.
+- Super+F: fullscreen; Super+Q: close.
+
+Minimization uses a dedicated hidden Hyprland special workspace. Pinned
+windows and other special workspaces are not moved by this shortcut.
+Restore repeatedly to retrieve multiple minimized windows.
