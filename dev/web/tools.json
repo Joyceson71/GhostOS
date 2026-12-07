@@ -1,0 +1,5 @@
+{
+  "packages": ["pnpm","typescript","prettier","eslint","vercel","supabase","create-next-app","create-vite","@playwright/test","vitest","tsx"],
+  "commands": ["pnpm","tsc","prettier","eslint","vercel","supabase","create-next-app","create-vite","playwright","vitest","tsx"],
+  "extensions": ["dbaeumer.vscode-eslint","esbenp.prettier-vscode","bradlc.vscode-tailwindcss","humao.rest-client","eamodio.gitlens","christian-kohler.path-intellisense","formulahendry.auto-rename-tag"]
+}
