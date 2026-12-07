@@ -490,3 +490,27 @@ lockscreen uses theme surfaces and consistent spacing without changing PAM.
 The native Luna CLI provides local Ollama streaming and opt-in persistent
 SQLite conversations. See [Luna documentation](docs/luna.md) for setup,
 privacy controls, commands, tests and implementation status.
+
+### GhostOS for Visual Studio Code
+
+The local `ghostos-local.ghostos-themes` extension provides six color
+themes generated from the desktop palettes. Its optional
+`ghostos.followDesktop` setting follows changes to
+`~/.config/ghostos/active-appearance.json` (or XDG_CONFIG_HOME) using a
+file watcher inside VS Code. Disable this setting to select a theme
+manually. No CSS injection, editor patching, or external service is used.
+
+Install VS Code separately using the official Linux distribution from
+Microsoft or your distribution's package manager. For a user-local
+Microsoft archive installation, extract to ~/.local/opt/vscode and expose
+its bin/code launcher on PATH. The binary is not vendored in GhostOS.
+
+Install the local theme extension from a trusted checkout:
+
+    mkdir -p ~/.vscode/extensions
+    cp -r config/ghostos/vscode-extension ~/.vscode/extensions/ghostos-local.ghostos-themes-1.0.0
+
+Reload VS Code after installing or updating the extension. An existing
+workspace-level theme setting may take precedence over the user theme.
+Use `python scripts/generate-vscode-themes.py` after palette changes
+and `python scripts/check-vscode-themes.py` to check generated files.

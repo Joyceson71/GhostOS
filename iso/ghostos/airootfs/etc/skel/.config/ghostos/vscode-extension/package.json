@@ -1,0 +1,69 @@
+{
+  "name": "ghostos-themes",
+  "displayName": "GhostOS Themes",
+  "publisher": "ghostos-local",
+  "version": "1.0.0",
+  "description": "Six GhostOS palettes and optional desktop synchronization",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Themes"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "themes": [
+      {
+        "label": "GhostOS · The Haunt",
+        "uiTheme": "vs-dark",
+        "path": "./themes/haunt-color-theme.json"
+      },
+      {
+        "label": "GhostOS · Spectre Core",
+        "uiTheme": "vs-dark",
+        "path": "./themes/spectre-core-color-theme.json"
+      },
+      {
+        "label": "GhostOS · Obsidian Ritual",
+        "uiTheme": "vs-dark",
+        "path": "./themes/obsidian-ritual-color-theme.json"
+      },
+      {
+        "label": "GhostOS · Luna Drift",
+        "uiTheme": "vs-dark",
+        "path": "./themes/luna-drift-color-theme.json"
+      },
+      {
+        "label": "GhostOS · Corpsefield",
+        "uiTheme": "vs-dark",
+        "path": "./themes/corpsefield-color-theme.json"
+      },
+      {
+        "label": "GhostOS · Celestial Phantom",
+        "uiTheme": "vs-dark",
+        "path": "./themes/celestial-phantom-color-theme.json"
+      }
+    ],
+    "configuration": {
+      "title": "GhostOS",
+      "properties": {
+        "ghostos.followDesktop": {
+          "type": "boolean",
+          "default": true,
+          "description": "Follow the active GhostOS desktop theme on this machine."
+        }
+      }
+    }
+  }
+}
