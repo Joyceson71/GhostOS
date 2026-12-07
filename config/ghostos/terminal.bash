@@ -82,12 +82,14 @@ fi
 PS1='\[\e[95m\]󰊠 \[\e[0m\]\w ❯ '
 PS2='\[\e[95m\]› \[\e[0m\]'
 
-# Compact by default. Full themed artwork is available on demand with fastfetch.
-if [[ -n ${KITTY_WINDOW_ID:-} && -t 1 && -z ${GHOST_FETCH_SHOWN:-} ]]; then
-    export GHOST_FETCH_SHOWN=1
-    if [[ ${GHOST_TERMINAL_FETCH:-0} == 1 ]] && declare -F fastfetch >/dev/null; then
-        fastfetch
-    else
-        printf '\e[95m󰊠  GhostOS\e[0m  \e[2m/  spectral console · fastfetch for system info\e[0m\n\n'
+# Display themed Fastfetch once per new local interactive Kitty shell.
+# A shell-local PID guard prevents duplicate output when re-sourcing bashrc,
+# but permits new windows and tabs even if they inherit the parent's environment.
+if [[ -n ${KITTY_WINDOW_ID:-} && ${TERM:-} == xterm-kitty && -t 1 &&
+      -z ${SSH_CONNECTION:-} && ${GHOST_TERMINAL_FETCH:-1} != 0 &&
+      ${__ghost_fetch_shell_pid:-} != "$BASHPID" ]]; then
+    __ghost_fetch_shell_pid=$BASHPID
+    if command -v fastfetch >/dev/null 2>&1; then
+        fastfetch || command fastfetch --logo-type none || true
     fi
 fi

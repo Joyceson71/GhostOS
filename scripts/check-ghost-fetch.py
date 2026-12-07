@@ -51,3 +51,22 @@ with tempfile.TemporaryDirectory(prefix="ghost-fetch-") as tmp:
     assert run(KITTY_WINDOW_ID="") == []
     assert json.loads(subprocess.check_output(fetch+["--logo-type","none"],env=env,text=True)) == ["--logo-type","none"]
 print("GhostFetch graphics selection and fallback fixtures passed.")
+
+# Test automatic startup using a pseudo-terminal and a harmless fetch stub.
+with tempfile.TemporaryDirectory(prefix="ghost-fetch-startup-") as tmp:
+    base=Path(tmp);stub=base/"ghost-fetch"
+    stub.write_text('#!/bin/sh\nprintf "FETCH_FIXTURE\\n"\n');stub.chmod(0o755)
+    env=dict(os.environ,HOME=tmp,PATH=tmp+":"+os.environ["PATH"],
+             KITTY_WINDOW_ID="1",TERM="xterm-kitty",GHOST_FETCH_SHOWN="1")
+    for key in ("SSH_CONNECTION","GHOST_TERMINAL_FETCH","__ghost_fetch_shell_pid"):
+        env.pop(key,None)
+    path=shlex.quote(str(root/"config/ghostos/terminal.bash"))
+    def startup(**overrides):
+        command="source "+path+"; source "+path
+        shell=shlex.join(["bash","--noprofile","--norc","-ic",command])
+        return subprocess.check_output(["script","-qec",shell,"/dev/null"],env=dict(env,**overrides),text=True)
+    assert startup().count("FETCH_FIXTURE")==1
+    assert "FETCH_FIXTURE" not in startup(GHOST_TERMINAL_FETCH="0")
+    assert "FETCH_FIXTURE" not in startup(SSH_CONNECTION="fixture")
+    assert "FETCH_FIXTURE" not in startup(KITTY_WINDOW_ID="")
+print("Fastfetch automatic startup and duplicate prevention passed.")
