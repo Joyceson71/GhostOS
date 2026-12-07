@@ -14,7 +14,7 @@ sys.dont_write_bytecode=True
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root/"lib/ghostos"))
 from luna_core.memory import Memory
-from luna_core.provider import Ollama,Settings,BackendError
+from luna_core.provider import Ollama,Settings,BackendError,Cancellation,Cancelled
 from luna_core.cli import parser
 from luna_core import projects,actions
 
@@ -165,6 +165,18 @@ class Tests(unittest.TestCase):
             db.executescript("CREATE TABLE sessions(id TEXT PRIMARY KEY,created TEXT,model TEXT); CREATE TABLE messages(id INTEGER PRIMARY KEY,session_id TEXT,role TEXT,content TEXT,created TEXT); CREATE TABLE preferences(key TEXT PRIMARY KEY,value TEXT); CREATE TABLE audit(id INTEGER PRIMARY KEY,operation TEXT,outcome TEXT,created TEXT); INSERT INTO sessions VALUES('old','2026-01-01','qwen3:1.7b'); INSERT INTO messages VALUES(1,'old','user','saved before migration','2026-01-01'); PRAGMA user_version=1;")
             db.close();p.chmod(0o600)
             self.assertEqual(Memory(p).history("old")[0]["content"],"saved before migration")
+    def test_workspace_memory_and_cancel(self):
+        from luna_core.workspace import remembered_turn
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Memory(Path(tmp)/"memory.sqlite3")
+            self.assertEqual(remembered_turn(db,None,"qwen3:1.7b",None,"hello","reply",False)[0],None)
+            self.assertEqual(db.sessions(),[])
+            ident,_=remembered_turn(db,None,"qwen3:1.7b",None,"hello","reply",True)
+            self.assertEqual(Memory(db.path).history(ident)[1]["content"],"reply")
+            self.assertEqual(remembered_turn(db,ident,"qwen3:1.7b",None,"password=fixture","reply",True)[0],ident)
+            self.assertEqual(len(db.history(ident)),2)
+        cancel=Cancellation();cancel.cancel()
+        with self.assertRaises(Cancelled):list(Ollama(Connection).stream(Settings(),"hello",cancel=cancel))
     def test_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             env=dict(os.environ,XDG_DATA_HOME=tmp)

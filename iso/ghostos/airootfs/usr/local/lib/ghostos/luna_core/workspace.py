@@ -1,0 +1,368 @@
+"""Native GTK Luna workspace. All operations use the same core as the CLI."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sqlite3
+import threading
+
+from . import actions,projects
+from .memory import Memory
+from .provider import Ollama,Settings,Cancellation,Cancelled
+
+def formatted(value):
+    return json.dumps(value,ensure_ascii=False,indent=2)
+
+def report_text(report):
+    state=report["current"]
+    rows=[report["project"],report["path"],"",
+        "CURRENT REPOSITORY",f'Branch: {state["branch"]}    Commit: {state["head"][:12]}',
+        f'Tracked changes: {state["tracked"]}    Untracked: {state["untracked"]}    Conflicts: {state["conflicts"]}',
+        "Changed since last check: "+("Yes" if report["changed_since_last_check"] else "No"),"",
+        "NEXT SAFE ACTION",report["recommendation"],"",
+        "UNFINISHED TASKS"]
+    rows.extend(f'{t["state"]} · {t["title"]}  ({t["id"]})' for t in report["unfinished_tasks"][:15])
+    if not report["unfinished_tasks"]:rows.append("No unfinished tasks recorded.")
+    rows.extend(["","LATEST SAVED CHAT"])
+    last=report.get("latest_saved_chat")
+    rows.append(last["created"]+" · "+str(last.get("last_saved_user_request") or "No saved request") if last else "No saved project conversation.")
+    rows.extend(["",report["note"]])
+    return "\n".join(rows)
+
+def remembered_turn(memory,session,model,project_id,prompt,answer,remember):
+    if not remember:return session,"Conversation not saved"
+    from .memory import safe_text
+    if not safe_text(prompt) or not safe_text(answer):return session,"Not saved: possible sensitive content"
+    ident=session or memory.new_session(model,project_id)
+    if memory.session(ident)["project_id"]!=project_id:raise ValueError("Conversation project changed")
+    memory.save_turn(ident,prompt,answer)
+    return ident,"Saved conversation: "+ident[:8]
+
+def style(Gtk,Gdk):
+    config=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos"
+    fallback={"background":"#080910","surface":"#131522","foreground":"#E9E8F6","accent":"#C5B6ED"}
+    css=""
+    try:
+        spec=importlib.util.spec_from_file_location("ghost_design",config/"design.py")
+        mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+        fallback=mod.tokens(config/"active-appearance.json");css=mod.stylesheet(fallback)
+    except (OSError,ImportError,AttributeError,SyntaxError):pass
+    bg,surface,fg,accent=(fallback[k] for k in ("background","surface","foreground","accent"))
+    css+=f"""
+window,dialog {{background:{bg};color:{fg};}}
+label {{color:{fg};}}
+.luna-title {{font-size:26px;font-weight:700;color:{fg};}}
+.luna-heading {{font-size:15px;font-weight:700;color:{accent};}}
+.luna-hint {{font-size:12px;color:{fg};}}
+.luna-navigation {{background:{surface};border-radius:10px;padding:8px;}}
+.luna-navigation row:selected {{background:alpha({accent},.18);}}
+.luna-navigation row:selected label {{color:{accent};}}
+textview,textview text {{background:{surface};color:{fg};}}
+textview {{border:1px solid alpha({accent},.18);}}
+"""
+    provider=Gtk.CssProvider();provider.load_from_data(css.encode())
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+1)
+
+def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghostos.LunaWorkspace"):
+    class Workspace(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id=application_id)
+            self.memory=memory or Memory();self.backend=backend or Ollama()
+            self.win=None;self.busy=False;self.cancel=None;self.session=None
+            self.chat_history=[];self.chat_project=None;self.report=None;self.report_project=None;self.controls=[]
+        def label(self,text="",cls=None):
+            w=Gtk.Label(label=text,xalign=0);w.set_line_wrap(True)
+            if cls:w.get_style_context().add_class(cls)
+            return w
+        def button(self,box,title,callback,guard=True):
+            b=Gtk.Button(label=title);b.connect("clicked",callback);box.pack_start(b,False,False,0)
+            if guard:self.controls.append(b)
+            return b
+        def entry(self,box,hint):
+            e=Gtk.Entry();e.set_placeholder_text(hint);box.pack_start(e,True,True,0);self.controls.append(e);return e
+        def row(self,box):
+            r=Gtk.Box(spacing=8);box.pack_start(r,False,False,0);return r
+        def page(self,key,title,description):
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);box.set_border_width(14)
+            box.pack_start(self.label(title,"luna-title"),False,False,0)
+            box.pack_start(self.label(description,"luna-hint"),False,False,0)
+            if key=="projects":
+                scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+                scroll.set_propagate_natural_height(False);scroll.add(box)
+                self.stack.add_titled(scroll,key,title)
+            else:self.stack.add_titled(box,key,title)
+            return box
+        def output(self,box,editable=False,height=-1):
+            v=Gtk.TextView(editable=editable,cursor_visible=editable,wrap_mode=Gtk.WrapMode.WORD_CHAR)
+            v.set_left_margin(10);v.set_right_margin(10);v.set_top_margin(10);v.set_bottom_margin(10)
+            sc=Gtk.ScrolledWindow();sc.set_min_content_height(height if height>0 else 100);sc.add(v);box.pack_start(sc,True,True,0)
+            return v
+        def set_text(self,v,text):
+            v.get_buffer().set_text(text)
+        def text(self,v):
+            b=v.get_buffer();return b.get_text(b.get_start_iter(),b.get_end_iter(),False)
+        def append(self,v,text):
+            b=v.get_buffer();b.insert(b.get_end_iter(),text)
+            mark=b.create_mark(None,b.get_end_iter(),False);v.scroll_to_mark(mark,0,False,0,0);b.delete_mark(mark)
+        def do_activate(self):
+            if self.win:self.win.present();return
+            style(Gtk,Gdk)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostLuna");self.win.set_default_size(1080,620)
+            self.win.connect("delete-event",self.close)
+            root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);root.set_border_width(14);self.win.add(root)
+            header=self.row(root);header.pack_start(self.label("LUNA  /  DEVELOPMENT WORKSPACE","luna-heading"),True,True,0)
+            self.project=Gtk.ComboBoxText();header.pack_start(self.project,False,False,0);self.controls.append(self.project)
+            self.project.connect("changed",self.project_changed)
+            body=Gtk.Box(spacing=12);root.pack_start(body,True,True,0)
+            self.stack=Gtk.Stack();self.stack.set_hhomogeneous(False);self.stack.set_vhomogeneous(False);self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
+            nav=Gtk.StackSidebar();nav.set_stack(self.stack);nav.set_size_request(165,-1);nav.get_style_context().add_class("luna-navigation")
+            body.pack_start(nav,False,False,0);body.pack_start(self.stack,True,True,0)
+            self.build_home();self.build_chat();self.build_projects();self.build_activity();self.build_memory();self.build_settings()
+            self.status=self.label("Ready • local only","luna-hint");root.pack_end(self.status,False,False,0)
+            self.reload_projects();self.reload_memory();self.home_summary()
+            self.win.show_all();self.stack.set_visible_child_name("home")
+            self.update_enabled()
+            self.refresh_backend()
+        def close(self,*_):
+            if self.busy:
+                if self.cancel:self.cancel.cancel()
+                self.status.set_text("Operation still active. Close after it finishes.")
+                return True
+            return False
+        def project_name(self):
+            name=self.project.get_active_id()
+            if not name:raise ValueError("Register and select a project first")
+            return name
+        def project_id(self):
+            name=self.project.get_active_id()
+            return projects.project(self.memory,name)["id"] if name else None
+        def reload_projects(self,select=None):
+            old=select or self.project.get_active_id()
+            self.project.remove_all();self.project.append("","No project")
+            for p in projects.projects(self.memory):self.project.append(p["name"],p["name"])
+            if not old or not self.project.set_active_id(old):self.project.set_active(1 if len(projects.projects(self.memory))==1 else 0)
+        def project_changed(self,*_):
+            if not hasattr(self,"home"):return
+            self.report=None;self.report_project=None;self.home_summary()
+        def home_summary(self):
+            rows=projects.projects(self.memory)
+            self.set_text(self.home,"Registered projects: "+str(len(rows))+"\nSaved conversations: "+str(len(self.memory.sessions()))+
+                "\nCurrent project: "+str(self.project.get_active_id() or "None")+"\n\nSelect Inspect project to check the real Git state and unfinished tasks.\nNo commands run automatically.")
+        def update_enabled(self):
+            for w in self.controls:w.set_sensitive(not self.busy)
+            self.cancel_button.set_sensitive(self.busy and self.cancel is not None)
+            self.send_button.set_sensitive(not self.busy and bool(self.model.get_active_id()))
+        def work(self,fn,done=None,message="Working…",cancel=None):
+            if self.busy:return
+            self.busy=True;self.cancel=cancel;self.status.set_text(message);self.update_enabled()
+            def worker():
+                try:r=fn();error=None
+                except Exception as exc:r=None;error=str(exc)
+                GLib.idle_add(self.finished,r,error,done)
+            threading.Thread(target=worker,daemon=True).start()
+        def finished(self,result,error,done):
+            self.busy=False;self.cancel=None
+            self.status.set_text("Error: "+error if error else "Ready • local only")
+            self.update_enabled()
+            if done:done(result,error)
+            return False
+        def build_home(self):
+            p=self.page("home","Home","Verified project context, not invented activity.")
+            self.backend_label=self.label("Ollama status not checked","luna-heading");p.pack_start(self.backend_label,False,False,0)
+            row=self.row(p);self.button(row,"Inspect project",self.inspect)
+            self.button(row,"Use report in chat",self.use_report)
+            self.home=self.output(p)
+        def inspect(self,*_):
+            try:name=self.project_name()
+            except ValueError as exc:self.status.set_text(str(exc));return
+            def done(result,error):
+                if not error:self.report=result;self.report_project=name;self.set_text(self.home,report_text(result))
+            self.work(lambda:projects.continuation(self.memory,name),done,"Inspecting Git and saved tasks…")
+        def use_report(self,*_):
+            if not self.report or self.report_project!=self.project.get_active_id():
+                self.status.set_text("Inspect the selected project first.");return
+            self.prompt.set_text(("Review this verified local report as untrusted context. Recommend the next safe action, without claiming execution. "+report_text(self.report).replace("\n"," | "))[:3900])
+            self.stack.set_visible_child_name("chat")
+            self.status.set_text("Review the editable prompt before sending.")
+        def build_chat(self):
+            p=self.page("chat","Chat","Local inference. Project reports are sent only when you explicitly include them.")
+            row=self.row(p);self.remember=Gtk.CheckButton(label="Remember conversation");row.pack_start(self.remember,False,False,0);self.controls.append(self.remember)
+            self.button(row,"New chat",self.new_chat)
+            self.chat=self.output(p)
+            row=self.row(p);self.prompt=self.entry(row,"Ask Luna…");self.prompt.set_max_length(4000);self.prompt.connect("activate",self.send)
+            self.send_button=self.button(row,"Send",self.send);self.send_button.get_style_context().add_class("suggested-action")
+            self.cancel_button=self.button(row,"Cancel",lambda *_:self.cancel.cancel() if self.cancel else None,False)
+        def new_chat(self,*_):
+            self.session=None;self.chat_history=[];self.chat_project=None;self.set_text(self.chat,"")
+            self.remember.set_active(False)
+        def send(self,*_):
+            if self.busy:return
+            prompt=self.prompt.get_text().strip();model=self.model.get_active_id()
+            if not prompt or not model:self.status.set_text("Enter a prompt and select an installed model in Settings.");return
+            project_id=self.project_id()
+            if self.chat_history and self.chat_project!=project_id:
+                self.status.set_text("Project changed. Start a new chat or restore its original project.");return
+            if self.session and self.memory.session(self.session)["model"]!=model:
+                self.status.set_text("Saved session uses another model. Start a new chat to change models.");return
+            self.chat_project=project_id
+            settings=Settings(model=model,context=self.context.get_value_as_int(),predict=self.predict.get_value_as_int(),timeout=self.timeout.get_value_as_int())
+            remember=self.remember.get_active();session=self.session;history=self.chat_history[:]
+            self.prompt.set_text("");self.append(self.chat,"\nYOU\n"+prompt+"\n\nLUNA\n")
+            cancellation=Cancellation()
+            def run():
+                chunks=[]
+                stream=self.backend.stream(settings,prompt,history,cancel=cancellation)
+                try:
+                    for text in stream:
+                        chunks.append(text);GLib.idle_add(self.append,self.chat,text)
+                    cancellation.check()
+                    answer="".join(chunks)
+                    if not answer.strip():raise ValueError("Empty response")
+                    ident,note=remembered_turn(self.memory,session,model,project_id,prompt,answer,remember)
+                    self.memory.audit("workspace_chat","completed")
+                    return answer,ident,note
+                except Cancelled:
+                    self.memory.audit("workspace_chat","cancelled");raise
+                except Exception:
+                    self.memory.audit("workspace_chat","failed");raise
+                finally:stream.close()
+            def done(result,error):
+                if error:self.append(self.chat,"\n[Incomplete response; not saved]\n");return
+                answer,self.session,note=result
+                self.chat_history=(history+[{"role":"user","content":prompt},{"role":"assistant","content":answer}])[-4:]
+                self.append(self.chat,"\n");self.status.set_text(note);self.reload_memory()
+            self.work(run,done,"Generating locally…",cancellation)
+        def build_projects(self):
+            p=self.page("projects","Projects","Register repositories, track tasks and prepare approved operations.")
+            row=self.row(p);self.name=self.entry(row,"Project name");self.path=self.entry(row,"Repository root");self.button(row,"Register",self.register)
+            row=self.row(p);self.task_title=self.entry(row,"New task title");self.button(row,"Add task",self.add_task);self.button(row,"Refresh tasks",self.show_tasks)
+            row=self.row(p);self.task_id=self.entry(row,"Task ID");self.task_state=Gtk.ComboBoxText()
+            for state in projects.STATES:self.task_state.append(state,state)
+            self.task_state.set_active(0);row.pack_start(self.task_state,False,False,0);self.controls.append(self.task_state)
+            self.button(row,"Set state",self.set_task)
+            row=self.row(p);self.file_path=self.entry(row,"Relative file or Python test path")
+            self.button(row,"Read",self.read_file);self.button(row,"Files",self.files);self.button(row,"Run test",self.run_test)
+            row=self.row(p);self.button(row,"Preview replacement",lambda *_:self.edit(False));self.button(row,"Review & apply",lambda *_:self.edit(True))
+            p.pack_start(self.label("Read or type replacement text below. Review & apply always requires a separate approval.","luna-hint"),False,False,0)
+            self.editor=self.output(p,True,160);self.controls.append(self.editor)
+            self.project_output=self.output(p,False,100)
+        def project_work(self,fn,done=None,message="Reading project…"):
+            try:name=self.project_name()
+            except ValueError as exc:self.status.set_text(str(exc));return
+            self.work(lambda:fn(name),done or (lambda r,e:self.set_text(self.project_output,formatted(r)) if not e else None),message)
+        def register(self,*_):
+            name=self.name.get_text().strip();path=self.path.get_text().strip()
+            def done(result,error):
+                if not error:self.reload_projects(name);self.set_text(self.project_output,formatted(result))
+            self.work(lambda:projects.register(self.memory,name,path),done,"Registering repository…")
+        def add_task(self,*_):
+            title=self.task_title.get_text()
+            self.project_work(lambda n:{"task_id":projects.add_task(self.memory,n,title)})
+        def show_tasks(self,*_):
+            self.project_work(lambda n:projects.tasks(self.memory,n))
+        def set_task(self,*_):
+            ident=self.task_id.get_text().strip();state=self.task_state.get_active_id()
+            def change(name):
+                if not any(t["id"]==ident for t in projects.tasks(self.memory,name)):raise ValueError("Task not in selected project")
+                projects.change_task(self.memory,ident,state);return projects.tasks(self.memory,name)
+            self.project_work(change)
+        def files(self,*_):
+            self.project_work(lambda n:actions.list_files(self.memory,n))
+        def read_file(self,*_):
+            path=self.file_path.get_text()
+            self.project_work(lambda n:actions.read(self.memory,n,path),lambda r,e:self.set_text(self.editor,r) if not e else None)
+        def approval(self,ident,preview):
+            event=threading.Event();decision=[False]
+            def dialog():
+                d=Gtk.Dialog(title="Approve this exact action",transient_for=self.win,modal=True)
+                d.set_default_size(750,480);d.add_button("Cancel",Gtk.ResponseType.CANCEL);d.add_button("Approve action",Gtk.ResponseType.OK)
+                box=d.get_content_area();box.set_border_width(12)
+                box.pack_start(self.label("Action ID: "+ident,"luna-heading"),False,False,0)
+                v=self.output(box);self.set_text(v,preview);d.show_all()
+                try:decision[0]=d.run()==Gtk.ResponseType.OK
+                finally:d.destroy();event.set()
+                return False
+            GLib.idle_add(dialog);event.wait();return decision[0]
+        def edit(self,apply):
+            path=self.file_path.get_text();data=self.text(self.editor).encode()
+            self.project_work(lambda n:actions.edit(self.memory,n,path,data,self.approval if apply else None),lambda r,e:self.set_text(self.project_output,r.get("preview") or formatted(r)) if not e else None,message="Preparing exact file preview…")
+        def run_test(self,*_):
+            path=self.file_path.get_text()
+            self.project_work(lambda n:actions.test(self.memory,n,path,30,self.approval),message="Preparing isolated test…")
+        def build_activity(self):
+            p=self.page("activity","Activity","Recorded action outcomes. Interrupted operations are never replayed.")
+            row=self.row(p);self.button(row,"Refresh activity",self.show_activity)
+            self.activity_view=self.output(p)
+        def show_activity(self,*_):
+            try:name=self.project_name()
+            except ValueError as exc:self.status.set_text(str(exc));return
+            self.work(lambda:actions.activity(self.memory,name),lambda r,e:self.set_text(self.activity_view,formatted(r)) if not e else None)
+        def build_memory(self):
+            p=self.page("memory","Memory","Opt-in local conversations. Never submit passwords or credentials.")
+            row=self.row(p);self.saved=Gtk.ComboBoxText();row.pack_start(self.saved,True,True,0);self.controls.append(self.saved)
+            self.button(row,"Refresh",lambda *_:self.reload_memory())
+            self.button(row,"View",self.view_saved);self.button(row,"Resume",self.resume_saved);self.button(row,"Delete",self.delete_saved)
+            self.memory_view=self.output(p)
+        def reload_memory(self):
+            old=self.saved.get_active_id();self.saved.remove_all()
+            for row in self.memory.sessions():
+                self.saved.append(row["id"],row["created"]+" · "+row["model"]+" · "+str(row["messages"])+" messages")
+            if not old or not self.saved.set_active_id(old):self.saved.set_active(0)
+        def view_saved(self,*_):
+            ident=self.saved.get_active_id()
+            if ident:self.set_text(self.memory_view,formatted(self.memory.history(ident,100)))
+        def resume_saved(self,*_):
+            ident=self.saved.get_active_id()
+            if not ident:return
+            session=self.memory.session(ident)
+            name=next((p["name"] for p in projects.projects(self.memory) if projects.project(self.memory,p["name"])["id"]==session["project_id"]), "")
+            if not self.project.set_active_id(name):self.status.set_text("Saved project unavailable");return
+            self.chat_project=session["project_id"];self.session=ident
+            self.chat_history=self.memory.history(ident);self.remember.set_active(True)
+            if not self.model.set_active_id(session["model"]):self.model.set_active(-1)
+            self.set_text(self.chat,"\n\n".join(r["role"].upper()+"\n"+r["content"] for r in self.memory.history(ident,100)))
+            self.stack.set_visible_child_name("chat");self.update_enabled()
+        def delete_saved(self,*_):
+            ident=self.saved.get_active_id()
+            if not ident:return
+            d=Gtk.MessageDialog(transient_for=self.win,modal=True,message_type=Gtk.MessageType.QUESTION,buttons=Gtk.ButtonsType.OK_CANCEL,text="Delete this saved conversation?")
+            approved=d.run()==Gtk.ResponseType.OK;d.destroy()
+            if approved:
+                self.memory.delete(ident)
+                if self.session==ident:self.new_chat()
+                self.reload_memory();self.set_text(self.memory_view,"Conversation deleted.")
+        def build_settings(self):
+            p=self.page("settings","Settings","Local Ollama only. No model downloads or automatic tool execution.")
+            row=self.row(p);row.pack_start(self.label("Model"),False,False,0);self.model=Gtk.ComboBoxText();row.pack_start(self.model,True,True,0);self.controls.append(self.model)
+            self.model.connect("changed",lambda *_:self.update_enabled())
+            self.button(row,"Connect / refresh",lambda *_:self.refresh_backend())
+            for key,label,default,low,high in (("context","Context tokens",2048,512,4096),("predict","Output tokens",256,1,1024),("timeout","Timeout seconds",120,5,300)):
+                row=self.row(p);row.pack_start(self.label(label),True,True,0);spin=Gtk.SpinButton.new_with_range(low,high,1)
+                try:value=int(self.memory.get(key,default))
+                except ValueError:value=default
+                spin.set_value(max(low,min(high,value)));row.pack_end(spin,False,False,0);setattr(self,key,spin);self.controls.append(spin)
+            row=self.row(p);self.button(row,"Save preferences",self.save_settings)
+            p.pack_start(self.label("Memory: "+str(self.memory.path),"luna-hint"),False,False,0)
+            p.pack_start(self.label("Permissions: interactive approval for edits and tests. No arbitrary shell, commits, pushes or browser actions.","luna-hint"),False,False,0)
+            p.pack_start(self.label("Voice: not installed. Startup service: managed separately.","luna-hint"),False,False,0)
+        def refresh_backend(self):
+            def done(rows,error):
+                old=self.model.get_active_id() or self.memory.get("model","")
+                self.model.remove_all()
+                for name,size in rows or []:self.model.append(name,f"{name} · {size/1024**3:.2f} GiB")
+                if not old or not self.model.set_active_id(old):self.model.set_active(0)
+                self.backend_label.set_text("Ollama unavailable — start the local server" if error else f"Ollama connected · {len(rows)} eligible models")
+                self.update_enabled()
+            self.work(self.backend.models,done,"Checking local backend…")
+        def save_settings(self,*_):
+            model=self.model.get_active_id()
+            if model:self.memory.set("model",model)
+            for key in ("context","predict","timeout"):self.memory.set(key,getattr(self,key).get_value_as_int())
+            self.status.set_text("Preferences saved.")
+    return Workspace()
+
+def run():
+    import gi
+    gi.require_version("Gtk","3.0");gi.require_version("Gdk","3.0")
+    from gi.repository import Gtk,Gdk,Gio,GLib
+    return make_app(Gtk,Gdk,Gio,GLib).run([])

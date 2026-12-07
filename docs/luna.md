@@ -44,7 +44,7 @@ or --session. Recognizable secret patterns prevent saving a turn;
 this is not comprehensive secret detection, so do not submit secrets.
 History deletion removes selected database records, not external backups.
 Audit records store operation outcomes without prompt text.
-The legacy graphical chat does not yet use this persistent core.
+The graphical workspace now uses this same persistent core.
 
 ## Install on existing GhostOS without reboot
 
@@ -70,8 +70,7 @@ database readback from a new process. This is not a throughput benchmark.
 
 ## Remaining phases
 
-Additional controlled Git actions; native workspace
-integration and user service; optional offline voice. No model output is
+Additional controlled Git actions; user service; optional offline voice. No model output is
 executed in Phase 1.
 
 
@@ -155,3 +154,27 @@ Interrupted running actions have an unconfirmed outcome and must be
 reviewed, never automatically replayed. Git commits and pushes,
 unrestricted shell commands, arbitrary patch application, automatic
 model tool dispatch and GUI approval prompts remain future milestones.
+
+
+## Phase 4: native workspace
+
+Run `luna` or `ghost-command --luna`. The native GTK interface uses
+the same project, action and memory providers as the CLI. Home displays
+a verified continuation report; explicitly select Use report in chat
+to prepare an editable prompt. Chat streams local responses and supports
+cancellation, with opt-in session retention. Memory can inspect, resume
+or delete saved chats. Projects supports registration, task tracking,
+file inspection, replacement previews and approved edits or Python tests.
+Activity shows recorded outcomes. Settings saves bounded inference
+parameters shared with the CLI. Approval dialogs show the exact preview
+and action ID; model output never triggers these actions.
+
+Verified on the installed Wayland session: six-page navigation, project
+inspection, file read/preview, fixture streaming and memory restoration.
+Actual Qwen3 1.7B streamed a short greeting in 3.5 seconds and stored the
+conversation in an isolated database. Graphical write/test approval
+dialogs still need manual testing; the existing core approval and
+sandbox tests remain in place. Closing during an active operation is
+deferred until completion. Chat cancellation closes the active request;
+backend cleanup time can vary. Offline voice and autonomous model tool
+proposals remain unimplemented.

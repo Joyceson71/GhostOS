@@ -55,9 +55,11 @@ def confirm_action(ident,preview):
 def main(argv=None):
     args=parser().parse_args(argv)
     if args.command in (None,"ui"):
-        import subprocess
-        try:return subprocess.call(["ghost-command","--luna"])
-        except OSError:print("Luna desktop launcher missing",file=sys.stderr);return 1
+        try:
+            from .workspace import run
+            return run()
+        except (OSError,ValueError,ImportError,sqlite3.Error) as exc:
+            print("Luna workspace:",str(exc),file=sys.stderr);return 1
     try:
         memory=Memory()
         backend=Ollama()
@@ -127,8 +129,8 @@ def main(argv=None):
             available=dict(backend.models())
             model=model or next(iter(available),"")
             if model not in available:raise BackendError("Select an eligible installed model with luna models")
-            settings=Settings(model=model,context=args.context if args.context is not None else 2048,
-                predict=args.predict if args.predict is not None else 256,timeout=args.timeout if args.timeout is not None else 120)
+            settings=Settings(model=model,context=args.context if args.context is not None else int(memory.get("context",2048)),
+                predict=args.predict if args.predict is not None else int(memory.get("predict",256)),timeout=args.timeout if args.timeout is not None else int(memory.get("timeout",120)))
             prompt=" ".join(args.prompt)
             history=memory.history(args.session) if args.session else []
             answer=[]

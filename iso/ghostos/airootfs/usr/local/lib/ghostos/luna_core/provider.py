@@ -4,8 +4,36 @@ import http.client
 import json
 import re
 import time
+import socket
+import threading
 
 class BackendError(RuntimeError):pass
+class Cancelled(BackendError):pass
+
+class Cancellation:
+    def __init__(self):
+        self.event=threading.Event()
+        self.lock=threading.Lock()
+        self.sock=None
+    def attach(self,sock):
+        with self.lock:
+            self.sock=sock
+            if self.event.is_set():
+                self._shutdown()
+                raise Cancelled("Request cancelled")
+    def _shutdown(self):
+        if self.sock is not None:
+            try:self.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:pass
+    def cancel(self):
+        with self.lock:
+            self.event.set()
+            self._shutdown()
+    def check(self):
+        if self.event.is_set():raise Cancelled("Request cancelled")
+    def detach(self):
+        with self.lock:self.sock=None
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -35,10 +63,11 @@ def eligible(data):
 class Ollama:
     def __init__(self,connection=http.client.HTTPConnection):
         self.connection=connection
-    def _request(self,method,path,body=None,timeout=5):
+    def _request(self,method,path,body=None,timeout=5,cancel=None):
         conn=self.connection("127.0.0.1",11434,timeout=timeout)
         try:
             conn.request(method,path,body=None if body is None else json.dumps(body),headers={"Content-Type":"application/json"})
+            if cancel:cancel.attach(conn.sock)
             response=conn.getresponse()
             if response.status!=200:
                 raise BackendError("Ollama HTTP "+str(response.status)+"; check local service and selected model")
@@ -58,9 +87,11 @@ class Ollama:
         except (OSError,http.client.HTTPException,ValueError) as exc:
             raise BackendError("Cannot read local Ollama at 127.0.0.1:11434; start ollama serve and check status") from exc
 
-    def stream(self,settings,prompt,history=()):
+    def stream(self,settings,prompt,history=(),cancel=None):
         if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>4000:raise ValueError("Enter 1–4000 characters")
+        if cancel:cancel.check()
         models=dict(self.models())
+        if cancel:cancel.check()
         model=settings.model or next(iter(models),"")
         if model not in models:raise BackendError("No eligible installed local model; run luna models. No automatic downloads.")
         messages=[{"role":"system","content":"You are Luna, a local GhostOS development assistant. Prior conversation may be inaccurate. You have no system tools and cannot perform actions. Never claim to have executed commands."}]
@@ -77,12 +108,14 @@ class Ollama:
                  "options":{"num_ctx":settings.context,"num_predict":settings.predict,"temperature":settings.temperature}}
         conn=None;total=0;deadline=time.monotonic()+settings.timeout
         try:
-            conn,response=self._request("POST","/api/chat",payload,settings.timeout)
+            conn,response=self._request("POST","/api/chat",payload,settings.timeout,cancel)
             while True:
+                if cancel:cancel.check()
                 remaining=deadline-time.monotonic()
                 if remaining<=0:raise BackendError("Inference time limit reached")
                 if getattr(conn,"sock",None):conn.sock.settimeout(remaining)
                 line=response.readline(65537)
+                if cancel:cancel.check()
                 if not line:raise BackendError("Ollama ended without a completion marker")
                 total+=len(line)
                 if len(line)>65536 or total>1048576:raise BackendError("Response exceeds safety limit")
@@ -96,6 +129,8 @@ class Ollama:
                 if text:yield text
                 if row.get("done") is True:return
         except (OSError,http.client.HTTPException,ValueError) as exc:
+            if cancel:cancel.check()
             raise BackendError("Local inference failed or timed out; try a smaller model") from exc
         finally:
+            if cancel:cancel.detach()
             if conn:conn.close()
