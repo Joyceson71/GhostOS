@@ -134,8 +134,8 @@ checks are not protection against a malicious process running as your user.
 
 Test commands are preview-only unless explicitly requested:
 
-    luna test GhostOS scripts/check-luna.py
-    luna test GhostOS scripts/check-luna.py --run --timeout 60
+    luna test GhostOS scripts/check-ghost-command.py
+    luna test GhostOS scripts/check-ghost-command.py --run --timeout 60
 
 The test runner requires Bubblewrap and refuses unsandboxed execution.
 It mounts the registered project and /usr read-only, supplies temporary
@@ -150,7 +150,7 @@ The sandbox is not an absolute security boundary.
 Execution is bounded to 1–120 seconds and 64 KiB combined output.
 The audit includes real exit codes, durations and output hashes. Use
 --record-output to retain screened output text; sensitive pattern
-detection is incomplete, so omit this option for private test data.
+detection is incomplete, so omit this option for private test data. The detector can also refuse harmless test fixtures containing example credentials.
 Interrupted running actions have an unconfirmed outcome and must be
 reviewed, never automatically replayed. Git commits and pushes,
 unrestricted shell commands, arbitrary patch application, automatic
