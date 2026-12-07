@@ -3,7 +3,8 @@
         "type": "file",
         "source": "/usr/share/ghostos/branding/logo.txt",
         "padding": {
-            "top": 1,
+            "top": 0,
+            "left": 0,
             "right": 3
         },
         "color": {
@@ -11,68 +12,67 @@
         }
     },
     "modules": [
-        "title",
-        "separator",
+        {
+            "type": "title",
+            "format": "GHOSTOS  /  {user-name}@{host-name}"
+        },
+        "break",
         {
             "type": "os",
-            "key": "  OS"
+            "key": "System    "
         },
         {
             "type": "kernel",
-            "key": "  Kernel"
-        },
-        {
-            "type": "uptime",
-            "key": "  Uptime"
-        },
-        {
-            "type": "packages",
-            "key": "  Packages"
-        },
-        {
-            "type": "shell",
-            "key": "  Shell"
-        },
-        {
-            "type": "display",
-            "key": "  Display"
+            "key": "Kernel    "
         },
         {
             "type": "wm",
-            "key": "  WM"
+            "key": "Desktop   "
         },
         {
-            "type": "terminal",
-            "key": "  Terminal"
+            "type": "shell",
+            "key": "Shell     "
         },
+        {
+            "type": "uptime",
+            "key": "Uptime    "
+        },
+        {
+            "type": "packages",
+            "key": "Packages  "
+        },
+        "break",
         {
             "type": "cpu",
-            "key": "  CPU"
+            "key": "CPU       "
         },
         {
             "type": "gpu",
-            "key": "  GPU"
+            "key": "GPU       "
         },
         {
             "type": "memory",
-            "key": "  RAM"
+            "key": "Memory    "
         },
         {
             "type": "disk",
-            "key": "  Disk"
+            "key": "Storage   "
         },
         {
             "type": "battery",
-            "key": "  Battery"
+            "key": "Battery   "
         },
-        "break",
-        "colors"
+        {
+            "type": "display",
+            "key": "Display   "
+        },
+        "break"
     ],
     "display": {
-        "separator": "  │  ",
+        "separator": "  ",
         "color": {
-            "keys": "magenta",
-            "title": "magenta"
+            "keys": "bright_magenta",
+            "title": "bright_magenta"
         }
     }
 }

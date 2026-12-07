@@ -470,3 +470,8 @@ again manually, or set `GHOST_TERMINAL_FETCH=0` to disable startup output.
 No external prompt framework is needed.
 
 The console shortcut uses a separate Kitty instance group so existing sessions can finish without sharing an older GPU glyph cache.
+
+The Fastfetch startup card uses a cached square crop of the active wallpaper,
+aligned system and hardware fields, and theme-accent colors. The original
+wallpapers and display-sized caches are unchanged; terminal crops have their
+own bounded cache directory.

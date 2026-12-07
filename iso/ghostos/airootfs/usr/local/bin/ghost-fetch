@@ -25,14 +25,13 @@ if [[ "$local_kitty" == true && "${GHOST_FETCH_STARTUP:-0}" == 1 ]]; then
 fi
 # Preserve a text fallback in genuinely narrow windows and remote terminals.
 if [[ "$local_kitty" == true && "$cols" =~ ^[0-9]+$ ]] && (( cols >= 64 )); then
-    width=$(( cols / 3 ))
+    width=$(( cols / 4 ))
     if (( cols < 90 )); then width=18; fi
-    (( width <= 36 )) || width=36
+    (( width <= 30 )) || width=30
     helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)/ghost-wallpaper-cache"
     if [[ -x "$helper" ]]; then
-        # Reuse display-sized cached artwork before making a small texture.
-        display=$("$helper" "$wall") || display="$wall"
-        thumb=$("$helper" --thumbnail "$display") || thumb=""
+        # Cache a square crop of the original artwork for a balanced info card.
+        thumb=$("$helper" --terminal-card "$wall") || thumb=""
         if [[ -n "$thumb" && -s "$thumb" ]]; then wall="$thumb"; fi
     fi
     exec fastfetch --logo "$wall" --logo-type kitty-direct --logo-width "$width"

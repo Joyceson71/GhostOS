@@ -36,11 +36,11 @@ with tempfile.TemporaryDirectory(prefix="ghost-fetch-") as tmp:
         args = ["script", "-qec", shlex.join(fetch), "/dev/null"] if tty else fetch
         return json.loads(subprocess.check_output(args, env=e, text=True).strip())
     args = run()
-    assert args[0]=="--logo" and args[2:]==["--logo-type","kitty-direct","--logo-width","36"], args
+    assert args[0]=="--logo" and args[2:]==["--logo-type","kitty-direct","--logo-width","30"], args
     thumb=Path(args[1])
     assert thumb!=wall and thumb.is_relative_to(base/"cache")
     with Image.open(thumb) as im:
-        assert im.size==(640,360)
+        assert im.size==(640,640)
     stamp=thumb.stat().st_mtime_ns
     assert run()[1]==str(thumb) and thumb.stat().st_mtime_ns==stamp
     assert run(TEST_COLS="70")[-1] == "18"
@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix="ghost-fetch-") as tmp:
     tput=bin_dir/"tput"
     original=tput.read_text()
     tput.write_text('#!/bin/bash\nif [[ -e "$TEST_COUNTER" ]]; then echo 130; else touch "$TEST_COUNTER"; echo 62; fi\n')
-    assert run(GHOST_FETCH_STARTUP="1",TEST_COUNTER=str(counter))[-1]=="36"
+    assert run(GHOST_FETCH_STARTUP="1",TEST_COUNTER=str(counter))[-1]=="30"
     counter.unlink()
     assert run(GHOST_FETCH_STARTUP="0",TEST_COUNTER=str(counter))==[]
     tput.write_text(original)

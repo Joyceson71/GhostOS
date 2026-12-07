@@ -3,6 +3,7 @@
 set -euo pipefail
 mode=display
 if [[ "${1:-}" == --thumbnail ]]; then mode=thumbnail; shift; fi
+if [[ "${1:-}" == --terminal-card ]]; then mode=terminal-card; shift; fi
 wall="${1:?Image path required}"
 # Non-graphical sessions and multi-monitor layouts retain the original image.
 monitors='[]'
@@ -18,7 +19,9 @@ from PIL import Image, ImageOps
 original = Path(sys.argv[1]).resolve()
 def preview():
     mode = sys.argv[3]
-    if mode == "thumbnail":
+    if mode == "terminal-card":
+        width, height = 640, 640
+    elif mode == "thumbnail":
         width, height = 640, 360
     else:
         monitors = [m for m in json.loads(sys.argv[2]) if not m.get("disabled", False)]
@@ -31,10 +34,11 @@ def preview():
     if not (0 < width <= 8192 and 0 < height <= 8192):
         return original
     stat = original.stat()
-    version = "v1" if mode == "display" else "thumb-v1"
+    version = {"display":"v1","thumbnail":"thumb-v1","terminal-card":"terminal-card-v1"}[mode]
     token = hashlib.sha256(f"{version}:{original}:{stat.st_size}:{stat.st_mtime_ns}:{width}x{height}".encode()).hexdigest()
     cache = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home()/".cache")) / "ghostos/wallpapers"
     if mode == "thumbnail": cache = cache / "thumbnails"
+    elif mode == "terminal-card": cache = cache / "terminal-cards"
     target = cache / (token + ".png")
     def prune():
         # Bound derived cache only, not the originals or the renderer's active image.
@@ -53,13 +57,15 @@ def preview():
         return target
     with Image.open(original) as im:
         # Avoid unnecessary resampling for images already near display size.
-        if im.width <= width and im.height <= height:
+        if mode != "terminal-card" and im.width <= width and im.height <= height:
             return original
         im.draft("RGB", (width, height))
         ImageOps.exif_transpose(im, in_place=True)
         if mode == "thumbnail":
             im.thumbnail((width, height), Image.Resampling.LANCZOS)
             image = im.convert("RGB")
+        elif mode == "terminal-card":
+            image = ImageOps.fit(im, (width, height), Image.Resampling.LANCZOS, centering=(.5,.4)).convert("RGB")
         else:
             image = ImageOps.fit(im, (width, height), Image.Resampling.LANCZOS).convert("RGB")
         cache.mkdir(mode=0o700, parents=True, exist_ok=True)
