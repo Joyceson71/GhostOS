@@ -2,8 +2,8 @@
   "name": "ghostos-themes",
   "displayName": "GhostOS Themes",
   "publisher": "ghostos-local",
-  "version": "1.0.0",
-  "description": "Six GhostOS palettes and optional desktop synchronization",
+  "version": "1.1.0",
+  "description": "GhostOS complete editor appearance, icons and desktop synchronization",
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -62,8 +62,86 @@
           "type": "boolean",
           "default": true,
           "description": "Follow the active GhostOS desktop theme on this machine."
+        },
+        "ghostos.followIcons": {
+          "type": "boolean",
+          "default": true,
+          "description": "Follow the desktop file-icon palette and use GhostOS product icons."
         }
       }
-    }
-  }
+    },
+    "iconThemes": [
+      {
+        "id": "ghostos-files-haunt",
+        "label": "GhostOS Files · The Haunt",
+        "path": "./icons/haunt-file-icon-theme.json"
+      },
+      {
+        "id": "ghostos-files-spectre-core",
+        "label": "GhostOS Files · Spectre Core",
+        "path": "./icons/spectre-core-file-icon-theme.json"
+      },
+      {
+        "id": "ghostos-files-obsidian-ritual",
+        "label": "GhostOS Files · Obsidian Ritual",
+        "path": "./icons/obsidian-ritual-file-icon-theme.json"
+      },
+      {
+        "id": "ghostos-files-luna-drift",
+        "label": "GhostOS Files · Luna Drift",
+        "path": "./icons/luna-drift-file-icon-theme.json"
+      },
+      {
+        "id": "ghostos-files-corpsefield",
+        "label": "GhostOS Files · Corpsefield",
+        "path": "./icons/corpsefield-file-icon-theme.json"
+      },
+      {
+        "id": "ghostos-files-celestial-phantom",
+        "label": "GhostOS Files · Celestial Phantom",
+        "path": "./icons/celestial-phantom-file-icon-theme.json"
+      }
+    ],
+    "productIconThemes": [
+      {
+        "id": "ghostos-symbols",
+        "label": "GhostOS Symbols",
+        "path": "./producticons/ghostos-product-icon-theme.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "ghostos.welcome",
+        "title": "GhostOS: Open Welcome"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "ghostos-welcome",
+        "title": "GhostOS Developer Workspace",
+        "description": "Your desktop identity, carried into your editor.",
+        "steps": [
+          {
+            "id": "appearance",
+            "title": "Spectral appearance",
+            "description": "Use GhostOS themes, file icons and product icons. [Choose a color theme](command:workbench.action.selectTheme).",
+            "media": {
+              "image": "media/welcome.svg",
+              "altText": "GhostOS developer workspace emblem"
+            }
+          },
+          {
+            "id": "terminal",
+            "title": "Developer terminal",
+            "description": "Open the integrated terminal with your GhostOS shell prompt. [Open Terminal](command:workbench.action.terminal.toggleTerminal).",
+            "media": {
+              "image": "media/welcome.svg",
+              "altText": "GhostOS terminal identity"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "icon": "media/ghostos.png"
 }

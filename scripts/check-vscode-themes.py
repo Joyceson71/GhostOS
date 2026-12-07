@@ -25,3 +25,23 @@ for key,palette in palettes.items():
     assert contrast(c["button.foreground"],c["button.background"])>=4.5
     assert any(t["label"]==theme["name"] for t in package["contributes"]["themes"])
 print("All six VS Code themes match canonical GhostOS palettes; core contrast checks passed.")
+
+from xml.etree import ElementTree
+assert len(package["contributes"]["iconThemes"])==6
+for entry in package["contributes"]["iconThemes"]:
+    path=target/entry["path"]
+    icon=json.loads(path.read_text())
+    for item in icon["iconDefinitions"].values():
+        ElementTree.parse(path.parent/item["iconPath"])
+    for section in ("fileNames","fileExtensions"):
+        assert set(icon[section].values())<=set(icon["iconDefinitions"])
+    for key in ("file","folder","folderExpanded","rootFolder","rootFolderExpanded"):
+        assert icon[key] in icon["iconDefinitions"]
+product=json.loads((target/package["contributes"]["productIconThemes"][0]["path"]).read_text())
+assert "explorer-view-icon" in product["iconDefinitions"]
+assert (target/"producticons/ghostos-symbols.woff").read_bytes()[:4]==b"wOFF"
+assert (target/package["icon"]).is_file()
+for walkthrough in package["contributes"]["walkthroughs"]:
+    for step in walkthrough["steps"]:
+        ElementTree.parse(target/step["media"]["image"])
+print("File icon themes, original product glyphs and welcome assets verified.")

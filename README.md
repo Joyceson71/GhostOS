@@ -493,12 +493,14 @@ privacy controls, commands, tests and implementation status.
 
 ### GhostOS for Visual Studio Code
 
-The local `ghostos-local.ghostos-themes` extension provides six color
-themes generated from the desktop palettes. Its optional
+The local `ghostos-local.ghostos-themes` extension provides six color and file-icon
+themes generated from the desktop palettes, plus original GhostOS
+product symbols for the activity bar and selected controls. Its optional
 `ghostos.followDesktop` setting follows changes to
 `~/.config/ghostos/active-appearance.json` (or XDG_CONFIG_HOME) using a
-file watcher inside VS Code. Disable this setting to select a theme
-manually. No CSS injection, editor patching, or external service is used.
+file watcher inside VS Code. Disable this setting to select a color theme
+manually; disable ghostos.followIcons for manual icon-theme selection.
+The GhostOS status-bar item opens a branded developer walkthrough. No CSS injection, editor patching, or external service is used.
 
 Install VS Code separately using the official Linux distribution from
 Microsoft or your distribution's package manager. For a user-local
@@ -508,9 +510,14 @@ its bin/code launcher on PATH. The binary is not vendored in GhostOS.
 Install the local theme extension from a trusted checkout:
 
     mkdir -p ~/.vscode/extensions
-    cp -r config/ghostos/vscode-extension ~/.vscode/extensions/ghostos-local.ghostos-themes-1.0.0
+    cp -r config/ghostos/vscode-extension ~/.vscode/extensions/ghostos-local.ghostos-themes-1.1.0
 
 Reload VS Code after installing or updating the extension. An existing
 workspace-level theme setting may take precedence over the user theme.
 Use `python scripts/generate-vscode-themes.py` after palette changes
-and `python scripts/check-vscode-themes.py` to check generated files.
+and `python scripts/generate-vscode-icons.py` for palette-specific SVG icons.
+The original product-symbol font is generated with
+`python scripts/generate-vscode-icons.py --font` (requires fontTools).
+Use `python scripts/check-vscode-themes.py` to check generated files.
+The native VS Code application logo and unmodified built-in symbols remain;
+no internal application assets are patched.

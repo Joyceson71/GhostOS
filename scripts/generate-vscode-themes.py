@@ -34,6 +34,21 @@ def build(key,p):
     put(bg,"terminal.ansiBlack")
     put(muted,"terminal.ansiBrightBlack")
     put(fg,"terminal.ansiWhite","terminal.ansiBrightWhite")
+    # Complete workbench surfaces: editor chrome, dialogs, diff, debugging, settings and terminal.
+    put(bg,"welcomePage.background","editorPane.background","editorGroup.emptyBackground","sideBarStickyScroll.background","editorStickyScroll.background","terminalStickyScroll.background","quickInputTitle.background","banner.background","commandCenter.background","editorOverviewRuler.border","statusBar.noFolderBackground")
+    put(surface,"welcomePage.tileBackground","welcomePage.progress.background","settings.headerForeground","editorHoverWidget.background","peekViewEditor.background","peekViewResult.background","peekViewTitle.background","breadcrumbPicker.background","debugToolBar.background","notificationCenterHeader.background","notifications.background","sideBarSectionHeader.background","commandCenter.activeBackground","editorGroupHeader.noTabsBackground","editorGutter.background","terminal.tab.activeBorder")
+    put(fg,"commandCenter.foreground","commandCenter.activeForeground","settings.headerForeground","peekViewTitleLabel.foreground","notificationCenterHeader.foreground","editorHoverWidget.foreground","editorGhostText.foreground","editorLightBulb.foreground","banner.foreground","statusBar.noFolderForeground")
+    put(muted,"commandCenter.inactiveForeground","peekViewTitleDescription.foreground","editorCodeLens.foreground","editorInlayHint.foreground","editorWhitespace.foreground","editorBracketMatch.border","list.deemphasizedForeground","settings.descriptionForeground")
+    put(border,"commandCenter.border","commandCenter.activeBorder","welcomePage.tileBorder","editorHoverWidget.border","editorStickyScroll.border","peekView.border","settings.dropdownBorder","settings.textInputBorder","settings.numberInputBorder","editorGroupHeader.border","terminal.border","notificationCenter.border","notificationToast.border","scrollbar.shadow")
+    put(accent,"welcomePage.progress.foreground","settings.modifiedItemIndicator","editor.findMatchBorder","editor.findMatchHighlightBorder","textLink.activeForeground","inputOption.activeBorder","inputOption.activeForeground","activityBar.activeFocusBorder","panelTitle.activeBorder","tab.activeModifiedBorder","debugIcon.startForeground","debugIcon.continueForeground")
+    put(selected,"welcomePage.tileHoverBackground","commandCenter.activeBackground","inputOption.activeBackground","editor.hoverHighlightBackground","editor.wordHighlightBackground","editor.wordHighlightStrongBackground","peekViewResult.selectionBackground","editor.findMatchHighlightBackground","settings.focusedRowBackground","editorInlayHint.background","editorStickyScrollHover.background","terminal.hoverHighlightBackground")
+    put(mix(surface,green,.18),"diffEditor.insertedTextBackground","diffEditor.insertedLineBackground")
+    put(mix(surface,red,.18),"diffEditor.removedTextBackground","diffEditor.removedLineBackground")
+    put(green,"editorGutter.addedBackground","minimapGutter.addedBackground","debugIcon.breakpointUnverifiedForeground")
+    put(red,"editorGutter.deletedBackground","minimapGutter.deletedBackground","debugIcon.breakpointForeground","debugIcon.stopForeground")
+    put(yellow,"editorGutter.modifiedBackground","minimapGutter.modifiedBackground","editor.findMatchForeground")
+    put(mix(surface,accent,.5),"scrollbarSlider.background")
+    put(mix(surface,accent,.7),"scrollbarSlider.hoverBackground","scrollbarSlider.activeBackground")
     tokens=[]
     for name,scope,color,style in (
         ("Comments",["comment","punctuation.definition.comment"],muted,"italic"),
@@ -53,10 +68,16 @@ def main():
     palettes=json.loads((BASE/"themes.json").read_text())
     assert set(palettes)==set(LABELS)
     (TARGET/"themes").mkdir(parents=True,exist_ok=True)
-    package={"name":"ghostos-themes","displayName":"GhostOS Themes","publisher":"ghostos-local","version":"1.0.0","description":"Six GhostOS palettes and optional desktop synchronization","engines":{"vscode":"^1.85.0"},"categories":["Themes"],"main":"./extension.js","activationEvents":["onStartupFinished"],"extensionKind":["ui"],"capabilities":{"untrustedWorkspaces":{"supported":True}},"contributes":{"themes":[],"configuration":{"title":"GhostOS","properties":{"ghostos.followDesktop":{"type":"boolean","default":True,"description":"Follow the active GhostOS desktop theme on this machine."}}}}}
+    package={"name":"ghostos-themes","displayName":"GhostOS Themes","publisher":"ghostos-local","version":"1.1.0","description":"GhostOS complete editor appearance, icons and desktop synchronization","engines":{"vscode":"^1.85.0"},"categories":["Themes"],"main":"./extension.js","activationEvents":["onStartupFinished"],"extensionKind":["ui"],"capabilities":{"untrustedWorkspaces":{"supported":True}},"contributes":{"themes":[],"configuration":{"title":"GhostOS","properties":{"ghostos.followDesktop":{"type":"boolean","default":True,"description":"Follow the active GhostOS desktop theme on this machine."}}}}}
     for key,p in palettes.items():
         filename=key+"-color-theme.json"
         (TARGET/"themes"/filename).write_text(json.dumps(build(key,p),indent=2,ensure_ascii=False)+"\n")
         package["contributes"]["themes"].append({"label":"GhostOS · "+LABELS[key],"uiTheme":"vs-dark","path":"./themes/"+filename})
+    package["icon"]="media/ghostos.png"
+    package["contributes"]["iconThemes"]=[{"id":"ghostos-files-"+key,"label":"GhostOS Files · "+label,"path":"./icons/"+key+"-file-icon-theme.json"} for key,label in LABELS.items()]
+    package["contributes"]["productIconThemes"]=[{"id":"ghostos-symbols","label":"GhostOS Symbols","path":"./producticons/ghostos-product-icon-theme.json"}]
+    package["contributes"]["configuration"]["properties"]["ghostos.followIcons"]={"type":"boolean","default":True,"description":"Follow the desktop file-icon palette and use GhostOS product icons."}
+    package["contributes"]["commands"]=[{"command":"ghostos.welcome","title":"GhostOS: Open Welcome"}]
+    package["contributes"]["walkthroughs"]=[{"id":"ghostos-welcome","title":"GhostOS Developer Workspace","description":"Your desktop identity, carried into your editor.","steps":[{"id":"appearance","title":"Spectral appearance","description":"Use GhostOS themes, file icons and product icons. [Choose a color theme](command:workbench.action.selectTheme).","media":{"image":"media/welcome.svg","altText":"GhostOS developer workspace emblem"}},{"id":"terminal","title":"Developer terminal","description":"Open the integrated terminal with your GhostOS shell prompt. [Open Terminal](command:workbench.action.terminal.toggleTerminal).","media":{"image":"media/welcome.svg","altText":"GhostOS terminal identity"}}]}]
     (TARGET/"package.json").write_text(json.dumps(package,indent=2,ensure_ascii=False)+"\n")
 if __name__=="__main__":main()

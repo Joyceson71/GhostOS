@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+ <defs><radialGradient id="glow"><stop stop-color="#29223D"/><stop offset="1" stop-color="#080910"/></radialGradient></defs>
+ <rect width="640" height="400" rx="18" fill="url(#glow)"/>
+ <circle cx="320" cy="155" r="106" fill="none" stroke="#C5B6ED" stroke-opacity=".18"/>
+ <circle cx="320" cy="155" r="85" fill="none" stroke="#C5B6ED" stroke-opacity=".35"/>
+ <path d="M272 201V146a48 48 0 0 1 96 0v55l-24-15-24 18-24-18z" fill="#C5B6ED"/>
+ <g fill="#080910"><ellipse cx="304" cy="145" rx="5" ry="9"/><ellipse cx="336" cy="145" rx="5" ry="9"/></g>
+ <text x="320" y="294" text-anchor="middle" fill="#E9E8F6" font-family="sans-serif" font-weight="700" font-size="30" letter-spacing="5">GHOSTOS</text>
+ <text x="320" y="325" text-anchor="middle" fill="#C5B6ED" font-family="sans-serif" font-size="13" letter-spacing="3">DEVELOPER WORKSPACE</text>
+</svg>

@@ -1,0 +1,59 @@
+{
+  "fonts": [
+    {
+      "id": "ghostos-symbols",
+      "src": [
+        {
+          "path": "./ghostos-symbols.woff",
+          "format": "woff"
+        }
+      ],
+      "weight": "normal",
+      "style": "normal"
+    }
+  ],
+  "iconDefinitions": {
+    "files": {
+      "fontCharacter": "\\e900"
+    },
+    "explorer-view-icon": {
+      "fontCharacter": "\\e900"
+    },
+    "search": {
+      "fontCharacter": "\\e901"
+    },
+    "search-view-icon": {
+      "fontCharacter": "\\e901"
+    },
+    "source-control": {
+      "fontCharacter": "\\e902"
+    },
+    "scm-view-icon": {
+      "fontCharacter": "\\e902"
+    },
+    "debug-alt": {
+      "fontCharacter": "\\e903"
+    },
+    "debug-view-icon": {
+      "fontCharacter": "\\e903"
+    },
+    "extensions": {
+      "fontCharacter": "\\e904"
+    },
+    "extensions-view-icon": {
+      "fontCharacter": "\\e904"
+    },
+    "settings-gear": {
+      "fontCharacter": "\\e905"
+    },
+    "manage": {
+      "fontCharacter": "\\e905"
+    },
+    "terminal": {
+      "fontCharacter": "\\e906"
+    },
+    "terminal-view-icon": {
+      "fontCharacter": "\\e906"
+    }
+  }
+}
