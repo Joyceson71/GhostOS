@@ -177,6 +177,27 @@ class Tests(unittest.TestCase):
             self.assertEqual(len(db.history(ident)),2)
         cancel=Cancellation();cancel.cancel()
         with self.assertRaises(Cancelled):list(Ollama(Connection).stream(Settings(),"hello",cancel=cancel))
+    def test_service_protocol(self):
+        from luna_core import service
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            (base/"ghostos-luna").mkdir(mode=0o700)
+            env=dict(os.environ,XDG_DATA_HOME=str(base/"data"),XDG_RUNTIME_DIR=str(base))
+            with patch.dict(os.environ,env):
+                proc=subprocess.Popen([str(root/"tools/luna"),"serve"],env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+                try:
+                    for _ in range(40):
+                        if service.socket_path().exists():break
+                        time.sleep(.05)
+                    self.assertEqual(service.request("status")["memory"],"ready")
+                    self.assertFalse(service.request("status")["backend_managed"])
+                    self.assertEqual(service.socket_path().stat().st_mode&0o777,0o600)
+                    with self.assertRaises(ValueError):service.request("arbitrary")
+                finally:
+                    proc.terminate();proc.communicate(timeout=5)
+                self.assertEqual(proc.returncode,0)
+                self.assertFalse(service.socket_path().exists())
     def test_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             env=dict(os.environ,XDG_DATA_HOME=tmp)

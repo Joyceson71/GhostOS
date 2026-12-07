@@ -84,6 +84,7 @@ bindcmd("SUPER + CTRL + D", "rofi -show drun")
 bindcmd("SUPER + SHIFT + D", "ghost-command")
 bindcmd("SUPER + E", "dolphin")
 bindcmd("SUPER + L", "hyprlock")
+bindcmd("SUPER + SHIFT + L", "luna ui")
 bindcmd("SUPER + B", "firefox")
 bindcmd("SUPER + V", "cliphist list | rofi -dmenu | cliphist decode | wl-copy")
 

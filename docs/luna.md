@@ -178,3 +178,34 @@ sandbox tests remain in place. Closing during an active operation is
 deferred until completion. Chat cancellation closes the active request;
 backend cleanup time can vary. Offline voice and autonomous model tool
 proposals remain unimplemented.
+
+
+### Login service and desktop integration
+
+Use Super+Shift+L, the existing Luna application entry, or `luna ui`.
+The per-user systemd service provides a private Unix control socket and
+initializes the same memory database. It blocks waiting for requests;
+no inference model or Ollama server is loaded merely by enabling startup.
+The service can start a loopback-only, no-cloud Ollama server on explicit
+request. It reuses an already running local backend and stops only its
+own child at service shutdown.
+
+    luna startup enable
+    luna service-status
+    luna backend-start
+    luna status
+    luna startup disable
+
+The Settings page offers these controls. Install the unit on an existing
+user installation with:
+
+    install -D -m 644 installer/systemd/user/ghostos-luna.service ~/.config/systemd/user/ghostos-luna.service
+    systemctl --user daemon-reload
+    luna startup enable
+
+The desktop package and ISO include the service unit but do not enable it
+for every user automatically. To uninstall, disable startup before removing
+the unit and program files. Actual startup after a fresh login remains a
+separate runtime test. The service is not a remote agent and accepts only
+status and explicit backend-start requests. Test-finished notifications
+contain no project content, and are sent only when the workspace is inactive.

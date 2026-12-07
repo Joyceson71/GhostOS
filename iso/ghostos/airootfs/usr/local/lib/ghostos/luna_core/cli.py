@@ -12,7 +12,7 @@ from . import projects,actions
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
     sub=p.add_subparsers(dest="command")
-    for name in ("status","models","history","ui","projects"):sub.add_parser(name)
+    for name in ("status","models","history","ui","projects","serve","service-status","backend-start"):sub.add_parser(name)
     chat=sub.add_parser("chat")
     chat.add_argument("prompt",nargs="+")
     chat.add_argument("--model")
@@ -41,6 +41,7 @@ def parser():
     search=sub.add_parser("search");search.add_argument("project");search.add_argument("query")
     review=sub.add_parser("review");review.add_argument("project")
     activity=sub.add_parser("activity");activity.add_argument("project")
+    startup=sub.add_parser("startup");startup.add_argument("operation",choices=("status","enable","disable"))
     return p
 
 def confirm_action(ident,preview):
@@ -64,6 +65,12 @@ def main(argv=None):
         memory=Memory()
         backend=Ollama()
         cmd=args.command
+        if cmd in ("serve","service-status","backend-start","startup"):
+            from . import service
+            if cmd=="serve":return service.serve()
+            result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
+            print(json.dumps(result,indent=2))
+            return 1 if result.get("error") else 0
         if cmd=="files":
             print(json.dumps(actions.list_files(memory,args.project),indent=2))
         elif cmd=="search":

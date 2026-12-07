@@ -1,0 +1,16 @@
+[Unit]
+Description=GhostOS Luna local assistant service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/env PATH=%h/.local/bin:/usr/local/bin:/usr/bin luna serve
+RuntimeDirectory=ghostos-luna
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

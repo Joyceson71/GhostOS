@@ -5,8 +5,9 @@ import os
 from pathlib import Path
 import sqlite3
 import threading
+import subprocess
 
-from . import actions,projects
+from . import actions,projects,service
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled
 
@@ -283,12 +284,22 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 finally:d.destroy();event.set()
                 return False
             GLib.idle_add(dialog);event.wait();return decision[0]
+        def notify_outcome(self,message):
+            if self.win.is_active():return
+            try:
+                proc=subprocess.Popen(["notify-send","Luna",message],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                threading.Thread(target=proc.wait,daemon=True).start()
+            except OSError:pass
         def edit(self,apply):
             path=self.file_path.get_text();data=self.text(self.editor).encode()
             self.project_work(lambda n:actions.edit(self.memory,n,path,data,self.approval if apply else None),lambda r,e:self.set_text(self.project_output,r.get("preview") or formatted(r)) if not e else None,message="Preparing exact file preview…")
         def run_test(self,*_):
             path=self.file_path.get_text()
-            self.project_work(lambda n:actions.test(self.memory,n,path,30,self.approval),message="Preparing isolated test…")
+            def done(result,error):
+                if not error:
+                    self.set_text(self.project_output,formatted(result))
+                    if result["state"]!="cancelled":self.notify_outcome("Test finished. Review Activity for the outcome.")
+            self.project_work(lambda n:actions.test(self.memory,n,path,30,self.approval),done,message="Preparing isolated test…")
         def build_activity(self):
             p=self.page("activity","Activity","Recorded action outcomes. Interrupted operations are never replayed.")
             row=self.row(p);self.button(row,"Refresh activity",self.show_activity)
@@ -336,6 +347,11 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             row=self.row(p);row.pack_start(self.label("Model"),False,False,0);self.model=Gtk.ComboBoxText();row.pack_start(self.model,True,True,0);self.controls.append(self.model)
             self.model.connect("changed",lambda *_:self.update_enabled())
             self.button(row,"Connect / refresh",lambda *_:self.refresh_backend())
+            self.button(row,"Start local backend",self.start_backend)
+            row=self.row(p);self.button(row,"Enable login startup",lambda *_:self.set_startup("enable"))
+            self.button(row,"Disable login startup",lambda *_:self.set_startup("disable"))
+            self.service_label=self.label("Startup status not checked","luna-hint");p.pack_start(self.service_label,False,False,0)
+            self.button(row,"Check service",self.check_service)
             for key,label,default,low,high in (("context","Context tokens",2048,512,4096),("predict","Output tokens",256,1,1024),("timeout","Timeout seconds",120,5,300)):
                 row=self.row(p);row.pack_start(self.label(label),True,True,0);spin=Gtk.SpinButton.new_with_range(low,high,1)
                 try:value=int(self.memory.get(key,default))
@@ -344,7 +360,26 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             row=self.row(p);self.button(row,"Save preferences",self.save_settings)
             p.pack_start(self.label("Memory: "+str(self.memory.path),"luna-hint"),False,False,0)
             p.pack_start(self.label("Permissions: interactive approval for edits and tests. No arbitrary shell, commits, pushes or browser actions.","luna-hint"),False,False,0)
-            p.pack_start(self.label("Voice: not installed. Startup service: managed separately.","luna-hint"),False,False,0)
+            p.pack_start(self.label("Voice: not installed. Login service stays idle until backend start is requested.","luna-hint"),False,False,0)
+        def check_service(self,*_):
+            def done(result,error):
+                self.service_label.set_text(error or ("Login startup: "+result["state"]+" · service: "+result["service"]))
+            def query():
+                result=service.startup("status")
+                try:result["service"]=service.request("status")["service"]
+                except ValueError:result["service"]="unavailable"
+                return result
+            self.work(query,done,"Checking startup…")
+        def set_startup(self,operation):
+            def done(result,error):
+                if not error:self.service_label.set_text("Login startup: "+("enabled" if result["enabled"] else "disabled"))
+            self.work(lambda:service.startup(operation),done,"Updating login service…")
+        def start_backend(self,*_):
+            def done(result,error):
+                if error:return
+                if result.get("error"):self.status.set_text(result["error"]);return
+                self.refresh_backend()
+            self.work(lambda:service.request("start-backend"),done,"Starting local Ollama on demand…")
         def refresh_backend(self):
             def done(rows,error):
                 old=self.model.get_active_id() or self.memory.get("model","")
