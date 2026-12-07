@@ -163,6 +163,9 @@ hl.bind("SUPER + SHIFT + DOWN", function()
     end
 end, { description = "Restore a minimized window to current workspace" })
 
+-- Windows-style recent-window switcher; layer surface owns temporary keyboard focus.
+hl.bind("ALT + TAB", hl.dsp.exec_cmd("ghost-command --alt-tab forward"), {description="Switch to recent window"})
+hl.bind("ALT + SHIFT + TAB", hl.dsp.exec_cmd("ghost-command --alt-tab reverse"), {description="Switch to previous window (reverse)"})
 hl.bind("SUPER + TAB", hl.dsp.exec_cmd("ghost-command --windows"), {description="Search open and minimized windows"})
 hl.bind("SUPER + F1", hl.dsp.exec_cmd("ghost-command --shortcuts"), {description="Keyboard shortcut guide"})
 hl.bind("SUPER + SPACE", hl.dsp.window.float({ action = "toggle" }))

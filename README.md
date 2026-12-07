@@ -537,3 +537,15 @@ Open the searchable window switcher with **Super+Tab**. Selecting a
 minimized window restores it to the current workspace. **Super+F1** opens
 the keyboard-shortcut guide, which reads active Hyprland bindings.
 Both tools are also available in System Settings under Appearance.
+
+### Alt+Tab recent-window switcher
+
+Alt+Tab opens a native, theme-aware window selection overlay ordered by
+recent focus. Hold Alt and press Tab to cycle, or Alt+Shift+Tab to cycle
+in reverse. Release Alt to select; Escape cancels. Enter or clicking a
+card also selects. Minimized windows can be restored from the overlay.
+Win+Tab remains the searchable window manager.
+
+The overlay runs on demand, uses app icons and titles instead of live
+screenshots, and closes after selection or a 20-second safety timeout.
+No resident switcher daemon or extra desktop bar is required.

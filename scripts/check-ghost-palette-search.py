@@ -261,3 +261,14 @@ assert m["shortcut_rows"]([{"key":"UP","modmask":64,"description":"Maximize or r
 assert m["window_rows"]([{"address":"0x123","mapped":True,"title":"Test","workspace":{"name":"special:ghostos-minimized"}}])[0].detail.startswith("Minimized")
 assert ("ghost-command","--windows") in {r[3] for r in m["ACTIONS"]}
 assert ("ghost-command","--shortcuts") in {r[3] for r in m["ACTIONS"]}
+
+fixture=[{"address":"0x1","mapped":True,"focusHistoryID":2,"title":"Old","workspace":{"name":"2"}},
+         {"address":"0x2","mapped":True,"focusHistoryID":0,"title":"Current","workspace":{"name":"1"}},
+         {"address":"0x3","mapped":True,"focusHistoryID":1,"title":"Hidden","workspace":{"name":"special:ghostos-minimized"}},
+         {"address":"0x4","mapped":True,"focusHistoryID":1,"title":"Other special","workspace":{"name":"special:other"}}]
+ordered=m["alt_tab_rows"](fixture)
+assert [row[1] for row in ordered]==["0x2","0x3","0x1"]
+assert ordered[1][-1]=="Minimized"
+assert m["alt_tab_rows"]([None,{"address":"bad","mapped":True}])==[]
+assert 'ghost-command --alt-tab forward' in (root/"config/hypr/hyprland.lua").read_text()
+print("Recent-window ordering and minimized-window inclusion passed.")
