@@ -98,6 +98,14 @@ with tempfile.TemporaryDirectory() as temp:
             assert all(x not in b["modules-left"]+b["modules-center"] for x in ("custom/terminal","custom/files","custom/browser"))
         assert (config/"waybar/identities"/((name if name in profiles else "haunt")+".png")).is_file()
         assert "Full desktop profile:" in css.read_text()
+        assert "/* GhostOS system chrome */" in css.read_text()
+        assert b["height"]<=46 and b["modules-center"]==["clock","clock#date"]
+        lock=(config/"hypr/hyprlock.conf").read_text()
+        assert "Session locked" in lock and "$PAMFAIL" in lock and "Unlock session" in lock
+        assert "rgba("+theme["background"][1:].lower()+"f2)" in lock
+        dunst=(config/"dunst/dunstrc").read_text()
+        assert "corner_radius = 12" in dunst and "font = DejaVu Sans 11" in dunst
+
         assert b["custom/power"]["on-click"]=="ghost-power"
         kitty=dict(line.split(maxsplit=1) for line in (config/"kitty/ghost-theme.conf").read_text().splitlines() if line.strip())
         rofi=(config/"rofi/ghost-theme.rasi").read_text()

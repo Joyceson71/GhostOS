@@ -27,6 +27,8 @@ ghostos/desktop-profile.py
 ghostos/waybar-base.json
 ghostos/hyprlock-base.conf
 ghostos/sidebar.py
+ghostos/design.py
+ghostos/native-shell.py
 ghostos/sidebar-disabled
 ghostos/desktop-actions.sh
 ghostos/motion.json
@@ -263,10 +265,25 @@ def gui(config,root):
             button:hover { background:BG; border-color:ACC; }
             """.replace("BG",colors["background"]).replace("SURF",colors["surface"]).replace("ACC",colors["accent"]).replace("FG",colors["foreground"]).encode())
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            try:
+                import importlib.util,sys
+                path=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos/design.py"
+                if not path.is_file():path=Path(__file__).resolve().parent.parent/"config/ghostos/design.py"
+                if path.is_file():
+                    previous=sys.dont_write_bytecode
+                    try:
+                        sys.dont_write_bytecode=True
+                        spec=importlib.util.spec_from_file_location("ghost_design",path)
+                        design=importlib.util.module_from_spec(spec);spec.loader.exec_module(design)
+                    finally:sys.dont_write_bytecode=previous
+                    common=Gtk.CssProvider();common.load_from_data(design.stylesheet(colors).encode())
+                    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),common,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+1)
+            except (OSError,ValueError,ImportError,AttributeError,SyntaxError):pass
+
             self.win=Gtk.ApplicationWindow(application=self,title="GhostRestore");self.win.set_default_size(850,530);self.win.set_position(Gtk.WindowPosition.CENTER)
             self.win.connect("destroy",lambda *_:setattr(self,"win",None))
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=9);box.set_border_width(14);self.win.add(box)
-            box.pack_start(self.label("GHOSTOS / RECOVERY CENTER","hero"),False,False,0)
+            box.pack_start(self.label("Recovery","hero"),False,False,0)
             box.pack_start(self.label("Verified desktop snapshots · pre-restore backup · no automatic reload","muted"),False,False,0)
             row=Gtk.Box(spacing=6);box.pack_start(row,False,False,0)
             for title,action in (("Create snapshot",self.new),("Preview / restore",self.recover),("Refresh",self.refresh)):

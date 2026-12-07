@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exercise dynamic palettes and renderer selection without changing a live desktop."""
-import json, os, shutil, subprocess, tempfile
+import json, os, shutil, subprocess, tempfile, re
 from pathlib import Path
 from PIL import Image
 
@@ -34,7 +34,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "VOID:" in bar and "#050507" in bar
         assert "0 0 7px "+palette["accent"] in bar
         assert "background: transparent;" in bar.split("/* BEGIN GHOSTTHEME */",1)[1]
-        assert "background: #" not in bar.split("/* BEGIN GHOSTTHEME */",1)[1]
+        generated=bar.split("/* BEGIN GHOSTTHEME */",1)[1]
+        # Popups need opaque surfaces, but bar chrome must stay transparent.
+        for selector,body in re.findall(r"([^{}]+)\{([^{}]*)\}",re.sub(r"/\*.*?\*/","",generated,flags=re.S)):
+            if re.search(r"background(?:-color)?\s*:\s*#",body):
+                assert all(part.strip() in ("tooltip","menu","menuitem:hover") for part in selector.split(",")),selector
         assert palette["accent"] in (config/"rofi/ghost-theme.rasi").read_text()
         assert palette["accent"] in (config/"dunst/dunstrc").read_text()
         assert palette["accent"][1:] in (config/"hypr/modules/theme.lua").read_text()

@@ -358,20 +358,20 @@ PY
 
 cat > "$CONFIG/dunst/dunstrc" <<DUNST
 [global]
-    width = 360
+    width = 390
     origin = top-right
-    offset = (16, 70)
+    offset = (16, 58)
     padding = 14
     horizontal_padding = 16
-    corner_radius = 9
-    frame_width = 2
+    corner_radius = 12
+    frame_width = 1
     separator_height = 1
     progress_bar = true
     progress_bar_height = 5
     icon_position = left
-    max_icon_size = 44
+    max_icon_size = 36
     frame_color = "$ACCENT"
-    font = JetBrainsMono Nerd Font 11
+    font = DejaVu Sans 11
 
 [urgency_low]
     background = "$SURFACE"

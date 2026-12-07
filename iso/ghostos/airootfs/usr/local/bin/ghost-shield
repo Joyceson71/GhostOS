@@ -193,13 +193,28 @@ def gui():
             button:hover { background:BG; border-color:ACC; }
             """.replace("BG",colors["background"]).replace("SURF",colors["surface"]).replace("ACC",colors["accent"]).replace("FG",colors["foreground"]).encode())
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            try:
+                import importlib.util,sys
+                path=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos/design.py"
+                if not path.is_file():path=Path(__file__).resolve().parent.parent/"config/ghostos/design.py"
+                if path.is_file():
+                    previous=sys.dont_write_bytecode
+                    try:
+                        sys.dont_write_bytecode=True
+                        spec=importlib.util.spec_from_file_location("ghost_design",path)
+                        design=importlib.util.module_from_spec(spec);spec.loader.exec_module(design)
+                    finally:sys.dont_write_bytecode=previous
+                    common=Gtk.CssProvider();common.load_from_data(design.stylesheet(colors).encode())
+                    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),common,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+1)
+            except (OSError,ValueError,ImportError,AttributeError,SyntaxError):pass
+
             self.win=Gtk.ApplicationWindow(application=self,title="GhostShield")
             self.win.set_default_size(880,620);self.win.set_position(Gtk.WindowPosition.CENTER)
             self.win.connect("destroy",lambda *_:setattr(self,"win",None))
             root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);root.set_border_width(16);self.win.add(root)
             header=Gtk.Box(spacing=8);root.pack_start(header,False,False,0)
             intro=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
-            intro.pack_start(self.label("GHOSTOS / SECURITY CENTER","hero"),False,False,0)
+            intro.pack_start(self.label("Security","hero"),False,False,0)
             intro.pack_start(self.label("Local security review / read-only snapshot","muted"),False,False,0)
             header.pack_start(intro,True,True,0)
             self.refresh=Gtk.Button(label="Refresh");self.refresh.connect("clicked",lambda *_:self.start())

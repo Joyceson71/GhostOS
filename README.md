@@ -475,3 +475,12 @@ The Fastfetch startup card uses a cached square crop of the active wallpaper,
 aligned system and hardware fields, and theme-accent colors. The original
 wallpapers and display-sized caches are unchanged; terminal crops have their
 own bounded cache directory.
+
+### Desktop UI refinement
+
+The six appearances now share compact transparent system chrome, consistent
+workspace and status controls, a legible clock, themed tooltips, and the same
+GTK control and selection styling across the native applications, including
+Recovery and Security. Theme-specific wallpapers, emblems, workspace symbols,
+and window shapes remain. Notifications use a calmer card layout; the
+lockscreen uses theme surfaces and consistent spacing without changing PAM.

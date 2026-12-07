@@ -88,7 +88,8 @@ if name in profiles:
         base["group/presence"]["modules"]=[x for x in base["group/presence"]["modules"] if x not in ("cpu","memory")]
     if layout in ("gothic","field","ritual"):
         base["clock"]["format"]="{:%H:%M}\n<span size='small' weight='normal'>{:%a, %d %b}</span>"
-        base["modules-center"]=["clock"]
+        base["clock"]["format"]="{:%H:%M}"
+        base["modules-center"]=["clock","clock#date"]
     base["custom/wordmark"]["format"]="GHOSTOS"
     base["pulseaudio"]["format"]="{icon}"
     base["custom/wordmark"]["on-click-right"]="ghost-theme menu"
@@ -145,6 +146,9 @@ lock=re.sub(r"(?m)^    path = .*$","    path = "+wall,lock)
 lock=lock.replace("GHOSTOS / THE HAUNT","GHOSTOS / "+p["label"].upper())
 lock=lock.replace("c4b6c2",accent[1:].lower()).replace("e8e1da",fg[1:].lower())
 lock=lock.replace("position = 110,","position = "+str(p["lock_x"])+",")
+lock=lock.replace("position = 70, 0","position = "+str(p["lock_x"]-40)+", 0")
+lock=lock.replace("080611e8",bg[1:].lower()+"f2").replace("101014ff",surface[1:].lower()+"ff")
+lock=lock.replace("676074ff",accent[1:].lower()+"80").replace("f4edffff",fg[1:].lower()+"ff")
 put(c/"hypr/hyprlock.conf",lock)
 # Append profile rules to generated palette. The transparent bar stays transparent.
 font=p["font"]
@@ -193,4 +197,30 @@ window#waybar {{ background: transparent; }}
         css+=f"#workspaces button.active {{ border: 1px solid {accent}; border-radius: 6px; }}\n"
     elif layout=="field":
         css+=f"#workspaces button {{ border: 1px solid {accent}; border-radius: 0; }}\n"
+# Calm, readable system chrome. Preserve all actions and artwork assets.
+css+=f"""
+/* GhostOS system chrome */
+window#waybar {{ background: transparent; color: {fg}; }}
+.modules-left, .modules-center, .modules-right {{ background: transparent; border: none; }}
+#image.ghost {{ -gtk-icon-shadow: none; padding: 0 3px; }}
+#custom-wordmark {{ font-family: "DejaVu Sans",sans-serif; font-size: 12px; letter-spacing: 1px; color: {fg}; margin: 0 5px; padding: 0 6px; text-shadow: 0 1px 3px #000000; }}
+#clock:not(.date) {{ font-family: "JetBrainsMono Nerd Font",monospace; font-size: 18px; padding: 0 9px; margin: 0; background-image: none; color: {fg}; text-shadow: 0 1px 3px #000000; }}
+#clock.date {{ font-family: "DejaVu Sans",sans-serif; font-size: 11px; color: {fg}; }}
+#workspaces button {{ border: 1px solid transparent; padding: 0 6px; margin: 6px 1px; min-width: 16px; border-radius: 6px; color: {fg}; text-shadow: 0 1px 3px #000000; }}
+#workspaces button label {{ font-size: 13px; }}
+#workspaces button.active {{ background: transparent; color: {accent}; border: 1px solid {accent}; text-shadow: 0 1px 3px #000000; }}
+#workspaces button.empty {{ color: alpha({fg},.62); }}
+#workspaces button.urgent {{ color: #ff879f; }}
+#cpu, #memory, #custom-theme, #custom-sleep, #custom-seal, #custom-power {{ border: none; background: transparent; margin: 0; padding: 0 5px; color: {fg}; }}
+#cpu, #memory {{ font-size: 11px; }}
+#custom-theme, #custom-sleep, #custom-seal, #custom-power {{ font-size: 16px; }}
+#network, #bluetooth, #backlight, #wireplumber, #pulseaudio, #battery, #custom-notifications {{ padding: 0 5px; color: {fg}; }}
+#network.disconnected, #pulseaudio.muted, #bluetooth.disabled, #bluetooth.off, #wireplumber.mic.muted {{ color: alpha({fg},.62); }}
+#battery.warning, #custom-notifications.paused {{ color: #efc78e; }}
+#battery.critical, #privacy {{ color: #ff879f; }}
+#battery.charging, #battery.plugged {{ color: {accent}; }}
+tooltip, menu {{ background: {surface}; color: {fg}; border: 1px solid {accent}; border-radius: 9px; }}
+tooltip label, menuitem {{ color: {fg}; }}
+menuitem:hover {{ background: {bg}; }}
+"""
 with (c/"waybar/ghost-theme.css").open("a") as f:f.write(css)
