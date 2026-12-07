@@ -532,3 +532,8 @@ no internal application assets are patched.
 Minimization uses a dedicated hidden Hyprland special workspace. Pinned
 windows and other special workspaces are not moved by this shortcut.
 Restore repeatedly to retrieve multiple minimized windows.
+
+Open the searchable window switcher with **Super+Tab**. Selecting a
+minimized window restores it to the current workspace. **Super+F1** opens
+the keyboard-shortcut guide, which reads active Hyprland bindings.
+Both tools are also available in System Settings under Appearance.

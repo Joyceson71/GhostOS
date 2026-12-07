@@ -67,7 +67,7 @@ end)
 -- Keep launcher dialogs centered without retiling existing applications.
 hl.window_rule({
     name = "ghost-launcher-dialogs",
-    match = { title = "^(GhostCommand|GhostThemePicker|GhostNetwork|GhostCenter|GhostUpdate|GhostRestore|GhostShield|GhostLuna|GhostLab|GhostNotifications)$" },
+    match = { title = "^(GhostCommand|GhostThemePicker|GhostNetwork|GhostCenter|GhostUpdate|GhostRestore|GhostShield|GhostLuna|GhostLab|GhostNotifications|GhostShortcuts)$" },
     float = true,
     center = true,
 })
@@ -163,6 +163,8 @@ hl.bind("SUPER + SHIFT + DOWN", function()
     end
 end, { description = "Restore a minimized window to current workspace" })
 
+hl.bind("SUPER + TAB", hl.dsp.exec_cmd("ghost-command --windows"), {description="Search open and minimized windows"})
+hl.bind("SUPER + F1", hl.dsp.exec_cmd("ghost-command --shortcuts"), {description="Keyboard shortcut guide"})
 hl.bind("SUPER + SPACE", hl.dsp.window.float({ action = "toggle" }))
 
 hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("ghost-power"))

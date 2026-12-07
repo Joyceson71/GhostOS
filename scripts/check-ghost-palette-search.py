@@ -53,7 +53,8 @@ with tempfile.TemporaryDirectory() as t:
         else:raise AssertionError("Unsafe file accepted")
 with patch("subprocess.Popen") as call:
     m["execute"](windows[0],None)
-    assert call.call_args.args[0]==["hyprctl","dispatch","focuswindow","address:0x123"]
+    assert call.call_args.args[0][:2]==["hyprctl","eval"]
+    assert "address:0x123" in call.call_args.args[0][2] and "special:ghostos-minimized" in call.call_args.args[0][2]
 assert 'bindcmd("SUPER + SHIFT + D", "ghost-command")' in (root/"config/hypr/hyprland.lua").read_text()
 assert (root/"config/quickshell/ghostos/shell.qml").read_text().count('["ghost-command"]')==2
 assert json.loads((root/"config/waybar/config.jsonc").read_text())["image#ghost"]["on-click"]=="ghost-command"
@@ -255,3 +256,8 @@ assert 'bindcmd("SUPER + CTRL + D", "rofi -show drun")' in (root/"config/hypr/hy
 print("Native shell and shared design fixtures passed.")
 
 assert [r.name for r in m["match"]([R("app","Zebra","","z"),R("app","Alpha","","a")],"app:")]==["Alpha","Zebra"]
+
+assert m["shortcut_rows"]([{"key":"UP","modmask":64,"description":"Maximize or restore window"},{"key":"UP","modmask":64},{"key":"X","modmask":64,"mouse":True}])==[("Win + ↑","Maximize or restore window")]
+assert m["window_rows"]([{"address":"0x123","mapped":True,"title":"Test","workspace":{"name":"special:ghostos-minimized"}}])[0].detail.startswith("Minimized")
+assert ("ghost-command","--windows") in {r[3] for r in m["ACTIONS"]}
+assert ("ghost-command","--shortcuts") in {r[3] for r in m["ACTIONS"]}

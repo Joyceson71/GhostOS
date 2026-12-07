@@ -20,6 +20,8 @@ class Result:
 
 # Explicit argv lists only; search input is never a command.
 ACTIONS = (
+    ("setting","Keyboard shortcuts","Search desktop key combinations and window controls",("ghost-command","--shortcuts")),
+    ("tool","Window switcher","Find, focus and restore open windows",("ghost-command","--windows")),
     ("tool","Desktop shell preview","Preview the native GhostOS panel",("ghost-shell","preview")),
     ("setting","Notifications","Notification history and Do Not Disturb",("ghost-command","--notifications")),
     ("tool","GhostLab","Personal security workspace and offline practice",("ghost-command","--lab")),
@@ -85,7 +87,8 @@ def window_rows(clients):
         title=clean(client.get("title") or client.get("class") or "Window")
         if title=="GhostCommand":continue
         ws=client.get("workspace") or {}
-        rows.append(Result("window",title,"Workspace "+clean(ws.get("name"))+" · "+clean(client.get("class")),addr))
+        location="Minimized" if ws.get("name")=="special:ghostos-minimized" else "Workspace "+clean(ws.get("name"))
+        rows.append(Result("window",title,location+" · "+clean(client.get("class")),addr))
     return rows
 
 def scan_files(roots,needle,stop=lambda:False,budget=0.85,maximum=12000):
@@ -159,6 +162,86 @@ def file_roots(GLib):
         if resolved not in result:result.append(resolved)
     return result
 
+def focus_window(address):
+    if not isinstance(address,str) or not ADDRESS.fullmatch(address):raise ValueError("Invalid window")
+    # Validate the selected window at dispatch time. Restore only our own hidden workspace.
+    code='local w=hl.get_window("address:'+address+'"); if not w then return end; '
+    code+='local hidden=hl.get_workspace("special:ghostos-minimized"); '
+    code+='if hidden then for _,item in ipairs(hl.get_windows({workspace=hidden})) do '
+    code+='if item.address==w.address then local target=hl.get_active_workspace(); '
+    code+='if target then hl.dispatch(hl.dsp.window.move({window=w,workspace=target,follow=true})) end; return end end end; '
+    code+='hl.dispatch(hl.dsp.focus({window=w}))'
+    subprocess.Popen(["hyprctl","eval",code],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+def shortcut_rows(bindings):
+    """Only display real registered keys; never execute data supplied by the compositor."""
+    labels={
+        (64,"RETURN"):"Open terminal",(64,"D"):"Applications",(68,"D"):"Fallback launcher",
+        (65,"D"):"Search GhostOS",(64,"E"):"File manager",(64,"B"):"Browser",
+        (64,"L"):"Lock session",(65,"L"):"Luna workspace",(64,"V"):"Clipboard history",
+        (64,"Q"):"Close window",(65,"E"):"End desktop session",(64,"F"):"Fullscreen",
+        (64,"SPACE"):"Toggle floating mode",(64,"ESCAPE"):"Power menu",
+        (64,"T"):"Theme picker",(12,"W"):"Theme picker",(72,"C"):"System Settings",
+        (65,"S"):"Capture selected area",(0,"PRINT"):"Capture screen",
+        (72,"RIGHT"):"Next theme",(72,"LEFT"):"Previous theme",
+    }
+    rows=[];seen=set()
+    for b in bindings:
+        if not isinstance(b,dict) or b.get("mouse") or b.get("submap"):continue
+        key=clean(b.get("key")).upper();mask=b.get("modmask")
+        if not key or type(mask) is not int or mask<0 or mask>255:continue
+        mods=[label for flag,label in ((64,"Win"),(4,"Ctrl"),(8,"Alt"),(1,"Shift"),(2,"Caps"),(16,"Mod2"),(32,"Mod3"),(128,"Mod5")) if mask&flag]
+        combo=" + ".join(mods+[{"RETURN":"Enter","ESCAPE":"Esc","UP":"↑","DOWN":"↓","LEFT":"←","RIGHT":"→"}.get(key,key)])
+        if combo in seen:continue
+        seen.add(combo)
+        desc=clean(b.get("description")) or labels.get((mask,key))
+        if key in "0123456789" and len(key)==1 and mask in (64,65):
+            desc=("Switch to workspace " if mask==64 else "Move window to workspace ")+str(10 if key=="0" else key)
+        rows.append((combo,desc or "Registered shortcut"))
+    return rows
+
+def shortcut_panel(Gtk,Gdk,GLib):
+    class Guide(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.ghostos.Shortcuts")
+            self.win=None;self.rows=[]
+        def do_activate(self):
+            if self.win:self.win.present();return
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostShortcuts");self.win.set_default_size(740,550)
+            self.win.connect("destroy",lambda *_:setattr(self,"win",None))
+            root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);root.set_border_width(18);self.win.add(root)
+            title=Gtk.Label(label="Keyboard shortcuts",xalign=0);title.get_style_context().add_class("hero");root.pack_start(title,False,False,0)
+            root.pack_start(Gtk.Label(label="Search your registered desktop bindings. Win is the Super key.",xalign=0),False,False,0)
+            self.search=Gtk.SearchEntry();self.search.set_placeholder_text("Search key or action");root.pack_start(self.search,False,False,0)
+            self.search.connect("changed",lambda *_:self.populate())
+            self.model=Gtk.ListStore(str,str)
+            view=Gtk.TreeView(model=self.model)
+            for index,label in enumerate(("Shortcut","Action")):
+                cell=Gtk.CellRendererText();cell.set_property("ypad",7);cell.set_property("ellipsize",3)
+                column=Gtk.TreeViewColumn(label,cell,text=index);column.set_expand(index==1);view.append_column(column)
+            scroll=Gtk.ScrolledWindow();scroll.add(view);root.pack_start(scroll,True,True,0)
+            self.status=Gtk.Label(label="Reading active bindings…",xalign=0);root.pack_start(self.status,False,False,0)
+            self.win.connect("key-press-event",lambda w,e:(w.destroy() or True) if e.keyval==Gdk.KEY_Escape else False)
+            self.win.show_all();self.search.grab_focus()
+            def worker():
+                try:
+                    raw=json.loads(subprocess.check_output(["hyprctl","-j","binds"],text=True,timeout=3))
+                    rows=shortcut_rows(raw) if isinstance(raw,list) else []
+                except (OSError,ValueError,subprocess.SubprocessError):rows=[]
+                GLib.idle_add(self.loaded,rows)
+            threading.Thread(target=worker,daemon=True).start()
+        def loaded(self,rows):
+            if self.win:self.rows=rows;self.populate()
+            return False
+        def populate(self):
+            needle=self.search.get_text().casefold().split();self.model.clear()
+            count=0
+            for combo,desc in self.rows:
+                if all(word in (combo+" "+desc).casefold() for word in needle):
+                    self.model.append([combo,desc]);count+=1
+            self.status.set_text(str(count)+" matching shortcuts" if self.rows else "No active bindings available.")
+    return Guide().run([])
+
 def execute(row,Gio):
     if row.kind=="app":
         if not row.target.launch([],None):raise RuntimeError("Application launch failed")
@@ -170,7 +253,7 @@ def execute(row,Gio):
         Gio.AppInfo.launch_default_for_uri(p.as_uri(),None)
     elif row.kind=="window":
         if not ADDRESS.fullmatch(row.target):raise ValueError("Invalid window")
-        subprocess.Popen(["hyprctl","dispatch","focuswindow","address:"+row.target],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        focus_window(row.target)
     elif row.kind in ("tool","setting"):
         if row.target not in {cmd for _,_,_,cmd in ACTIONS}:raise ValueError("Unknown action")
         subprocess.Popen(list(row.target),start_new_session=True)
@@ -728,6 +811,7 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             self.combo(desktop,"sidebar","Hover sidebar",[("on","Enabled"),("off","Disabled")])
             self.combo(desktop,"transition","Wallpaper effect",[(key,key.title() if key!="off" else "None") for key in DESKTOP_PREFERENCES["transition"][1]])
             self.links(desktop,[("Preview sidebar",["ghost-sidebar","preview"]),("Hide temporarily",["ghost-sidebar","hide"])])
+            self.links(desktop,[("Keyboard shortcuts",["ghost-command","--shortcuts"]),("Open windows",["ghost-command","--windows"])])
             maintain=self.page("maintenance","Maintenance")
             m=self.card(maintain,"Diagnostics and updates","These buttons open existing tools. Checking updates does not install them.")
             self.links(m,[("System health",["kitty","--hold","ghost-health"]),("Update center",["ghost-command","--updates"])])
@@ -1271,6 +1355,8 @@ def notification_panel(Gtk,Gdk,GLib):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--windows",action="store_true",help="Open searchable window switcher")
+    parser.add_argument("--shortcuts",action="store_true",help="Show registered keyboard shortcuts")
     parser.add_argument("--overview",action="store_true",help="Open native application overview")
     parser.add_argument("--notifications",action="store_true",help="Open notification center")
     parser.add_argument("--lab",action="store_true",help="Open GhostLab security workspace")
@@ -1291,6 +1377,7 @@ def main():
     common.load_from_data(shared_style(appearance()).encode())
     screen=Gdk.Screen.get_default()
     if screen:Gtk.StyleContext.add_provider_for_screen(screen,common,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+1)
+    if args.shortcuts:return shortcut_panel(Gtk,Gdk,GLib)
     if args.notifications:return notification_panel(Gtk,Gdk,GLib)
     if args.lab:return lab_panel(Gtk,Gdk,GLib)
     if args.luna:return luna_panel(Gtk,Gdk,GLib)
@@ -1339,7 +1426,7 @@ def main():
             self.win.connect("destroy",self.closed);self.win.connect("key-press-event",self.key)
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);box.set_border_width(18);self.win.add(box)
             header=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=10)
-            title=Gtk.Label(label="Applications" if args.overview else "Search GhostOS",xalign=0)
+            title=Gtk.Label(label="Open windows" if args.windows else "Applications" if args.overview else "Search GhostOS",xalign=0)
             title.get_style_context().add_class("title")
             tag=Gtk.Label(label=theme["label"],xalign=1)
             tag.get_style_context().add_class("subtitle")
@@ -1382,8 +1469,9 @@ def main():
             self.provider_window=self.win;self.providers_pending=2
             self.win.show_all();self.populate(match(self.rows,""),"Loading apps and windows…")
             if args.overview:self.entry.set_text("app: ")
+            elif args.windows:self.entry.set_text("win: ")
             self.entry.grab_focus()
-            if args.overview:self.entry.set_position(-1);self.entry.select_region(-1,-1)
+            if args.overview or args.windows:self.entry.set_position(-1);self.entry.select_region(-1,-1)
             # Each provider completes independently; GTK changes stay on the main thread.
             # No periodic polling or persistent index is needed.
             window=self.provider_window
