@@ -9,9 +9,22 @@ if [[ -z "$wall" ]]; then
     theme=$(cat "$config/ghostos/active-theme" 2>/dev/null || echo haunt)
     wall=$("$helper/ghost-wallpaper" default "$theme" 2>/dev/null) || wall=""
 fi
-# Avoid sending graphics escapes to pipes, remote terminals or narrow splits.
+# Kitty may report its initial small grid before Hyprland sizes the window.
+# Wait only on startup and only for local graphical terminals; never delay pipes.
+local_kitty=false
+if [[ -t 1 && "${TERM:-}" == xterm-kitty && -n "${KITTY_WINDOW_ID:-}" && -z "${SSH_CONNECTION:-}" && -s "$wall" ]]; then
+    local_kitty=true
+fi
 cols=$(tput cols 2>/dev/null || echo 80)
-if [[ -t 1 && "${TERM:-}" == xterm-kitty && -n "${KITTY_WINDOW_ID:-}" && -z "${SSH_CONNECTION:-}" && "$cols" =~ ^[0-9]+$ && -n "$wall" ]] && (( cols >= 64 )); then
+if [[ "$local_kitty" == true && "${GHOST_FETCH_STARTUP:-0}" == 1 ]]; then
+    for _ in {1..5}; do
+        if [[ "$cols" =~ ^[0-9]+$ ]] && (( cols >= 90 )); then break; fi
+        sleep .08
+        cols=$(tput cols 2>/dev/null || echo 80)
+    done
+fi
+# Preserve a text fallback in genuinely narrow windows and remote terminals.
+if [[ "$local_kitty" == true && "$cols" =~ ^[0-9]+$ ]] && (( cols >= 64 )); then
     width=$(( cols / 3 ))
     if (( cols < 90 )); then width=18; fi
     (( width <= 36 )) || width=36

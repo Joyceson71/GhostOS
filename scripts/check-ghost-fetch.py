@@ -45,6 +45,17 @@ with tempfile.TemporaryDirectory(prefix="ghost-fetch-") as tmp:
     assert run()[1]==str(thumb) and thumb.stat().st_mtime_ns==stamp
     assert run(TEST_COLS="70")[-1] == "18"
     assert run(TEST_COLS="50") == []
+    # Simulate a newly mapped Kitty window growing from 62 to 130 columns.
+    counter=base/"size-count"
+    tput=bin_dir/"tput"
+    original=tput.read_text()
+    tput.write_text('#!/bin/bash\nif [[ -e "$TEST_COUNTER" ]]; then echo 130; else touch "$TEST_COUNTER"; echo 62; fi\n')
+    assert run(GHOST_FETCH_STARTUP="1",TEST_COUNTER=str(counter))[-1]=="36"
+    counter.unlink()
+    assert run(GHOST_FETCH_STARTUP="0",TEST_COUNTER=str(counter))==[]
+    tput.write_text(original)
+    assert run(TEST_COLS="50",GHOST_FETCH_STARTUP="1")==[]
+
     assert run(tty=False) == []
     assert run(SSH_CONNECTION="fixture") == []
     assert run(TERM="xterm-256color") == []

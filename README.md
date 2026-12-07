@@ -463,7 +463,9 @@ Kitty uses JetBrainsMono Nerd Font, theme-aware ANSI colors and tabs,
 and a compact HyDE-inspired Bash prompt with Git branch, tracked changes,
 ahead/behind counts, project context, clock and nonzero exit status. Git lookups are bounded and do not enumerate
 untracked files. The terminal displays the active wallpaper and system information with
-Fastfetch once per new local interactive Kitty shell. Run `fastfetch`
+Fastfetch once per new local interactive Kitty shell. A bounded startup
+wait lets Kitty settle into its final window size before choosing the image;
+genuinely narrow or remote terminals retain the text fallback. Run `fastfetch`
 again manually, or set `GHOST_TERMINAL_FETCH=0` to disable startup output.
 No external prompt framework is needed.
 

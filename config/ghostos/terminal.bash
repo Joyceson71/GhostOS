@@ -90,6 +90,6 @@ if [[ -n ${KITTY_WINDOW_ID:-} && ${TERM:-} == xterm-kitty && -t 1 &&
       ${__ghost_fetch_shell_pid:-} != "$BASHPID" ]]; then
     __ghost_fetch_shell_pid=$BASHPID
     if command -v fastfetch >/dev/null 2>&1; then
-        fastfetch || command fastfetch --logo-type none || true
+        GHOST_FETCH_STARTUP=1 fastfetch || command fastfetch --logo-type none || true
     fi
 fi
