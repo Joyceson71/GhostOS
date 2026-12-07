@@ -484,3 +484,9 @@ GTK control and selection styling across the native applications, including
 Recovery and Security. Theme-specific wallpapers, emblems, workspace symbols,
 and window shapes remain. Notifications use a calmer card layout; the
 lockscreen uses theme surfaces and consistent spacing without changing PAM.
+
+### Luna local assistant
+
+The native Luna CLI provides local Ollama streaming and opt-in persistent
+SQLite conversations. See [Luna documentation](docs/luna.md) for setup,
+privacy controls, commands, tests and implementation status.

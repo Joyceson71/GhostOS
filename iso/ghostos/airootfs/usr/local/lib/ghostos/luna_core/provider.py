@@ -1,0 +1,101 @@
+"""Bounded loopback-only Ollama provider; no tool calls or cloud fallback."""
+from dataclasses import dataclass
+import http.client
+import json
+import re
+import time
+
+class BackendError(RuntimeError):pass
+
+@dataclass(frozen=True)
+class Settings:
+    model:str=""
+    context:int=2048
+    predict:int=256
+    timeout:int=120
+    temperature:float=.4
+    def __post_init__(self):
+        if not 512<=self.context<=4096 or not 1<=self.predict<=1024 or not 5<=self.timeout<=300 or not 0<=self.temperature<=1:
+            raise ValueError("Inference settings out of supported bounds")
+
+def eligible(data):
+    if not isinstance(data,dict) or not isinstance(data.get("models"),list):raise BackendError("Invalid model-list response")
+    models=[]
+    for row in data["models"]:
+        if not isinstance(row,dict):continue
+        name=row.get("name")
+        size=row.get("size")
+        if (isinstance(name,str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,150}",name)
+            and not name.lower().endswith(("-cloud",":cloud"))
+            and not row.get("remote_host") and not row.get("remote_model")
+            and type(size) is int and 0<size<=4*1024**3):
+            models.append((name,size))
+    return sorted(set(models),key=lambda item:(not item[0].lower().startswith("qwen"),item[1],item[0]))[:50]
+
+class Ollama:
+    def __init__(self,connection=http.client.HTTPConnection):
+        self.connection=connection
+    def _request(self,method,path,body=None,timeout=5):
+        conn=self.connection("127.0.0.1",11434,timeout=timeout)
+        try:
+            conn.request(method,path,body=None if body is None else json.dumps(body),headers={"Content-Type":"application/json"})
+            response=conn.getresponse()
+            if response.status!=200:
+                raise BackendError("Ollama HTTP "+str(response.status)+"; check local service and selected model")
+            return conn,response
+        except BaseException:
+            conn.close()
+            raise
+
+    def models(self):
+        try:
+            conn,response=self._request("GET","/api/tags")
+            try:
+                raw=response.read(1048577)
+                if len(raw)>1048576:raise BackendError("Model list exceeds limit")
+                return eligible(json.loads(raw))
+            finally:conn.close()
+        except (OSError,http.client.HTTPException,ValueError) as exc:
+            raise BackendError("Cannot read local Ollama at 127.0.0.1:11434; start ollama serve and check status") from exc
+
+    def stream(self,settings,prompt,history=()):
+        if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>4000:raise ValueError("Enter 1–4000 characters")
+        models=dict(self.models())
+        model=settings.model or next(iter(models),"")
+        if model not in models:raise BackendError("No eligible installed local model; run luna models. No automatic downloads.")
+        messages=[{"role":"system","content":"You are Luna, a local GhostOS development assistant. Prior conversation may be inaccurate. You have no system tools and cannot perform actions. Never claim to have executed commands."}]
+        # Conservative character budget; tokenization is model-specific.
+        budget=max(0,settings.context*2-len(prompt)-700)
+        for item in list(history)[-4:]:
+            if item.get("role") in ("user","assistant") and budget>0:
+                content=item.get("content","")
+                if isinstance(content,str):
+                    content=content[:min(budget,1500)]
+                    messages.append({"role":item["role"],"content":content});budget-=len(content)
+        messages.append({"role":"user","content":prompt})
+        payload={"model":model,"messages":messages,"stream":True,"think":False,"keep_alive":0,
+                 "options":{"num_ctx":settings.context,"num_predict":settings.predict,"temperature":settings.temperature}}
+        conn=None;total=0;deadline=time.monotonic()+settings.timeout
+        try:
+            conn,response=self._request("POST","/api/chat",payload,settings.timeout)
+            while True:
+                remaining=deadline-time.monotonic()
+                if remaining<=0:raise BackendError("Inference time limit reached")
+                if getattr(conn,"sock",None):conn.sock.settimeout(remaining)
+                line=response.readline(65537)
+                if not line:raise BackendError("Ollama ended without a completion marker")
+                total+=len(line)
+                if len(line)>65536 or total>1048576:raise BackendError("Response exceeds safety limit")
+                row=json.loads(line)
+                if not isinstance(row,dict) or row.get("error"):raise BackendError("Local inference failed; inspect Ollama logs")
+                message=row.get("message",{})
+                if not isinstance(message,dict):raise BackendError("Invalid message")
+                if message.get("tool_calls"):raise BackendError("Model tool calls are disabled")
+                text=message.get("content","")
+                if not isinstance(text,str):raise BackendError("Invalid response text")
+                if text:yield text
+                if row.get("done") is True:return
+        except (OSError,http.client.HTTPException,ValueError) as exc:
+            raise BackendError("Local inference failed or timed out; try a smaller model") from exc
+        finally:
+            if conn:conn.close()

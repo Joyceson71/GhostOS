@@ -4,6 +4,7 @@ import shutil
 import sys
 
 TOOLS = (
+    "luna",
     "ghost-backup", "ghost-control", "ghost-doctor", "ghost-fetch", "ghost-health",
     "ghost-maintenance", "ghost-palette", "ghost-power", "ghost-recovery",
     "ghost-render-wallpaper", "ghost-report", "ghost-shell", "ghost-sidebar", "ghost-theme",
@@ -17,6 +18,8 @@ DEFAULTS = Path("usr/share/ghostos/desktop-defaults")
 def inventory(root):
     files = {Path("usr/bin") / name: (root / "tools" / name, 0o755)
              for name in TOOLS}
+    for path in sorted((root / "lib/ghostos/luna_core").glob("*.py")):
+        files[Path("usr/lib/ghostos/luna_core") / path.name]=(path,0o644)
     for path in sorted((root / "config").rglob("*")):
         if path.is_symlink():
             raise ValueError(f"Unexpected configuration symlink: {path}")

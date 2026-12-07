@@ -47,6 +47,7 @@ check "No os-release package conflict" \
 # 2. DESKTOP COMPONENTS
 
 for tool in \
+    luna \
     ghost-shell \
     ghost-sidebar \
     ghost-theme \
@@ -210,6 +211,7 @@ check "GhostPresence shell and telemetry" python scripts/check-presence.py
 check "Shared desktop action fixtures" python scripts/check-desktop-actions.py
 check "GhostEye network monitoring fixtures" python scripts/check-ghost-eye.py
 check "GhostShield security review fixtures" python scripts/check-ghost-shield.py
+check "Luna core fixtures" python scripts/check-luna.py
 check "GhostCommand search and launch fixtures" python scripts/check-ghost-palette-search.py
 check "GhostVault encryption round-trip fixtures" python scripts/check-ghost-vault.py
 check "GhostRitual profile and launch fixtures" python scripts/check-ghost-ritual.py

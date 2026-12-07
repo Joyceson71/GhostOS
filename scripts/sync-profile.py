@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / "iso/ghostos"
 OVERLAY = PROFILE / "airootfs"
 TREES = (
+    ("lib/ghostos/luna_core", OVERLAY / "usr/local/lib/ghostos/luna_core"),
     ("config", OVERLAY / "etc/skel/.config"),
     ("installer/calamares", OVERLAY / "etc/calamares"),
     ("branding/grub/obsidian", PROFILE / "grub/themes/obsidian"),
@@ -25,6 +26,7 @@ TREES = (
     ("branding/cursors/GhostOS-Phantom", OVERLAY / "usr/share/icons/GhostOS-Phantom"),
 )
 TOOLS = (
+    "luna",
     "ghost-backup", "ghost-doctor", "ghost-health", "ghost-install",
     "ghost-maintenance", "ghostos-diagnostics", "ghost-power", "ghost-recovery",
     "ghost-report", "ghost-shell", "ghost-theme", "ghost-sidebar", "ghost-update",

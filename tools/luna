@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""GhostOS Luna launcher; support checkout, user installation and system package."""
+from pathlib import Path
+import sys
+sys.dont_write_bytecode=True
+here=Path(__file__).resolve().parent
+for base in (here.parent/"lib/ghostos",Path("/usr/local/lib/ghostos"),Path("/usr/lib/ghostos")):
+    if (base/"luna_core/cli.py").is_file():
+        sys.path.insert(0,str(base));break
+else:
+    raise SystemExit("Luna core missing; install the GhostOS desktop package")
+from luna_core.cli import main
+raise SystemExit(main())

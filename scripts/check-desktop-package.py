@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as temp:
     for dest,(source,mode) in files.items():
         assert (target/dest).read_bytes()==source.read_bytes()
         assert (target/dest).stat().st_mode & 0o777==mode
-        assert str(dest).startswith(("usr/bin/","usr/share/ghostos/desktop-defaults/"))
+        assert str(dest).startswith(("usr/bin/","usr/lib/ghostos/luna_core/","usr/share/ghostos/desktop-defaults/"))
     assert not (target/"etc").exists()
     assert not (target/"usr/local").exists()
     try:
