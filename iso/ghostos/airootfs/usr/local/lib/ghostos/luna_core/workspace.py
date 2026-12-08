@@ -9,7 +9,7 @@ import subprocess
 
 from . import actions,projects,service,voice,recall
 from .memory import Memory
-from .provider import Ollama,Settings,Cancellation,Cancelled
+from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
 def formatted(value):
     return json.dumps(value,ensure_ascii=False,indent=2)
@@ -359,7 +359,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.button(row,"Disable login startup",lambda *_:self.set_startup("disable"))
             self.service_label=self.label("Startup status not checked","luna-hint");p.pack_start(self.service_label,False,False,0)
             self.button(row,"Check service",self.check_service)
-            for key,label,default,low,high in (("context","Context tokens",2048,512,4096),("predict","Output tokens",256,1,1024),("timeout","Timeout seconds",120,5,300),("keep_alive","Keep model warm (seconds)",0,0,60)):
+            for key,label,default,low,high in (("context","Context tokens",2048,512,4096),("predict","Output tokens",256,1,1024),("timeout","Timeout seconds",120,5,300),("keep_alive","Keep model warm (seconds)",default_retention(),0,60)):
                 row=self.row(p);row.pack_start(self.label(label),True,True,0);spin=Gtk.SpinButton.new_with_range(low,high,1)
                 try:value=int(self.memory.get(key,default))
                 except ValueError:value=default

@@ -230,7 +230,7 @@ Ollama backend through the enabled Luna service if it is not already
 reachable. No model is loaded at login; no automatic downloads occur.
 The status command remains read-only. Existing local servers are reused.
 A saved Settings preference or CLI --keep-alive allows 0–60 seconds of
-model retention; zero is still the default for low-memory systems.
+model retention; automatic defaults to 30 seconds with at least 3 GiB available RAM when selecting settings, otherwise zero. Explicit saved preferences and CLI overrides still take precedence.
 Conversation context prioritizes recent messages within the existing
 character budget. No action approval rules or memory schema changed.
 
@@ -285,3 +285,21 @@ Lists up to 50 eligible tracked small text files (bounded to 2,000 paths
 and a five-second file scan after Git enumeration). The scan uses existing
 path and secret screening. Review an actual listed path, not a placeholder.
 Recall without matches prints a helpful notice and still returns JSON [].
+
+## Phase 8: responsive inference defaults
+
+CLI quick/balanced/detailed profiles use 96, the configured output cap
+(default 256), and 768 output tokens respectively. --predict overrides
+the profile. Shorter answers are encouraged without reducing the normal
+output cap. Automatic retention uses the current available RAM estimate
+when choosing a default; this is not a continuous memory monitor. The
+workspace chooses its initial retention when opened. Code reviews now
+stream visibly, and truncated code proposals cannot be applied. CLI chats
+with a length-limited result are not saved as completed remembered turns.
+Recent conversation takes priority over recalled excerpts, with an output
+reserve in the approximate character budget. This is not exact tokenization.
+
+Host-specific two-prompt CPU trial, Qwen3 1.7B, 2048 context, 64 output
+token cap: automatic median 24.29 tokens/s, 4 threads 24.19, 8 threads
+16.07, 2 threads 17.25. Retain automatic CPU selection. The two-prompt
+trial is not a statistically robust benchmark or quality evaluation.

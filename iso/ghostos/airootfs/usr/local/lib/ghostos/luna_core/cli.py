@@ -6,7 +6,7 @@ import sqlite3
 import sys
 from dataclasses import replace
 from .memory import Memory
-from .provider import Ollama,Settings,BackendError
+from .provider import Ollama,Settings,BackendError,default_retention
 from . import projects,actions,recall,coding
 
 def parser():
@@ -18,6 +18,7 @@ def parser():
     chat.add_argument("--model")
     chat.add_argument("--context",type=int)
     chat.add_argument("--predict",type=int)
+    chat.add_argument("--profile",choices=("quick","balanced","detailed"),default="balanced",help="Output length budget; --predict overrides")
     chat.add_argument("--timeout",type=int)
     chat.add_argument("--keep-alive",type=int,help="Retain model for 0–60 seconds")
     chat.add_argument("--recall",action="store_true",help="Include relevant saved messages from the same scope")
@@ -101,14 +102,22 @@ def main(argv=None):
             available=dict(service.ensure_backend(backend))
             model=args.model or memory.get("model","") or next(iter(available),"")
             settings=Settings(model=model,context=4096,predict=1024,timeout=120,keep_alive=0,temperature=.2)
-            stream=backend.stream(settings,prompt,json_output=cmd=="propose")
+            print("Luna: reviewing selected file locally…" if cmd=="code-review" else "Luna: generating proposed replacement locally…",file=sys.stderr)
+            metrics={}
+            stream=backend.stream(settings,prompt,json_output=cmd=="propose",metrics=metrics)
             try:
-                answer="".join(stream)
+                chunks=[]
+                for chunk in stream:
+                    chunks.append(chunk)
+                    if cmd=="code-review":print(actions.visible(chunk),end="",flush=True)
+                answer="".join(chunks)
                 if not answer.strip():raise BackendError("Model returned no visible response")
             finally:stream.close()
             if cmd=="code-review":
-                print(actions.visible(answer))
+                print()
+                if metrics.get("done_reason")=="length":print("Luna: review reached the output limit.",file=sys.stderr)
             else:
+                if metrics.get("done_reason")=="length":raise BackendError("Proposal reached the output limit; no edit was made")
                 new=coding.replacement(answer)
                 result=actions.edit(memory,args.project,args.path,new,confirm_action if args.apply else None,expected_sha256=expected)
                 print(result["preview"] if "preview" in result else json.dumps(result,indent=2))
@@ -202,8 +211,8 @@ def main(argv=None):
             model=model or next(iter(available),"")
             if model not in available:raise BackendError("Select an eligible installed model with luna models")
             settings=Settings(model=model,context=args.context if args.context is not None else int(memory.get("context",2048)),
-                predict=args.predict if args.predict is not None else int(memory.get("predict",256)),timeout=args.timeout if args.timeout is not None else int(memory.get("timeout",120)),
-                keep_alive=args.keep_alive if args.keep_alive is not None else int(memory.get("keep_alive",0)))
+                predict=args.predict if args.predict is not None else {"quick":96,"balanced":int(memory.get("predict",256)),"detailed":768}[args.profile],timeout=args.timeout if args.timeout is not None else int(memory.get("timeout",120)),
+                keep_alive=args.keep_alive if args.keep_alive is not None else int(memory.get("keep_alive",default_retention())))
             prompt=" ".join(args.prompt)
             history=memory.history(args.session) if args.session else []
             answer=[]
@@ -218,11 +227,12 @@ def main(argv=None):
                     print(chunk,end="",flush=True);answer.append(chunk)
                 print()
                 if not "".join(answer).strip():raise BackendError("Model returned no visible response")
-                if args.remember or args.session:
+                if (args.remember or args.session) and metrics.get("done_reason")!="length":
                     ident=args.session or memory.new_session(model,project_id)
                     if memory.save_turn(ident,prompt,"".join(answer)):print("Saved session:",ident,file=sys.stderr)
                     else:print("Conversation not saved: possible secret detected",file=sys.stderr)
                 memory.audit("chat","completed")
+                if metrics.get("done_reason")=="length":print("Luna: output limit reached; use --profile detailed or --predict.",file=sys.stderr)
                 if args.metrics:print(json.dumps(metrics),file=sys.stderr)
             except KeyboardInterrupt:
                 memory.audit("chat","cancelled");print("\nCancelled; partial response not saved",file=sys.stderr);return 130

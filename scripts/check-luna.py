@@ -154,6 +154,25 @@ class Tests(unittest.TestCase):
                     self_test.assertNotIn("tools",data)
         self_test=self
         self.assertEqual("".join(Ollama(Capture).stream(Settings(),"hello",recalled="saved fixture",json_output=True)),"Hello Luna")
+    def test_adaptive_retention_and_profiles(self):
+        from luna_core.provider import default_retention
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"meminfo"
+            self.assertEqual(default_retention(p),0)
+            p.write_text("MemAvailable: 4194304 kB\n")
+            self.assertEqual(default_retention(p),30)
+            p.write_text("MemAvailable: 2097152 kB\n")
+            self.assertEqual(default_retention(p),0)
+        self.assertEqual(parser().parse_args(["chat","hello","--profile","quick"]).profile,"quick")
+        self.assertEqual(parser().parse_args(["chat","hello","--profile","detailed","--predict","100"]).predict,100)
+    def test_truncation_metrics(self):
+        class Limited(Connection):
+            def getresponse(self):
+                if self.path=="/api/chat":return Response(b'{"message":{"content":"partial"},"done":true,"done_reason":"length"}\n')
+                return super().getresponse()
+        metrics={}
+        self.assertEqual("".join(Ollama(Limited).stream(Settings(),"hello",metrics=metrics)),"partial")
+        self.assertEqual(metrics["done_reason"],"length")
     def test_backend_down(self):
         with self.assertRaises(BackendError):Ollama(lambda *a,**k:(_ for _ in ()).throw(ConnectionRefusedError())).models()
     def test_incomplete(self):
