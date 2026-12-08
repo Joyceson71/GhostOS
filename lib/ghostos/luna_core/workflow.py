@@ -4,9 +4,9 @@ import hashlib
 import json
 import time
 import subprocess
-from . import actions,desktop,projects,system_info,stt,voice
+from . import actions,desktop,projects,system_info,stt,voice,troubleshoot
 
-NAMES=("health","project-check","desktop-start")
+NAMES=("health","project-check","desktop-start","troubleshoot")
 
 @dataclass(frozen=True)
 class Step:
@@ -32,6 +32,9 @@ class Plan:
 
 def build(memory,name,project=None,app=None):
     if name not in NAMES:raise ValueError("Unknown workflow")
+    if name=="troubleshoot":
+        if project or app:raise ValueError("Troubleshooting takes no project or app")
+        return Plan(name,(Step("troubleshoot"),Step("voice-status"),Step("stt-status")))
     if name=="health":
         if project or app:raise ValueError("Health workflow takes no project or app")
         return Plan(name,(Step("system"),Step("voice-status"),Step("stt-status")))
@@ -44,6 +47,7 @@ def build(memory,name,project=None,app=None):
 
 def dispatch(memory,plan,step):
     op,target=step.operation,step.target
+    if op=="troubleshoot":return troubleshoot.collect()
     if op=="system":
         data=system_info.collect()
         return {"observations":data,"threshold_findings":system_info.findings(data)}

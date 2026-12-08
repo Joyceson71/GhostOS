@@ -28,6 +28,8 @@ def normalize(text):
 
 def select(memory,request):
     text=normalize(request)
+    if re.fullmatch(r"(?:troubleshoot|diagnose) (?:my |the )?(?:system|laptop|computer)|why is my (?:system|laptop|computer) slow",text):
+        return workflow.build(memory,"troubleshoot")
     if HEALTH.fullmatch(text):
         return workflow.build(memory,"health")
     match=re.fullmatch(r"(?:open|launch|start) (?:the )?(.+)",text)

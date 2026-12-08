@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -42,6 +42,7 @@ def parser():
     sub.add_parser("windows",help="List mapped windows without titles")
     launch=sub.add_parser("open-app");launch.add_argument("app",choices=tuple(desktop.APPS))
     focus=sub.add_parser("focus-window");focus.add_argument("address")
+    sub.add_parser("troubleshoot",help="Read-only evidence-based system troubleshooting")
     sub.add_parser("system",help="Read-only local system snapshot")
     diagnose=sub.add_parser("diagnose");diagnose.add_argument("question",nargs="+");diagnose.add_argument("--model")
     sub.add_parser("stt-status")
@@ -155,6 +156,9 @@ def main(argv=None):
             print(json.dumps(result,indent=2,ensure_ascii=False));return 0
         except (ValueError,OSError,subprocess.SubprocessError) as exc:
             print("Luna:",str(exc),file=sys.stderr);return 1
+    if args.command=="troubleshoot":
+        try:print(json.dumps(troubleshoot.collect(),indent=2));return 0
+        except (ValueError,OSError,subprocess.SubprocessError) as exc:print("Luna:",str(exc),file=sys.stderr);return 1
     if args.command=="system":
         data=system_info.collect()
         print(json.dumps({"observations":data,"threshold_findings":system_info.findings(data)},indent=2))

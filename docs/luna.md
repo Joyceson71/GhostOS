@@ -617,3 +617,24 @@ plan. Unsupported or ambiguous requests are rejected rather than
 guessed. Normal chat and voice conversations do not execute actions.
 This is a deterministic English command grammar, not general-purpose
 natural-language understanding.
+
+## Phase 22: evidence-based system troubleshooting
+
+    luna troubleshoot
+    luna act "Why is my laptop slow?" --run
+    luna workflow troubleshoot --run
+
+This deterministic report combines the existing snapshot with three
+additional half-second CPU samples. It computes memory and swap ratios
+locally and reports threshold evidence, interpretation, and safe next
+checks separately. Warning thresholds: available RAM below 512 MiB,
+memory full PSI avg10 at least 1%, swap allocation at least 90%, all
+three CPU samples at least 90%, I/O full PSI avg10 at least 5%, root
+free space below 1024 MiB or usage at least 90%, failed units, and a
+discharging battery at or below 15%. Missing measurements are explicitly
+listed; no up network link is informational, not an internet diagnosis.
+These are heuristics, not proven causes or hardware tests. Recommendations
+are fixed text, never automatically executed. No AI inference, repairs,
+root access, background polling, or internet checks. The older
+AI-assisted diagnose command remains separate and its suggestions can
+be wrong. The workflow adds presence checks for both speech engines.

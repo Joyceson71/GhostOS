@@ -216,6 +216,39 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["matches"][0]["path"],"tools/ghost-session-guard")
             self.assertFalse(any("archive/" in hit["path"] for hit in result["matches"]))
             with self.assertRaises(ValueError):actions.validated_path("tools/ghost-session-guard")
+    def test_troubleshooting_evidence_and_unknowns(self):
+        from luna_core import troubleshoot,intent,workflow
+        from copy import deepcopy
+        healthy={"memory":{"available_mib":4600,"used_mib":2400,"total_mib":7000,"swap_used_mib":5.7,"swap_total_mib":3612},
+                 "pressure_avg10":{"memory":{"full":0},"io":{"full":0}},"root_storage":{"free_mib":200000,"used_percent":7},
+                 "failed_units":{"system":0,"user":0},"network":{"up":1,"unknown":0,"non_loopback_interfaces":1},
+                 "batteries":[{"percent":100,"status":"Full"}],"gpu_busy_percent":[0],"boot_seconds":{"total":18}}
+        result=troubleshoot.analyze(healthy,[1,2,3])
+        self.assertEqual(result["status"],"no_threshold_warning")
+        self.assertEqual(result["derived"]["swap_used_percent"],.16)
+        bad=deepcopy(healthy)
+        bad["memory"].update(available_mib=200,swap_used_mib=3500)
+        bad["pressure_avg10"]={"memory":{"full":2},"io":{"full":7}}
+        bad["root_storage"]={"free_mib":500,"used_percent":95}
+        bad["failed_units"]["user"]=2
+        bad["network"]["up"]=0
+        bad["batteries"]=[{"percent":10,"status":"Discharging"}]
+        result=troubleshoot.analyze(bad,[91,92,93])
+        self.assertEqual(result["status"],"attention")
+        self.assertEqual({x["code"] for x in result["findings"]},{"low_memory","memory_stall","swap_capacity","cpu_busy","io_stall","disk_space","user_failed_units","network_link","low_battery"})
+        unknown=deepcopy(healthy)
+        unknown["memory"]["available_mib"]=None;unknown["failed_units"]["user"]=None
+        result=troubleshoot.analyze(unknown,[None,99,99])
+        self.assertEqual(result["findings"],[])
+        self.assertIn("cpu_samples",result["unavailable"])
+        self.assertIn("available_memory",result["unavailable"])
+        self.assertIn("user_failed_units",result["unavailable"])
+        self.assertEqual(troubleshoot.analyze(healthy,[99,2,99])["findings"],[])
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Memory(Path(tmp)/"memory.sqlite3")
+            plan=intent.select(db,"Why is my laptop slow?")
+            self.assertEqual(plan.name,"troubleshoot");self.assertFalse(plan.mutating)
+            self.assertEqual(plan,workflow.build(db,"troubleshoot"))
     def test_natural_action_selection(self):
         from luna_core import intent
         with tempfile.TemporaryDirectory() as tmp:
