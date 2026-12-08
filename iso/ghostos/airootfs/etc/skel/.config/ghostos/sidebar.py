@@ -25,7 +25,7 @@ def profile():
         data=json.loads((DIR/"active-appearance.json").read_text())
         for key in ("accent","foreground","background"):
             if re.fullmatch(r"#[a-fA-F0-9]{6}",str(data.get(key,""))):result[key]=data[key]
-        if data.get("key") in ("haunt","spectre-core","luna-drift","corpsefield","celestial-phantom"):
+        if data.get("key") in ("haunt","spectre-core","obsidian-mist","luna-drift","corpsefield","celestial-phantom"):
             result["key"]=data["key"]
         for key in ("label","layout"):
             if isinstance(data.get(key),str):result[key]=data[key][:80]

@@ -44,7 +44,7 @@ left=["group/presence","custom/wordmark","custom/terminal","custom/files","custo
 right=base["modules-right"][:]
 right.insert(right.index("custom/sleep"),"custom/theme")
 right.append("custom/power")
-# Same controls, five layout arrangements.
+# Same controls, shared layout arrangements.
 if layout=="gothic":
  base["modules-left"]=left+["mpris"];base["modules-center"]=["clock#date","clock","hyprland/workspaces"]
 elif layout=="instrument":

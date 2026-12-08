@@ -4,12 +4,12 @@ umask 077
 config="${XDG_CONFIG_HOME:-$HOME/.config}/ghostos"
 pref="$config/wallpaper-override"
 helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
-# Exactly five named wallpapers; no independent legacy wallpaper rotation.
+# Exactly six named wallpapers; no independent legacy wallpaper rotation.
 root=/usr/share/backgrounds/ghostos/concepts
 if [[ -d "$helper/../branding/wallpapers/concepts" ]]; then
     root="$(cd "$helper/../branding/wallpapers/concepts" && pwd)"
 fi
-names=(haunt spectre-core luna-drift corpsefield celestial-phantom)
+names=(haunt spectre-core obsidian-mist luna-drift corpsefield celestial-phantom)
 default_name() {
     local n
     for n in "${names[@]}"; do

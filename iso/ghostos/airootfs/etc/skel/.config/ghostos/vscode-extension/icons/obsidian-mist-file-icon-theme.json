@@ -1,0 +1,126 @@
+{
+  "iconDefinitions": {
+    "code": {
+      "iconPath": "./obsidian-mist/code.svg"
+    },
+    "config": {
+      "iconPath": "./obsidian-mist/config.svg"
+    },
+    "data": {
+      "iconPath": "./obsidian-mist/data.svg"
+    },
+    "doc": {
+      "iconPath": "./obsidian-mist/doc.svg"
+    },
+    "file": {
+      "iconPath": "./obsidian-mist/file.svg"
+    },
+    "folder-open": {
+      "iconPath": "./obsidian-mist/folder-open.svg"
+    },
+    "folder": {
+      "iconPath": "./obsidian-mist/folder.svg"
+    },
+    "git": {
+      "iconPath": "./obsidian-mist/git.svg"
+    },
+    "image": {
+      "iconPath": "./obsidian-mist/image.svg"
+    },
+    "javascript": {
+      "iconPath": "./obsidian-mist/javascript.svg"
+    },
+    "lock": {
+      "iconPath": "./obsidian-mist/lock.svg"
+    },
+    "python": {
+      "iconPath": "./obsidian-mist/python.svg"
+    },
+    "shell": {
+      "iconPath": "./obsidian-mist/shell.svg"
+    },
+    "style": {
+      "iconPath": "./obsidian-mist/style.svg"
+    },
+    "typescript": {
+      "iconPath": "./obsidian-mist/typescript.svg"
+    },
+    "web": {
+      "iconPath": "./obsidian-mist/web.svg"
+    }
+  },
+  "file": "file",
+  "folder": "folder",
+  "folderExpanded": "folder-open",
+  "rootFolder": "folder",
+  "rootFolderExpanded": "folder-open",
+  "hidesExplorerArrows": false,
+  "fileExtensions": {
+    "py": "python",
+    "pyw": "python",
+    "pyi": "python",
+    "ts": "typescript",
+    "tsx": "typescript",
+    "js": "javascript",
+    "jsx": "javascript",
+    "mjs": "javascript",
+    "cjs": "javascript",
+    "html": "web",
+    "htm": "web",
+    "xml": "web",
+    "svg": "web",
+    "css": "style",
+    "scss": "style",
+    "sass": "style",
+    "less": "style",
+    "json": "data",
+    "jsonc": "data",
+    "yaml": "data",
+    "yml": "data",
+    "toml": "data",
+    "csv": "data",
+    "sh": "shell",
+    "bash": "shell",
+    "zsh": "shell",
+    "fish": "shell",
+    "md": "doc",
+    "mdx": "doc",
+    "txt": "doc",
+    "rst": "doc",
+    "png": "image",
+    "jpg": "image",
+    "jpeg": "image",
+    "webp": "image",
+    "gif": "image",
+    "ico": "image",
+    "c": "code",
+    "cpp": "code",
+    "h": "code",
+    "hpp": "code",
+    "rs": "code",
+    "go": "code",
+    "java": "code",
+    "lua": "code",
+    "php": "code",
+    "rb": "code",
+    "sql": "code",
+    "lock": "lock",
+    "pem": "lock",
+    "crt": "lock"
+  },
+  "fileNames": {
+    ".gitignore": "git",
+    ".gitattributes": "git",
+    ".gitmodules": "git",
+    "package.json": "javascript",
+    "tsconfig.json": "typescript",
+    "pyproject.toml": "python",
+    "dockerfile": "config",
+    "makefile": "config",
+    "readme.md": "doc",
+    "license": "doc",
+    ".env": "lock",
+    "package-lock.json": "lock",
+    "pnpm-lock.yaml": "lock"
+  }
+}

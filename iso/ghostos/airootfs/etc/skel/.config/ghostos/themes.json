@@ -28,5 +28,11 @@
         "surface": "#121B31",
         "accent": "#AEB9FF",
         "foreground": "#EFF0FF"
+    },
+    "obsidian-mist": {
+        "background": "#09070F",
+        "surface": "#181224",
+        "accent": "#BEA3F1",
+        "foreground": "#EDE7F7"
     }
 }

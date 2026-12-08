@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Verify the five canonical wallpapers and reject all obsolete selections."""
+"""Verify the six canonical wallpapers and reject all obsolete selections."""
 import hashlib,json,os,subprocess,tempfile
 from pathlib import Path
 from PIL import Image
 root=Path(__file__).resolve().parents[1]
-names=["haunt","spectre-core","luna-drift","corpsefield","celestial-phantom"]
+names=["haunt","spectre-core","obsidian-mist","luna-drift","corpsefield","celestial-phantom"]
 pack=root/"branding/wallpapers/concepts"
 files=sorted((root/"branding/wallpapers").rglob("*.png"))
 assert set(files)=={pack/(n+".png") for n in names}
-assert len({hashlib.sha256(p.read_bytes()).digest() for p in files})==5
+assert len({hashlib.sha256(p.read_bytes()).digest() for p in files})==6
 for p in files:
     with Image.open(p) as im:
         assert im.size==(1920,1080) and im.format=="PNG"
@@ -43,4 +43,4 @@ assert native["DEFAULT"]["key"]=="haunt"
 source=(root/"config/ghostos/sidebar.py").read_text()
 assert 'monitor_directory' in source and 'input_shape_combine_region' in source
 assert 'ghost-dashboard' not in source and 'repeat:true' not in source
-print("Exactly five matching wallpapers; legacy selections rejected; event-driven sidebar only.")
+print("Exactly six matching wallpapers; legacy selections rejected; event-driven sidebar only.")
