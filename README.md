@@ -566,7 +566,7 @@ different invocation cannot simply activate the wrong picker.
 The desktop defaults to an animated Xcursor extracted from the approved
 eight-frame spectral ghost concept. The apparition's pointed hood is the
 click hotspot; there is no conventional arrow attached. The default size
-is 48 pixels for visibility. Eight frames per size
+is 32 pixels for everyday use. Eight frames per size
 (24, 32, 48 and 64 pixels) loop every 880 ms with an unchanged click hotspot.
 Other cursor shapes inherit Adwaita. No background animation service is
 needed. The original GhostOS and GhostOS-Phantom themes are preserved.

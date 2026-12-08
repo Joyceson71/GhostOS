@@ -5,7 +5,7 @@ export XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_DESKTOP=Hyprland XDG_SESSION_TYP
 # Set the theme before the compositor starts. User override is supported.
 if [[ -r /usr/share/icons/GhostOS/cursors/left_ptr || -r "${XDG_DATA_HOME:-$HOME/.local/share}/icons/GhostOS/cursors/left_ptr" ]]; then
     export XCURSOR_THEME="${GHOSTOS_CURSOR_THEME:-GhostOS-Apparition}"
-    export XCURSOR_SIZE="${XCURSOR_SIZE:-48}"
+    export XCURSOR_SIZE="${XCURSOR_SIZE:-32}"
 fi
 case "$(systemd-detect-virt --vm 2>/dev/null || true)" in
     oracle|vmware|qemu|kvm)
