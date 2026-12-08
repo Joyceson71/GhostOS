@@ -61,6 +61,10 @@ class Speech:
             return output
         except subprocess.TimeoutExpired:
             proc.kill();proc.communicate();raise ValueError("Speech time limit exceeded")
+        except BaseException:
+            if proc.poll() is None:
+                proc.kill();proc.communicate()
+            raise
         finally:
             with self.lock:self.proc=None
     def synthesize(self,text,voice=DEFAULT,rate=165):

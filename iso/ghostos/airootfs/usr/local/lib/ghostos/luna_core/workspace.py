@@ -70,7 +70,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             super().__init__(application_id=application_id)
             self.memory=memory or Memory();self.backend=backend or Ollama()
             self.win=None;self.busy=False;self.cancel=None;self.session=None
-            self.chat_history=[];self.chat_project=None;self.last_answer='';self.report=None;self.report_project=None;self.controls=[]
+            self.voice_turn=False;self.chat_history=[];self.chat_project=None;self.last_answer='';self.report=None;self.report_project=None;self.controls=[]
         def label(self,text="",cls=None):
             w=Gtk.Label(label=text,xalign=0);w.set_line_wrap(True)
             if cls:w.get_style_context().add_class(cls)
@@ -192,6 +192,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.button(row,"New chat",self.new_chat)
             self.button(row,"Speak reply",self.speak_reply)
             self.button(row,"Record 5s",self.listen)
+            row=self.row(p);self.voice_reply=Gtk.CheckButton(label="Speak replies to recorded prompts");row.pack_start(self.voice_reply,False,False,0);self.controls.append(self.voice_reply)
             row=self.row(p);row.pack_start(self.label("Inference mode"),False,False,0)
             self.reasoning_mode=Gtk.ComboBoxText()
             for key,label in (("auto","Automatic"),("fast","Fast"),("reason","Reasoning")):self.reasoning_mode.append(key,label)
@@ -202,7 +203,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.send_button=self.button(row,"Send",self.send);self.send_button.get_style_context().add_class("suggested-action")
             self.cancel_button=self.button(row,"Cancel",lambda *_:self.cancel.cancel() if self.cancel else None,False)
         def new_chat(self,*_):
-            self.session=None;self.chat_history=[];self.chat_project=None;self.last_answer="";self.set_text(self.chat,"")
+            self.voice_turn=False;self.session=None;self.chat_history=[];self.chat_project=None;self.last_answer="";self.set_text(self.chat,"")
             self.remember.set_active(False);self.recall.set_active(False)
         def send(self,*_):
             if self.busy:return
@@ -218,6 +219,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             thinking=decision.mode=="reason"
             settings=Settings(model=model,context=self.context.get_value_as_int(),predict=max(768,self.predict.get_value_as_int()) if thinking else self.predict.get_value_as_int(),timeout=self.timeout.get_value_as_int(),keep_alive=self.keep_alive.get_value_as_int(),reasoning=thinking)
             remember=self.remember.get_active();session=self.session;history=self.chat_history[:];use_recall=self.recall.get_active()
+            speak_this=self.voice_turn and self.voice_reply.get_active();self.voice_turn=False
             self.prompt.set_text("");self.append(self.chat,"\nYOU\n"+prompt+"\n\nLUNA\n")
             cancellation=Cancellation()
             def run():
@@ -248,7 +250,10 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 self.last_answer=answer
                 if complete:self.chat_history=(history+[{"role":"user","content":prompt},{"role":"assistant","content":answer}])[-4:]
                 self.append(self.chat,"\n");self.status.set_text(note);self.reload_memory()
-                if self.auto_voice.get_active():self.speak_reply()
+                if complete and (speak_this or self.auto_voice.get_active()):
+                    from .memory import safe_text
+                    if safe_text(answer):self.speak_reply()
+                    else:self.status.set_text("Possible sensitive response; not spoken.")
             self.work(run,done,("Reasoning locally: "+decision.reason if thinking else "Generating locally (fast mode)…"),cancellation)
         def build_projects(self):
             p=self.page("projects","Projects","Register repositories, track tasks and prepare approved operations.")
@@ -396,7 +401,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             listener=stt.Listener()
             def done(text,error):
                 if not error:
-                    self.prompt.set_text(text)
+                    self.prompt.set_text(text);self.voice_turn=True
                     self.status.set_text("Review the transcript and press Send yourself.")
             self.work(lambda:listener.listen(5),done,"Recording microphone for 5 seconds… Cancel to stop.",cancel=listener)
         def speak_reply(self,*_):

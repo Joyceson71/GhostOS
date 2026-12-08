@@ -543,3 +543,20 @@ Live synthesis generated 3.982 seconds of mono 22050 Hz audio in
 0.845 seconds; explicit Piper and eSpeak fallback synthesis also passed.
 These are short one-shot tests, not a long-text benchmark. No remote
 speaker playback or physical microphone test was performed.
+
+## Phase 18: explicit voice conversation
+
+    luna talk
+    luna talk --seconds 8 --remember --project GhostOS --recall
+
+Each terminal turn requires Enter to record, then explicit send or edit
+of the transcript. Retry discards it; q or Ctrl+C ends the conversation.
+An empty review response does not submit anything. The session retains
+the last four messages in RAM; --remember opts into SQLite chat storage
+and --recall opts into retrieval from the selected project scope. Audio
+is not retained. Complete screened replies are spoken using the chosen
+local voice; truncated or possibly sensitive replies are not spoken.
+The assistant has no tool execution capabilities in conversation mode.
+The GTK Chat page provides Record 5s and a per-recorded-prompt reply
+speech option. No wake word, automatic recording loop, microphone
+activation at boot, or automatic transcript submission.

@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -85,6 +85,13 @@ def parser():
     review=sub.add_parser("review");review.add_argument("project")
     activity=sub.add_parser("activity");activity.add_argument("project")
     startup=sub.add_parser("startup");startup.add_argument("operation",choices=("status","enable","disable"))
+    talk=sub.add_parser("talk",help="Explicit offline voice conversation")
+    talk.add_argument("--seconds",type=int,default=5)
+    talk.add_argument("--model");talk.add_argument("--project")
+    talk.add_argument("--remember",action="store_true")
+    talk.add_argument("--recall",action="store_true")
+    talk.add_argument("--mode",choices=routing.MODES)
+    talk.add_argument("--voice",choices=("auto","piper-amy","en-us+f3","en-gb+f3","en-us+f4"))
     sub.add_parser("voice-status")
     speak=sub.add_parser("speak");speak.add_argument("text",nargs="+");speak.add_argument("--voice",choices=("auto","piper-amy","en-us+f3","en-gb+f3","en-us+f4"))
     return p
@@ -152,6 +159,22 @@ def main(argv=None):
             result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
             print(json.dumps(result,indent=2))
             return 1 if result.get("error") else 0
+        if cmd=="talk":
+            from . import service,voice
+            if not sys.stdin.isatty() or not sys.stdout.isatty():raise ValueError("Voice conversation requires an interactive terminal")
+            stt.validate_seconds(args.seconds)
+            state=stt.status()
+            if not all(state[key] for key in ("engine_present","model_present","capture_tool")):raise ValueError("Offline recognition unavailable; run luna stt-status")
+            if not voice.available():raise ValueError("Offline voice playback unavailable; run luna voice-status")
+            pid=projects.project(memory,args.project)["id"] if args.project else None
+            models=dict(service.ensure_backend(backend))
+            model=args.model or memory.get("model","") or next(iter(models),"")
+            if model not in models:raise BackendError("Select an eligible installed local model")
+            session=conversation.Conversation(memory,backend,model,pid,args.remember,args.recall,
+                    args.mode or memory.get("reasoning_mode","auto"),args.voice or memory.get("voice",voice.DEFAULT),int(memory.get("voice_rate",165)))
+            conversation.interactive(session,args.seconds,notice=lambda text:print(text,file=sys.stderr,flush=True))
+            if session.session:print("Saved session:",session.session)
+            return 0
         if cmd=="page-ask":
             from . import service
             export=browser.read_export(args.file)

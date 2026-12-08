@@ -529,6 +529,32 @@ class Tests(unittest.TestCase):
             listener=stt.Listener();listener.cancel()
             with self.assertRaises(ValueError):listener.transcribe(b"\x00\x00")
             self.assertEqual(parser().parse_args(["listen","--seconds","4"]).seconds,4)
+    def test_voice_conversation_review_and_memory(self):
+        from luna_core import conversation
+        from unittest.mock import Mock
+        for choice,expected in (("",("retry",None)),("s",("send","hello")),("q",("quit",None))):
+            self.assertEqual(conversation.reviewed_prompt("hello",lambda _:choice,lambda _:None),expected)
+        answers=iter(("e","corrected"))
+        self.assertEqual(conversation.reviewed_prompt("hello",lambda _:next(answers),lambda _:None),("send","corrected"))
+        class Backend:
+            reason="stop"
+            def stream(self,settings,prompt,history,metrics,recalled):
+                self.history=list(history);metrics["done_reason"]=self.reason;yield "ready"
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Memory(Path(tmp)/"memory.sqlite3");backend=Backend()
+            session=conversation.Conversation(db,backend,"qwen3:1.7b")
+            self.assertTrue(session.reply("hello")["complete"])
+            session.reply("follow up")
+            self.assertEqual(len(backend.history),2)
+            self.assertEqual(db.sessions(),[])
+            saved=conversation.Conversation(db,backend,"qwen3:1.7b",remember=True)
+            result=saved.reply("hello")
+            self.assertEqual(len(db.history(result["session"])),2)
+            backend.reason="length"
+            self.assertFalse(saved.reply("more")["speakable"])
+            self.assertEqual(len(db.history(result["session"])),2)
+            with self.assertRaises(ValueError):saved.reply("password=fixture")
+        self.assertEqual(parser().parse_args(["talk","--seconds","7","--remember"]).seconds,7)
     def test_neural_voice_selection(self):
         from luna_core import voice
         import wave
