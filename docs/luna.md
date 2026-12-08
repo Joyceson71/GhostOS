@@ -638,3 +638,27 @@ are fixed text, never automatically executed. No AI inference, repairs,
 root access, background polling, or internet checks. The older
 AI-assisted diagnose command remains separate and its suggestions can
 be wrong. The workflow adds presence checks for both speech engines.
+
+## Phase 23: selected live Firefox page text
+
+The optional Firefox extension is in config/ghostos/luna-browser.
+It requires activeTab, scripting and nativeMessaging only. There are
+no persistent content scripts, broad host permissions, cookies, history,
+or background listeners. Select ordinary text on a HTTP(S) page,
+open the extension, click Capture selected text, review the excerpt
+and question, then click Ask local Luna. The popup sends at most
+2,500 characters and a 600-character question via one native message.
+No page URL or title is included. Forms and editable selections are
+refused where detected. Do not select private or sensitive content:
+screening is incomplete, and webpage text is untrusted. Model answers
+are not verified; no model output can execute actions.
+
+Install the native executable with the Luna core, then run
+python scripts/setup-luna-browser.py as your normal user. The setup
+registers only ghostos_luna_page.json, with the exact extension ID,
+and refuses conflicting manifests. For development, open
+about:debugging#/runtime/this-firefox, choose Load Temporary Add-on,
+and select config/ghostos/luna-browser/manifest.json. Temporary add-ons
+are removed when Firefox restarts. No signing bypass or automatic
+extension installation. A signed add-on and packaged installation
+remain production tasks. No persistent page history is written by Luna.

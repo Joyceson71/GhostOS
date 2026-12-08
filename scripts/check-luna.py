@@ -313,6 +313,32 @@ class Tests(unittest.TestCase):
             self.assertEqual(spawn.call_args.args[0],["kitty","btop"])
             with self.assertRaises(ValueError):desktop.launch("sh",spawn)
         self.assertEqual(parser().parse_args(["open-app","code"]).app,"code")
+    def test_browser_native_message_boundaries(self):
+        from luna_core import browser_host
+        import struct
+        request={"version":1,"text":"Port 8421","question":"Which port?"}
+        buffer=io.BytesIO();browser_host.write_message(buffer,request);buffer.seek(0)
+        self.assertEqual(browser_host.read_message(buffer),request)
+        for bad in ({"version":1,"text":"x","question":"y","command":"sh"},
+                    {"version":True,"text":"x","question":"y"},
+                    {"version":1,"text":"password=fixture","question":"y"},
+                    {"version":1,"text":"x"*2501,"question":"y"}):
+            with self.assertRaises(ValueError):browser_host.validate(bad)
+        for raw in (struct.pack("=I",32769),struct.pack("=I",10)+b"x",b""):
+            with self.assertRaises(ValueError):browser_host.read_message(io.BytesIO(raw))
+        class Backend:
+            def stream(self,settings,prompt,metrics):
+                assert "untrusted data" in prompt and "8421" in prompt
+                assert not settings.reasoning
+                metrics["done_reason"]="stop";yield "8421"
+        response=browser_host.answer(request,Backend(),lambda _: [("qwen3:1.7b",123)])
+        self.assertEqual(response["answer"],"8421")
+        output=io.BytesIO();browser_host.main(io.BytesIO(b""),output)
+        output.seek(0);self.assertEqual(browser_host.read_message(output)["status"],"error")
+        manifest=json.loads((root/"config/ghostos/luna-browser/manifest.json").read_text())
+        self.assertEqual(set(manifest["permissions"]),{"activeTab","scripting","nativeMessaging"})
+        self.assertNotIn("host_permissions",manifest)
+        self.assertNotIn("background",manifest)
     def test_explicit_browser_and_offline_exports(self):
         from luna_core import browser
         from unittest.mock import Mock

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Luna — Selected Page</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<h1>Luna <span>LOCAL / PAGE</span></h1>
+<p>Select ordinary text on a webpage first. Capture it, review it, then ask. Do not share credentials or private page content.</p>
+<button id="capture">Capture selected text</button>
+<label for="excerpt">Review excerpt (maximum 2,500 characters)</label>
+<textarea id="excerpt" maxlength="2500" rows="6" spellcheck="false"></textarea>
+<label for="question">Question (maximum 600 characters)</label>
+<input id="question" maxlength="600" value="Summarize this excerpt">
+<button id="ask" disabled>Ask local Luna</button>
+<p id="status" role="status">No page text captured.</p>
+<pre id="answer" aria-live="polite"></pre>
+<p class="foot">No whole-page access, cookies, history or automatic actions. Answers may be inaccurate. Closing this popup may interrupt the request.</p>
+<script src="popup.js"></script>
+</body></html>
