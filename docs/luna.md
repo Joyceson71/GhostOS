@@ -714,3 +714,39 @@ Voice conversation now returns to explicit turn selection after
 recognition, backend or playback failure instead of exiting the
 entire conversation. Failed inference is not spoken or retried.
 Cancellation and privacy boundaries remain unchanged.
+
+## Phase 26: production-readiness checks and private recovery
+
+    luna doctor
+    luna memory-check
+    luna memory-backup
+    luna memory-backups
+    luna memory-recover SNAPSHOT_ID
+
+Doctor checks local executables, GTK import, installed model-list
+reachability, service and startup state, optional Vosk/Piper imports
+and database structure. It does not start Ollama, load a model, record
+audio, download software or repair anything. Optional engines may be
+absent on a fresh system. Engine imports do not prove model compatibility.
+
+Memory checks use read-only SQLite connections, quick_check and foreign
+key checks against schema 3. Backup uses SQLite's online backup API,
+not a raw file copy of an active database. New snapshots are private
+(mode 0600 in a 0700 directory), verified before publication and kept
+under the Luna data directory in backups/. Backups contain saved
+conversations, preferences, registered projects, tasks and audit data.
+They are not encrypted, uploaded or automatically pruned. They can
+retain information deleted from the live database. Keep them private.
+
+Memory-recover takes an ID from memory-backups, verifies it and stages
+a separate XDG data tree. It never overwrites live memory. Inspect the
+staged copy with XDG_DATA_HOME set to the returned data_home and
+luna history. Stop all Luna processes before performing any manual
+database replacement. External project files, speech models and
+Ollama models are not part of the database backup. The snapshot audit
+limits database size to 64 MiB; larger stores require a separate plan.
+This is a recovery staging tool, not automatic rollback.
+
+The desktop package inventory now includes the native browser host
+launcher. Signed extension distribution and signed ISO/package runtime
+validation are still release tasks.

@@ -38,6 +38,26 @@ class Connection:
     def close(self):pass
 
 class Tests(unittest.TestCase):
+    def test_memory_backup_and_staged_recovery(self):
+        from luna_core import recovery
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp);db=Memory(base/"memory.sqlite3")
+            ident=db.new_session("qwen3:1.7b")
+            db.save_turn(ident,"before snapshot","original")
+            saved=recovery.backup(base)
+            self.assertEqual(saved["status"],"verified")
+            self.assertEqual(Path(saved["path"]).stat().st_mode&0o777,0o600)
+            self.assertEqual(recovery.listing(base)[0]["id"],saved["id"])
+            db.save_turn(ident,"after snapshot","new")
+            staged=recovery.recover(saved["id"],base)
+            self.assertEqual(len(Memory(staged["database"]).history(ident)),2)
+            self.assertEqual(len(db.history(ident)),4)
+            with self.assertRaises(ValueError):recovery.recover("../memory.sqlite3",base)
+            other=base/"fake.sqlite3";other.write_bytes(b"not a database");other.chmod(0o600)
+            with self.assertRaises(sqlite3.Error):recovery.verify(other)
+            link=base/"link.sqlite3";link.symlink_to(db.path)
+            with self.assertRaises(ValueError):recovery.verify(link)
+            self.assertEqual(parser().parse_args(["memory-recover",saved["id"]]).snapshot,saved["id"])
     def test_memory(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"memory.sqlite3"

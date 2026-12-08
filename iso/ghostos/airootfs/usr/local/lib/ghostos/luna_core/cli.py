@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -42,6 +42,12 @@ def parser():
     sub.add_parser("windows",help="List mapped windows without titles")
     launch=sub.add_parser("open-app");launch.add_argument("app",choices=tuple(desktop.APPS))
     focus=sub.add_parser("focus-window");focus.add_argument("address")
+    sub.add_parser("doctor",help="Check local installation and dependencies")
+    sub.add_parser("memory-check",help="Verify existing local memory without initializing it")
+    sub.add_parser("memory-backup",help="Create a private verified SQLite snapshot")
+    sub.add_parser("memory-backups",help="List available private snapshots")
+    recover=sub.add_parser("memory-recover",help="Stage a recovery copy without replacing live memory")
+    recover.add_argument("snapshot")
     sub.add_parser("troubleshoot",help="Read-only evidence-based system troubleshooting")
     sub.add_parser("system",help="Read-only local system snapshot")
     diagnose=sub.add_parser("diagnose");diagnose.add_argument("question",nargs="+");diagnose.add_argument("--model")
@@ -155,6 +161,16 @@ def main(argv=None):
             else:result=desktop.focus(args.address)
             print(json.dumps(result,indent=2,ensure_ascii=False));return 0
         except (ValueError,OSError,subprocess.SubprocessError) as exc:
+            print("Luna:",str(exc),file=sys.stderr);return 1
+    if args.command in ("doctor","memory-check","memory-backup","memory-backups","memory-recover"):
+        try:
+            if args.command=="doctor":result=readiness.collect()
+            elif args.command=="memory-check":result=recovery.verify(recovery.data_root()/"memory.sqlite3")
+            elif args.command=="memory-backup":result=recovery.backup()
+            elif args.command=="memory-backups":result=recovery.listing()
+            else:result=recovery.recover(args.snapshot)
+            print(json.dumps(result,indent=2));return 0
+        except (ValueError,OSError,sqlite3.Error,subprocess.SubprocessError) as exc:
             print("Luna:",str(exc),file=sys.stderr);return 1
     if args.command=="troubleshoot":
         try:print(json.dumps(troubleshoot.collect(),indent=2));return 0

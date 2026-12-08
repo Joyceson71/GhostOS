@@ -4,7 +4,7 @@ import shutil
 import sys
 
 TOOLS = (
-    "luna",
+    "luna", "luna-browser-host",
     "ghost-backup", "ghost-control", "ghost-doctor", "ghost-fetch", "ghost-health",
     "ghost-maintenance", "ghost-palette", "ghost-power", "ghost-recovery",
     "ghost-render-wallpaper", "ghost-report", "ghost-session-guard", "ghost-shell", "ghost-sidebar", "ghost-theme",
