@@ -529,6 +529,26 @@ class Tests(unittest.TestCase):
             listener=stt.Listener();listener.cancel()
             with self.assertRaises(ValueError):listener.transcribe(b"\x00\x00")
             self.assertEqual(parser().parse_args(["listen","--seconds","4"]).seconds,4)
+    def test_neural_voice_selection(self):
+        from luna_core import voice
+        import wave
+        from unittest.mock import Mock
+        with patch.object(voice,"neural_available",return_value=False):
+            self.assertEqual(voice.choose_voice("auto"),"en-us+f3")
+            with self.assertRaises(ValueError):voice.Speech().synthesize("hello","piper-amy")
+        with patch.object(voice,"neural_available",return_value=True):
+            self.assertEqual(voice.choose_voice("auto"),"piper-amy")
+            self.assertEqual(voice.choose_voice("en-gb+f3"),"en-gb+f3")
+            out=io.BytesIO()
+            with wave.open(out,"wb") as wav:
+                wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(22050);wav.writeframes(b"\x00\x00"*100)
+            speaker=voice.Speech();speaker.run=Mock(return_value=out.getvalue())
+            audio,selected=speaker.synthesize("hello")
+            self.assertEqual(selected,"piper-amy")
+            self.assertIn("tts_worker.py",speaker.run.call_args.args[0][2])
+            self.assertEqual(speaker.run.call_args.args[1],b"hello")
+            self.assertEqual(audio,out.getvalue())
+        self.assertEqual(parser().parse_args(["speak","hi","--voice","piper-amy"]).voice,"piper-amy")
     def test_offline_voice(self):
         from luna_core import voice
         self.assertEqual(voice.speech_args()[:3],["espeak-ng","-v","en-us+f3"])

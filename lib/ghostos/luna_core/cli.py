@@ -85,7 +85,8 @@ def parser():
     review=sub.add_parser("review");review.add_argument("project")
     activity=sub.add_parser("activity");activity.add_argument("project")
     startup=sub.add_parser("startup");startup.add_argument("operation",choices=("status","enable","disable"))
-    speak=sub.add_parser("speak");speak.add_argument("text",nargs="+")
+    sub.add_parser("voice-status")
+    speak=sub.add_parser("speak");speak.add_argument("text",nargs="+");speak.add_argument("--voice",choices=("auto","piper-amy","en-us+f3","en-gb+f3","en-us+f4"))
     return p
 
 def confirm_action(ident,preview):
@@ -126,6 +127,9 @@ def main(argv=None):
             print(json.dumps(data,indent=2,ensure_ascii=False));return 0
         except (ValueError,OSError,UnicodeError,subprocess.SubprocessError) as exc:
             print("Luna:",str(exc),file=sys.stderr);return 1
+    if args.command=="voice-status":
+        from . import voice
+        print(json.dumps(voice.status(),indent=2));return 0
     if args.command=="system":
         data=system_info.collect()
         print(json.dumps({"observations":data,"threshold_findings":system_info.findings(data)},indent=2))
@@ -303,9 +307,9 @@ def main(argv=None):
                               "note":"Inference timings exclude backend startup; no chat contents saved. First run is not necessarily cold."},indent=2))
             return 0
         if cmd=="speak":
-            from .voice import Speech
+            from .voice import Speech,DEFAULT
             speech=Speech()
-            try:speech.speak(" ".join(args.text),memory.get("voice","en-us+f3"),int(memory.get("voice_rate",165)))
+            try:speech.speak(" ".join(args.text),args.voice or memory.get("voice",DEFAULT),int(memory.get("voice_rate",165)))
             except KeyboardInterrupt:speech.cancel();raise
             return 0
         if cmd=="files":

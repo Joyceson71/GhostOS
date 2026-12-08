@@ -511,3 +511,35 @@ To reproduce the optional installation, create a private venv at
 stt/venv, install vosk==0.3.45, and extract the official model archive
 into stt/ using a safe archive extractor. Keep the model directory
 named vosk-model-small-en-us-0.15. No runtime download is performed.
+
+## Phase 17: optional offline neural voice
+
+    luna voice-status
+    luna speak "Hello, I am Luna." --voice piper-amy
+    luna speak "Hello, I am Luna." --voice en-us+f3
+
+Automatic voice selection prefers a locally installed Piper Amy US
+English medium model; when absent it chooses eSpeak US female. Explicit
+saved voice preferences are preserved. Engine failures are reported,
+not silently retried. The GTK voice selector includes neural and
+synthetic choices. Piper runs in an isolated user venv, loads the
+model only when requested and writes bounded WAV audio to memory for
+local playback. No audio files, downloads during speech, server,
+or persistent voice process. Speech remains opt-in and cancellable.
+The 120–220 rate control maps to Piper length scale, rather than
+guaranteed words per minute. Optional engine/model are not bundled
+with a fresh ISO. Model and engine licenses must be reviewed before
+any redistribution.
+
+Installed optional environment: Piper 1.9.0, ONNX Runtime 1.32.0,
+Python 3.14.10 venv, Amy medium from rhasspy/piper-voices v1.0.0.
+Observed SHA-256 digests (not independently authenticated):
+model b3a6e47b57b8c7fbe6a0ce2518161a50f59a9cdd8a50835c02cb02bdd6206c18
+config 95a23eb4d42909d38df73bb9ac7f45f597dbfcde2d1bf9526fdeaf5466977d77.
+The optional setup is a private venv at tts/venv with piper-tts==1.9.0
+and en_US-amy-medium.onnx plus its .onnx.json config in tts/.
+Retain the upstream model card and review its dataset license.
+Live synthesis generated 3.982 seconds of mono 22050 Hz audio in
+0.845 seconds; explicit Piper and eSpeak fallback synthesis also passed.
+These are short one-shot tests, not a long-text benchmark. No remote
+speaker playback or physical microphone test was performed.
