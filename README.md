@@ -563,9 +563,10 @@ different invocation cannot simply activate the wrong picker.
 
 ### GhostOS Apparition cursor
 
-The desktop defaults to an animated Xcursor using the approved Celestial
-Phantom wallpaper artwork, feathered animated fog and a stationary pointer
-arrow. The default size is 48 pixels for visibility. Eight frames per size
+The desktop defaults to an animated Xcursor extracted from the approved
+eight-frame spectral ghost concept. The apparition's pointed hood is the
+click hotspot; there is no conventional arrow attached. The default size
+is 48 pixels for visibility. Eight frames per size
 (24, 32, 48 and 64 pixels) loop every 880 ms with an unchanged click hotspot.
 Other cursor shapes inherit Adwaita. No background animation service is
 needed. The original GhostOS and GhostOS-Phantom themes are preserved.
@@ -579,6 +580,6 @@ To switch the running Hyprland session back to the static violet pointer:
 For persistent selection on a stock session, set GHOSTOS_CURSOR_THEME and
 XCURSOR_SIZE before login; developer installations with a local explicit
 cursor startup override must update that override as well. SDDM artwork
-and cursor remain unchanged. The source wallpaper remains unchanged. Rebuild the animated assets using
+and cursor remain unchanged. The extracted source sprite sheet is retained in branding/cursor-art. Rebuild the animated assets using
 `python scripts/generate-apparition-cursor.py` and synchronize the ISO
 overlay before validation.

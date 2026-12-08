@@ -91,7 +91,9 @@ for group,size in enumerate((24,32,48,64)):
         assert all(max((p>>16)&255,(p>>8)&255,p&255)<=p>>24 for p in pixels)
         frames.append(pixels);end=pos+h+4*size*size
     assert len(hotspots)==1 and len(set(frames))>=6
+    assert hotspots=={({24:3,32:4,48:4,64:5}[size],)*2}
 assert end==len(data)
+assert data==generator["encode"](), "Cursor must match ghost-only source sprites"
 for alias in generator["ALIASES"]:
     assert (animated/"cursors"/alias).read_bytes()==data
 for f in animated.rglob("*"):
