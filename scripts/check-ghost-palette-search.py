@@ -272,3 +272,25 @@ assert ordered[1][-1]=="Minimized"
 assert m["alt_tab_rows"]([None,{"address":"bad","mapped":True}])==[]
 assert 'ghost-command --alt-tab forward' in (root/"config/hypr/hyprland.lua").read_text()
 print("Recent-window ordering and minimized-window inclusion passed.")
+
+with tempfile.TemporaryDirectory() as tmp:
+    home=Path(tmp)
+    (home/"Projects").mkdir()
+    project=home/"Projects"/"my app";project.mkdir()
+    (project/"package.json").write_text("{}")
+    (home/"Projects"/".private").mkdir()
+    (home/"Projects"/"linked").symlink_to(project)
+    (home/"GhostOS").mkdir()
+    found=m["project_rows"](home)
+    assert {r.name for r in found}=={"GhostOS","my app"}
+    assert m["match"](found,"project: my")[0].target==str(project)
+    with patch("shutil.which",return_value="/fixture"):
+        assert m["project_command"](str(project),"editor",home)==["code",str(project)]
+        assert m["project_command"](str(project),"terminal",home)[-2:]==["--directory",str(project)]
+        assert m["project_command"](str(project),"files",home)==["dolphin",str(project)]
+        for bad in (str(home),str(home/"Projects"/"linked"),"/etc"):
+            try:m["project_command"](bad,"editor",home)
+            except ValueError:pass
+            else:raise AssertionError("Unregistered path accepted")
+assert 'ghost-command --projects' in (root/"config/hypr/hyprland.lua").read_text()
+print("Bounded developer project discovery and explicit argv launch fixtures passed.")

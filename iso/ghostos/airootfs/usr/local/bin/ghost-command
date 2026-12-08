@@ -20,6 +20,7 @@ class Result:
 
 # Explicit argv lists only; search input is never a command.
 ACTIONS = (
+    ("tool","Developer projects","Open a local project in VS Code, terminal or files",("ghost-command","--projects")),
     ("setting","Keyboard shortcuts","Search desktop key combinations and window controls",("ghost-command","--shortcuts")),
     ("tool","Window switcher","Find, focus and restore open windows",("ghost-command","--windows")),
     ("tool","Desktop shell preview","Preview the native GhostOS panel",("ghost-shell","preview")),
@@ -47,7 +48,7 @@ ACTIONS = (
     ("tool","Terminal","Open terminal",("kitty",)),
     ("tool","Desktop health","Read-only diagnostics",("kitty","--hold","ghost-health")),
 )
-PREFIXES = {"app":"app","win":"window","set":"setting","cmd":"tool","file":"file"}
+PREFIXES = {"app":"app","win":"window","set":"setting","cmd":"tool","file":"file","project":"project"}
 ADDRESS = re.compile(r"0x[0-9a-fA-F]+\Z")
 
 def clean(value):
@@ -71,7 +72,7 @@ def match(rows,query,limit=60):
     kind,needle=query_parts(query)
     if kind=="file":return []
     if not needle and not kind:return [r for r in rows if r.kind in ("tool","setting")][:limit]
-    if not needle and kind=="app":return sorted((r for r in rows if r.kind=="app"),key=lambda r:r.name.casefold())[:limit]
+    if not needle and kind in ("app","project"):return sorted((r for r in rows if r.kind==kind),key=lambda r:r.name.casefold())[:limit]
     found=[]
     for row in rows:
         if kind and row.kind!=kind:continue
@@ -145,8 +146,42 @@ def compositor_rows():
         return window_rows(data) if isinstance(data,list) else []
     except (OSError,ValueError,subprocess.SubprocessError):return []
 
+def project_rows(home=None):
+    """Inspect only explicitly named project roots and their immediate folders."""
+    home=Path(home or Path.home()).resolve()
+    paths=[home/"GhostOS"]
+    for name in ("Projects","projects","Code","code"):
+        root=home/name
+        try:
+            if root.is_symlink() or not root.is_dir() or root.resolve()!=root:continue
+            with os.scandir(root) as entries:
+                for i,entry in enumerate(entries):
+                    if i>=200:break
+                    if not entry.name.startswith(".") and entry.name not in {"node_modules","venv","build","dist","__pycache__"} and entry.is_dir(follow_symlinks=False):
+                        paths.append(Path(entry.path))
+        except OSError:continue
+    result=[];seen=set()
+    for path in paths:
+        try:
+            if path.is_symlink() or not path.is_dir() or path.resolve()!=path or not path.is_relative_to(home):continue
+        except OSError:continue
+        if path in seen:continue
+        seen.add(path)
+        kind="Git project" if (path/".git").exists() else "Node project" if (path/"package.json").is_file() else "Project folder"
+        result.append(Result("project",clean(path.name),kind+" · "+clean(str(path.relative_to(home))),str(path)))
+    return sorted(result,key=lambda row:row.name.casefold())[:100]
+
+def project_command(path,action,home=None):
+    # Revalidate against the bounded project provider at activation time.
+    if path not in {row.target for row in project_rows(home)}:raise ValueError("Project no longer available")
+    commands={"editor":["code",path],"terminal":["kitty","--single-instance","--instance-group","ghostos-hyde-console","--directory",path],"files":["dolphin",path]}
+    if action not in commands:raise ValueError("Unknown project action")
+    argv=commands[action]
+    if not shutil.which(argv[0]):raise RuntimeError(argv[0]+" is not installed")
+    return argv
+
 def load_rows(Gio):
-    return builtin_rows()+application_rows(Gio)+compositor_rows()
+    return builtin_rows()+application_rows(Gio)+compositor_rows()+project_rows()
 
 def file_roots(GLib):
     home=Path.home().resolve()
@@ -391,6 +426,8 @@ def execute(row,Gio):
         if not p.is_dir() and (not p.is_file() or p.stat().st_mode & 0o111 or p.name.casefold().endswith((".desktop",".appimage",".sh",".exe",".bat",".cmd"))):
             raise RuntimeError("File type not supported")
         Gio.AppInfo.launch_default_for_uri(p.as_uri(),None)
+    elif row.kind=="project":
+        subprocess.Popen(project_command(row.target,"editor"),start_new_session=True)
     elif row.kind=="window":
         if not ADDRESS.fullmatch(row.target):raise ValueError("Invalid window")
         focus_window(row.target)
@@ -1496,6 +1533,7 @@ def notification_panel(Gtk,Gdk,GLib):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--alt-tab",choices=("forward","reverse","preview"),help="Recent-window switcher overlay")
+    parser.add_argument("--projects",action="store_true",help="Open developer project picker")
     parser.add_argument("--windows",action="store_true",help="Open searchable window switcher")
     parser.add_argument("--shortcuts",action="store_true",help="Show registered keyboard shortcuts")
     parser.add_argument("--overview",action="store_true",help="Open native application overview")
@@ -1535,7 +1573,7 @@ def main():
         return 0
     class Palette(Gtk.Application):
         def __init__(self):
-            super().__init__(application_id="org.ghostos.GhostCommand")
+            super().__init__(application_id="org.ghostos.GhostProjects" if args.projects else "org.ghostos.GhostWindows" if args.windows else "org.ghostos.GhostApplications" if args.overview else "org.ghostos.GhostCommand")
             self.win=None;self.generation=0;self.timer=0;self.cancel=threading.Event()
         def do_activate(self):
             if self.win:self.win.present();return
@@ -1568,19 +1606,19 @@ def main():
             self.win.connect("destroy",self.closed);self.win.connect("key-press-event",self.key)
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);box.set_border_width(18);self.win.add(box)
             header=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=10)
-            title=Gtk.Label(label="Open windows" if args.windows else "Applications" if args.overview else "Search GhostOS",xalign=0)
+            title=Gtk.Label(label="Developer projects" if args.projects else "Open windows" if args.windows else "Applications" if args.overview else "Search GhostOS",xalign=0)
             title.get_style_context().add_class("title")
             tag=Gtk.Label(label=theme["label"],xalign=1)
             tag.get_style_context().add_class("subtitle")
             header.pack_start(title,True,True,0);header.pack_end(tag,False,False,0)
             box.pack_start(header,False,False,0)
-            self.entry=Gtk.SearchEntry();self.entry.set_placeholder_text("Search apps, windows, settings, tools or files...")
+            self.entry=Gtk.SearchEntry();self.entry.set_placeholder_text("Search apps, windows, projects, settings, tools or files...")
             self.entry.connect("changed",self.changed);self.entry.connect("activate",lambda *_:self.activate_result())
             box.pack_start(self.entry,False,False,0)
             filters=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=6)
             self.filters={};self.syncing=False
             group=None
-            for prefix,name in (("","All"),("app","Apps"),("win","Windows"),("set","Settings"),("cmd","Tools"),("file","Files")):
+            for prefix,name in (("","All"),("app","Apps"),("win","Windows"),("set","Settings"),("cmd","Tools"),("project","Projects"),("file","Files")):
                 button=Gtk.RadioButton.new_with_label_from_widget(group,name)
                 if group is None:group=button
                 button.set_mode(False);button.get_style_context().add_class("filter")
@@ -1600,20 +1638,26 @@ def main():
             self.view.connect("row-activated",lambda *_:self.activate_result())
             scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
             scroll.add(self.view);box.pack_start(scroll,True,True,0)
+            if args.projects:
+                actions=Gtk.Box(spacing=8)
+                for label,action in (("Open in VS Code","editor"),("Open terminal","terminal"),("Open folder","files")):
+                    button=Gtk.Button(label=label);button.connect("clicked",lambda _,a=action:self.activate_project(a));actions.pack_start(button,True,True,0)
+                box.pack_start(actions,False,False,0)
             footer=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=8)
             self.status=Gtk.Label(label="",xalign=0);self.status.get_style_context().add_class("muted")
             self.status.set_ellipsize(3)
-            hints=Gtk.Label(label="↑ ↓ Move   ·   Enter Open   ·   Esc Close",xalign=1)
+            hints=Gtk.Label(label="Enter Editor · Ctrl+Enter Terminal · Shift+Enter Folder" if args.projects else "↑ ↓ Move   ·   Enter Open   ·   Esc Close",xalign=1)
             hints.get_style_context().add_class("muted")
             footer.pack_start(self.status,True,True,0);footer.pack_end(hints,False,False,0)
             box.pack_end(footer,False,False,0)
             self.rows=builtin_rows();self.roots=file_roots(GLib);self.results=[]
-            self.provider_window=self.win;self.providers_pending=2
+            self.provider_window=self.win;self.providers_pending=3
             self.win.show_all();self.populate(match(self.rows,""),"Loading apps and windows…")
             if args.overview:self.entry.set_text("app: ")
             elif args.windows:self.entry.set_text("win: ")
+            elif args.projects:self.entry.set_text("project: ")
             self.entry.grab_focus()
-            if args.overview or args.windows:self.entry.set_position(-1);self.entry.select_region(-1,-1)
+            if args.overview or args.windows or args.projects:self.entry.set_position(-1);self.entry.select_region(-1,-1)
             # Each provider completes independently; GTK changes stay on the main thread.
             # No periodic polling or persistent index is needed.
             window=self.provider_window
@@ -1625,6 +1669,7 @@ def main():
                 threading.Thread(target=worker,daemon=True).start()
             collect(lambda:application_rows(Gio))
             collect(compositor_rows)
+            collect(project_rows)
         def provider_done(self,window,rows):
             if not self.win or self.win is not window:return False
             self.rows.extend(rows);self.providers_pending-=1
@@ -1650,7 +1695,7 @@ def main():
                 model,it=self.view.get_selection().get_selected()
                 if it is not None:selected=self.results[model[it][3]]
             self.results=rows;self.model.clear()
-            for i,r in enumerate(rows):self.model.append([{"app":"APP","window":"WIN","setting":"SETTING","tool":"TOOL","file":"FILE"}[r.kind],r.name,r.detail,i])
+            for i,r in enumerate(rows):self.model.append([{"app":"APP","window":"WIN","setting":"SETTING","tool":"TOOL","file":"FILE","project":"PROJECT"}[r.kind],r.name,r.detail,i])
             if rows:
                 idx=next((i for i,r in enumerate(rows) if r==selected),0)
                 self.view.get_selection().select_path(Gtk.TreePath.new_from_indices([idx]))
@@ -1679,7 +1724,20 @@ def main():
                 threading.Thread(target=work,daemon=True).start()
                 return False
             self.timer=GLib.timeout_add(180,begin)
+        def activate_project(self,action):
+            model,it=self.view.get_selection().get_selected()
+            if it is None:return
+            row=self.results[model[it][3]]
+            if row.kind!="project":self.status.set_text("Select a project folder first.");return
+            try:subprocess.Popen(project_command(row.target,action),start_new_session=True)
+            except (OSError,ValueError,RuntimeError) as exc:self.status.set_text(str(exc));return
+            self.win.destroy()
         def key(self,widget,event):
+            if event.keyval in (Gdk.KEY_Return,Gdk.KEY_KP_Enter):
+                model,it=self.view.get_selection().get_selected()
+                if it is not None and self.results[model[it][3]].kind=="project":
+                    if event.state&Gdk.ModifierType.CONTROL_MASK:self.activate_project("terminal");return True
+                    if event.state&Gdk.ModifierType.SHIFT_MASK:self.activate_project("files");return True
             if event.keyval==Gdk.KEY_Escape:self.win.destroy();return True
             if event.keyval in (Gdk.KEY_Up,Gdk.KEY_Down) and self.results:
                 model,iter_=self.view.get_selection().get_selected()

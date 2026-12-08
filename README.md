@@ -549,3 +549,14 @@ Win+Tab remains the searchable window manager.
 The overlay runs on demand, uses app icons and titles instead of live
 screenshots, and closes after selection or a 20-second safety timeout.
 No resident switcher daemon or extra desktop bar is required.
+
+### Developer workflow
+
+Super+P opens the searchable project picker. Enter opens the selected
+project in VS Code, Ctrl+Enter opens a terminal at its directory, and
+Shift+Enter opens it in Dolphin. Project discovery is bounded to GhostOS
+and immediate visible folders under ~/Projects, ~/projects, ~/Code and
+~/code. No background indexing or project commands are executed.
+Super+Ctrl+Escape opens the existing btop resource monitor. Application,
+window and project launcher modes use separate application IDs so a
+different invocation cannot simply activate the wrong picker.
