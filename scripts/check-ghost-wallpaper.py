@@ -29,11 +29,6 @@ with tempfile.TemporaryDirectory() as t:
     for n in ("void","obsidian","obsidian-ritual","phantom","apparition-07","../unknown"):
         run("default",n,expected=1)
     run("set","apparition-07.png",expected=1)
-    assert run("live")=="off"
-    env.pop("WAYLAND_DISPLAY",None)
-    run("live","on");assert run("live")=="on"
-    run("live","off");assert run("live")=="off"
-    run("live","invalid",expected=2)
     assert run("transition")=="spectral"
     for mode in ("mist","portal","shadow","dissolve","off","spectral"):
         run("transition",mode);assert run("transition")==mode

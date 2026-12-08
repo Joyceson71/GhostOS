@@ -754,7 +754,6 @@ def network_panel(Gtk,Gdk,GLib):
 
 
 DESKTOP_PREFERENCES={
-    "live":("Live wallpaper",("on","off"),"live-wallpaper"),
     "transition":("Wallpaper transition",("spectral","dissolve","mist","portal","shadow","off"),"wallpaper-transition"),
     "sidebar":("Hover sidebar",("on","off"),"sidebar-disabled"),
 }
@@ -768,10 +767,6 @@ def desktop_preferences(config=None):
     except OSError:transition=None
     if transition in DESKTOP_PREFERENCES["transition"][1] and shutil.which("ghost-wallpaper"):
         result["transition"]=transition
-    if shutil.which("ghost-wallpaper"):
-        try:live=(config/"live-wallpaper").read_text().strip()
-        except OSError:live="off"
-        if live in ("on","off"):result["live"]=live
     if shutil.which("ghost-sidebar"):
         result["sidebar"]="off" if (config/"sidebar-disabled").exists() else "on"
     return result
@@ -798,7 +793,7 @@ def center_command(kind,value):
         return ["brightnessctl","-c","backlight","set",str(value)+"%"]
     if kind in DESKTOP_PREFERENCES:
         if value not in DESKTOP_PREFERENCES[kind][1]:raise ValueError("Invalid desktop preference")
-        if kind in ("transition","live"):return ["ghost-wallpaper",kind,value]
+        if kind=="transition":return ["ghost-wallpaper","transition",value]
         return ["ghost-sidebar",value]
     choices={"power":("power-saver","balanced","performance"),
              "performance":("auto","balanced","lightweight"),"motion":("auto","on","off")}
@@ -987,11 +982,10 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             self.combo(q,"motion","Window animations",[("auto","Automatic"),("on","Enabled"),("off","Disabled")])
             self.links(q,[("Performance report",["kitty","--hold","ghost-performance"]),("Hardware information",["kitty","--hold","ghost-hardware"])])
             looks=self.page("appearance","Appearance")
-            a=self.card(looks,"Five GhostOS identities","Wallpaper, Waybar, sidebar and application colours switch together.")
+            a=self.card(looks,"Six GhostOS identities","Wallpaper, Waybar, sidebar and application colours switch together.")
             self.links(a,[("Choose theme",["ghost-theme","menu"]),("Desktop mode",["ghost-shell","menu"])])
             desktop=self.card(looks,"Desktop preferences","Persistent preferences; the same controls are used by the command line and desktop session.")
             self.combo(desktop,"sidebar","Hover sidebar",[("on","Enabled"),("off","Disabled")])
-            self.combo(desktop,"live","Live wallpaper",[( "on","Enabled"),("off","Static")])
             self.combo(desktop,"transition","Wallpaper effect",[(key,key.title() if key!="off" else "None") for key in DESKTOP_PREFERENCES["transition"][1]])
             self.links(desktop,[("Preview sidebar",["ghost-sidebar","preview"]),("Hide temporarily",["ghost-sidebar","hide"])])
             self.links(desktop,[("Keyboard shortcuts",["ghost-command","--shortcuts"]),("Open windows",["ghost-command","--windows"])])

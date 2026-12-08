@@ -32,21 +32,6 @@ current_theme() {
 case "${1:-menu}" in
     default-name) [[ $# == 2 ]] || exit 2; default_name "$2" ;;
     default) [[ $# == 2 ]] || exit 2; default_wall "$2" ;;
-    live)
-        if [[ $# == 1 ]]; then
-            cat "$config/live-wallpaper" 2>/dev/null || echo off
-        elif [[ $# == 2 && "$2" =~ ^(on|off)$ ]]; then
-            mkdir -p "$config"
-            tmp=$(mktemp "$config/.live-wallpaper.XXXXXXXX")
-            printf '%s\n' "$2" > "$tmp"
-            mv -fT -- "$tmp" "$config/live-wallpaper"
-            echo "Live wallpaper: $2 (lightweight mode uses stills)"
-            if [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
-                exec "$helper/ghost-theme" wallpaper
-            fi
-        else
-            echo "Choose live on or off." >&2; exit 2
-        fi ;;
     transition)
         if [[ $# == 1 ]]; then
             cat "$config/wallpaper-transition" 2>/dev/null || echo spectral
@@ -70,6 +55,6 @@ case "${1:-menu}" in
     random) exec "$helper/ghost-theme" random ;;
     menu) exec "$helper/ghost-theme" menu ;;
     reset) exec "$helper/ghost-theme" "$(current_theme)" ;;
-    *) echo 'Usage: ghost-wallpaper list|menu|random|set NAME|reset|resolve|default THEME|transition [MODE]|live [on|off]' >&2; exit 2 ;;
+    *) echo 'Usage: ghost-wallpaper list|menu|random|set NAME|reset|resolve|default THEME|transition [MODE]' >&2; exit 2 ;;
 esac
 

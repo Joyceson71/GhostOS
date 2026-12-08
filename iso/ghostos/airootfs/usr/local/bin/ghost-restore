@@ -38,7 +38,6 @@ ghostos/rituals.json
 ghostos/terminal.bash
 ghostos/themes.json
 ghostos/wallpaper-transition
-ghostos/live-wallpaper
 kitty/kitty.conf
 kitty/ghost-theme.conf
 quickshell/ghostos/shell.qml

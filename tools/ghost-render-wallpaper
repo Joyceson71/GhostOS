@@ -56,17 +56,6 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
     current=$(awww query 2>/dev/null || true)
     active=$(printf '%s\n' "$current" | sed -n 's/^.*currently displaying: image: //p')
     display_wall=$(GHOST_WALLPAPER_ACTIVE="$active" "$helper/ghost-wallpaper-cache" "$wall") || display_wall="$wall"
-    live=$(cat "$config/ghostos/live-wallpaper" 2>/dev/null || echo off)
-    static_wall="$display_wall"
-    # One existing daemon handles both stills and GIFs. Avoid animated
-    # decoding on lightweight systems; missing helpers fall back to PNG.
-    if [[ "$live" == on && "$mode" != lightweight && -x "$helper/ghost-live-wallpaper" ]]; then
-        if animated=$(GHOST_WALLPAPER_ACTIVE="$active" "$helper/ghost-live-wallpaper" "$wall"); then
-            display_wall="$animated"
-            effect=none
-            extra=()
-        fi
-    fi
     # Avoid decoding, uploading and animating an already displayed image.
     # Only skip when every reported output is showing this exact cache version.
     if [[ -n "$current" ]] && (( ! fresh )); then
@@ -85,11 +74,7 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
         effect=none
         extra=()
     fi
-    if ! awww img --resize crop --filter Bilinear --transition-type "$effect" --transition-duration "$duration" --transition-fps "$fps" --transition-bezier "$bezier" "${extra[@]}" "$display_wall"; then
-        [[ "$display_wall" != "$static_wall" ]] || exit 1
-        echo "Live wallpaper unavailable; using original still." >&2
-        awww img --resize crop --filter Bilinear --transition-type none "$static_wall"
-    fi
+    awww img --resize crop --filter Bilinear --transition-type "$effect" --transition-duration "$duration" --transition-fps "$fps" --transition-bezier "$bezier" "${extra[@]}" "$display_wall"
     if (( ! fresh )); then
         printf '%s\n' "$chosen" > "$state"
     fi
