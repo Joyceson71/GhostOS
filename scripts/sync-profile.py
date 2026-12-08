@@ -24,6 +24,7 @@ TREES = (
     ("branding/themes", OVERLAY / "usr/share/ghostos/themes"),
     ("branding/cursors/GhostOS", OVERLAY / "usr/share/icons/GhostOS"),
     ("branding/cursors/GhostOS-Phantom", OVERLAY / "usr/share/icons/GhostOS-Phantom"),
+    ("branding/cursors/GhostOS-Apparition", OVERLAY / "usr/share/icons/GhostOS-Apparition"),
 )
 TOOLS = (
     "luna",

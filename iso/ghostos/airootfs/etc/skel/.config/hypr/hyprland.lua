@@ -37,7 +37,7 @@ hl.monitor({
 
 -- Use the native Xcursor artwork when the GhostOS session selects it.
 -- Keep other user-selected Hyprcursor themes and cursor behavior intact.
-if os.getenv("XCURSOR_THEME") == "GhostOS" or os.getenv("XCURSOR_THEME") == "GhostOS-Phantom" then
+if os.getenv("XCURSOR_THEME") == "GhostOS" or os.getenv("XCURSOR_THEME") == "GhostOS-Phantom" or os.getenv("XCURSOR_THEME") == "GhostOS-Apparition" then
     hl.config({ cursor = { enable_hyprcursor = false } })
 end
 
@@ -53,8 +53,11 @@ end
 hl.on("hyprland.start", function()
     hl.exec_cmd("ghost-shell start")
     hl.exec_cmd("ghost-sidebar start")
-    if os.getenv("XCURSOR_THEME") == "GhostOS" or os.getenv("XCURSOR_THEME") == "GhostOS-Phantom" then
-        hl.exec_cmd("hyprctl setcursor GhostOS-Phantom 24")
+    if os.getenv("XCURSOR_THEME") == "GhostOS" or os.getenv("XCURSOR_THEME") == "GhostOS-Phantom" or os.getenv("XCURSOR_THEME") == "GhostOS-Apparition" then
+        local theme = os.getenv("XCURSOR_THEME") == "GhostOS-Phantom" and "GhostOS-Phantom" or "GhostOS-Apparition"
+        local size = tonumber(os.getenv("XCURSOR_SIZE")) or 32
+        if size < 16 or size > 96 then size = 32 end
+        hl.exec_cmd("hyprctl setcursor " .. theme .. " " .. math.floor(size))
     end
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE")
     hl.exec_cmd("ghost-theme wallpaper")

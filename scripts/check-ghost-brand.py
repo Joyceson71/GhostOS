@@ -67,3 +67,34 @@ for f in phantom.rglob("*"):
     if f.is_file():
         assert (a/"usr/share/icons/GhostOS-Phantom"/f.relative_to(phantom)).read_bytes()==f.read_bytes()
 print("Phantom violet cursor: all sizes, hotspots, alpha and mirrors verified.")
+
+# Real animated Xcursor frames with consistent hotspots and premultiplied ARGB.
+import runpy
+generator=runpy.run_path(str(root/"scripts/generate-apparition-cursor.py"))
+animated=root/"branding/cursors/GhostOS-Apparition"
+data=(animated/"cursors/left_ptr").read_bytes()
+magic,header,version,count=struct.unpack_from("<4I",data)
+assert (magic,header,version,count)==(0x72756358,16,0x10000,32)
+end=header+12*count
+for group,size in enumerate((24,32,48,64)):
+    frames=[];hotspots=set()
+    for index in range(8):
+        typ,sub,pos=struct.unpack_from("<3I",data,header+12*(group*8+index))
+        assert (typ,sub,pos)==(0xfffd0002,size,end)
+        h,t,s,v,w,ht,x,y,delay=struct.unpack_from("<9I",data,pos)
+        assert (h,t,s,v,w,ht,delay)==(36,typ,size,1,size,size,110)
+        assert 0<=x<size and 0<=y<size
+        hotspots.add((x,y))
+        pixels=struct.unpack_from(f"<{size*size}I",data,pos+h)
+        assert pixels[y*size+x]>>24>=200
+        assert any(p==0 for p in pixels)
+        assert all(max((p>>16)&255,(p>>8)&255,p&255)<=p>>24 for p in pixels)
+        frames.append(pixels);end=pos+h+4*size*size
+    assert len(hotspots)==1 and len(set(frames))>=6
+assert end==len(data)
+for alias in generator["ALIASES"]:
+    assert (animated/"cursors"/alias).read_bytes()==data
+for f in animated.rglob("*"):
+    if f.is_file():assert (a/"usr/share/icons/GhostOS-Apparition"/f.relative_to(animated)).read_bytes()==f.read_bytes()
+assert 'GhostOS-Apparition' in (a/"usr/local/bin/ghostos-session").read_text()
+print("Apparition: 32 animated image chunks, four sizes, fixed hotspots and asset mirrors passed.")
