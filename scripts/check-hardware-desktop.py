@@ -53,3 +53,9 @@ assert "ghostos-control.desktop" in migration
 assert bar["cpu"]["interval"] >= 5 and bar["memory"]["interval"] >= 10
 assert bar["image#ghost"]["on-click-right"] == "ghost-control"
 print("Obsidian-only desktop and hardware source invariants passed (static only).")
+
+base=json.loads((root/"config/ghostos/waybar-base.json").read_text())
+for name,interval in (("cpu",15),("memory",30),("network",30),("backlight",30),("custom/notifications",60)):
+    assert base[name]["interval"]==interval
+assert base["custom/terminal"]["on-click"]=="kitty --single-instance --instance-group ghostos-hyde-console"
+print("Reduced polling cadence and shared terminal launcher verified.")

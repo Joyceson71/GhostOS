@@ -50,14 +50,14 @@
     },
     "cpu": {
         "format": "󰍛 {usage:02}%",
-        "interval": 10,
+        "interval": 15,
         "tooltip": true,
         "on-click": "kitty btop",
         "tooltip-format": "CPU: {usage}% · Hover to reveal system controls · Click: Btop"
     },
     "memory": {
         "format": "󰘚 {percentage:02}%",
-        "interval": 20,
+        "interval": 30,
         "tooltip-format": "RAM: {percentage}% · {used:0.1f} GiB used",
         "on-click": "kitty btop"
     },
@@ -69,7 +69,7 @@
         "on-click-right": "nm-connection-editor",
         "tooltip-format-wifi": "{essid} | {signalStrength}% · Middle: GhostEye",
         "tooltip-format-disconnected": "Wi-Fi settings: click to connect · Middle: GhostEye",
-        "interval": 15,
+        "interval": 30,
         "format-linked": "",
         "on-click-middle": "ghost-eye"
     },
@@ -241,7 +241,7 @@
             "󰃟",
             "󰃠"
         ],
-        "interval": 10,
+        "interval": 30,
         "scroll-step": 5,
         "min-brightness": 5,
         "tooltip-format": "Brightness: {percent}% · Scroll to adjust"
@@ -249,7 +249,7 @@
     "custom/notifications": {
         "exec": "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/notifications.sh\"",
         "return-type": "json",
-        "interval": 30,
+        "interval": 60,
         "format": "{text}",
         "on-click": "ghost-command --notifications",
         "on-click-right": "dunstctl set-paused toggle",
@@ -295,7 +295,7 @@
         "format": "󰆍",
         "tooltip": true,
         "tooltip-format": "Terminal",
-        "on-click": "kitty --single-instance --instance-group ghostos"
+        "on-click": "kitty --single-instance --instance-group ghostos-hyde-console"
     },
     "custom/files": {
         "format": "󰉋",

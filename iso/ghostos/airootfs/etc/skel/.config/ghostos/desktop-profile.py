@@ -24,6 +24,7 @@ base["custom/wordmark"].update(format="GHOSTOS\\n"+p["label"].upper(),**{"on-cli
 # Waybar accepts an actual newline, not a literal backslash-n.
 base["custom/wordmark"]["format"]=base["custom/wordmark"]["format"].replace("\\n","\n")
 # Migrate the old terminal launcher without overwriting custom network actions.
+if base["custom/terminal"].get("on-click")=="kitty --single-instance --instance-group ghostos":base["custom/terminal"]["on-click"]="kitty --single-instance --instance-group ghostos-hyde-console"
 if base["network"].get("on-click")=="kitty nmtui":base["network"]["on-click"]="ghost-command --network"
 if base["custom/notifications"].get("on-click")=="dunstctl history-pop":base["custom/notifications"]["on-click"]="ghost-command --notifications"
 base["custom/theme"]={"format":"󰔎","tooltip":True,"tooltip-format":"Switch GhostOS appearance","on-click":"ghost-theme menu"}

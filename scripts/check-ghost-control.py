@@ -43,6 +43,7 @@ dofile(arg[1])
     assert lua_state() == "true"
     run("performance", "lightweight")
     assert pref.read_text() == "lightweight\n"
+    assert (pref.parent/"performance-effective").read_text()=="lightweight\n"
     assert pref.stat().st_mode & 0o777 == 0o600
     assert lua_state(1.0) == "false"
     run("motion","on")
@@ -56,6 +57,7 @@ dofile(arg[1])
     run("performance", "invalid", expected=2)
     assert pref.read_text() == "lightweight\n"
     run("performance", "balanced")
+    assert (pref.parent/"performance-effective").read_text()=="balanced\n"
     assert lua_state() == "true"
     pref.write_text("invalid\n")
     assert "balanced" in run("status")

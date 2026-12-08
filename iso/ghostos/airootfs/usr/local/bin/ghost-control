@@ -113,6 +113,8 @@ performance_set() {
         recommended=$("$helper/ghost-hardware" recommend)
         case "$recommended" in balanced|lightweight) ;; *) return 1 ;; esac
         save_value "$effective" "$recommended"
+    else
+        save_value "$effective" "$requested"
     fi
     if ! save_value "$pref" "$requested"; then
         restore_value "$effective" "$old_effective"
@@ -168,6 +170,8 @@ case "${1:-menu}" in
             performance_refresh
             exec 8>&-
             start_timer
+        else
+            stop_timer
         fi
         exit ;;
     performance)
