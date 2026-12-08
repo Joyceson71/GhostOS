@@ -74,6 +74,7 @@ for tool in \
     ghost-recovery \
     ghost-doctor \
     ghost-maintenance \
+    ghost-session-guard \
     ghost-report \
     ghost-vm-agent \
     ghost-vm-check; do

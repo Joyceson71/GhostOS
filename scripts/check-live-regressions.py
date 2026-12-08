@@ -54,6 +54,9 @@ desktop = configparser.ConfigParser(interpolation=None)
 desktop.read(a / "usr/share/wayland-sessions/ghostos.desktop")
 session = desktop["Desktop Entry"]
 assert session["Exec"] == "/usr/local/bin/ghostos-session"
+assert 'exec /usr/local/bin/ghost-session-guard --session' in read(a/"usr/local/bin/ghostos-session")
+assert 'exec /usr/bin/ghost-session-guard --session' in read(a/"usr/local/bin/ghostos-session")
+same(root/"tools/ghost-session-guard",a/"usr/local/bin/ghost-session-guard")
 assert "Session=ghostos.desktop" in read(a / "etc/sddm.conf.d/ghostos.conf")
 for p in (a / "usr/local/bin/ghostos-session", a / "usr/local/bin/ghostos-init",
           a / "usr/share/ghostos/live-bashrc", root / "tools/ghost-install",

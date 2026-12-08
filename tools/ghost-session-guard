@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Validate the desktop before login; never replace the user's configuration.
+set -euo pipefail
+umask 077
+case "${1:---check}" in --check|--session) mode="${1:---check}" ;; *) echo "Usage: ghost-session-guard [--check|--session]" >&2; exit 2;; esac
+[[ $# -le 1 && $EUID != 0 ]] || { echo "Run as the normal desktop user." >&2; exit 2; }
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
+# Support a legacy configuration if the Lua configuration is absent.
+if [[ ! -e "$cfg" && ! -L "$cfg" && -f "${cfg%.lua}.conf" ]]; then cfg="${cfg%.lua}.conf"; fi
+verify() {
+    [[ -f "$1" && -r "$1" ]] &&
+        timeout -k 1s 8s /usr/bin/Hyprland --verify-config --config "$1" >/dev/null 2>&1
+}
+# No custom configuration is evaluated as root. A config verification is
+# not a sandbox: Lua supplied by the desktop user runs as that same user.
+if verify "$cfg"; then
+    if [[ "$mode" == --check ]]; then echo "Normal configuration verified."; exit 0; fi
+    exec /usr/bin/start-hyprland -- --config "$cfg"
+fi
+echo "Desktop configuration missing, invalid or verification timed out. Selecting emergency configuration." >&2
+runtime="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+[[ -d "$runtime" && ! -L "$runtime" && -O "$runtime" && "$(stat -c %a "$runtime")" == 700 ]] || {
+    echo "Private user runtime directory required; use a virtual console." >&2; exit 1;
+}
+stage=$(mktemp -d "$runtime/ghostos-recovery.XXXXXXXX")
+trap 'rm -f -- "$stage/hyprland.lua"; rmdir -- "$stage"' EXIT
+cat > "$stage/hyprland.lua" <<'LUA'
+-- Emergency configuration: no includes, theme scripts, user startup hooks,
+-- clipboard history, or session restoration. Terminal access only.
+hl.config({
+    general = { gaps_in = 4, gaps_out = 8, border_size = 2 },
+    decoration = { rounding = 0, blur = { enabled = false } },
+    animations = { enabled = false },
+    input = { kb_layout = "us" },
+    cursor = { enable_hyprcursor = false },
+})
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+hl.bind("SUPER + RETURN", hl.dsp.exec_cmd("/usr/bin/kitty --config NONE"))
+hl.bind("SUPER + Q", hl.dsp.window.close())
+hl.bind("SUPER + SHIFT + E", hl.dsp.exit())
+hl.on("hyprland.start", function()
+    hl.exec_cmd("/usr/bin/kitty --config NONE /usr/bin/bash --noprofile --norc")
+end)
+LUA
+if ! verify "$stage/hyprland.lua"; then
+    echo "Emergency configuration could not be verified. Use Ctrl+Alt+F3 for console recovery." >&2
+    exit 1
+fi
+if [[ "$mode" == --check ]]; then echo "Emergency configuration verified; original files unchanged."; exit 0; fi
+echo "Starting emergency desktop. Super+Enter opens a terminal; Super+Shift+E exits." >&2
+# Keep the temporary config available throughout the compositor's lifetime.
+# The watchdog owns the compositor; the private runtime file is cleared on
+# logout/reboot or manually after the session has ended.
+trap - EXIT
+exec /usr/bin/start-hyprland -- --config "$stage/hyprland.lua"

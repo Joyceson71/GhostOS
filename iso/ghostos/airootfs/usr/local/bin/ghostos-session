@@ -12,4 +12,8 @@ case "$(systemd-detect-virt --vm 2>/dev/null || true)" in
         export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
         ;;
 esac
-exec /usr/bin/start-hyprland
+# Prefer the signed desktop package after migration removes legacy overlays.
+if [[ -x /usr/bin/ghost-session-guard ]]; then
+    exec /usr/bin/ghost-session-guard --session
+fi
+exec /usr/local/bin/ghost-session-guard --session

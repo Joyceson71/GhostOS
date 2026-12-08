@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as temp:
         else:
             subprocess.run(["bash","-n",str(path)],check=True)
     # Explicit coverage rather than comparing an incomplete inventory to itself.
-    native={"ghost-sidebar","ghost-eye","ghost-shield","ghost-command","ghost-vault","ghost-ritual",
+    native={"ghost-session-guard","ghost-sidebar","ghost-eye","ghost-shield","ghost-command","ghost-vault","ghost-ritual",
             "ghost-trace","ghost-void","ghost-restore","ghost-performance"}
     assert native <= set(mod.TOOLS)
     migration=(root/"tools/ghost-desktop-migrate").read_text()

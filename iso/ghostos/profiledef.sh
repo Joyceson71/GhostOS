@@ -39,6 +39,7 @@ file_permissions["/usr/local/bin/ghost-maintenance"]="0:0:755"
 file_permissions["/usr/local/bin/ghost-vm-agent"]="0:0:755"
 file_permissions["/usr/local/bin/ghost-vm-check"]="0:0:755"
 file_permissions["/usr/local/bin/ghost-report"]="0:0:755"
+file_permissions["/usr/local/bin/ghost-session-guard"]="0:0:755"
 
 file_permissions["/usr/local/bin/ghostos-session"]="0:0:755"
 
