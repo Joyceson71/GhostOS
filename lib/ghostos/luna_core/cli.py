@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -33,6 +33,9 @@ def parser():
     chat.add_argument("--recall",action="store_true",help="Include relevant saved messages from the same scope")
     chat.add_argument("--metrics",action="store_true",help="Print inference timing on stderr")
     evaluate=sub.add_parser("evaluate");evaluate.add_argument("--model");evaluate.add_argument("--reason",action="store_true")
+    flow=sub.add_parser("workflow",help="Preview or explicitly run a fixed local workflow")
+    flow.add_argument("name",choices=workflow.NAMES);flow.add_argument("--project")
+    flow.add_argument("--app",choices=tuple(desktop.APPS));flow.add_argument("--run",action="store_true")
     sub.add_parser("apps",help="List approved desktop applications")
     sub.add_parser("windows",help="List mapped windows without titles")
     launch=sub.add_parser("open-app");launch.add_argument("app",choices=tuple(desktop.APPS))
@@ -172,6 +175,14 @@ def main(argv=None):
             result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
             print(json.dumps(result,indent=2))
             return 1 if result.get("error") else 0
+        if cmd=="workflow":
+            plan=workflow.build(memory,args.name,args.project,args.app)
+            print(json.dumps({"id":plan.ident,**plan.preview()},indent=2),flush=True)
+            if not args.run:return 0
+            result=workflow.execute(memory,plan,confirm=confirm_action,
+                emit=lambda row:print(json.dumps(row,indent=2,ensure_ascii=False),flush=True))
+            print(json.dumps({k:v for k,v in result.items() if k!="steps"},indent=2))
+            return 0 if result["status"]=="completed" else 1
         if cmd=="talk":
             from . import service,voice
             if not sys.stdin.isatty() or not sys.stdout.isatty():raise ValueError("Voice conversation requires an interactive terminal")

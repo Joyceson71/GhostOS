@@ -216,6 +216,30 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["matches"][0]["path"],"tools/ghost-session-guard")
             self.assertFalse(any("archive/" in hit["path"] for hit in result["matches"]))
             with self.assertRaises(ValueError):actions.validated_path("tools/ghost-session-guard")
+    def test_workflow_preview_approval_and_fail_stop(self):
+        from luna_core import workflow
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            plan=workflow.build(db,"project-check",project="Fixture")
+            self.assertFalse(plan.mutating)
+            self.assertEqual(plan,workflow.build(db,"project-check",project="Fixture"))
+            self.assertEqual(len(plan.steps),3)
+            run=Mock(side_effect=[{"ok":True},ValueError("failure")])
+            result=workflow.execute(db,plan,run=run)
+            self.assertEqual(result["status"],"failed")
+            self.assertEqual(result["not_run"],1)
+            self.assertEqual(run.call_count,2)
+            launch=workflow.build(db,"desktop-start",app="code")
+            run=Mock()
+            self.assertEqual(workflow.execute(db,launch,confirm=lambda *_:False,run=run)["status"],"declined")
+            run.assert_not_called()
+            run.side_effect=[{},{"installed":True},{"status":"launch_requested"}]
+            self.assertEqual(workflow.execute(db,launch,confirm=lambda *_:True,run=run)["status"],"unconfirmed")
+            self.assertEqual(run.call_count,3)
+            with self.assertRaises(ValueError):workflow.execute(db,workflow.Plan("health",(workflow.Step("launch","code"),)),run=run)
+            with self.assertRaises(ValueError):workflow.build(db,"desktop-start",app="shell")
+            self.assertFalse(parser().parse_args(["workflow","health"]).run)
     def test_desktop_app_allowlist_and_window_focus(self):
         from luna_core import desktop
         from unittest.mock import Mock

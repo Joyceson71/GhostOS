@@ -579,3 +579,23 @@ window and verifies the active address where possible; minimized
 windows must be restored separately. These are explicit CLI actions
 inside the desktop session, not background automation. No app closing,
 process termination, settings changes, or model access to window lists.
+
+## Phase 20: fixed local workflow runner
+
+    luna workflow health
+    luna workflow health --run
+    luna workflow project-check --project GhostOS --run
+    luna workflow desktop-start --app code
+    luna workflow desktop-start --app code --run
+
+Preview is the default. The health workflow collects system, voice and
+speech-recognition status. Project-check observes the registered Git
+root, unfinished task count and system status. Desktop-start checks
+the system and approved application before requesting launch; it
+requires explicit interactive approval of the exact displayed plan
+before any step runs. Launch remains unconfirmed, not a verified
+successful startup. No automatic retry or rollback. Errors stop
+subsequent steps. The audit records fixed operation names and outcomes,
+not source, report contents or chat text. These are three fixed
+templates, not model-generated plans. No arbitrary command execution,
+repository edits, browser actions or model invocation.
