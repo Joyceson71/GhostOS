@@ -216,6 +216,26 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["matches"][0]["path"],"tools/ghost-session-guard")
             self.assertFalse(any("archive/" in hit["path"] for hit in result["matches"]))
             with self.assertRaises(ValueError):actions.validated_path("tools/ghost-session-guard")
+    def test_quality_suite_and_static_gate(self):
+        from luna_core import quality
+        class Fixture:
+            def __init__(self):self.i=0
+            def stream(self,settings,prompt,metrics=None):
+                expected=quality.CASES[self.i][2];self.i+=1
+                metrics.update({"done_reason":"stop","first_text_seconds":.1})
+                yield expected if self.i!=2 else "wrong"
+        result=quality.evaluate(Fixture(),"fixture")
+        self.assertEqual(result["passed"],7)
+        self.assertEqual(result["failed"],1)
+        self.assertEqual(result["total"],8)
+        self.assertEqual(quality.verify("sample.py",b"raise RuntimeError('never executed')")["status"],"passed")
+        for data in (b"def broken(:",b"return 1",b"x = 1\x00"):
+            with self.assertRaises(ValueError):quality.verify("sample.py",data)
+        with self.assertRaises(ValueError):quality.verify("sample.json",b"{bad}")
+        self.assertEqual(quality.verify("sample.js",b"invalid")["status"],"unsupported")
+        with self.assertRaises(BackendError):
+            from luna_core import coding
+            coding.replacement('{"replacement":"x","replacement":"y"}')
     def test_recall_and_schema_payload(self):
         class Capture(Connection):
             def request(self,method,path,body=None,headers=None):

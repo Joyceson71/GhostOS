@@ -7,7 +7,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search
+from . import projects,actions,recall,coding,repo_search,quality
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -23,6 +23,8 @@ def parser():
     chat.add_argument("--keep-alive",type=int,help="Retain model for 0–60 seconds")
     chat.add_argument("--recall",action="store_true",help="Include relevant saved messages from the same scope")
     chat.add_argument("--metrics",action="store_true",help="Print inference timing on stderr")
+    evaluate=sub.add_parser("evaluate");evaluate.add_argument("--model")
+    verify=sub.add_parser("verify-code");verify.add_argument("project");verify.add_argument("path")
     bench=sub.add_parser("benchmark")
     bench.add_argument("--model")
     bench.add_argument("--runs",type=int,choices=range(1,4),default=2)
@@ -95,6 +97,18 @@ def main(argv=None):
             result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
             print(json.dumps(result,indent=2))
             return 1 if result.get("error") else 0
+        if cmd=="evaluate":
+            from . import service
+            available=dict(service.ensure_backend(backend))
+            model=args.model or memory.get("model","") or next(iter(available),"")
+            if model not in available:raise BackendError("Select an eligible installed model")
+            print(json.dumps(quality.evaluate(backend,model),indent=2,ensure_ascii=False))
+            return 0
+        if cmd=="verify-code":
+            _,root=actions.project_root(memory,args.project)
+            with actions.parent_fd(root,args.path) as (fd,leaf):data,_=actions.read_at(fd,leaf)
+            print(json.dumps(quality.verify(args.path,data),indent=2))
+            return 0
         if cmd=="recall":
             pid=projects.project(memory,args.project)["id"] if args.project else None
             rows=recall.search(memory," ".join(args.query),pid)
@@ -155,7 +169,7 @@ def main(argv=None):
                 if metrics.get("done_reason")=="length":raise BackendError("Proposal reached output limit; no files changed")
                 for row in coding.multi_preview(memory,args.project,snapshots,answer):
                     print(row["preview"])
-                print("Preview only. No files changed. Review and apply individual edits separately.",file=sys.stderr)
+                print("Preview only. Python/JSON replacements checked without execution; other formats unchecked. Review and apply individual edits separately.",file=sys.stderr)
             return 0
         if cmd in ("code-review","propose"):
             from . import service
@@ -181,6 +195,8 @@ def main(argv=None):
             else:
                 if metrics.get("done_reason")=="length":raise BackendError("Proposal reached the output limit; no edit was made")
                 new=coding.replacement(answer)
+                check=quality.verify(args.path,new)
+                print("Luna: static check: "+check["check"]+" — "+check["status"]+"; no code executed",file=sys.stderr)
                 result=actions.edit(memory,args.project,args.path,new,confirm_action if args.apply else None,expected_sha256=expected)
                 print(result["preview"] if "preview" in result else json.dumps(result,indent=2))
                 if args.apply and not result["applied"]:return 1

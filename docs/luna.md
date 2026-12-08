@@ -360,3 +360,24 @@ material and the model made incorrect claims about recovery. Search now
 excludes docs/archive, prefers exact topic matches and indexes the tracked
 GhostOS extensionless tool scripts for read-only search (not edit access).
 The selected excerpts and model conclusions must still be reviewed.
+
+## Phase 11: reasoning smoke tests and static code verification
+
+    luna evaluate
+    luna verify-code GhostOS config/quickshell/ghostos/telemetry.py
+
+Evaluation runs eight fixed exact-answer cases against the selected
+installed local model at temperature zero, with a 32-token output cap
+and per-case 25-second timeout. It reports failures, backend errors and
+first-text timings separately. Results are printed locally, not saved as
+chat memory. This is a small smoke test, not a general intelligence or
+security benchmark.
+
+Python proposals must compile without executing or importing the code.
+JSON proposals must parse. Invalid output is refused before preview or
+approval; duplicate keys in single-file proposal envelopes are rejected.
+Other file types remain explicitly unchecked. Multi-file proposals stay
+read-only. Static checks do not establish behavioral correctness; use
+reviewed tests separately.
+
+Installed Qwen3 1.7B smoke test: 4/8 passed, 4 failed, 0 backend errors. Median first visible text: 0.396 seconds. One run only. Failed cases: logic, security, missing evidence, and code reasoning. Do not enable unattended execution based on these results. The existing secret filter refused the test suite file containing example credentials; telemetry.py passed compilation without execution.
