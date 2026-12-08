@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import subprocess
 
-from . import actions,projects,service,voice
+from . import actions,projects,service,voice,recall
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled
 
@@ -188,6 +188,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
         def build_chat(self):
             p=self.page("chat","Chat","Local inference. Project reports are sent only when you explicitly include them.")
             row=self.row(p);self.remember=Gtk.CheckButton(label="Remember conversation");row.pack_start(self.remember,False,False,0);self.controls.append(self.remember)
+            self.recall=Gtk.CheckButton(label="Recall saved context");row.pack_start(self.recall,False,False,0);self.controls.append(self.recall)
             self.button(row,"New chat",self.new_chat)
             self.button(row,"Speak reply",self.speak_reply)
             self.chat=self.output(p)
@@ -196,7 +197,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.cancel_button=self.button(row,"Cancel",lambda *_:self.cancel.cancel() if self.cancel else None,False)
         def new_chat(self,*_):
             self.session=None;self.chat_history=[];self.chat_project=None;self.last_answer="";self.set_text(self.chat,"")
-            self.remember.set_active(False)
+            self.remember.set_active(False);self.recall.set_active(False)
         def send(self,*_):
             if self.busy:return
             prompt=self.prompt.get_text().strip();model=self.model.get_active_id()
@@ -208,12 +209,14 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 self.status.set_text("Saved session uses another model. Start a new chat to change models.");return
             self.chat_project=project_id
             settings=Settings(model=model,context=self.context.get_value_as_int(),predict=self.predict.get_value_as_int(),timeout=self.timeout.get_value_as_int(),keep_alive=self.keep_alive.get_value_as_int())
-            remember=self.remember.get_active();session=self.session;history=self.chat_history[:]
+            remember=self.remember.get_active();session=self.session;history=self.chat_history[:];use_recall=self.recall.get_active()
             self.prompt.set_text("");self.append(self.chat,"\nYOU\n"+prompt+"\n\nLUNA\n")
             cancellation=Cancellation()
             def run():
                 chunks=[]
-                stream=self.backend.stream(settings,prompt,history,cancel=cancellation)
+                excerpts=recall.search(self.memory,prompt,project_id,session) if use_recall else []
+                options={"recalled":recall.context(excerpts)} if use_recall else {}
+                stream=self.backend.stream(settings,prompt,history,cancel=cancellation,**options)
                 try:
                     for text in stream:
                         chunks.append(text);GLib.idle_add(self.append,self.chat,text)

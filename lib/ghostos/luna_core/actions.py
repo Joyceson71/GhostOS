@@ -159,13 +159,15 @@ def approve(memory,ident,confirm,preview):
     finish(memory,ident,"running",{})
     return True
 
-def edit(memory,name,relative,new,confirm=None):
+def edit(memory,name,relative,new,confirm=None,expected_sha256=None):
     if not isinstance(new,bytes) or len(new)>MAX_FILE:raise ValueError("Replacement exceeds 128 KiB")
     text=new.decode("utf-8")
     if "\x00" in text or not safe_text(text):raise ValueError("Binary or potentially sensitive replacement refused")
     p,root=project_root(memory,name)
     with parent_fd(root,relative) as (fd,leaf):
         old,mode=read_at(fd,leaf,missing=True)
+        if expected_sha256 is not None and (old is None or digest(old)!=expected_sha256):
+            raise ValueError("File changed since the model read it; regenerate proposal")
         if old==new:raise ValueError("No content change")
         preview=diff_text(old,new,relative)
         if old is None:preview="Create new file: "+relative+"\n"+preview

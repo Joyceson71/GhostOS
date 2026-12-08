@@ -241,3 +241,34 @@ Benchmark output reports first visible text, wall time, and model-supplied
 load/evaluation timings when available. It does not store chats or claim
 that the first run is cold, and excludes backend startup time.
 The benchmark can temporarily retain a model in RAM.
+
+## Phase 7: scoped recall and code proposals
+
+Recall is opt-in and lexical, not an embedding or autonomous memory system.
+It searches at most 500 recent saved user messages in the selected project,
+or only unscoped chats when no project is selected. It returns at most
+three excerpts of 300 characters, excludes the resumed session, and does
+not persist a separate index. Deleted sessions disappear from retrieval.
+Saved excerpts are untrusted background and may be stale.
+
+    luna recall "database schema" --project GhostOS
+    luna chat --recall --project GhostOS "What database schema did I choose?"
+
+The workspace Chat page has an unchecked Recall saved context control.
+Recall and Remember are independent. A resumed chat keeps its original
+project scope.
+
+The first model-assisted coding workflow reads one explicitly selected,
+screened file up to 1800 characters from a registered trusted repository:
+
+    luna code-review GhostOS path/to/small.py "Find logic errors"
+    luna propose GhostOS path/to/small.py "Fix the logic error"
+    luna propose GhostOS path/to/small.py "Fix the logic error" --apply
+
+Review returns model-generated advice, not evidence of tests. Propose asks
+Ollama for a complete JSON replacement, validates the format, and displays
+a diff. Applying still requires the exact interactive approval ID and
+the original file hash must match. The existing edit checks and backups
+remain in force. The model may produce invalid or incorrect code; inspect
+the diff and run approved tests separately. No model-directed execution,
+automatic commits, browser control or arbitrary shell commands are enabled.

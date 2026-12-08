@@ -7,7 +7,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError
-from . import projects,actions
+from . import projects,actions,recall,coding
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -20,6 +20,7 @@ def parser():
     chat.add_argument("--predict",type=int)
     chat.add_argument("--timeout",type=int)
     chat.add_argument("--keep-alive",type=int,help="Retain model for 0–60 seconds")
+    chat.add_argument("--recall",action="store_true",help="Include relevant saved messages from the same scope")
     chat.add_argument("--metrics",action="store_true",help="Print inference timing on stderr")
     bench=sub.add_parser("benchmark")
     bench.add_argument("--model")
@@ -28,6 +29,11 @@ def parser():
     chat.add_argument("--remember",action="store_true",help="Store this conversation locally; avoid sensitive text")
     chat.add_argument("--project",help="Attach remembered conversation to a registered project")
     chat.add_argument("--session",help="Resume a saved chat (implies --remember)")
+    find=sub.add_parser("recall");find.add_argument("query",nargs="+");find.add_argument("--project")
+    for name in ("code-review","propose"):
+        code=sub.add_parser(name);code.add_argument("project");code.add_argument("path");code.add_argument("request",nargs="+")
+        code.add_argument("--model")
+        if name=="propose":code.add_argument("--apply",action="store_true",help="Require interactive approval after preview")
     show=sub.add_parser("show");show.add_argument("session")
     delete=sub.add_parser("forget");delete.add_argument("session");delete.add_argument("--yes",action="store_true")
     cfg=sub.add_parser("model");cfg.add_argument("name")
@@ -78,6 +84,30 @@ def main(argv=None):
             result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
             print(json.dumps(result,indent=2))
             return 1 if result.get("error") else 0
+        if cmd=="recall":
+            pid=projects.project(memory,args.project)["id"] if args.project else None
+            print(json.dumps(recall.search(memory," ".join(args.query),pid),indent=2,ensure_ascii=False))
+            return 0
+        if cmd in ("code-review","propose"):
+            from . import service
+            original,expected=coding.source(memory,args.project,args.path)
+            prompt=coding.prompt_for(args.path,original," ".join(args.request),cmd=="propose")
+            available=dict(service.ensure_backend(backend))
+            model=args.model or memory.get("model","") or next(iter(available),"")
+            settings=Settings(model=model,context=4096,predict=1024,timeout=120,keep_alive=0,temperature=.2)
+            stream=backend.stream(settings,prompt,json_output=cmd=="propose")
+            try:
+                answer="".join(stream)
+                if not answer.strip():raise BackendError("Model returned no visible response")
+            finally:stream.close()
+            if cmd=="code-review":
+                print(actions.visible(answer))
+            else:
+                new=coding.replacement(answer)
+                result=actions.edit(memory,args.project,args.path,new,confirm_action if args.apply else None,expected_sha256=expected)
+                print(result["preview"] if "preview" in result else json.dumps(result,indent=2))
+                if args.apply and not result["applied"]:return 1
+            return 0
         if cmd=="benchmark":
             from . import service
             models=dict(service.ensure_backend(backend))
@@ -157,7 +187,8 @@ def main(argv=None):
             project_id=projects.project(memory,args.project)["id"] if args.project else None
             if args.session and project_id is not None and memory.session(args.session)["project_id"]!=project_id:
                 raise ValueError("Saved conversation belongs to another project")
-            if args.project and not (args.remember or args.session):raise ValueError("--project requires --remember or --session")
+            if args.session:project_id=memory.session(args.session)["project_id"]
+            if args.project and not (args.remember or args.session or args.recall):raise ValueError("--project requires --remember, --session or --recall")
             model=args.model or memory.get("model","")
             if args.session and not args.model:model=memory.session(args.session)["model"]
             from . import service
@@ -171,7 +202,9 @@ def main(argv=None):
             history=memory.history(args.session) if args.session else []
             answer=[]
             metrics={}
-            stream=backend.stream(settings,prompt,history,metrics=metrics)
+            excerpts=recall.search(memory,prompt,project_id,args.session) if args.recall else []
+            if args.recall:print(f"Recall: {len(excerpts)} relevant saved messages",file=sys.stderr)
+            stream=backend.stream(settings,prompt,history,metrics=metrics,recalled=recall.context(excerpts))
             try:
                 for chunk in stream:
                     # Prevent terminal escape injection from model output.

@@ -100,6 +100,60 @@ class Tests(unittest.TestCase):
         with patch.object(service,"request") as request:
             self.assertEqual(service.ensure_backend(backend),[])
             request.assert_not_called()
+    def test_scoped_recall(self):
+        from luna_core import recall
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Memory(Path(tmp)/"memory.sqlite3")
+            with db.connect() as conn:
+                conn.execute("INSERT INTO projects(id,name,path,snapshot) VALUES(1,'one','/one','{}'),(2,'two','/two','{}')")
+            one=db.new_session("qwen3:1.7b",1)
+            two=db.new_session("qwen3:1.7b",2)
+            personal=db.new_session("qwen3:1.7b")
+            db.save_turn(one,"Use PostgreSQL for quiz leaderboard","Assistant suggestion")
+            db.save_turn(two,"Use PostgreSQL for private other project","Other")
+            db.save_turn(personal,"Use PostgreSQL for personal notes","Personal")
+            rows=recall.search(db,"PostgreSQL leaderboard",1)
+            self.assertEqual([r["session"] for r in rows],[one])
+            self.assertNotIn("other project",recall.context(rows))
+            self.assertEqual(recall.search(db,"PostgreSQL",1,one),[])
+            self.assertEqual(recall.search(db,"PostgreSQL")[0]["session"],personal)
+            self.assertEqual(recall.search(db,"the and"),[])
+            db.delete(one)
+            self.assertEqual(recall.search(db,"PostgreSQL",1),[])
+    def test_code_proposal_and_stale_guard(self):
+        from luna_core import coding
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp);repo=base/"repo";repo.mkdir()
+            subprocess.run(["git","-C",str(repo),"init","-b","main"],check=True,capture_output=True)
+            subprocess.run(["git","-C",str(repo),"-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","--allow-empty","-m","init"],check=True,capture_output=True)
+            private=base/"private";private.mkdir(mode=0o700)
+            db=Memory(private/"memory.sqlite3")
+            projects.register(db,"Fixture",repo)
+            file=repo/"sample.py";file.write_text("x = 1\n")
+            text,sha=coding.source(db,"Fixture","sample.py")
+            self.assertEqual(text,"x = 1\n")
+            self.assertIn("untrusted",coding.prompt_for("sample.py",text,"change x",True))
+            new=coding.replacement(json.dumps({"replacement":"x = 2\n"}))
+            self.assertIn("+x = 2",actions.edit(db,"Fixture","sample.py",new,expected_sha256=sha)["preview"])
+            self.assertEqual(file.read_text(),text)
+            with self.assertRaises(BackendError):coding.replacement('{"replacement":"x","command":"other"}')
+            with self.assertRaises(BackendError):coding.replacement("invalid")
+            file.write_text("x = 3\n")
+            with self.assertRaises(ValueError):
+                actions.edit(db,"Fixture","sample.py",new,lambda *_:True,expected_sha256=sha)
+            self.assertEqual(file.read_text(),"x = 3\n")
+    def test_recall_and_schema_payload(self):
+        class Capture(Connection):
+            def request(self,method,path,body=None,headers=None):
+                self.path=path
+                if path=="/api/chat":
+                    data=json.loads(body)
+                    self_test.assertIn("Untrusted excerpts",data["messages"][1]["content"])
+                    self_test.assertIn("saved fixture",data["messages"][1]["content"])
+                    self_test.assertEqual(data["format"]["required"],["replacement"])
+                    self_test.assertNotIn("tools",data)
+        self_test=self
+        self.assertEqual("".join(Ollama(Capture).stream(Settings(),"hello",recalled="saved fixture",json_output=True)),"Hello Luna")
     def test_backend_down(self):
         with self.assertRaises(BackendError):Ollama(lambda *a,**k:(_ for _ in ()).throw(ConnectionRefusedError())).models()
     def test_incomplete(self):
