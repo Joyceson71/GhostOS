@@ -98,9 +98,20 @@ def register(memory,name,path):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_. -]{0,79}",name):raise ValueError("Use a short project name")
     root=root_for(path);state=inspect(root)
     with memory.connect() as db:
-        db.execute("INSERT INTO projects(name,path,snapshot) VALUES(?,?,?)",(name,str(root),json.dumps(state)))
+        db.execute("BEGIN IMMEDIATE")
+        by_name=db.execute("SELECT id,name,path FROM projects WHERE name=?",(name,)).fetchone()
+        by_path=db.execute("SELECT id,name,path FROM projects WHERE path=?",(str(root),)).fetchone()
+        if by_name is not None and by_name["path"]!=str(root):
+            raise ValueError("Project name is already registered to another directory; choose a different name")
+        if by_path is not None:
+            if by_path["name"]!=name:
+                raise ValueError("Directory already registered as "+by_path["name"]+"; use that project name")
+            # Do not replace the previous continuation snapshot or any linked records.
+            return {**state,"registration":"already_registered","project":name,"project_id":by_path["id"]}
+        cursor=db.execute("INSERT INTO projects(name,path,snapshot) VALUES(?,?,?)",(name,str(root),json.dumps(state)))
+        ident=cursor.lastrowid
     memory.audit("project_register","completed")
-    return state
+    return {**state,"registration":"registered","project":name,"project_id":ident}
 
 def projects(memory):
     with memory.connect() as db:return [dict(r) for r in db.execute("SELECT name,path,updated FROM projects ORDER BY name")]

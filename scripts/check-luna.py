@@ -196,6 +196,28 @@ class Tests(unittest.TestCase):
         db=Memory(base/"private"/"memory.sqlite3")
         projects.register(db,"Fixture",repo)
         return db,repo
+    def test_registration_idempotence_and_file_discovery(self):
+        from luna_core import coding
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            before=projects.project(db,"Fixture")
+            sid=db.new_session("qwen3:1.7b",before["id"])
+            db.save_turn(sid,"remember this project","noted")
+            task=projects.add_task(db,"Fixture","Keep existing task")
+            (repo/"main.py").write_text("print('changed')\n")
+            result=projects.register(db,"Fixture",repo)
+            self.assertEqual(result["registration"],"already_registered")
+            self.assertEqual(result["project_id"],before["id"])
+            self.assertEqual(projects.project(db,"Fixture")["snapshot"],before["snapshot"])
+            self.assertEqual(db.history(sid)[0]["content"],"remember this project")
+            self.assertEqual(projects.tasks(db,"Fixture")[0]["id"],task)
+            with self.assertRaisesRegex(ValueError,"already registered as Fixture"):
+                projects.register(db,"Other",repo)
+            self.assertEqual(coding.candidates(db,"Fixture")["files"],[{"path":"main.py","characters":17}])
+            with self.assertRaisesRegex(ValueError,"luna code-files Fixture"):
+                coding.source(db,"Fixture","missing.py")
+            (repo/"main.py").write_text("x"*1801)
+            self.assertEqual(coding.candidates(db,"Fixture")["files"],[])
     def test_actions_permissions_and_backups(self):
         with tempfile.TemporaryDirectory() as tmp:
             db,repo=self.action_fixture(tmp)

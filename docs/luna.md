@@ -272,3 +272,16 @@ the original file hash must match. The existing edit checks and backups
 remain in force. The model may produce invalid or incorrect code; inspect
 the diff and run approved tests separately. No model-directed execution,
 automatic commits, browser control or arbitrary shell commands are enabled.
+
+### Discover eligible code files and reuse registrations
+
+`luna register NAME PATH` is idempotent for an existing name and path.
+It preserves project IDs, saved chats, tasks, and the previous continuation
+snapshot. A conflicting name or path returns an explicit error.
+
+    luna code-files GhostOS
+
+Lists up to 50 eligible tracked small text files (bounded to 2,000 paths
+and a five-second file scan after Git enumeration). The scan uses existing
+path and secret screening. Review an actual listed path, not a placeholder.
+Recall without matches prints a helpful notice and still returns JSON [].

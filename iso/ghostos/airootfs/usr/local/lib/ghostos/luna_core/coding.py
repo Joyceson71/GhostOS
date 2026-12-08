@@ -1,17 +1,39 @@
 """Explicit, small-file local code review and proposed replacements."""
 import json
+import time
 from . import actions
 from .provider import BackendError
 
 def source(memory,project,path,limit=1800):
     # Read exactly the bytes that the later edit must still match.
     _,root=actions.project_root(memory,project)
-    with actions.parent_fd(root,path) as (fd,leaf):
-        data,_=actions.read_at(fd,leaf)
+    try:
+        with actions.parent_fd(root,path) as (fd,leaf):
+            data,_=actions.read_at(fd,leaf)
+    except FileNotFoundError as exc:
+        raise ValueError("File not found in "+project+": "+path+". Run luna code-files "+project+" to find eligible tracked files.") from exc
     text=data.decode()
     if len(text)>limit:
         raise ValueError("This first coding workflow supports files up to 1800 characters; use a smaller file")
     return text,actions.digest(data)
+
+def candidates(memory,project):
+    """List eligible tracked text files without invoking the model."""
+    _,root=actions.project_root(memory,project)
+    paths=actions.projects.git(root,"ls-files","-z").split("\0")
+    # Prefer canonical source over mirrored ISO copies without excluding them.
+    paths=sorted(set(paths),key=lambda p:(p.startswith("iso/"),p))
+    rows=[];examined=0;deadline=time.monotonic()+5
+    for path in paths:
+        if examined>=2000 or len(rows)>=50 or time.monotonic()>=deadline:break
+        examined+=1
+        try:
+            with actions.parent_fd(root,path) as (fd,leaf):
+                data,_=actions.read_at(fd,leaf)
+            text=data.decode()
+            if len(text)<=1800:rows.append({"path":path,"characters":len(text)})
+        except (OSError,ValueError):continue
+    return {"project":project,"files":rows,"examined":examined,"bounded":True}
 
 def prompt_for(path,text,task,propose=False):
     if not isinstance(task,str) or not task.strip() or len(task)>600:

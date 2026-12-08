@@ -30,6 +30,7 @@ def parser():
     chat.add_argument("--project",help="Attach remembered conversation to a registered project")
     chat.add_argument("--session",help="Resume a saved chat (implies --remember)")
     find=sub.add_parser("recall");find.add_argument("query",nargs="+");find.add_argument("--project")
+    candidates=sub.add_parser("code-files");candidates.add_argument("project")
     for name in ("code-review","propose"):
         code=sub.add_parser(name);code.add_argument("project");code.add_argument("path");code.add_argument("request",nargs="+")
         code.add_argument("--model")
@@ -86,7 +87,12 @@ def main(argv=None):
             return 1 if result.get("error") else 0
         if cmd=="recall":
             pid=projects.project(memory,args.project)["id"] if args.project else None
-            print(json.dumps(recall.search(memory," ".join(args.query),pid),indent=2,ensure_ascii=False))
+            rows=recall.search(memory," ".join(args.query),pid)
+            if not rows:print("No matching saved user messages in this scope. Save a chat with --remember first.",file=sys.stderr)
+            print(json.dumps(rows,indent=2,ensure_ascii=False))
+            return 0
+        if cmd=="code-files":
+            print(json.dumps(coding.candidates(memory,args.project),indent=2,ensure_ascii=False))
             return 0
         if cmd in ("code-review","propose"):
             from . import service
