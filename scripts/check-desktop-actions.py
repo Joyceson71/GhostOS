@@ -40,7 +40,7 @@ elif name=="cliphist":
 elif name=="wl-copy": sys.stdin.read()
 ''')
     stub.chmod(0o755)
-    for name in ("hyprctl","rofi","slurp","xdg-user-dir","grim","cliphist","wl-copy","notify-send","wpctl"):
+    for name in ("hyprctl","rofi","slurp","xdg-user-dir","grim","cliphist","wl-copy","notify-send","wpctl","ghost-command"):
         (bin_dir/name).symlink_to(stub)
     log=base/"calls.jsonl"
     clients=[{"mapped":True,"address":"0x111","workspace":{"name":"1"},"class":"Term","title":"First"},
@@ -51,11 +51,7 @@ elif name=="wl-copy": sys.stdin.read()
         p=subprocess.run(["bash",str(action),which],env=dict(env,MODE=mode,**extra),capture_output=True,text=True)
         assert p.returncode==expected,(which,p.stdout,p.stderr,p.returncode)
         return [json.loads(line) for line in log.read_text().splitlines()]
-    calls=run("windows")
-    assert ["hyprctl","dispatch","focuswindow","address:0xabc"] in calls
-    assert not any(c[:2]==["hyprctl","dispatch"] for c in run("windows","cancel"))
-    invalid=[*clients[:1],dict(clients[1],address="not-an-address")]
-    assert not any(c[:2]==["hyprctl","dispatch"] for c in run("windows",CLIENTS=json.dumps(invalid)))
+    assert run("windows")==[["ghost-command","--windows"]]
     assert not any(c[0]=="grim" for c in run("capture-save","cancel"))
     calls=run("capture-save")
     saved=list((base/"Pictures/Screenshots").glob("*.png"))
@@ -65,4 +61,4 @@ elif name=="wl-copy": sys.stdin.read()
     assert not any(c[0]=="wl-copy" for c in run("clipboard","cancel"))
     assert any(c[0]=="wl-copy" for c in run("clipboard"))
     assert ["wpctl","set-mute","@DEFAULT_AUDIO_SOURCE@","toggle"] in run("mic-toggle")
-print("Desktop actions passed: indexed window focus, cancel safety, screenshot permissions/cleanup, clipboard and microphone.")
+print("Desktop actions passed: native window switcher delegation, cancel safety, screenshot permissions/cleanup, clipboard and microphone.")

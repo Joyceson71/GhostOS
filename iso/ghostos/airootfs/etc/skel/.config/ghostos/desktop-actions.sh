@@ -3,17 +3,9 @@
 set -euo pipefail
 case "${1:-}" in
     windows)
-        clients=$(hyprctl -j clients)
-        rows=$(jq -c '[.[] | select(.mapped == true and (.address | type == "string")) | {address, label: ([("[" + (.workspace.name // "?") + "]"), (.class // ""), (.title // "")] | join(" ") | gsub("[[:cntrl:]]";" ") | .[0:180])}]' <<< "$clients")
-        if [[ $(jq length <<< "$rows") == 0 ]]; then
-            notify-send "GhostOS" "No open windows" || true
-            exit 0
-        fi
-        choice=$(jq -r '.[].label' <<< "$rows" | env LC_ALL=C.UTF-8 rofi -dmenu -i -no-custom -format i -p "Windows") || exit 0
-        [[ "$choice" =~ ^[0-9]{1,6}$ ]] || exit 0
-        addr=$(jq -r --argjson i "$choice" '.[$i].address // empty' <<< "$rows")
-        [[ "$addr" =~ ^0x[0-9a-fA-F]+$ ]] || exit 0
-        hyprctl dispatch focuswindow "address:$addr" >/dev/null
+        # One native switcher for keyboard, panel and legacy shell entry points.
+        # This also restores windows in the dedicated minimized workspace.
+        exec ghost-command --windows
         ;;
     capture-save)
         region=$(slurp) || exit 0

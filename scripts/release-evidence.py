@@ -19,6 +19,9 @@ GATES=(
     "focus_and_snapshot_recovery","zram_and_performance","boot_artwork_and_qt",
     "six_theme_profiles","native_hover_sidebar","ghostcenter_controls",
     "ghostnetwork_connectivity","ghostupdate_and_battery","themed_maintenance",
+    "window_management","developer_workflow","luna_local_memory",
+    "luna_action_permissions","luna_workspace_and_startup","optional_developer_integrations",
+
 )
 def identity(iso):
     digest,name=Path(str(iso)+".sha256").read_text().strip().split()
@@ -48,7 +51,7 @@ def validate(iso,report):
     pending=[]
     for gate in GATES:
         test=tests[gate]
-        if test.get("status")!="pass" or not isinstance(test.get("evidence"),str) or not test["evidence"].strip():
+        if not isinstance(test,dict) or test.get("status")!="pass" or not isinstance(test.get("evidence"),str) or not test["evidence"].strip():
             pending.append(gate)
     if pending:
         raise ValueError("Release blocked by runtime gates: "+", ".join(pending))

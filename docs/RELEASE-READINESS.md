@@ -83,3 +83,48 @@ paused VM initialization succeeded, not guest installation. The current
 release signing key and signed repository remain unavailable. No fresh ISO
 or release runtime report has been generated. The release candidate must
 pass every current gate, including the six new desktop-specific gates.
+
+## Stabilization audit — 2026-12-08
+
+The installed development machine is not a clean candidate installation.
+ZRAM is now active (3612 MiB capacity, zero used at sampling), the fallback
+initramfs exists, and no failed system or user units were reported.
+Usable RAM was 7224.8 MiB, with 2830.1 MiB used and 4394.7 MiB available
+while Firefox and development tools were running. CPU utilization was
+7.6% over one second; the supported GPU reported 0% instantaneously.
+Memory PSI avg10 was zero. Boot was 23.408 seconds, comprising 3.442s
+firmware, 11.182s loader, 6.110s kernel and 2.674s userspace.
+The installed GRUB defaults still request an eight-second menu.
+
+Panel status polling was reduced (CPU 15s, memory/network/backlight 30s,
+notification status 60s); these are configuration-level reductions,
+not measured CPU/power savings. Existing notification controls remain
+available. Fixed motion modes now persist consistent effective state and
+stop the obsolete adaptive timer. The terminal launcher uses the same
+instance group as the keyboard shortcut. No privileged settings,
+boot files, kernel parameters or essential services changed.
+
+The current build-host check confirms required build binaries are present,
+but the local database and all three ISO package signatures are missing.
+The authorized release secret key was not listed. Do not weaken package
+verification, mint a substitute identity or publish unsigned artifacts.
+No new ISO is available. Periodic SSD trim is disabled on this host;
+review and enable fstrim.timer through authorized administrator maintenance
+after checking filesystem/device suitability.
+
+### Additional candidate-bound acceptance gates
+
+| Gate | Required runtime evidence |
+| --- | --- |
+| window_management | Real keyboard maximize/minimize/restore, Alt+Tab hold/release/reverse/cancel, Win+Tab and panel window switcher; single and multiple monitor behavior. |
+| developer_workflow | Project picker discovery, launch in editor/terminal/files, shortcut reference and missing-provider behavior. |
+| luna_local_memory | Local model streaming, opt-in persistence, resume/delete, private permissions, unavailable-model and cancellation behavior. |
+| luna_action_permissions | Preview and decline/approve flows in CLI and GUI, backup verification, sandbox isolation and failure/timeout handling. |
+| luna_workspace_and_startup | Six pages, fresh login startup, on-demand backend, shutdown ownership, notifications and no unwanted model preload. |
+| optional_developer_integrations | Missing dependencies degrade safely; on a supported test setup exercise offline voice playback and editor color/icon synchronization. |
+
+These gates are required in addition to the existing candidate-bound
+installer, authentication, update, recovery, artwork and hardware checks.
+Source fixtures and development-host observations cannot substitute for
+fresh ISO installation evidence. Keep the version alpha until the signed
+candidate passes the complete gate inventory.

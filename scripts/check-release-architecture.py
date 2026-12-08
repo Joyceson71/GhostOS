@@ -15,6 +15,8 @@ gates=load("release-evidence")
 assert {"six_theme_profiles","native_hover_sidebar","ghostcenter_controls","ghostnetwork_connectivity","ghostupdate_and_battery","themed_maintenance",
         "ghostpresence_and_waybar","native_utilities","vault_roundtrip",
         "focus_and_snapshot_recovery","zram_and_performance","boot_artwork_and_qt"} <= set(gates.GATES)
+assert {"window_management","developer_workflow","luna_local_memory","luna_action_permissions",
+        "luna_workspace_and_startup","optional_developer_integrations"} <= set(gates.GATES)
 sync=load("sync-profile")
 for script in ("sign-packages.sh","sign-update-repo.sh"):
     signing=(root/"scripts"/script).read_text()
@@ -69,6 +71,13 @@ with tempfile.TemporaryDirectory() as tmp:
     data["tests"]["ghostnetwork_connectivity"]["status"]="pending"
     save();reject()
     data["tests"]["ghostnetwork_connectivity"]["status"]="pass"
+    save();gates.validate(iso,report)
+
+    data["tests"]["luna_action_permissions"]={"status":"pending","evidence":""}
+    save();reject()
+    data["tests"]["luna_action_permissions"]=None
+    save();reject()
+    data["tests"]["luna_action_permissions"]={"status":"pass","evidence":"synthetic regression fixture"}
     save();gates.validate(iso,report)
 
     data["sha256"]="c"*64

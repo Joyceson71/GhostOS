@@ -64,3 +64,22 @@ Qt is 6.12.1. Resolve using a matching package build in a coherent system
 upgrade; never downgrade individual Qt libraries or partially upgrade Arch.
 These privileged changes and a clean idle benchmark without browser/remote
 connector require a separate controlled maintenance session.
+
+## Stabilization policy (2026-12-08)
+
+Default Waybar CPU polling is 15 seconds, RAM/network/backlight 30 seconds,
+and DND status 60 seconds (right-click still refreshes on action).
+The previous intervals were 10, 20, 15, 10 and 30 seconds respectively.
+The scheduled query count drops from 21 to 11 per minute for these five
+modules combined. This is a nominal cadence comparison, not a measured
+wake-up or battery-life improvement; modules may also update on events.
+The installed machine already has active ZRAM and negligible memory
+pressure. Keep swap, portals, audio, network, accessibility and security
+services intact. Never use cache dropping as a memory optimization.
+
+For a stable release measure cold boot and idle RAM/CPU on clean guest and
+physical installations, record hardware and workload, and compare several
+runs rather than single snapshots. Suggested targets on the 8 GB reference
+laptop: idle memory below 1.2 GiB, idle CPU median below 2%, zero sustained
+memory PSI under a light developer workload, and boot below 18 seconds
+without sacrificing recovery access. These are targets, not achieved results.
