@@ -43,7 +43,7 @@ ACTIONS = (
     ("setting","Bluetooth settings","Pair devices",("blueman-manager",)),
     ("setting","Audio settings","Speakers microphone volume",("pavucontrol",)),
     ("tool","Theme switcher","Choose one of six matching desktop themes",("ghost-theme","menu")),
-    ("tool","Random theme","Switch theme and wallpaper together",("ghost-theme","random")),
+    ("tool","Next theme","Switch theme and wallpaper together",("ghost-theme","next")),
     ("tool","System monitor","CPU RAM processes",("kitty","btop")),
     ("tool","Terminal","Open terminal",("kitty",)),
     ("tool","Desktop health","Read-only diagnostics",("kitty","--hold","ghost-health")),
@@ -518,7 +518,8 @@ def theme_picker(Gtk,Gdk,GdkPixbuf):
             self.entry.connect("changed",self.filter_cards);self.entry.connect("activate",self.activate_search)
             box.pack_start(self.entry,False,False,0)
             grid=Gtk.Grid(column_spacing=10,row_spacing=10,column_homogeneous=True,row_homogeneous=True)
-            for i,(key,p) in enumerate(profiles.items()):
+            for i,key in enumerate(subprocess.check_output(["ghost-theme","list"],text=True).splitlines()):
+                p=profiles[key]
                 name=p["label"]
                 button=Gtk.Button();button.get_style_context().add_class("card")
                 if name==current:button.get_style_context().add_class("active-theme")

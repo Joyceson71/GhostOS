@@ -27,6 +27,20 @@
         "lock_x": 80,
         "workspace": "numbers"
     },
+    "obsidian-mist": {
+        "label": "Obsidian Mist",
+        "height": 46,
+        "position": "top",
+        "size": 36,
+        "font": "JetBrainsMono Nerd Font",
+        "layout": "instrument",
+        "rounding": 7,
+        "gap": 10,
+        "launcher_width": 720,
+        "columns": 2,
+        "lock_x": 80,
+        "workspace": "numbers"
+    },
     "luna-drift": {
         "label": "Luna Drift",
         "height": 43,
@@ -68,19 +82,5 @@
         "columns": 3,
         "lock_x": 90,
         "workspace": "moons"
-    },
-    "obsidian-mist": {
-        "label": "Obsidian Mist",
-        "height": 46,
-        "position": "top",
-        "size": 36,
-        "font": "JetBrainsMono Nerd Font",
-        "layout": "instrument",
-        "rounding": 7,
-        "gap": 10,
-        "launcher_width": 720,
-        "columns": 2,
-        "lock_x": 80,
-        "workspace": "numbers"
     }
 }

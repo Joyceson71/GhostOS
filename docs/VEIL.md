@@ -17,7 +17,7 @@ All existing wallpapers, keyboard shortcuts and boot assets are preserved.
 ## Presence and Heartbeat hover menus
 
 Hover over the GhostOS emblem for 180 ms to reveal a horizontal quick
-launcher: terminal, file manager, browser, wallpaper random/library,
+launcher: terminal, file manager, browser, wallpaper next/library,
 clipboard history and area screenshot. Leave the group to collapse it.
 Left click on the emblem still opens applications; right click opens
 GhostControl. Hover over the CPU icon to reveal RAM, disk, power profile

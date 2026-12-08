@@ -11,6 +11,12 @@
         "accent": "#C4A4FF",
         "foreground": "#EFE7FF"
     },
+    "obsidian-mist": {
+        "background": "#09070F",
+        "surface": "#181224",
+        "accent": "#BEA3F1",
+        "foreground": "#EDE7F7"
+    },
     "luna-drift": {
         "background": "#080910",
         "surface": "#131522",
@@ -28,11 +34,5 @@
         "surface": "#121B31",
         "accent": "#AEB9FF",
         "foreground": "#EFF0FF"
-    },
-    "obsidian-mist": {
-        "background": "#09070F",
-        "surface": "#181224",
-        "accent": "#BEA3F1",
-        "foreground": "#EDE7F7"
     }
 }

@@ -20,7 +20,7 @@ for group in ("group/presence","group/heartbeat"):
     assert drawer["click-to-reveal"] is False and drawer["start-expanded"] is False
     assert drawer["reveal-delay"]>=100 and drawer["transition-duration"]<=300
 assert bar["clock"]["calendar"]["mode"]=="month"
-assert bar["custom/wallpaper"]["on-click"]=="ghost-wallpaper random"
+assert bar["custom/wallpaper"]["on-click"]=="ghost-wallpaper next"
 assert bar["custom/wallpaper"]["on-click-right"]=="ghost-wallpaper menu"
 assert bar["backlight"]["min-brightness"]>=5
 assert bar["wireplumber#mic"]["node-type"]=="Audio/Source"
@@ -71,6 +71,21 @@ with tempfile.TemporaryDirectory() as temp:
     css=config/"waybar/style.css"
     sentinel="/* Custom rule after generated block */"
     css.write_text(css.read_text()+"\n"+sentinel+"\n")
+    order=["haunt","spectre-core","obsidian-mist","luna-drift","corpsefield","celestial-phantom"]
+    active=config/"ghostos/active-theme"
+    def cycle(action):
+        subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),action],check=True,stdout=subprocess.DEVNULL)
+        return active.read_text().strip()
+    assert subprocess.check_output(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),"list"],text=True).splitlines()==order
+    # JSON order must not affect cycling.
+    profile_path=config/"ghostos/desktop-profiles.json"
+    profiles=json.loads(profile_path.read_text())
+    profile_path.write_text(json.dumps(dict(reversed(list(profiles.items())))))
+    assert cycle("haunt")=="haunt"
+    assert [cycle("next") for _ in order]==order[1:]+order[:1]
+    assert [cycle("prev") for _ in order]==list(reversed(order[1:]))+order[:1]
+    assert cycle("random")=="spectre-core"
+    profile_path.write_text(json.dumps(profiles))
     for name,theme in themes.items():
         assert (root/"branding/wallpapers/concepts"/(name+".png")).is_file()
         subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),name],check=True,stdout=subprocess.DEVNULL)

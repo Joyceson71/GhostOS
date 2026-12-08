@@ -35,13 +35,13 @@ test -f "$FILE"
 current=$(cat "$ACTIVE" 2>/dev/null || echo haunt)
 jq -e --arg t "$current" 'has($t)' "$FILE" >/dev/null || current=haunt
 
-mapfile -t themes < <(jq -r 'keys[]' "$FILE")
+# Use the wallpaper library's canonical order for every theme selector.
+mapfile -t themes < <("$HELPER/ghost-wallpaper" list | sed 's/\.png$//')
+(( ${#themes[@]} > 0 )) || { echo "No themes available" >&2; exit 1; }
+for key in "${themes[@]}"; do
+    jq -e --arg t "$key" 'has($t)' "$FILE" >/dev/null || { echo "Missing theme: $key" >&2; exit 1; }
+done
 PROFILE_FILE="$DIR/desktop-profiles.json"
-if [[ -s "$PROFILE_FILE" ]]; then
-    mapfile -t full_themes < <(jq -r 'keys_unsorted[]' "$PROFILE_FILE")
-else
-    full_themes=()
-fi
 
 case "${1:-menu}" in
     list)
@@ -60,10 +60,8 @@ case "${1:-menu}" in
         exec "$HELPER/ghost-command" --themes
         ;;
 
-    next|prev)
-        if [[ -s "$PROFILE_FILE" ]] && jq -e --arg t "$current" 'has($t)' "$PROFILE_FILE" >/dev/null; then
-            themes=("${full_themes[@]}")
-        fi
+    next|prev|random)
+        # Legacy random callers also advance in order.
         index=0
 
         for i in "${!themes[@]}"; do
@@ -75,20 +73,13 @@ case "${1:-menu}" in
 
         count=${#themes[@]}
 
-        if [[ "$1" == "next" ]]; then
+        if [[ "$1" != "prev" ]]; then
             index=$(( (index + 1) % count ))
         else
             index=$(( (index + count - 1) % count ))
         fi
 
         theme="${themes[$index]}"
-        ;;
-
-    random)
-        if [[ -s "$PROFILE_FILE" ]] && jq -e --arg t "$current" 'has($t)' "$PROFILE_FILE" >/dev/null; then
-            themes=("${full_themes[@]}")
-        fi
-        theme=$(printf '%s\n' "${themes[@]}" | grep -Fxv -- "$current" | shuf -n 1)
         ;;
 
     auto)

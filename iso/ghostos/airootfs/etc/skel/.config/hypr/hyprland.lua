@@ -204,7 +204,7 @@ hl.bind("SUPER + ALT + LEFT",
     hl.dsp.exec_cmd("ghost-theme prev"))
 
 hl.bind("SUPER + ALT + R",
-    hl.dsp.exec_cmd("ghost-theme random"))
+    hl.dsp.exec_cmd("ghost-theme next"))
 
 hl.bind("SUPER + ALT + T",
     hl.dsp.exec_cmd("ghost-theme menu"))
@@ -293,4 +293,4 @@ bindcmd("CTRL + ALT + P", "pavucontrol")
 bindcmd("CTRL + ALT + C", "ghost-void off; ghost-shell menu")
 bindcmd("SUPER + ALT + C", "ghost-control")
 
-bindcmd("ALT + SHIFT + W", "ghost-wallpaper random")
+bindcmd("ALT + SHIFT + W", "ghost-wallpaper next")

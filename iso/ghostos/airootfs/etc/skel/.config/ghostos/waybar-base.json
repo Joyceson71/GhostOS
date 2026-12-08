@@ -161,8 +161,8 @@
     "custom/wallpaper": {
         "format": "󰸉",
         "tooltip": true,
-        "tooltip-format": "Wallpaper · Left: random | Right: library",
-        "on-click": "ghost-wallpaper random",
+        "tooltip-format": "Wallpaper · Left: next | Right: library",
+        "on-click": "ghost-wallpaper next",
         "on-click-right": "ghost-wallpaper menu"
     },
     "custom/clipboard": {

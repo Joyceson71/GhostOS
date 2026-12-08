@@ -52,9 +52,10 @@ case "${1:-menu}" in
         theme="${2%.png}"
         default_name "$theme" >/dev/null || { echo "Unknown wallpaper: $2" >&2; exit 1; }
         exec "$helper/ghost-theme" "$theme" ;;
-    random) exec "$helper/ghost-theme" random ;;
+    next|random) exec "$helper/ghost-theme" next ;;
+    prev) exec "$helper/ghost-theme" prev ;;
     menu) exec "$helper/ghost-theme" menu ;;
     reset) exec "$helper/ghost-theme" "$(current_theme)" ;;
-    *) echo 'Usage: ghost-wallpaper list|menu|random|set NAME|reset|resolve|default THEME|transition [MODE]' >&2; exit 2 ;;
+    *) echo 'Usage: ghost-wallpaper list|menu|next|prev|set NAME|reset|resolve|default THEME|transition [MODE]' >&2; exit 2 ;;
 esac
 
