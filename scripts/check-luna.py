@@ -216,6 +216,29 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["matches"][0]["path"],"tools/ghost-session-guard")
             self.assertFalse(any("archive/" in hit["path"] for hit in result["matches"]))
             with self.assertRaises(ValueError):actions.validated_path("tools/ghost-session-guard")
+    def test_explicit_browser_and_offline_exports(self):
+        from luna_core import browser
+        from unittest.mock import Mock
+        run=Mock();run.return_value.returncode=0
+        self.assertEqual(browser.open_url("https://example.com/docs",run)["status"],"launch_requested")
+        self.assertEqual(run.call_args.args[0],["xdg-open","https://example.com/docs"])
+        for url in ("file:///etc/passwd","javascript:alert(1)","https://user:pw@example.com","https://example.com:99999","https://example.com/\n","--help","https://"):
+            with self.assertRaises(ValueError):browser.checked_url(url)
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"page.html"
+            p.write_text("<html><head><title>metadata</title></head><body><p>Project Violet Lantern</p><script>script data</script><form><input value='private'><textarea>form data</textarea></form><div hidden>hidden data</div><style>style data</style><p>Port 8421</p></body></html>")
+            export=browser.read_export(p)
+            self.assertIn("Violet Lantern",export["text"])
+            for excluded in ("metadata","script data","private","form data","hidden data","style data"):self.assertNotIn(excluded,export["text"])
+            prompt,length=browser.prompt_for(export,"Which port?")
+            self.assertIn("8421",prompt);self.assertIn("untrusted data",prompt)
+            link=Path(tmp)/"link.html";link.symlink_to(p)
+            with self.assertRaises(ValueError):browser.read_export(link)
+            p.write_text("<p>password=fixture</p>")
+            with self.assertRaises(ValueError):browser.read_export(p)
+            p.write_text("x"*(browser.MAX_BYTES+1))
+            with self.assertRaises(ValueError):browser.read_export(p)
+        self.assertEqual(parser().parse_args(["page-ask","page.html","Summarize"]).command,"page-ask")
     def test_system_observation_privacy(self):
         from luna_core import system_info as si
         from collections import namedtuple

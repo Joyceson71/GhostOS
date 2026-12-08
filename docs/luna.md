@@ -456,3 +456,23 @@ No addresses, raw logs, command lines, automatic repairs, background
 monitoring or saved chat are involved. Link state is not an internet test.
 The snapshot can change while it is being collected. No elevated access
 is requested. The first implementation is CLI-only.
+
+## Phase 15: explicit browser navigation and offline page questions
+
+    luna browser-open https://example.com
+    luna page-read ~/Downloads/page.html
+    luna page-ask ~/Downloads/page.html "Summarize this page"
+
+Replace the export path with a real file you saved yourself. Navigation
+passes only an explicit HTTP(S) URL without embedded credentials to the
+desktop browser launcher. It does not verify the page loaded, and the
+browser may use its existing signed-in session. Offline inspection reads
+one user-owned UTF-8 HTML or text export (up to 256 KiB), refuses links
+and hidden paths, strips common non-content HTML elements and retains
+at most 12,000 characters. This is not a rendering engine; CSS-hidden
+text and sensitive content can remain. Inspect the export before asking
+the model. The model receives at most 2,500 characters of extracted
+text, treats them as untrusted context, and cannot dispatch navigation
+or any other action. No page or answer is saved as chat history.
+There is no live DOM, tab enumeration, cookie/profile inspection,
+JavaScript execution, clicking, form submission, or browser automation.

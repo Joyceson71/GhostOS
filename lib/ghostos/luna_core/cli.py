@@ -3,11 +3,12 @@ import argparse
 import json
 import shutil
 import sqlite3
+import subprocess
 import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -34,6 +35,9 @@ def parser():
     evaluate=sub.add_parser("evaluate");evaluate.add_argument("--model");evaluate.add_argument("--reason",action="store_true")
     sub.add_parser("system",help="Read-only local system snapshot")
     diagnose=sub.add_parser("diagnose");diagnose.add_argument("question",nargs="+");diagnose.add_argument("--model")
+    nav=sub.add_parser("browser-open");nav.add_argument("url")
+    inspect=sub.add_parser("page-read");inspect.add_argument("file")
+    ask=sub.add_parser("page-ask");ask.add_argument("file");ask.add_argument("question",nargs="+");ask.add_argument("--model")
     calc=sub.add_parser("calc");calc.add_argument("expression",nargs="+")
     verify=sub.add_parser("verify-code");verify.add_argument("project");verify.add_argument("path")
     bench=sub.add_parser("benchmark")
@@ -98,6 +102,12 @@ def main(argv=None):
             return run()
         except (OSError,ValueError,ImportError,sqlite3.Error) as exc:
             print("Luna workspace:",str(exc),file=sys.stderr);return 1
+    if args.command in ("browser-open","page-read"):
+        try:
+            data=browser.open_url(args.url) if args.command=="browser-open" else browser.read_export(args.file)
+            print(json.dumps(data,indent=2,ensure_ascii=False));return 0
+        except (ValueError,OSError,UnicodeError,subprocess.SubprocessError) as exc:
+            print("Luna:",str(exc),file=sys.stderr);return 1
     if args.command=="system":
         data=system_info.collect()
         print(json.dumps({"observations":data,"threshold_findings":system_info.findings(data)},indent=2))
@@ -120,6 +130,26 @@ def main(argv=None):
             result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
             print(json.dumps(result,indent=2))
             return 1 if result.get("error") else 0
+        if cmd=="page-ask":
+            from . import service
+            export=browser.read_export(args.file)
+            prompt,length=browser.prompt_for(export," ".join(args.question))
+            print(f"Luna: using {length} characters of selected offline page text; no live browser access.",file=sys.stderr)
+            available=dict(service.ensure_backend(backend))
+            model=args.model or memory.get("model","") or next(iter(available),"")
+            settings=Settings(model=model,context=4096,predict=384,timeout=90,temperature=.2)
+            metrics={};stream=backend.stream(settings,prompt,metrics=metrics)
+            visible=False
+            try:
+                for chunk in stream:
+                    visible=visible or bool(chunk.strip())
+                    print(actions.visible(chunk),end="",flush=True)
+            finally:stream.close()
+            print()
+            if not visible:raise BackendError("Model returned no visible response")
+            if metrics.get("done_reason")=="length":print("Luna: output limit reached.",file=sys.stderr)
+            print("Unverified model answer based on selected excerpt; no browser actions executed.",file=sys.stderr)
+            return 0
         if cmd=="diagnose":
             from . import service
             data=system_info.collect()
