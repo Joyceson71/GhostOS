@@ -170,6 +170,39 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):coding.bundle(db,"Fixture",["main.py"],"change",True)
             self.assertEqual((repo/"main.py").read_bytes(),before)
             self.assertEqual(parser().parse_args(["plan","Fixture","task","--file","main.py"]).file,["main.py"])
+    def test_ranked_retrieval_and_source_search(self):
+        from luna_core import repo_search,retrieval,recall
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            (repo/"database.py").write_text("def connect():\n    # SQLite connection configuration\n    return None\n")
+            (repo/"copy.py").write_bytes((repo/"database.py").read_bytes())
+            (repo/"private.py").write_text("SQLite confidential data")
+            (repo/"sensitive.py").write_text("password=fixture\nSQLite")
+            (repo/"untracked.py").write_text("SQLite hidden untracked")
+            (repo/"linked.py").symlink_to("database.py")
+            subprocess.run(["git","-C",str(repo),"add","database.py","copy.py","private.py","sensitive.py","linked.py"],check=True)
+            result=repo_search.search(db,"Fixture","database settings")
+            self.assertEqual(len(result["matches"]),1)
+            hit=result["matches"][0]
+            self.assertIn(hit["path"],("copy.py","database.py"))
+            self.assertEqual(hit["line_start"],1)
+            self.assertGreaterEqual(result["duplicate_files"],1)
+            self.assertGreaterEqual(result["skipped"],3)
+            prompt,selected=repo_search.prompt_for("Explain database settings",result)
+            self.assertIn("SQLite",prompt)
+            self.assertNotIn("confidential",prompt)
+            self.assertNotIn("fixture",prompt)
+            self.assertNotIn("untracked",prompt)
+            self.assertEqual(len(selected),1)
+            self.assertEqual(retrieval.expression("the AND OR"),"")
+            pid=projects.project(db,"Fixture")["id"]
+            sid=db.new_session("qwen3:1.7b",pid)
+            db.save_turn(sid,"We selected SQLite for persistence","Noted")
+            rows=recall.search(db,"database",pid)
+            self.assertEqual(rows[0]["session"],sid)
+            self.assertEqual(recall.search(db,"database"),[])
+            db.delete(sid)
+            self.assertEqual(recall.search(db,"database",pid),[])
     def test_recall_and_schema_payload(self):
         class Capture(Connection):
             def request(self,method,path,body=None,headers=None):

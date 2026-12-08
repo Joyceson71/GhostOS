@@ -329,3 +329,28 @@ included an inaccurate explanation in its plan. Both diffs remained
 preview-only and the fixture stayed clean. This is a capability test,
 not proof of reliable cross-file refactoring. Final-newline-only changes
 are marked explicitly in previews.
+
+## Phase 10: local ranked retrieval and repository questions
+
+`luna recall` now uses an in-memory SQLite FTS5 index (Porter stemming,
+BM25 ranking and a small development synonym vocabulary) over the existing
+500-message scope. Exact query matches are preferred. No additional
+database or embedding model is installed. The previous lexical search is
+retained if FTS5 is unavailable. This is lexical ranking with limited
+synonym expansion, not vector-semantic search.
+
+    luna find-code GhostOS "session recovery"
+    luna ask-code GhostOS "How does session recovery work?"
+
+Repository search builds a temporary in-memory index from screened,
+Git-tracked text files only, preferring non-ISO paths and skipping
+identical file contents, links, blocked paths and detected secrets.
+It indexes up to 512 files, 2,000 examined paths, 8 MiB of source, or
+12,000 snippets, with an eight-second scan budget after Git enumeration.
+Search returns up to five paths, source line ranges and SHA-256 fingerprints.
+The model receives at most three bounded source excerpts after an explicit
+ask-code request; no chat is saved, no project edits or tests are run.
+Line ranges describe selected chunks, and displayed excerpts may be
+shorter than those chunks. Results may omit relevant files due to limits
+or screening. An incomplete scan is reported. Model citations and
+conclusions still need review. FTS5 is required for repository search.

@@ -7,7 +7,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding
+from . import projects,actions,recall,coding,repo_search
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -31,6 +31,10 @@ def parser():
     chat.add_argument("--project",help="Attach remembered conversation to a registered project")
     chat.add_argument("--session",help="Resume a saved chat (implies --remember)")
     find=sub.add_parser("recall");find.add_argument("query",nargs="+");find.add_argument("--project")
+    for name in ("find-code","ask-code"):
+        find_code=sub.add_parser(name)
+        find_code.add_argument("project");find_code.add_argument("query",nargs="+")
+        if name=="ask-code":find_code.add_argument("--model")
     candidates=sub.add_parser("code-files");candidates.add_argument("project")
     for name in ("code-review","propose"):
         code=sub.add_parser(name);code.add_argument("project");code.add_argument("path");code.add_argument("request",nargs="+")
@@ -96,6 +100,31 @@ def main(argv=None):
             rows=recall.search(memory," ".join(args.query),pid)
             if not rows:print("No matching saved user messages in this scope. Save a chat with --remember first.",file=sys.stderr)
             print(json.dumps(rows,indent=2,ensure_ascii=False))
+            return 0
+        if cmd in ("find-code","ask-code"):
+            query=" ".join(args.query)
+            result=repo_search.search(memory,args.project,query)
+            if cmd=="find-code":
+                print(json.dumps(result,indent=2,ensure_ascii=False))
+                return 0
+            from . import service
+            prompt,selected=repo_search.prompt_for(query,result)
+            print("Luna: selected source excerpts: "+", ".join(f'{item["path"]}:{item["line_start"]}-{item["line_end"]}' for item in selected),file=sys.stderr)
+            available=dict(service.ensure_backend(backend))
+            model=args.model or memory.get("model","") or next(iter(available),"")
+            settings=Settings(model=model,context=4096,predict=384,timeout=120,keep_alive=0,temperature=.2)
+            metrics={}
+            stream=backend.stream(settings,prompt,metrics=metrics)
+            visible=False
+            try:
+                for chunk in stream:
+                    visible=visible or bool(chunk.strip())
+                    print(actions.visible(chunk),end="",flush=True)
+            finally:stream.close()
+            print()
+            if not visible:raise BackendError("Model returned no visible response")
+            if metrics.get("done_reason")=="length":print("Luna: answer reached output limit.",file=sys.stderr)
+            print("Read-only source-based suggestions; verify citations and conclusions.",file=sys.stderr)
             return 0
         if cmd=="code-files":
             print(json.dumps(coding.candidates(memory,args.project),indent=2,ensure_ascii=False))
