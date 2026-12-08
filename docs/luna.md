@@ -435,3 +435,24 @@ workspace uses at least 768 output tokens for reasoning, within its
 existing maximum. Truncated workspace replies are no longer retained
 as completed turns or added to the in-memory conversation context.
 No autonomous tools or model downloads are enabled.
+
+## Phase 14: measured system awareness
+
+    luna system
+    luna diagnose "What should I check if my laptop is slow?"
+
+The first command works without Ollama and reports a half-second CPU
+sample, memory and swap, pressure, GPU usage where available, root disk
+space, battery and power, link state, boot timing where parseable, failed
+unit counts, and the top five readable own-user process RSS groups.
+Simple deterministic thresholds flag low available memory, high disk
+usage, failed units and low discharging batteries. Missing measurements
+are not treated as zero. Process RSS may double-count shared pages.
+
+The explicit diagnose command prints the snapshot first, then sends
+bounded numeric/state observations (excluding process names and exact
+timestamp) to the installed local model. AI suggestions are unverified.
+No addresses, raw logs, command lines, automatic repairs, background
+monitoring or saved chat are involved. Link state is not an internet test.
+The snapshot can change while it is being collected. No elevated access
+is requested. The first implementation is CLI-only.

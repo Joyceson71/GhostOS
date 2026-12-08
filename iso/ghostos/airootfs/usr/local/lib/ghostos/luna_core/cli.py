@@ -7,7 +7,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -32,6 +32,8 @@ def parser():
     chat.add_argument("--recall",action="store_true",help="Include relevant saved messages from the same scope")
     chat.add_argument("--metrics",action="store_true",help="Print inference timing on stderr")
     evaluate=sub.add_parser("evaluate");evaluate.add_argument("--model");evaluate.add_argument("--reason",action="store_true")
+    sub.add_parser("system",help="Read-only local system snapshot")
+    diagnose=sub.add_parser("diagnose");diagnose.add_argument("question",nargs="+");diagnose.add_argument("--model")
     calc=sub.add_parser("calc");calc.add_argument("expression",nargs="+")
     verify=sub.add_parser("verify-code");verify.add_argument("project");verify.add_argument("path")
     bench=sub.add_parser("benchmark")
@@ -96,6 +98,10 @@ def main(argv=None):
             return run()
         except (OSError,ValueError,ImportError,sqlite3.Error) as exc:
             print("Luna workspace:",str(exc),file=sys.stderr);return 1
+    if args.command=="system":
+        data=system_info.collect()
+        print(json.dumps({"observations":data,"threshold_findings":system_info.findings(data)},indent=2))
+        return 0
     if args.command=="route":
         try:
             decision=routing.choose(" ".join(args.prompt),args.model,args.mode,args.profile)
@@ -114,6 +120,22 @@ def main(argv=None):
             result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
             print(json.dumps(result,indent=2))
             return 1 if result.get("error") else 0
+        if cmd=="diagnose":
+            from . import service
+            data=system_info.collect()
+            print(json.dumps({"observations":data,"threshold_findings":system_info.findings(data)},indent=2),flush=True)
+            prompt=system_info.prompt_for(data," ".join(args.question))
+            available=dict(service.ensure_backend(backend))
+            model=args.model or memory.get("model","") or next(iter(available),"")
+            settings=Settings(model=model,context=4096,predict=768,timeout=120,reasoning=model in routing.AUTO_MODELS)
+            print("\nAI suggestions (not verified facts):",flush=True)
+            metrics={};stream=backend.stream(settings,prompt,metrics=metrics)
+            try:
+                for chunk in stream:print(actions.visible(chunk),end="",flush=True)
+            finally:stream.close()
+            print()
+            if metrics.get("done_reason")=="length":print("Luna: output limit reached.",file=sys.stderr)
+            return 0
         if cmd=="evaluate":
             from . import service
             available=dict(service.ensure_backend(backend))

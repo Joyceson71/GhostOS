@@ -216,6 +216,36 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["matches"][0]["path"],"tools/ghost-session-guard")
             self.assertFalse(any("archive/" in hit["path"] for hit in result["matches"]))
             with self.assertRaises(ValueError):actions.validated_path("tools/ghost-session-guard")
+    def test_system_observation_privacy(self):
+        from luna_core import system_info as si
+        from collections import namedtuple
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);proc=root/"proc";sys=root/"sys";proc.mkdir();sys.mkdir()
+            (proc/"stat").write_text("cpu 10 0 10 80 0 0 0 0\n")
+            (proc/"meminfo").write_text("MemTotal: 8192000 kB\nMemAvailable: 262144 kB\n")
+            process=proc/"123";process.mkdir()
+            (process/"comm").write_text("private-process\n")
+            (process/"status").write_text("VmRSS: 1024 kB\n")
+            (process/"cmdline").write_text("private argument")
+            battery=sys/"class/power_supply/BAT0";battery.mkdir(parents=True)
+            for key,value in (("type","Battery"),("capacity","12"),("status","Discharging")):(battery/key).write_text(value)
+            interface=sys/"class/net/wlan0";interface.mkdir(parents=True)
+            (interface/"operstate").write_text("up")
+            (interface/"address").write_text("private address")
+            def pause(_):(proc/"stat").write_text("cpu 20 0 10 90 0 0 0 0\n")
+            def run(args):return None if args[0]=="systemd-analyze" else ("unit failed\n" if "--user" in args else "")
+            disk=namedtuple("Disk","total used free")
+            data=si.collect(proc,sys,run,pause,lambda _:disk(100,95,5))
+            self.assertEqual(data["cpu_busy_percent"],50)
+            self.assertEqual(data["failed_units"],{"system":0,"user":1})
+            self.assertEqual(data["network"]["up"],1)
+            self.assertIsNone(data["gpu_busy_percent"])
+            self.assertEqual(len(si.findings(data)),4)
+            self.assertIn("private-process",json.dumps(data))
+            prompt=si.prompt_for(data,"What needs attention?")
+            for secret in ("private-process","private argument","private address","unit failed"):self.assertNotIn(secret,prompt)
+            self.assertIsNone(si.busy(None,None))
+            self.assertIsNone(si.memory("")["available_mib"])
     def test_inference_router(self):
         from luna_core import routing
         model="qwen3:1.7b"
