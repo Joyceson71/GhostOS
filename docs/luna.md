@@ -560,3 +560,22 @@ The assistant has no tool execution capabilities in conversation mode.
 The GTK Chat page provides Record 5s and a per-recorded-prompt reply
 speech option. No wake word, automatic recording loop, microphone
 activation at boot, or automatic transcript submission.
+
+## Phase 19: explicit desktop application management
+
+    luna apps
+    luna open-app code
+    luna windows
+    luna focus-window 0x123
+
+Use an actual address returned by windows, not the example above.
+The launcher uses a fixed allowlist of seven app IDs and fixed argv
+lists; installed means the required executable resolves on the user's
+PATH. No arbitrary arguments, commands, desktop Exec parsing or model
+dispatch. Launch status reports a request, not confirmed startup.
+Hyprland window listing returns only application class, address,
+workspace number and minimized state, not titles. Focus rechecks the
+window and verifies the active address where possible; minimized
+windows must be restored separately. These are explicit CLI actions
+inside the desktop session, not background automation. No app closing,
+process termination, settings changes, or model access to window lists.

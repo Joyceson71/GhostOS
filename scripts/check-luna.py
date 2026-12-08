@@ -216,6 +216,31 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["matches"][0]["path"],"tools/ghost-session-guard")
             self.assertFalse(any("archive/" in hit["path"] for hit in result["matches"]))
             with self.assertRaises(ValueError):actions.validated_path("tools/ghost-session-guard")
+    def test_desktop_app_allowlist_and_window_focus(self):
+        from luna_core import desktop
+        from unittest.mock import Mock
+        rows=[{"mapped":True,"address":"0x123","class":"kitty","title":"private title","workspace":{"id":1}},
+              {"mapped":True,"address":"0x456","class":"firefox","workspace":{"name":"special:ghostos-minimized"}},
+              {"mapped":True,"address":"0x123;bad","class":"invalid"}]
+        calls=[]
+        def run(argv):
+            calls.append(argv)
+            if argv[-1]=="clients":return json.dumps(rows)
+            if argv[-1]=="activewindow":return '{"address":"0x123"}'
+            return "ok"
+        result=desktop.windows(run)
+        self.assertEqual(len(result),2)
+        self.assertNotIn("private title",json.dumps(result))
+        self.assertEqual(desktop.focus("0x123",run)["status"],"focused")
+        self.assertTrue(any(a[1]=="eval" for a in calls))
+        for bad in ("0x123;bad","0x999","0x456"):
+            with self.assertRaises(ValueError):desktop.focus(bad,run)
+        spawn=Mock()
+        with patch.object(desktop.shutil,"which",return_value="/usr/bin/app"),patch.dict(os.environ,{"WAYLAND_DISPLAY":"fixture"}):
+            self.assertEqual(desktop.launch("monitor",spawn)["status"],"launch_requested")
+            self.assertEqual(spawn.call_args.args[0],["kitty","btop"])
+            with self.assertRaises(ValueError):desktop.launch("sh",spawn)
+        self.assertEqual(parser().parse_args(["open-app","code"]).app,"code")
     def test_explicit_browser_and_offline_exports(self):
         from luna_core import browser
         from unittest.mock import Mock

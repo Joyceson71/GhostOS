@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -33,6 +33,10 @@ def parser():
     chat.add_argument("--recall",action="store_true",help="Include relevant saved messages from the same scope")
     chat.add_argument("--metrics",action="store_true",help="Print inference timing on stderr")
     evaluate=sub.add_parser("evaluate");evaluate.add_argument("--model");evaluate.add_argument("--reason",action="store_true")
+    sub.add_parser("apps",help="List approved desktop applications")
+    sub.add_parser("windows",help="List mapped windows without titles")
+    launch=sub.add_parser("open-app");launch.add_argument("app",choices=tuple(desktop.APPS))
+    focus=sub.add_parser("focus-window");focus.add_argument("address")
     sub.add_parser("system",help="Read-only local system snapshot")
     diagnose=sub.add_parser("diagnose");diagnose.add_argument("question",nargs="+");diagnose.add_argument("--model")
     sub.add_parser("stt-status")
@@ -137,6 +141,15 @@ def main(argv=None):
     if args.command=="voice-status":
         from . import voice
         print(json.dumps(voice.status(),indent=2));return 0
+    if args.command in ("apps","windows","open-app","focus-window"):
+        try:
+            if args.command=="apps":result=desktop.apps()
+            elif args.command=="windows":result=desktop.windows()
+            elif args.command=="open-app":result=desktop.launch(args.app)
+            else:result=desktop.focus(args.address)
+            print(json.dumps(result,indent=2,ensure_ascii=False));return 0
+        except (ValueError,OSError,subprocess.SubprocessError) as exc:
+            print("Luna:",str(exc),file=sys.stderr);return 1
     if args.command=="system":
         data=system_info.collect()
         print(json.dumps({"observations":data,"threshold_findings":system_info.findings(data)},indent=2))
