@@ -599,3 +599,21 @@ subsequent steps. The audit records fixed operation names and outcomes,
 not source, report contents or chat text. These are three fixed
 templates, not model-generated plans. No arbitrary command execution,
 repository edits, browser actions or model invocation.
+
+## Phase 21: natural-language action selection
+
+    luna act "Check my system"
+    luna act "Check my system" --run
+    luna act "Inspect GhostOS" --run
+    luna act "Open VS Code"
+    luna act "Open VS Code" --run
+
+The action router matches complete, narrow English requests against
+fixed phrases, application aliases and exact case-insensitive registered
+project names. It invokes no model and never evaluates input as shell
+code. Preview is the default. Explicit --run starts the workflow;
+application launch still requires interactive approval of the exact
+plan. Unsupported or ambiguous requests are rejected rather than
+guessed. Normal chat and voice conversations do not execute actions.
+This is a deterministic English command grammar, not general-purpose
+natural-language understanding.

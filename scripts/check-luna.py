@@ -216,6 +216,21 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["matches"][0]["path"],"tools/ghost-session-guard")
             self.assertFalse(any("archive/" in hit["path"] for hit in result["matches"]))
             with self.assertRaises(ValueError):actions.validated_path("tools/ghost-session-guard")
+    def test_natural_action_selection(self):
+        from luna_core import intent
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            for text in ("Check my system","Luna, please check my laptop health.","Could you run a health check?"):
+                self.assertEqual(intent.select(db,text).name,"health")
+            for text in ("inspect Fixture","Please review the project Fixture","show the status of Fixture"):
+                self.assertEqual(intent.select(db,text).name,"project-check")
+            for text in ("open VS Code","Launch vscode please","Could you open Visual Studio Code?"):
+                plan=intent.select(db,text)
+                self.assertTrue(plan.mutating)
+                self.assertEqual(plan.steps[-1].target,"code")
+            for text in ("don't open Firefox","open Firefox and terminal","open Firefox; shutdown","open shell","check unknown","tell me how to open VS Code","open Firefox --private-window","open Firefox\nopen code","password=fixture",""):
+                with self.assertRaises(ValueError,msg=text):intent.select(db,text)
+            self.assertFalse(parser().parse_args(["act","open VS Code"]).run)
     def test_workflow_preview_approval_and_fail_stop(self):
         from luna_core import workflow
         from unittest.mock import Mock
