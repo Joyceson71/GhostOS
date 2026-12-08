@@ -36,6 +36,11 @@ def parser():
         code=sub.add_parser(name);code.add_argument("project");code.add_argument("path");code.add_argument("request",nargs="+")
         code.add_argument("--model")
         if name=="propose":code.add_argument("--apply",action="store_true",help="Require interactive approval after preview")
+    for name in ("plan","multi-propose"):
+        multi=sub.add_parser(name)
+        multi.add_argument("project");multi.add_argument("request",nargs="+")
+        multi.add_argument("--file",action="append",required=True,help="Select a project-relative file; repeat up to three times")
+        multi.add_argument("--model")
     show=sub.add_parser("show");show.add_argument("session")
     delete=sub.add_parser("forget");delete.add_argument("session");delete.add_argument("--yes",action="store_true")
     cfg=sub.add_parser("model");cfg.add_argument("name")
@@ -94,6 +99,34 @@ def main(argv=None):
             return 0
         if cmd=="code-files":
             print(json.dumps(coding.candidates(memory,args.project),indent=2,ensure_ascii=False))
+            return 0
+        if cmd in ("plan","multi-propose"):
+            from . import service
+            propose=cmd=="multi-propose"
+            prompt,snapshots=coding.bundle(memory,args.project,args.file," ".join(args.request),propose)
+            available=dict(service.ensure_backend(backend))
+            model=args.model or memory.get("model","") or next(iter(available),"")
+            settings=Settings(model=model,context=4096,predict=1024 if propose else 384,timeout=120,keep_alive=0,temperature=.2)
+            print("Luna: selected files: "+", ".join(snapshots)+"; read-only "+cmd,file=sys.stderr)
+            metrics={}
+            stream=backend.stream(settings,prompt,metrics=metrics,json_schema=coding.proposal_schema(snapshots) if propose else None)
+            try:
+                chunks=[]
+                for chunk in stream:
+                    chunks.append(chunk)
+                    if not propose:print(actions.visible(chunk),end="",flush=True)
+                answer="".join(chunks)
+            finally:stream.close()
+            if not answer.strip():raise BackendError("Model returned no visible response")
+            if not propose:
+                print()
+                if metrics.get("done_reason")=="length":print("Luna: plan reached the output limit.",file=sys.stderr)
+                print("Read-only model suggestions; no tasks, edits or tests executed.",file=sys.stderr)
+            else:
+                if metrics.get("done_reason")=="length":raise BackendError("Proposal reached output limit; no files changed")
+                for row in coding.multi_preview(memory,args.project,snapshots,answer):
+                    print(row["preview"])
+                print("Preview only. No files changed. Review and apply individual edits separately.",file=sys.stderr)
             return 0
         if cmd in ("code-review","propose"):
             from . import service

@@ -145,8 +145,10 @@ def review(memory,name):
     return {"current":current,"recent_commits":recent}
 
 def diff_text(old,new,path):
-    return "".join(difflib.unified_diff((old or b"").decode().splitlines(keepends=True),
-                     new.decode().splitlines(keepends=True),fromfile="before/"+path,tofile="after/"+path))
+    lines=difflib.unified_diff((old or b"").decode().splitlines(keepends=True),
+                     new.decode().splitlines(keepends=True),fromfile="before/"+path,tofile="after/"+path)
+    # Make final-newline-only edits visible rather than joining diff lines.
+    return "".join(line if line.endswith("\n") else line+"\n\\ No newline at end of file\n" for line in lines)
 
 def approve(memory,ident,confirm,preview):
     try:accepted=confirm(ident,preview)

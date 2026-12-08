@@ -98,7 +98,7 @@ class Ollama:
         except (OSError,http.client.HTTPException,ValueError) as exc:
             raise BackendError("Cannot read local Ollama at 127.0.0.1:11434; start ollama serve and check status") from exc
 
-    def stream(self,settings,prompt,history=(),cancel=None,metrics=None,recalled="",json_output=False):
+    def stream(self,settings,prompt,history=(),cancel=None,metrics=None,recalled="",json_output=False,json_schema=None):
         if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>4000:raise ValueError("Enter 1–4000 characters")
         if cancel:cancel.check()
         started=time.monotonic()
@@ -123,7 +123,8 @@ class Ollama:
         messages.append({"role":"user","content":prompt})
         payload={"model":model,"messages":messages,"stream":True,"think":False,"keep_alive":settings.keep_alive,
                  "options":{"num_ctx":settings.context,"num_predict":settings.predict,"temperature":settings.temperature}}
-        if json_output:payload["format"]={"type":"object","properties":{"replacement":{"type":"string"}},"required":["replacement"],"additionalProperties":False}
+        if json_schema is not None:payload["format"]=json_schema
+        elif json_output:payload["format"]={"type":"object","properties":{"replacement":{"type":"string"}},"required":["replacement"],"additionalProperties":False}
         conn=None;total=0;first=None;deadline=time.monotonic()+settings.timeout
         try:
             conn,response=self._request("POST","/api/chat",payload,settings.timeout,cancel)

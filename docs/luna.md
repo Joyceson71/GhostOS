@@ -303,3 +303,29 @@ Host-specific two-prompt CPU trial, Qwen3 1.7B, 2048 context, 64 output
 token cap: automatic median 24.29 tokens/s, 4 threads 24.19, 8 threads
 16.07, 2 threads 17.25. Retain automatic CPU selection. The two-prompt
 trial is not a statistically robust benchmark or quality evaluation.
+
+## Phase 9: bounded multi-file planning and patch previews
+
+Select one to three actual project-relative files for a read-only plan:
+
+    luna plan GhostOS "Review interactions and suggest improvements" --file scripts/check-ghost-command.py --file scripts/check-ghost-initramfs.py
+
+Use two or three files for a coordinated patch preview:
+
+    luna multi-propose GhostOS "Suggest consistent diagnostic improvements" --file scripts/check-ghost-command.py --file scripts/check-ghost-initramfs.py
+
+Each input file still has a 1800-character limit; the complete encoded
+prompt is limited to 3600 characters. The local model may omit unchanged
+files. The structured proposal accepts only explicitly selected paths,
+rejects duplicates and unexpected fields, checks source hashes for every
+context file and refuses truncated output. Preview never writes project
+files. There is no multi-file apply flag, transaction, automatic task
+execution, test run or commit. Review each suggested change independently.
+The plan is advisory, not a verified analysis of the entire repository.
+
+Live two-file fixture: the model identified and corrected a subtraction
+bug, but failed to perform the requested coordinated function rename and
+included an inaccurate explanation in its plan. Both diffs remained
+preview-only and the fixture stayed clean. This is a capability test,
+not proof of reliable cross-file refactoring. Final-newline-only changes
+are marked explicitly in previews.

@@ -142,6 +142,34 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 actions.edit(db,"Fixture","sample.py",new,lambda *_:True,expected_sha256=sha)
             self.assertEqual(file.read_text(),"x = 3\n")
+    def test_diff_final_newline(self):
+        diff=actions.diff_text(b"x = 1\n",b"x = 1","file.py")
+        self.assertIn("+x = 1\n\\ No newline at end of file\n",diff)
+    def test_multi_file_plan_and_preview(self):
+        from luna_core import coding
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            second=repo/"helper.py";second.write_text("x = 1\n")
+            prompt,snapshots=coding.bundle(db,"Fixture",["main.py","helper.py"],"Change both files",True)
+            self.assertIn("helper.py",prompt)
+            self.assertEqual(coding.proposal_schema(snapshots)["properties"]["changes"]["items"]["properties"]["path"]["enum"],["main.py","helper.py"])
+            before=(repo/"main.py").read_bytes()
+            proposal=json.dumps({"changes":[{"path":"main.py","replacement":"print('new')\n"},{"path":"helper.py","replacement":"x = 2\n"}]})
+            self.assertEqual(len(coding.multi_preview(db,"Fixture",snapshots,proposal)),2)
+            self.assertEqual((repo/"main.py").read_bytes(),before)
+            self.assertEqual(second.read_text(),"x = 1\n")
+            for bad in ('{"changes":[{"path":"other.py","replacement":"x"}]}',
+                        '{"changes":[{"path":"helper.py","replacement":"x"},{"path":"helper.py","replacement":"y"}]}',
+                        '{"changes":[{"path":"helper.py","path":"main.py","replacement":"x"}]}',
+                        '{"changes":[]}', '{"changes":[{"path":"helper.py","replacement":"x","command":"run"}]}'):
+                with self.assertRaises(BackendError):coding.multi_preview(db,"Fixture",snapshots,bad)
+            second.write_text("x = 3\n")
+            with self.assertRaisesRegex(ValueError,"Context changed"):
+                coding.multi_preview(db,"Fixture",snapshots,proposal)
+            with self.assertRaises(ValueError):coding.bundle(db,"Fixture",["main.py","main.py"],"change",True)
+            with self.assertRaises(ValueError):coding.bundle(db,"Fixture",["main.py"],"change",True)
+            self.assertEqual((repo/"main.py").read_bytes(),before)
+            self.assertEqual(parser().parse_args(["plan","Fixture","task","--file","main.py"]).file,["main.py"])
     def test_recall_and_schema_payload(self):
         class Capture(Connection):
             def request(self,method,path,body=None,headers=None):
