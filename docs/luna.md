@@ -354,3 +354,9 @@ Line ranges describe selected chunks, and displayed excerpts may be
 shorter than those chunks. Results may omit relevant files due to limits
 or screening. An incomplete scan is reported. Model citations and
 conclusions still need review. FTS5 is required for repository search.
+
+The initial real repository query retrieved obsolete archived migration
+material and the model made incorrect claims about recovery. Search now
+excludes docs/archive, prefers exact topic matches and indexes the tracked
+GhostOS extensionless tool scripts for read-only search (not edit access).
+The selected excerpts and model conclusions must still be reviewed.

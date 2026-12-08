@@ -13,9 +13,9 @@ GROUPS=(
     ("crash","failure","exception"),
     ("backup","snapshot","restore","recovery"),
 )
-def tokens(text):
+def tokens(text,limit=24):
     text=re.sub(r"([a-z0-9])([A-Z])",r"\1 \2",text)
-    return list(dict.fromkeys(w for w in re.findall(r"[a-z0-9]{2,48}",text.casefold()) if w not in STOP))[:24]
+    return list(dict.fromkeys(w for w in re.findall(r"[a-z0-9]{2,48}",text.casefold()) if w not in STOP))[:limit]
 
 def expression(text,expand=True):
     terms=tokens(text)

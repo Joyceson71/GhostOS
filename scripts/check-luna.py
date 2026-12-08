@@ -203,6 +203,19 @@ class Tests(unittest.TestCase):
             self.assertEqual(recall.search(db,"database"),[])
             db.delete(sid)
             self.assertEqual(recall.search(db,"database",pid),[])
+    def test_current_source_preferred_to_archive(self):
+        from luna_core import repo_search
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            (repo/"tools").mkdir()
+            (repo/"tools/ghost-session-guard").write_text("#!/bin/bash\n# session recovery checks\necho current\n")
+            (repo/"docs/archive").mkdir(parents=True)
+            (repo/"docs/archive/old.md").write_text("session recovery session recovery obsolete")
+            subprocess.run(["git","-C",str(repo),"add","tools","docs"],check=True)
+            result=repo_search.search(db,"Fixture","session recovery")
+            self.assertEqual(result["matches"][0]["path"],"tools/ghost-session-guard")
+            self.assertFalse(any("archive/" in hit["path"] for hit in result["matches"]))
+            with self.assertRaises(ValueError):actions.validated_path("tools/ghost-session-guard")
     def test_recall_and_schema_payload(self):
         class Capture(Connection):
             def request(self,method,path,body=None,headers=None):

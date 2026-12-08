@@ -27,20 +27,21 @@ def digest(data):
 def visible(text):
     return "".join(c for c in text if c in "\n\t" or c.isprintable())
 
-def validated_path(value):
+def validated_path(value,allow_tool=False):
     if not isinstance(value,str) or not value or len(value)>512 or "\\" in value or not all(c.isprintable() for c in value):
         raise ValueError("Invalid relative path")
     parts=value.split("/")
     if any(not p or p.startswith(".") or p==".." or BLOCKED.search(p) for p in parts):
         raise ValueError("Hidden, sensitive, absolute or traversal paths are refused")
     path=PurePosixPath(value)
-    if path.suffix.lower() not in EXTENSIONS and path.name not in ("README","LICENSE","Makefile"):
+    tool=allow_tool and len(parts)==2 and parts[0]=="tools" and bool(re.fullmatch(r"(?:ghost(?:os)?(?:-[a-z0-9-]+)?|ghostctl|luna)",parts[1]))
+    if not tool and path.suffix.lower() not in EXTENSIONS and path.name not in ("README","LICENSE","Makefile"):
         raise ValueError("Only supported text/code files may be accessed")
     return parts
 
 @contextmanager
-def parent_fd(root,relative):
-    parts=validated_path(relative)
+def parent_fd(root,relative,allow_tool=False):
+    parts=validated_path(relative,allow_tool=allow_tool)
     fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
     try:
         for part in parts[:-1]:
