@@ -412,3 +412,26 @@ run of 0.396 seconds and 4/8 exact passes. Reasoning evaluation uses
 32 tokens and 25 seconds. This is a comparison of settings on a small
 fixed suite, not an independent or comprehensive intelligence benchmark.
 No different model was downloaded or evaluated.
+
+## Phase 13: explainable inference routing
+
+Normal balanced chat selects fast or reasoning mode from deterministic
+prompt signals. The router uses no inference request, no network and no
+tool dispatch. Automatic reasoning is limited to qwen3:1.7b, the model
+tested locally. Greetings and simple requests stay fast; debugging,
+comparison, logical or numerical reasoning, and multipart technical
+requests can select thinking. Quick mode stays fast unless overridden;
+detailed mode selects reasoning except for greetings. The classifier
+is heuristic, English-oriented and can make mistakes.
+
+    luna route "Debug a failing authentication check"
+    luna chat --metrics "Compare authentication and authorization"
+    luna chat --fast "Explain a race condition"
+    luna chat --reason "Explain a race condition"
+
+The GTK Chat page offers Automatic, Fast and Reasoning; Save preferences
+persists the selected mode. Explicit CLI flags take precedence. The
+workspace uses at least 768 output tokens for reasoning, within its
+existing maximum. Truncated workspace replies are no longer retained
+as completed turns or added to the in-memory conversation context.
+No autonomous tools or model downloads are enabled.

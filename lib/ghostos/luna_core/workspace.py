@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import subprocess
 
-from . import actions,projects,service,voice,recall
+from . import actions,projects,service,voice,recall,routing
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -191,6 +191,11 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.recall=Gtk.CheckButton(label="Recall saved context");row.pack_start(self.recall,False,False,0);self.controls.append(self.recall)
             self.button(row,"New chat",self.new_chat)
             self.button(row,"Speak reply",self.speak_reply)
+            row=self.row(p);row.pack_start(self.label("Inference mode"),False,False,0)
+            self.reasoning_mode=Gtk.ComboBoxText()
+            for key,label in (("auto","Automatic"),("fast","Fast"),("reason","Reasoning")):self.reasoning_mode.append(key,label)
+            if not self.reasoning_mode.set_active_id(self.memory.get("reasoning_mode","auto")):self.reasoning_mode.set_active_id("auto")
+            row.pack_start(self.reasoning_mode,False,False,0);self.controls.append(self.reasoning_mode)
             self.chat=self.output(p)
             row=self.row(p);self.prompt=self.entry(row,"Ask Luna…");self.prompt.set_max_length(4000);self.prompt.connect("activate",self.send)
             self.send_button=self.button(row,"Send",self.send);self.send_button.get_style_context().add_class("suggested-action")
@@ -208,24 +213,29 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             if self.session and self.memory.session(self.session)["model"]!=model:
                 self.status.set_text("Saved session uses another model. Start a new chat to change models.");return
             self.chat_project=project_id
-            settings=Settings(model=model,context=self.context.get_value_as_int(),predict=self.predict.get_value_as_int(),timeout=self.timeout.get_value_as_int(),keep_alive=self.keep_alive.get_value_as_int())
+            decision=routing.choose(prompt,model,self.reasoning_mode.get_active_id() or "auto")
+            thinking=decision.mode=="reason"
+            settings=Settings(model=model,context=self.context.get_value_as_int(),predict=max(768,self.predict.get_value_as_int()) if thinking else self.predict.get_value_as_int(),timeout=self.timeout.get_value_as_int(),keep_alive=self.keep_alive.get_value_as_int(),reasoning=thinking)
             remember=self.remember.get_active();session=self.session;history=self.chat_history[:];use_recall=self.recall.get_active()
             self.prompt.set_text("");self.append(self.chat,"\nYOU\n"+prompt+"\n\nLUNA\n")
             cancellation=Cancellation()
             def run():
                 chunks=[]
                 excerpts=recall.search(self.memory,prompt,project_id,session) if use_recall else []
+                metrics={}
                 options={"recalled":recall.context(excerpts)} if use_recall else {}
-                stream=self.backend.stream(settings,prompt,history,cancel=cancellation,**options)
+                stream=self.backend.stream(settings,prompt,history,cancel=cancellation,metrics=metrics,**options)
                 try:
                     for text in stream:
                         chunks.append(text);GLib.idle_add(self.append,self.chat,text)
                     cancellation.check()
                     answer="".join(chunks)
                     if not answer.strip():raise ValueError("Empty response")
+                    if metrics.get("done_reason")=="length":
+                        return answer,session,"Output limit reached; incomplete response not saved",False
                     ident,note=remembered_turn(self.memory,session,model,project_id,prompt,answer,remember)
                     self.memory.audit("workspace_chat","completed")
-                    return answer,ident,note
+                    return answer,ident,note,True
                 except Cancelled:
                     self.memory.audit("workspace_chat","cancelled");raise
                 except Exception:
@@ -233,12 +243,12 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 finally:stream.close()
             def done(result,error):
                 if error:self.append(self.chat,"\n[Incomplete response; not saved]\n");return
-                answer,self.session,note=result
+                answer,self.session,note,complete=result
                 self.last_answer=answer
-                self.chat_history=(history+[{"role":"user","content":prompt},{"role":"assistant","content":answer}])[-4:]
+                if complete:self.chat_history=(history+[{"role":"user","content":prompt},{"role":"assistant","content":answer}])[-4:]
                 self.append(self.chat,"\n");self.status.set_text(note);self.reload_memory()
                 if self.auto_voice.get_active():self.speak_reply()
-            self.work(run,done,"Generating locally…",cancellation)
+            self.work(run,done,("Reasoning locally: "+decision.reason if thinking else "Generating locally (fast mode)…"),cancellation)
         def build_projects(self):
             p=self.page("projects","Projects","Register repositories, track tasks and prepare approved operations.")
             row=self.row(p);self.name=self.entry(row,"Project name");self.path=self.entry(row,"Repository root");self.button(row,"Register",self.register)
@@ -419,6 +429,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             model=self.model.get_active_id()
             if model:self.memory.set("model",model)
             for key in ("context","predict","timeout","keep_alive"):self.memory.set(key,getattr(self,key).get_value_as_int())
+            self.memory.set("reasoning_mode",self.reasoning_mode.get_active_id() or "auto")
             self.memory.set("voice",self.voice_choice.get_active_id())
             self.memory.set("voice_rate",self.voice_rate.get_value_as_int())
             self.memory.set("auto_voice","1" if self.auto_voice.get_active() else "0")

@@ -216,6 +216,20 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["matches"][0]["path"],"tools/ghost-session-guard")
             self.assertFalse(any("archive/" in hit["path"] for hit in result["matches"]))
             with self.assertRaises(ValueError):actions.validated_path("tools/ghost-session-guard")
+    def test_inference_router(self):
+        from luna_core import routing
+        model="qwen3:1.7b"
+        for prompt in ("Hello Luna","Thanks!","What is your name?","Define HTML"):
+            self.assertEqual(routing.choose(prompt,model).mode,"fast")
+        for prompt in ("Debug the failed login","Compare React and Vue","What does this Python function return?","Calculate 42/7","Every A is B. No B is C. Can an A be C?","Given only the source, is the port known?","Plan a database migration"):
+            self.assertEqual(routing.choose(prompt,model).mode,"reason",prompt)
+        self.assertEqual(routing.choose("debug this",model,"fast").mode,"fast")
+        self.assertEqual(routing.choose("hello",model,"reason").mode,"reason")
+        self.assertEqual(routing.choose("debug this",model,profile="quick").mode,"fast")
+        self.assertEqual(routing.choose("Define HTML",model,profile="detailed").mode,"reason")
+        self.assertEqual(routing.choose("debug this","other:1b").mode,"fast")
+        self.assertTrue(parser().parse_args(["chat","hello","--fast"]).fast)
+        with self.assertRaises(ValueError):routing.choose("",model)
     def test_reasoning_and_calculator(self):
         from luna_core import calculator
         for expr,expected in (("17-29","-12"),("1/3+1/6","1/2"),("2**-3","1/8"),("17//5","3"),("17%5","2")):

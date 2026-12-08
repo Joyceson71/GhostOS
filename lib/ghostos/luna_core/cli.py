@@ -7,7 +7,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -18,7 +18,14 @@ def parser():
     chat.add_argument("--model")
     chat.add_argument("--context",type=int)
     chat.add_argument("--predict",type=int)
-    chat.add_argument("--reason",action="store_true",help="Enable bounded local reasoning; may take longer")
+    mode=chat.add_mutually_exclusive_group()
+    mode.add_argument("--reason",action="store_true",help="Force bounded local reasoning")
+    mode.add_argument("--fast",action="store_true",help="Disable reasoning for this request")
+    mode.add_argument("--mode",choices=routing.MODES,help="Select auto, fast or reason")
+    route=sub.add_parser("route");route.add_argument("prompt",nargs="+")
+    route.add_argument("--model",default="qwen3:1.7b")
+    route.add_argument("--mode",choices=routing.MODES,default="auto")
+    route.add_argument("--profile",choices=("quick","balanced","detailed"),default="balanced")
     chat.add_argument("--profile",choices=("quick","balanced","detailed"),default="balanced",help="Output length budget; --predict overrides")
     chat.add_argument("--timeout",type=int)
     chat.add_argument("--keep-alive",type=int,help="Retain model for 0–60 seconds")
@@ -89,6 +96,11 @@ def main(argv=None):
             return run()
         except (OSError,ValueError,ImportError,sqlite3.Error) as exc:
             print("Luna workspace:",str(exc),file=sys.stderr);return 1
+    if args.command=="route":
+        try:
+            decision=routing.choose(" ".join(args.prompt),args.model,args.mode,args.profile)
+            print(json.dumps({"mode":decision.mode,"reason":decision.reason,"model":args.model},indent=2));return 0
+        except ValueError as exc:print("Luna:",str(exc),file=sys.stderr);return 1
     if args.command=="calc":
         try:print(calculator.calculate(" ".join(args.expression)));return 0
         except ValueError as exc:print("Luna:",str(exc),file=sys.stderr);return 1
@@ -293,16 +305,19 @@ def main(argv=None):
             available=dict(service.ensure_backend(backend))
             model=model or next(iter(available),"")
             if model not in available:raise BackendError("Select an eligible installed model with luna models")
-            settings=Settings(model=model,context=args.context if args.context is not None else int(memory.get("context",2048)),
-                predict=args.predict if args.predict is not None else (768 if args.reason else {"quick":96,"balanced":int(memory.get("predict",256)),"detailed":768}[args.profile]),timeout=args.timeout if args.timeout is not None else int(memory.get("timeout",120)),
-                keep_alive=args.keep_alive if args.keep_alive is not None else int(memory.get("keep_alive",default_retention())),reasoning=args.reason)
             prompt=" ".join(args.prompt)
+            selected_mode="reason" if args.reason else "fast" if args.fast else args.mode or memory.get("reasoning_mode","auto")
+            decision=routing.choose(prompt,model,selected_mode,args.profile)
+            thinking=decision.mode=="reason"
+            settings=Settings(model=model,context=args.context if args.context is not None else int(memory.get("context",2048)),
+                predict=args.predict if args.predict is not None else (768 if thinking else {"quick":96,"balanced":int(memory.get("predict",256)),"detailed":768}[args.profile]),timeout=args.timeout if args.timeout is not None else int(memory.get("timeout",120)),
+                keep_alive=args.keep_alive if args.keep_alive is not None else int(memory.get("keep_alive",default_retention())),reasoning=thinking)
             history=memory.history(args.session) if args.session else []
             answer=[]
             metrics={}
             excerpts=recall.search(memory,prompt,project_id,args.session) if args.recall else []
             if args.recall:print(f"Recall: {len(excerpts)} relevant saved messages",file=sys.stderr)
-            if args.reason:print("Luna: reasoning locally; final answer will stream when ready.",file=sys.stderr,flush=True)
+            if thinking:print("Luna: reasoning locally ("+decision.reason+"); final answer will stream when ready.",file=sys.stderr,flush=True)
             stream=backend.stream(settings,prompt,history,metrics=metrics,recalled=recall.context(excerpts))
             try:
                 for chunk in stream:
@@ -317,7 +332,7 @@ def main(argv=None):
                     else:print("Conversation not saved: possible secret detected",file=sys.stderr)
                 memory.audit("chat","completed")
                 if metrics.get("done_reason")=="length":print("Luna: output limit reached; use --profile detailed or --predict.",file=sys.stderr)
-                if args.metrics:print(json.dumps(metrics),file=sys.stderr)
+                if args.metrics:print(json.dumps({**metrics,"routing":decision.mode,"routing_reason":decision.reason}),file=sys.stderr)
             except KeyboardInterrupt:
                 memory.audit("chat","cancelled");print("\nCancelled; partial response not saved",file=sys.stderr);return 130
             except BackendError:
