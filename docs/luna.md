@@ -381,3 +381,34 @@ read-only. Static checks do not establish behavioral correctness; use
 reviewed tests separately.
 
 Installed Qwen3 1.7B smoke test: 4/8 passed, 4 failed, 0 backend errors. Median first visible text: 0.396 seconds. One run only. Failed cases: logic, security, missing evidence, and code reasoning. Do not enable unattended execution based on these results. The existing secret filter refused the test suite file containing example credentials; telemetry.py passed compilation without execution.
+
+## Phase 12: opt-in reasoning and exact arithmetic
+
+    luna chat --reason "Explain the difference between authentication and authorization"
+    luna evaluate --reason
+    luna calc "(17 - 29) * 3"
+    luna calc "1/3 + 1/6"
+
+Reasoning uses the local Ollama think option, with a default 768-token
+total generation budget for CLI chat. Hidden reasoning chunks are not
+displayed or stored. The standard chat timeout and explicit output
+overrides still apply. Not every model supports thinking; backend errors
+are reported rather than silently changing models. Normal chat remains
+fast, and structured code proposals do not use reasoning mode.
+
+The calculator parses a restricted arithmetic expression and uses exact
+rational arithmetic. Integer literals, parentheses, addition,
+subtraction, multiplication, division, floor division, remainder and
+bounded integer powers are supported. Decimal literals, names, calls,
+attributes and arbitrary code are refused. Expression size, AST size,
+exponents and intermediate result size are bounded. No model is invoked.
+
+Live Qwen3 1.7B reasoning benchmark: 7/8 exact-answer passes, 1 format
+failure, zero backend errors. The failed security answer correctly
+identified authentication but did not obey the one-word format.
+Median first visible text was 6.786 seconds, versus the previous fast
+run of 0.396 seconds and 4/8 exact passes. Reasoning evaluation uses
+512 generated tokens and a 45-second per-case timeout instead of
+32 tokens and 25 seconds. This is a comparison of settings on a small
+fixed suite, not an independent or comprehensive intelligence benchmark.
+No different model was downloaded or evaluated.

@@ -216,6 +216,27 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["matches"][0]["path"],"tools/ghost-session-guard")
             self.assertFalse(any("archive/" in hit["path"] for hit in result["matches"]))
             with self.assertRaises(ValueError):actions.validated_path("tools/ghost-session-guard")
+    def test_reasoning_and_calculator(self):
+        from luna_core import calculator
+        for expr,expected in (("17-29","-12"),("1/3+1/6","1/2"),("2**-3","1/8"),("17//5","3"),("17%5","2")):
+            self.assertEqual(calculator.calculate(expr),expected)
+        for bad in ("1/0","2**10000","f(1)","x.y","[1]","True","1.5","2**2**12","1"+"+1"*80):
+            with self.assertRaises(ValueError):calculator.calculate(bad)
+        class Think(Connection):
+            def request(self,method,path,body=None,headers=None):
+                self.path=path
+                if path=="/api/chat":
+                    data=json.loads(body)
+                    assert data["think"] is True and "tools" not in data
+            def getresponse(self):
+                if self.path=="/api/chat":
+                    return Response(b'{"message":{"thinking":"internal"},"done":false}\n{"message":{"content":"answer"},"done":true,"done_reason":"stop"}\n')
+                return super().getresponse()
+        metrics={}
+        self.assertEqual("".join(Ollama(Think).stream(Settings(reasoning=True),"hello",metrics=metrics)),"answer")
+        self.assertTrue(metrics["reasoning"])
+        with self.assertRaises(ValueError):list(Ollama(Think).stream(Settings(reasoning=True),"hello",json_output=True))
+        self.assertTrue(parser().parse_args(["chat","hi","--reason"]).reason)
     def test_quality_suite_and_static_gate(self):
         from luna_core import quality
         class Fixture:

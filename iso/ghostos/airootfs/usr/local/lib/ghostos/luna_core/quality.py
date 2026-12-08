@@ -18,12 +18,13 @@ CASES=(
 def grade(text,expected):
     return text.strip().casefold()==expected.casefold()
 
-def evaluate(backend,model):
+def evaluate(backend,model,reasoning=False,progress=None):
     rows=[]
     for i,(name,prompt,expected) in enumerate(CASES):
+        if progress:progress(name,i+1,len(CASES))
         metrics={}
-        settings=Settings(model=model,context=2048,predict=32,timeout=25,
-                          temperature=0,keep_alive=30 if i<len(CASES)-1 else 0)
+        settings=Settings(model=model,context=2048,predict=512 if reasoning else 32,timeout=45 if reasoning else 25,
+                          temperature=0,keep_alive=30 if i<len(CASES)-1 else 0,reasoning=reasoning)
         stream=backend.stream(settings,prompt,metrics=metrics)
         try:
             text="".join(stream)
@@ -36,7 +37,7 @@ def evaluate(backend,model):
         finally:stream.close()
     timings=[r["timing"]["first_text_seconds"] for r in rows if r.get("timing",{}).get("first_text_seconds") is not None]
     passed=sum(r["status"]=="pass" for r in rows)
-    return {"suite":"luna-quality-v1","model":model,"passed":passed,"total":len(rows),
+    return {"suite":"luna-quality-v1","model":model,"reasoning":reasoning,"passed":passed,"total":len(rows),
             "failed":sum(r["status"]=="fail" for r in rows),"errors":sum(r["status"]=="error" for r in rows),
             "median_first_text_seconds":round(statistics.median(timings),3) if timings else None,
             "cases":rows,"note":"Fixed exact-answer smoke tests; not a comprehensive accuracy or security certification. No generated code executed or chats saved."}

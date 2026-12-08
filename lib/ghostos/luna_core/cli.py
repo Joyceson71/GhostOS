@@ -7,7 +7,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality
+from . import projects,actions,recall,coding,repo_search,quality,calculator
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -18,12 +18,14 @@ def parser():
     chat.add_argument("--model")
     chat.add_argument("--context",type=int)
     chat.add_argument("--predict",type=int)
+    chat.add_argument("--reason",action="store_true",help="Enable bounded local reasoning; may take longer")
     chat.add_argument("--profile",choices=("quick","balanced","detailed"),default="balanced",help="Output length budget; --predict overrides")
     chat.add_argument("--timeout",type=int)
     chat.add_argument("--keep-alive",type=int,help="Retain model for 0–60 seconds")
     chat.add_argument("--recall",action="store_true",help="Include relevant saved messages from the same scope")
     chat.add_argument("--metrics",action="store_true",help="Print inference timing on stderr")
-    evaluate=sub.add_parser("evaluate");evaluate.add_argument("--model")
+    evaluate=sub.add_parser("evaluate");evaluate.add_argument("--model");evaluate.add_argument("--reason",action="store_true")
+    calc=sub.add_parser("calc");calc.add_argument("expression",nargs="+")
     verify=sub.add_parser("verify-code");verify.add_argument("project");verify.add_argument("path")
     bench=sub.add_parser("benchmark")
     bench.add_argument("--model")
@@ -87,6 +89,9 @@ def main(argv=None):
             return run()
         except (OSError,ValueError,ImportError,sqlite3.Error) as exc:
             print("Luna workspace:",str(exc),file=sys.stderr);return 1
+    if args.command=="calc":
+        try:print(calculator.calculate(" ".join(args.expression)));return 0
+        except ValueError as exc:print("Luna:",str(exc),file=sys.stderr);return 1
     try:
         memory=Memory()
         backend=Ollama()
@@ -102,7 +107,7 @@ def main(argv=None):
             available=dict(service.ensure_backend(backend))
             model=args.model or memory.get("model","") or next(iter(available),"")
             if model not in available:raise BackendError("Select an eligible installed model")
-            print(json.dumps(quality.evaluate(backend,model),indent=2,ensure_ascii=False))
+            print(json.dumps(quality.evaluate(backend,model,reasoning=args.reason,progress=lambda name,i,total:print(f"Evaluation {i}/{total}: {name}",file=sys.stderr,flush=True)),indent=2,ensure_ascii=False))
             return 0
         if cmd=="verify-code":
             _,root=actions.project_root(memory,args.project)
@@ -289,14 +294,15 @@ def main(argv=None):
             model=model or next(iter(available),"")
             if model not in available:raise BackendError("Select an eligible installed model with luna models")
             settings=Settings(model=model,context=args.context if args.context is not None else int(memory.get("context",2048)),
-                predict=args.predict if args.predict is not None else {"quick":96,"balanced":int(memory.get("predict",256)),"detailed":768}[args.profile],timeout=args.timeout if args.timeout is not None else int(memory.get("timeout",120)),
-                keep_alive=args.keep_alive if args.keep_alive is not None else int(memory.get("keep_alive",default_retention())))
+                predict=args.predict if args.predict is not None else (768 if args.reason else {"quick":96,"balanced":int(memory.get("predict",256)),"detailed":768}[args.profile]),timeout=args.timeout if args.timeout is not None else int(memory.get("timeout",120)),
+                keep_alive=args.keep_alive if args.keep_alive is not None else int(memory.get("keep_alive",default_retention())),reasoning=args.reason)
             prompt=" ".join(args.prompt)
             history=memory.history(args.session) if args.session else []
             answer=[]
             metrics={}
             excerpts=recall.search(memory,prompt,project_id,args.session) if args.recall else []
             if args.recall:print(f"Recall: {len(excerpts)} relevant saved messages",file=sys.stderr)
+            if args.reason:print("Luna: reasoning locally; final answer will stream when ready.",file=sys.stderr,flush=True)
             stream=backend.stream(settings,prompt,history,metrics=metrics,recalled=recall.context(excerpts))
             try:
                 for chunk in stream:
