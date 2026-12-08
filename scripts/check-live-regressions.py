@@ -100,6 +100,9 @@ assert "Expected a mounted ext4 installation target" in finalizer
 assert "Only plain disk partitions are supported" in finalizer
 assert "/etc/sudoers.d/10-installer" in finalizer
 assert "systemctl --root=/ disable" in finalizer
+assert "systemctl --root=/ enable fstrim.timer" in finalizer
+assert "if [[ -f /usr/lib/systemd/system/fstrim.timer ]]" in finalizer
+assert "GRUB_TIMEOUT=3" in finalizer and "GRUB_TIMEOUT_STYLE=menu" in finalizer
 assert "for p in Path(\"/etc/sudoers.d\")" not in finalizer
 assert "GRUB_DISABLE_BOOTNEXT=true" in finalizer
 bootloader = yaml.safe_load(read(root / "installer/calamares/modules/bootloader.conf"))

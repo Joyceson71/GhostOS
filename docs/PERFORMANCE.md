@@ -95,3 +95,13 @@ pressure values. The sample count and duration are bounded, unavailable
 metrics remain null, and nothing continues running after the command exits.
 Only label a benchmark idle when the machine is actually idle. This report
 does not itself certify the candidate's boot, GPU or battery performance.
+
+### Installed SSD maintenance
+
+Fresh installations enable the distribution-provided weekly fstrim timer
+when present. No immediate discard is run by the installer. The upstream
+service skips unsupported filesystems; test the installed unit on supported
+hardware before release. For an existing installed machine, review
+`lsblk -D` and the packaged unit, then an authorized administrator may
+enable periodic maintenance with `sudo systemctl enable --now fstrim.timer`.
+This is a maintenance setting, not a measured speedup.

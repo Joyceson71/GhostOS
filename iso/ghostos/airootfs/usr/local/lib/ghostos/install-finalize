@@ -150,6 +150,13 @@ mkinitcpio -P
 systemctl --root=/ disable iwd.service
 systemctl --root=/ enable NetworkManager.service systemd-resolved.service bluetooth.service
 systemctl --root=/ enable sddm.service
+# The distribution-provided weekly trim service skips unsupported filesystems.
+# Enable the timer only; do not discard blocks during installation.
+if [[ -f /usr/lib/systemd/system/fstrim.timer ]]; then
+    systemctl --root=/ enable fstrim.timer
+else
+    echo "[WARN] Periodic SSD maintenance timer unavailable" >&2
+fi
 
 systemctl --root=/ set-default graphical.target
 
