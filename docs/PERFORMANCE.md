@@ -53,8 +53,9 @@ zramctl. Compressed swap uses RAM on demand and improves resilience;
 it does not magically reduce application memory or increase physical RAM.
 
 The installed GRUB timeout remains eight seconds. The existing guarded
-ghost-fastboot script is designed for the stock plain-text configuration;
-do not regenerate or replace a staged/custom graphical menu blindly.
+ghost-fastboot script now edits only the recognized visible-menu timeout
+block and the matching defaults assignment; it never regenerates the menu.
+It refuses unfamiliar headers and preserves all other boot configuration bytes.
 Verify actual boot configuration and recovery paths first. The observed
 bootloader delay could be reduced by lowering the visible menu countdown,
 but no new boot time has been measured. No boot files changed.

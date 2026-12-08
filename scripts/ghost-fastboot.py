@@ -35,6 +35,37 @@ def boot_lines(text):
     # Compare real menu labels, kernel commands and initrd commands, not timeout logic.
     return [line.strip() for line in text.splitlines() if re.match(r"\s*(?:menuentry|submenu|linux(?:efi|16)?|initrd(?:efi|16)?)\s",line)]
 
+# Match the exact menu-mode block emitted by GRUB's 00_header, including
+# its fallback for older GRUB versions. Do not edit arbitrary timeout values
+# or regenerate the menu, which can discover newly installed boot entries.
+TIMEOUT_BLOCK = re.compile(
+    r"(?m)^if \[ x\$feature_timeout_style = xy \] ; then\n"
+    r"  set timeout_style=menu\n"
+    r"  set timeout=(?P<seconds>8|3)\n"
+    r"# Fallback normal timeout code in case the timeout_style feature is\n"
+    r"# unavailable\.\n"
+    r"else\n"
+    r"  set timeout=(?P=seconds)\n"
+    r"fi$"
+)
+
+def shorten_config(text):
+    begin = "### BEGIN /etc/grub.d/00_header ###"
+    end = "### END /etc/grub.d/00_header ###"
+    if text.count(begin) != 1 or text.count(end) != 1:
+        raise ValueError("Expected one generated GRUB header; review configuration manually")
+    a = text.index(begin)
+    b = text.index(end)
+    if b <= a:
+        raise ValueError("Invalid GRUB header")
+    header = text[a:b]
+    matches = list(TIMEOUT_BLOCK.finditer(header))
+    if len(matches) != 1 or len(list(TIMEOUT_BLOCK.finditer(text))) != 1:
+        raise ValueError("Expected one stock visible-menu timeout block; review configuration manually")
+    match = matches[0]
+    revised = match.group().replace("set timeout=8", "set timeout=3")
+    return text[:a + match.start()] + revised + text[a + match.end():]
+
 def validate_candidate(old,new):
     entries=boot_lines(old)
     if not entries or boot_lines(new)!=entries:
@@ -43,7 +74,9 @@ def validate_candidate(old,new):
         raise ValueError("Stock kernel entry missing")
     if not any("systemd.unit=multi-user.target" in line for line in entries):
         raise ValueError("Recovery entry missing")
-    if not re.search(r"(?m)^\s*set timeout=3\s*$",new) or not re.search(r"(?m)^\s*set timeout_style=menu\s*$",new):
+    if new != shorten_config(old):
+        raise ValueError("Candidate differs outside the recognized timeout block")
+    if shorten_config(new)!=new:
         raise ValueError("Generated three-second visible menu not found")
 
 def atomic(path,data,st):
@@ -83,7 +116,14 @@ def deploy(root,runner=run):
         original=defaults.read_bytes()
         old_cfg=config.read_bytes()
         revised=shorten(original.decode()).encode()
+        new=shorten_config(old_cfg.decode()).encode()
+        validate_candidate(old_cfg.decode(),new.decode())
+        # Preserve every byte outside the known timeout assignments.
+        # A mismatched or customized header fails closed before any write.
         runner("/usr/bin/grub-script-check",str(config))
+        if revised==original and new==old_cfg:
+            print("Three-second GRUB menu already configured. No changes made.")
+            return None
         backup=Path(tempfile.mkdtemp(prefix="ghostos-fastboot.",dir=backups))
         shutil.copy2(defaults,backup/"grub.defaults")
         shutil.copy2(config,backup/"grub.cfg")
@@ -91,13 +131,14 @@ def deploy(root,runner=run):
         try:
             with tempfile.TemporaryDirectory(prefix=".ghost-fastboot-",dir=config.parent) as tmp:
                 candidate=Path(tmp)/"grub.cfg"
-                changed_defaults=True
-                atomic(defaults,revised,ds)
-                runner("/usr/bin/grub-mkconfig","-o",str(candidate))
+                atomic(candidate,new,cs)
                 safe_file(candidate)
                 runner("/usr/bin/grub-script-check",str(candidate))
-                new=candidate.read_bytes()
-                validate_candidate(old_cfg.decode(),new.decode())
+                validate_candidate(old_cfg.decode(),candidate.read_bytes().decode())
+                if candidate.read_bytes()!=new or defaults.read_bytes()!=original or config.read_bytes()!=old_cfg:
+                    raise ValueError("GRUB files changed during validation; refusing replacement")
+                changed_defaults=True
+                atomic(defaults,revised,ds)
                 changed_cfg=True
                 atomic(config,new,cs)
                 runner("/usr/bin/grub-script-check",str(config))
@@ -125,5 +166,9 @@ if __name__=="__main__":
     if Path("/etc/ghostos-install-state").read_text().strip()!="installed" or Path("/run/archiso/bootmnt").exists():
         raise SystemExit("Installed GhostOS required.")
     signal.signal(signal.SIGTERM,interrupted)
-    deploy(Path("/"))
-    print("Reboot manually after saving your work; no kernel or service changes made.")
+    try:
+        backup=deploy(Path("/"))
+    except (OSError,ValueError,subprocess.SubprocessError) as exc:
+        raise SystemExit("Fastboot refused: "+str(exc))
+    if backup is not None:
+        print("Reboot manually after saving your work; no kernel or service changes made.")
