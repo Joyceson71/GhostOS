@@ -586,3 +586,5 @@ cursor startup override must update that override as well. SDDM artwork
 and cursor remain unchanged. The extracted source sprite sheet is retained in branding/cursor-art. Rebuild the animated assets using
 `python scripts/generate-apparition-cursor.py` and synchronize the ISO
 overlay before validation.
+
+Optional live wallpaper: `ghost-wallpaper live on` animates the five bundled originals with gentle eight-second breathing loops using the existing awww daemon. `ghost-wallpaper live off` restores the original PNG. GIF derivatives are cached locally; lightweight mode uses static images at the next wallpaper refresh. No video-player daemon or new artwork is required.

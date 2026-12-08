@@ -213,17 +213,19 @@ methods=lambda cls:{n.name for n in cls.body if isinstance(n,ast.FunctionDef)}
 assert {"change_saver","saver_done","after_apply"} <= methods(center)
 assert "change_saver" not in methods(picker)
 assert m["center_command"]("transition","off")==["ghost-wallpaper","transition","off"]
+assert m["center_command"]("live","on")==["ghost-wallpaper","live","on"]
 assert m["center_command"]("sidebar","off")==["ghost-sidebar","off"]
-for key,value in (("transition","bad"),("sidebar","start")):
+for key,value in (("transition","bad"),("sidebar","start"),("live","bad")):
     try:m["center_command"](key,value)
     except ValueError:pass
     else:raise AssertionError("Invalid preference accepted")
 with tempfile.TemporaryDirectory() as tmp,patch("shutil.which",return_value="/usr/bin/fixture"):
     config=Path(tmp)
-    assert m["desktop_preferences"](config)=={"transition":"spectral","sidebar":"on"}
+    assert m["desktop_preferences"](config)=={"transition":"spectral","sidebar":"on","live":"off"}
     (config/"wallpaper-transition").write_text("off")
     (config/"sidebar-disabled").touch()
-    assert m["desktop_preferences"](config)=={"transition":"off","sidebar":"off"}
+    (config/"live-wallpaper").write_text("on")
+    assert m["desktop_preferences"](config)=={"transition":"off","sidebar":"off","live":"on"}
     (config/"wallpaper-transition").write_text("invalid")
     assert "transition" not in m["desktop_preferences"](config)
 with patch("shutil.which",return_value=None):

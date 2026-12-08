@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Derive a bounded seamless GIF from a canonical GhostOS wallpaper."""
+import hashlib
+import math
+import os
+from pathlib import Path
+import stat
+import sys
+import tempfile
+from PIL import Image,ImageEnhance,ImageOps
+
+THEMES={"haunt":(.008,.025),"spectre-core":(.010,.035),"luna-drift":(.006,.022),
+        "corpsefield":(.007,.022),"celestial-phantom":(.009,.032)}
+SIZE=(960,540)
+FRAMES=40
+DELAY=200
+VERSION="live-v1"
+
+def canonical(path):
+    path=Path(path).resolve()
+    if path.suffix!=".png" or path.stem not in THEMES:raise ValueError("Not a canonical GhostOS wallpaper")
+    helper=Path(__file__).resolve().parent
+    roots=(helper.parent/"branding/wallpapers/concepts",Path("/usr/share/backgrounds/ghostos/concepts"))
+    if not any(path==root.resolve()/path.name for root in roots):raise ValueError("Not a bundled GhostOS wallpaper")
+    if not path.is_file() or path.stat().st_size>16*1024*1024:raise ValueError("Invalid wallpaper")
+    return path
+
+def generate(path,cache=None):
+    path=canonical(path)
+    if cache is None:
+        cache=Path(os.environ.get("XDG_CACHE_HOME") or Path.home()/".cache")/"ghostos/live-wallpapers"
+    cache=Path(cache);cache.mkdir(mode=0o700,parents=True,exist_ok=True)
+    info=cache.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077:
+        raise ValueError("Live wallpaper cache must be private")
+    digest=hashlib.sha256(path.read_bytes()).hexdigest()
+    token=hashlib.sha256((VERSION+digest).encode()).hexdigest()[:20]
+    target=cache/(path.stem+"-"+token+".gif")
+    if target.is_file() and not target.is_symlink() and target.stat().st_size:
+        return target
+    with Image.open(path) as im:
+        if im.size!=(1920,1080) or im.format!="PNG":raise ValueError("Unexpected source dimensions")
+        base=im.convert("RGB")
+    zoom,light=THEMES[path.stem]
+    # Shared palette reduces colour changes between frames. Only transform
+    # existing pixels; no overlays, added symbols, or generated artwork.
+    palette=ImageEnhance.Brightness(ImageOps.fit(base,SIZE,Image.Resampling.LANCZOS)).enhance(1+light/2).quantize(colors=256)
+    frames=[]
+    for index in range(FRAMES):
+        phase=(1-math.cos(2*math.pi*index/FRAMES))/2
+        scale=1+zoom*phase
+        w,h=base.width/scale,base.height/scale
+        left=(base.width-w)/2;top=(base.height-h)/2
+        frame=base.resize(SIZE,Image.Resampling.LANCZOS,box=(left,top,left+w,top+h))
+        frame=ImageEnhance.Brightness(frame).enhance(1+light*phase)
+        frames.append(frame.quantize(palette=palette,dither=Image.Dither.FLOYDSTEINBERG))
+    fd,name=tempfile.mkstemp(dir=cache,suffix=".gif");os.close(fd)
+    temp=Path(name)
+    try:
+        frames[0].save(temp,save_all=True,append_images=frames[1:],duration=DELAY,loop=0,optimize=False)
+        if temp.stat().st_size>32*1024*1024:raise ValueError("Animation exceeds 32 MiB cache limit")
+        with Image.open(temp) as im:
+            if im.size!=SIZE or not im.is_animated or im.info.get("loop")!=0:raise ValueError("Invalid animation")
+        temp.replace(target)
+    finally:temp.unlink(missing_ok=True)
+    # Retain the current generation and active files; prune superseded
+    # versions only for the same theme. Static originals are never touched.
+    active=os.environ.get("GHOST_WALLPAPER_ACTIVE","").splitlines()
+    for old in cache.glob(path.stem+"-*.gif"):
+        if old!=target and not old.is_symlink() and str(old) not in active:old.unlink(missing_ok=True)
+    return target
+
+if __name__=="__main__":
+    try:print(generate(sys.argv[1]))
+    except (OSError,ValueError,IndexError) as exc:raise SystemExit(str(exc))
