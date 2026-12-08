@@ -83,3 +83,15 @@ runs rather than single snapshots. Suggested targets on the 8 GB reference
 laptop: idle memory below 1.2 GiB, idle CPU median below 2%, zero sustained
 memory PSI under a light developer workload, and boot below 18 seconds
 without sacrificing recovery access. These are targets, not achieved results.
+
+### Repeatable foreground benchmarks
+
+    ghost-performance --benchmark --samples 10 --interval 1 --workload "Clean idle" --json
+    ghost-performance --benchmark --samples 10 --interval 1 --workload "Firefox and editor" --json
+
+Use the same workload and sample settings before and after a change. The
+report records every sample and median/min/max CPU, RAM, swap and memory
+pressure values. The sample count and duration are bounded, unavailable
+metrics remain null, and nothing continues running after the command exits.
+Only label a benchmark idle when the machine is actually idle. This report
+does not itself certify the candidate's boot, GPU or battery performance.

@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import statistics
 
 def read(p):
     try:return p.read_text()
@@ -60,10 +61,54 @@ def report(proc=Path("/proc"),sys=Path("/sys"),seconds=1):
             "cpu_busy_percent":utilization(first,last),"gpu_busy_percent":gpus,
             "zram_active":any(line.split() and line.split()[0].startswith("/dev/zram") for line in read(proc/"swaps").splitlines()[1:]),
             "boot":boot,"process_memory":process_pss(proc)}
+def summarize(samples):
+    summary={}
+    for key in ("cpu_busy_percent","used_mib","available_mib","swap_used_mib","memory_some_avg10","memory_full_avg10"):
+        values=[row[key] for row in samples if row.get(key) is not None]
+        summary[key]={"median":round(statistics.median(values),2),"min":min(values),"max":max(values)} if values else None
+    return summary
+
+def benchmark(samples=5,interval=1,proc=Path("/proc"),label="unspecified"):
+    """Bounded foreground measurement, without a resident monitor."""
+    if not 2<=samples<=60 or not .25<=interval<=5 or samples*interval>120:
+        raise ValueError("Benchmark requires 2–60 samples, 0.25–5 second intervals, maximum 120 seconds")
+    rows=[]
+    previous=cpu(read(proc/"stat"))
+    start=time.monotonic()
+    for _ in range(samples):
+        time.sleep(interval)
+        current=cpu(read(proc/"stat"))
+        memory=meminfo(read(proc/"meminfo"))
+        stall=pressure(read(proc/"pressure/memory"))
+        rows.append({"cpu_busy_percent":utilization(previous,current),
+                     **{k:memory[k] for k in ("used_mib","available_mib","swap_used_mib")},
+                     "memory_some_avg10":stall.get("some"),"memory_full_avg10":stall.get("full")})
+        previous=current
+    return {"schema":1,"workload":label,"sample_count":samples,"interval_seconds":interval,
+            "elapsed_seconds":round(time.monotonic()-start,2),
+            "memory_total_mib":memory["total_mib"],"summary":summarize(rows),"samples":rows,
+            "note":"System-wide foreground measurements, not an idle test unless the workload is actually idle."}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--json",action="store_true")
-    args=p.parse_args();d=report()
+    p.add_argument("--benchmark",action="store_true",help="Take repeated foreground CPU/RAM/pressure samples")
+    p.add_argument("--samples",type=int,default=5)
+    p.add_argument("--interval",type=float,default=1)
+    p.add_argument("--workload",default="unspecified",help="Describe the workload for comparison")
+    args=p.parse_args()
+    if args.benchmark:
+        try:d=benchmark(args.samples,args.interval,label=args.workload[:120])
+        except ValueError as exc:p.error(str(exc))
+        if args.json:print(json.dumps(d,indent=2))
+        else:
+            print("=== GhostOS benchmark ===")
+            print("Workload:",d["workload"])
+            print("Samples:",d["sample_count"],"Elapsed seconds:",d["elapsed_seconds"])
+            for key,value in d["summary"].items():print(key+":",value if value else "unavailable")
+            print(d["note"])
+        return
+    d=report()
     if args.json:print(json.dumps(d,indent=2));return
     print("=== GhostOS performance ===")
     for k,v in d["memory"].items():print(k+":",v if v is not None else "unavailable")
