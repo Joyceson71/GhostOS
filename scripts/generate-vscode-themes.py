@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"config/ghostos"
 TARGET=BASE/"vscode-extension"
-LABELS={"haunt":"The Haunt","spectre-core":"Spectre Core","obsidian-ritual":"Obsidian Ritual","luna-drift":"Luna Drift","corpsefield":"Corpsefield","celestial-phantom":"Celestial Phantom"}
+LABELS={"haunt":"The Haunt","spectre-core":"Spectre Core","luna-drift":"Luna Drift","corpsefield":"Corpsefield","celestial-phantom":"Celestial Phantom"}
 def mix(a,b,f):
     return "#"+"".join(f"{round(int(a[i:i+2],16)*(1-f)+int(b[i:i+2],16)*f):02X}" for i in (1,3,5))
 def build(key,p):
@@ -68,7 +68,7 @@ def main():
     palettes=json.loads((BASE/"themes.json").read_text())
     assert set(palettes)==set(LABELS)
     (TARGET/"themes").mkdir(parents=True,exist_ok=True)
-    package={"name":"ghostos-themes","displayName":"GhostOS Themes","publisher":"ghostos-local","version":"1.1.0","description":"GhostOS complete editor appearance, icons and desktop synchronization","engines":{"vscode":"^1.85.0"},"categories":["Themes"],"main":"./extension.js","activationEvents":["onStartupFinished"],"extensionKind":["ui"],"capabilities":{"untrustedWorkspaces":{"supported":True}},"contributes":{"themes":[],"configuration":{"title":"GhostOS","properties":{"ghostos.followDesktop":{"type":"boolean","default":True,"description":"Follow the active GhostOS desktop theme on this machine."}}}}}
+    package={"name":"ghostos-themes","displayName":"GhostOS Themes","publisher":"ghostos-local","version":"1.2.0","description":"GhostOS complete editor appearance, icons and desktop synchronization","engines":{"vscode":"^1.85.0"},"categories":["Themes"],"main":"./extension.js","activationEvents":["onStartupFinished"],"extensionKind":["ui"],"capabilities":{"untrustedWorkspaces":{"supported":True}},"contributes":{"themes":[],"configuration":{"title":"GhostOS","properties":{"ghostos.followDesktop":{"type":"boolean","default":True,"description":"Follow the active GhostOS desktop theme on this machine."}}}}}
     for key,p in palettes.items():
         filename=key+"-color-theme.json"
         (TARGET/"themes"/filename).write_text(json.dumps(build(key,p),indent=2,ensure_ascii=False)+"\n")

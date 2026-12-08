@@ -4,7 +4,7 @@ const path = require('path');
 const os = require('os');
 const labels = Object.freeze({
   'haunt': 'The Haunt', 'spectre-core': 'Spectre Core',
-  'obsidian-ritual': 'Obsidian Ritual', 'luna-drift': 'Luna Drift',
+  'luna-drift': 'Luna Drift',
   'corpsefield': 'Corpsefield', 'celestial-phantom': 'Celestial Phantom'
 });
 function desktopKey(raw) {

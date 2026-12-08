@@ -2,7 +2,7 @@
   "name": "ghostos-themes",
   "displayName": "GhostOS Themes",
   "publisher": "ghostos-local",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "GhostOS complete editor appearance, icons and desktop synchronization",
   "engines": {
     "vscode": "^1.85.0"
@@ -33,11 +33,6 @@
         "label": "GhostOS · Spectre Core",
         "uiTheme": "vs-dark",
         "path": "./themes/spectre-core-color-theme.json"
-      },
-      {
-        "label": "GhostOS · Obsidian Ritual",
-        "uiTheme": "vs-dark",
-        "path": "./themes/obsidian-ritual-color-theme.json"
       },
       {
         "label": "GhostOS · Luna Drift",
@@ -80,11 +75,6 @@
         "id": "ghostos-files-spectre-core",
         "label": "GhostOS Files · Spectre Core",
         "path": "./icons/spectre-core-file-icon-theme.json"
-      },
-      {
-        "id": "ghostos-files-obsidian-ritual",
-        "label": "GhostOS Files · Obsidian Ritual",
-        "path": "./icons/obsidian-ritual-file-icon-theme.json"
       },
       {
         "id": "ghostos-files-luna-drift",

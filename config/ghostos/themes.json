@@ -11,12 +11,6 @@
         "accent": "#C4A4FF",
         "foreground": "#EFE7FF"
     },
-    "obsidian-ritual": {
-        "background": "#0D0708",
-        "surface": "#251014",
-        "accent": "#F38B85",
-        "foreground": "#F7E5E1"
-    },
     "luna-drift": {
         "background": "#080910",
         "surface": "#131522",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check canonical six-theme mapping and generated color contrast."""
+"""Check canonical five-theme mapping and generated color contrast."""
 import json
 from pathlib import Path
 import runpy
@@ -9,7 +9,7 @@ base=root/"config/ghostos"
 target=base/"vscode-extension"
 palettes=json.loads((base/"themes.json").read_text())
 package=json.loads((target/"package.json").read_text())
-assert len(package["contributes"]["themes"])==len(palettes)==6
+assert len(package["contributes"]["themes"])==len(palettes)==5
 def lum(value):
     x=[int(value[i:i+2],16)/255 for i in (1,3,5)]
     return sum(a*b for a,b in zip([v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in x],[.2126,.7152,.0722]))
@@ -24,10 +24,10 @@ for key,palette in palettes.items():
     assert contrast(c["editor.foreground"],c["editor.background"])>=4.5
     assert contrast(c["button.foreground"],c["button.background"])>=4.5
     assert any(t["label"]==theme["name"] for t in package["contributes"]["themes"])
-print("All six VS Code themes match canonical GhostOS palettes; core contrast checks passed.")
+print("All five VS Code themes match canonical GhostOS palettes; core contrast checks passed.")
 
 from xml.etree import ElementTree
-assert len(package["contributes"]["iconThemes"])==6
+assert len(package["contributes"]["iconThemes"])==5
 for entry in package["contributes"]["iconThemes"]:
     path=target/entry["path"]
     icon=json.loads(path.read_text())

@@ -27,20 +27,6 @@
         "lock_x": 80,
         "workspace": "numbers"
     },
-    "obsidian-ritual": {
-        "label": "Obsidian Ritual",
-        "height": 46,
-        "position": "top",
-        "size": 36,
-        "font": "DejaVu Serif",
-        "layout": "ritual",
-        "rounding": 2,
-        "gap": 10,
-        "launcher_width": 720,
-        "columns": 2,
-        "lock_x": 110,
-        "workspace": "runes"
-    },
     "luna-drift": {
         "label": "Luna Drift",
         "height": 43,

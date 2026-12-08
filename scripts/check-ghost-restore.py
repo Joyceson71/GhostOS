@@ -74,6 +74,6 @@ assert '("ghost-restore",)' in (root/"tools/ghost-command").read_text()
 print("GhostRestore fixtures passed: hashes, modes, preview, pre-restore snapshot, injected failure rollback, tamper and symlink refusal, scope and integration.")
 
 assert {"ghostos/desktop-profiles.json","ghostos/sidebar.py","ghostos/active-appearance.json","quickshell/ghost-sidebar/shell.qml"} <= set(m["FILES"])
-assert len([n for n in m["FILES"] if n.startswith("waybar/reference-art/")])==18
+assert len([n for n in m["FILES"] if n.startswith("waybar/reference-art/")])==15
 
 assert "ghostos/sidebar-disabled" in m["FILES"]

@@ -9,7 +9,7 @@ Complete these tests on the exact built ISO before publication. The candidate-bo
 - [ ] Hyprland configuration errors
 - [ ] GhostShell stability and GTK hover sidebar fallback
 - [ ] Waybar recovery
-- [ ] All six theme profiles with matching wallpapers
+- [ ] All five theme profiles with matching wallpapers
 - [ ] GhostCenter controls and legacy fallback
 - [ ] GhostNetwork open/saved/secured connection workflows on a disposable test network
 - [ ] GhostUpdate preview and history; backup before confirmed upgrade

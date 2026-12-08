@@ -8,7 +8,7 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]
 themes=json.loads((root/"config/ghostos/themes.json").read_text())
-assert set(themes)=={"haunt","spectre-core","obsidian-ritual","luna-drift","corpsefield","celestial-phantom"}
+assert set(themes)=={"haunt","spectre-core","luna-drift","corpsefield","celestial-phantom"}
 bar=json.loads((root/"config/waybar/config.jsonc").read_text())
 assert bar["height"]==70
 assert "group/presence" in bar["modules-left"] and "custom/ghost" not in bar
@@ -126,7 +126,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert not (config/"ghostos/.theme.lock").exists()
 assert 'hl.exec_cmd("ghost-theme wallpaper")' in (root/"config/hypr/hyprland.lua").read_text()
 assert "swaybg" in (root/"iso/ghostos/packages.x86_64").read_text().splitlines()
-print("All six theme configurations and wallpaper assets passed; selected-text contrast >= 4.5:1.")
+print("All five theme configurations and wallpaper assets passed; selected-text contrast >= 4.5:1.")
 
 # Source the prompt in an isolated interactive shell; preserve user hooks.
 with tempfile.TemporaryDirectory() as temp:

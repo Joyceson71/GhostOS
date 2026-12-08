@@ -41,7 +41,7 @@ and the following additional checks:
 | zram_and_performance | Installed swap configuration, observed pressure behavior, idle RAM and boot timing on specified hardware/workload. |
 | boot_artwork_and_qt | Actual bootloader, Plymouth and SDDM rendering, recovery access and matching Qt/Quickshell without mismatch warnings. |
 
-| six_theme_profiles | Cycle through all six named profiles; verify matching wallpaper, Waybar, sidebar, dialogs, lock screen and persistence across guest login. |
+| six_theme_profiles | Cycle through all five named profiles; verify matching wallpaper, Waybar, sidebar, dialogs, lock screen and persistence across guest login. |
 | native_hover_sidebar | Test actual hover enter/leave, all actions, seven-pixel trigger, no duplicate runtime, fallback and memory usage. |
 | ghostcenter_controls | Open each page; verify read-only opening, explicit volume/brightness and power/motion changes on supported guest hardware, missing-provider handling and legacy menu. |
 | ghostnetwork_connectivity | Verify connected state, refresh and saved/open/secured Wi-Fi connection on a disposable supported network device. No credentials in evidence; a wired-only VM does not establish Wi-Fi support. |

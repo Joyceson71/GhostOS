@@ -354,11 +354,11 @@ Built for a responsive desktop, thoughtful customization and transparent system 
 
 ## Six GhostOS themes
 
-The Haunt, Spectre Core, Obsidian Ritual, Luna Drift, Corpsefield and Celestial Phantom are the only desktop themes.
+The Haunt, Spectre Core, Luna Drift, Corpsefield and Celestial Phantom are the only desktop themes.
 Each uses its own bundled reference wallpaper, matching Waybar, launcher and application colors.
 Press **Ctrl+Alt+W** to switch themes. Wallpaper switching selects the associated theme.
 Hover over the middle of the left edge to reveal the application sidebar. Floating desktop widgets have been removed.
-The six wallpapers and decorative assets are bundled, so no separate download is required.
+The five wallpapers and decorative assets are bundled, so no separate download is required.
 
 ### Lightweight desktop runtime
 
@@ -376,7 +376,7 @@ Open system settings with **Super+Alt+C**, the sidebar settings button, or the G
 ### No-reboot maintenance interfaces
 
 - **GhostUpdate:** `ghost-update gui` or GhostCenter → Maintenance. Read-only update previews, repository status and history. Full upgrades remain explicitly confirmed in the terminal and may need a reboot. Configuration backups are not package rollbacks.
-- **GhostRecovery:** `ghost-recovery gui` or `ghost-restore`. Verified snapshot previews, backup-before-restore, and expanded coverage of six theme assets and the sidebar. Restore files explicitly; review before reloading.
+- **GhostRecovery:** `ghost-recovery gui` or `ghost-restore`. Verified snapshot previews, backup-before-restore, and expanded coverage of five theme assets and the sidebar. Restore files explicitly; review before reloading.
 - **GhostBattery:** GhostCenter → Power & performance. On-demand charge, reported power, capacity-based health and cycle count where supported, with explicit power profile controls.
 - **GhostShield:** Theme-aware read-only security center. No automatic firewall, permission or service changes.
 
@@ -453,7 +453,7 @@ screen space. Tray, media, privacy and multi-monitor parity remain
 requirements before replacing Waybar.
 
 Native GhostCommand interfaces use a shared design stylesheet and theme
-tokens from `config/ghostos/design.py`. Six theme palettes and wallpapers
+tokens from `config/ghostos/design.py`. Five theme palettes and wallpapers
 remain intact. This standardizes typography, spacing, borders, focus,
 selection and disabled states while keeping application-specific layouts.
 

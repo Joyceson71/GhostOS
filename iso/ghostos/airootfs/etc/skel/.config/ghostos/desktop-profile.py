@@ -35,25 +35,21 @@ base["hyprland/workspaces"]["format"]="{icon}"
 icons={
  "roman":["Ⅰ","Ⅱ","Ⅲ","Ⅳ","Ⅴ"],
  "numbers":["1","2","3","4","5"],
- "runes":["◇","△","✦","▽","○"],
  "dots":["•","•","•","•","•"],
  "moons":["☾","◐","○","◑","☽"],
 }
-active={"roman":"◈","numbers":"●","runes":"✷","dots":"◉","moons":"☉"}[p["workspace"]]
+active={"roman":"◈","numbers":"●","dots":"◉","moons":"☉"}[p["workspace"]]
 base["hyprland/workspaces"]["format-icons"]={str(i+1):v for i,v in enumerate(icons[p["workspace"]])}|{"active":active,"urgent":"◆","default":"◇"}
 left=["group/presence","custom/wordmark","custom/terminal","custom/files","custom/browser"]
 right=base["modules-right"][:]
 right.insert(right.index("custom/sleep"),"custom/theme")
 right.append("custom/power")
-# Same controls, six genuine layout arrangements.
+# Same controls, five layout arrangements.
 if layout=="gothic":
  base["modules-left"]=left+["mpris"];base["modules-center"]=["clock#date","clock","hyprland/workspaces"]
 elif layout=="instrument":
  base["modules-left"]=left+["group/heartbeat","memory"];base["modules-center"]=["hyprland/workspaces","clock","clock#date"]
  right=[x for x in right if x not in ("group/heartbeat","memory")];right.insert(0,"mpris")
-elif layout=="ritual":
- base["modules-left"]=left+["hyprland/workspaces"];base["modules-center"]=["clock","clock#date"]
- right.insert(0,"mpris")
 elif layout=="minimal":
  base["modules-left"]=left[:2]+["hyprland/workspaces"];base["modules-center"]=["custom/terminal","custom/files","custom/browser","mpris","clock"]
  right=[x for x in right if x not in ("group/heartbeat","memory","backlight","wireplumber#mic","bluetooth")]
@@ -87,7 +83,7 @@ if name in profiles:
         # CPU and RAM are in the reference's compact right-hand status area.
         base["modules-right"][0:0]=["cpu","memory"]
         base["group/presence"]["modules"]=[x for x in base["group/presence"]["modules"] if x not in ("cpu","memory")]
-    if layout in ("gothic","field","ritual"):
+    if layout in ("gothic","field"):
         base["clock"]["format"]="{:%H:%M}\n<span size='small' weight='normal'>{:%a, %d %b}</span>"
         base["clock"]["format"]="{:%H:%M}"
         base["modules-center"]=["clock","clock#date"]
@@ -153,8 +149,8 @@ lock=lock.replace("676074ff",accent[1:].lower()+"80").replace("f4edffff",fg[1:].
 put(c/"hypr/hyprlock.conf",lock)
 # Append profile rules to generated palette. The transparent bar stays transparent.
 font=p["font"]
-shape={"gothic":0,"instrument":12,"ritual":0,"minimal":20,"field":1,"astral":18}[layout]
-clock={"gothic":28,"instrument":23,"ritual":25,"minimal":17,"field":22,"astral":25}[layout]
+shape={"gothic":0,"instrument":12,"minimal":20,"field":1,"astral":18}[layout]
+clock={"gothic":28,"instrument":23,"minimal":17,"field":22,"astral":25}[layout]
 margin=max(3,(p["height"]-32)//2)
 css=f"""
 /* Full desktop profile: {key} */
@@ -172,13 +168,12 @@ css=f"""
 """
 if layout=="minimal":css+="#clock:not(.date) { background-image: none; }\n#workspaces button { border: none; }\n#workspaces button.active { border-bottom: 2px solid "+accent+"; }\n#custom-wordmark { border-right: none; }\n"
 elif layout=="field":css+="#cpu, #memory { border-top: 1px solid "+accent+"; border-bottom: 1px solid "+accent+"; }\n"
-elif layout=="ritual":css+="#workspaces button { border-top: 1px solid "+accent+"; }\n"
 elif layout=="instrument":css+="#cpu, #memory { border: 1px solid "+accent+"; border-radius: 8px; margin: 11px 2px; }\n"
 elif layout=="astral":css+="#workspaces button { border: 1px solid "+accent+"; }\n"
 if name in profiles:
     # Edge ornamentation belongs to the theme, not the wallpaper. Keep the actual bar transparent.
     ornament="reference-art" if has_art else "identities"
-    radius={"gothic":2,"instrument":10,"ritual":1,"minimal":12,"field":0,"astral":17}[layout]
+    radius={"gothic":2,"instrument":10,"minimal":12,"field":0,"astral":17}[layout]
     css+=f"""
 /* Reference composition */
 window#waybar {{ background: transparent; }}
