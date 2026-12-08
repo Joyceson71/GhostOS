@@ -568,8 +568,11 @@ eight-frame spectral ghost concept. The apparition's pointed hood is the
 click hotspot; there is no conventional arrow attached. The default size
 is 32 pixels for everyday use. Eight frames per size
 (24, 32, 48 and 64 pixels) loop every 880 ms with an unchanged click hotspot.
-Other cursor shapes inherit Adwaita. No background animation service is
-needed. The original GhostOS and GhostOS-Phantom themes are preserved.
+The same apparition is used across 23 animated interaction roles, with 105
+standard and compatibility cursor names: links, text, busy, drag, precision,
+resize, copy, prohibited, help, menu and zoom. Small integrated action marks
+identify precise hotspots; uncommon unmapped names may inherit Adwaita.
+No background animation service is needed. The original GhostOS and GhostOS-Phantom themes are preserved.
 
 To switch the running Hyprland session back to the static violet pointer:
 

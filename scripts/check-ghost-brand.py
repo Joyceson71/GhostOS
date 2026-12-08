@@ -100,3 +100,32 @@ for f in animated.rglob("*"):
     if f.is_file():assert (a/"usr/share/icons/GhostOS-Apparition"/f.relative_to(animated)).read_bytes()==f.read_bytes()
 assert 'GhostOS-Apparition' in (a/"usr/local/bin/ghostos-session").read_text()
 print("Apparition: 32 animated image chunks, four sizes, fixed hotspots and asset mirrors passed.")
+
+# Every role has all four sizes, eight frames, a stable opaque hotspot,
+# valid premultiplied pixels, and the exact generated aliases.
+roles=generator["ROLES"]
+names={name for aliases in roles.values() for name in aliases}
+assert len(names)==sum(map(len,roles.values()))
+assert names=={p.name for p in (animated/"cursors").iterdir()}
+for role,aliases in roles.items():
+    raw=generator["encode"](role)
+    assert all((animated/"cursors"/name).read_bytes()==raw for name in aliases)
+    assert struct.unpack_from("<4I",raw)==(0x72756358,16,0x10000,32)
+    offset=400
+    for group,size in enumerate(generator["SIZES"]):
+        frames=[];hotspots=set()
+        for i in range(8):
+            typ,sub,pos=struct.unpack_from("<3I",raw,16+12*(group*8+i))
+            assert (typ,sub,pos)==(0xfffd0002,size,offset)
+            h,t,s,v,w,ht,x,y,delay=struct.unpack_from("<9I",raw,pos)
+            assert (h,t,s,v,w,ht,delay)==(36,typ,size,1,size,size,110)
+            assert 0<=x<size and 0<=y<size
+            hotspots.add((x,y))
+            pixels=struct.unpack_from(f"<{size*size}I",raw,pos+h)
+            assert pixels[y*size+x]>>24>=200,(role,size,x,y)
+            assert any(p==0 for p in pixels)
+            assert all(max((p>>16)&255,(p>>8)&255,p&255)<=p>>24 for p in pixels)
+            frames.append(pixels);offset=pos+h+4*size*size
+        assert len(hotspots)==1 and len(set(frames))>=6,(role,size)
+    assert offset==len(raw)
+print(f"Complete apparition suite: {len(roles)} animated roles, {len(names)} names verified.")
