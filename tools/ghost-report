@@ -1,69 +1,128 @@
-#!/usr/bin/env bash
+#!/usr/bin/env python3
+"""Generate a local, bounded diagnostic summary; never upload or repair."""
+import argparse
+from collections import Counter
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
 
-REPORT="$HOME/ghostos-report.txt"
+LIMIT = 200
+CRASH_ID = "fc2e22bc6ee647b6b90729ab34a250b1"
 
-{
-    echo "=== GHOSTOS RUNTIME REPORT ==="
-    date -Is
+def run(args):
+    try:
+        result = subprocess.run(args, capture_output=True, text=True, timeout=5,
+                                env=dict(os.environ, LC_ALL="C"))
+        return result.stdout if result.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
 
-    echo "=== OS IDENTITY ==="
-    cat /etc/os-release
+def journal_summary(output, kernel=False):
+    if output is None:
+        return {"status": "unavailable", "visible_count": None}
+    rows = []
+    for line in output.splitlines():
+        try:
+            entry = json.loads(line)
+            if not isinstance(entry, dict):
+                raise ValueError("unexpected entry")
+            rows.append(entry)
+        except ValueError:
+            return {"status": "unavailable", "visible_count": None}
+    capped = len(rows) > LIMIT
+    rows = rows[-LIMIT:]
+    result = {"status": "capped" if capped else "visible_only", "visible_count": len(rows)}
+    if kernel:
+        groups = Counter()
+        for row in rows:
+            message = row.get("MESSAGE", "")
+            if not isinstance(message, str):
+                message = ""
+            message = message.lower()
+            if "smbus" in message or "i2c" in message:
+                groups["i2c_smbus"] += 1
+            elif "clocksource" in message or "watchdog" in message:
+                groups["clock_watchdog"] += 1
+            elif "wlan" in message or "nl80211" in message:
+                groups["wireless"] += 1
+            elif "amdgpu" in message or "drm" in message:
+                groups["graphics"] += 1
+            elif "nvme" in message or "ext4" in message:
+                groups["storage"] += 1
+            else:
+                groups["other"] += 1
+        result["categories"] = dict(groups)
+    return result
 
-    echo "=== VIRTUALIZATION ==="
-    systemd-detect-virt
+def unit_count(output):
+    if output is None:
+        return None
+    return len([line for line in output.splitlines() if line.strip()])
 
-    echo "=== HYPRLAND ==="
-    hyprctl version
-    hyprctl configerrors
+def collect(command=run):
+    def journal(*extra, fields="PRIORITY"):
+        return command(["journalctl", "-b", "--no-pager", "-o", "json",
+                        "-n", str(LIMIT+1), "--output-fields="+fields, *extra])
+    units = ["systemctl", "--failed", "--plain", "--no-legend", "--no-pager"]
+    boot = command(["systemd-analyze", "time"])
+    # Extract numbers, not arbitrary command output or host identifiers.
+    times = {}
+    for value, part in re.findall(r"([0-9]+(?:\.[0-9]+)?)s \((firmware|loader|kernel|initrd|userspace)\)", boot or ""):
+        times[part] = float(value)
+    total = re.search(r"= ([0-9]+(?:\.[0-9]+)?)s", boot or "")
+    if total:
+        times["total"] = float(total[1])
+    trim = command(["systemctl", "show", "-p", "ActiveState", "--value", "fstrim.timer"])
+    trim = trim.strip() if trim else "unavailable"
+    if trim not in {"active", "inactive", "failed", "activating", "deactivating"}:
+        trim = "unavailable"
+    disk = shutil.disk_usage("/")
+    return {
+        "schema": 1,
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "boot_seconds": times or None,
+        "failed_services": {"system": unit_count(command(units)), "user": unit_count(command(["systemctl", "--user", *units[1:]]))},
+        "storage": {"root_free_mib": round(disk.free/1048576), "trim_timer": trim},
+        "journal_errors": journal_summary(journal("-p", "err")),
+        "kernel_errors": journal_summary(journal("-k", "-p", "err", fields="MESSAGE"), kernel=True),
+        "coredump_events": journal_summary(journal("MESSAGE_ID="+CRASH_ID)),
+        "note": "Current boot only; journal visibility depends on permissions. Zero visible events is not proof of zero crashes. Categories count messages, not incidents. No raw logs, usernames, addresses, crash dumps or command lines are included."
+    }
 
-    echo "=== DESKTOP ==="
-    ghost-shell status
+def save(report, directory):
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Reject a symlink or shared final directory before opening a private file.
+    st = directory.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        raise ValueError("Report directory must be a private user-owned directory")
+    fd, filename = tempfile.mkstemp(prefix="health-", suffix=".json", dir=directory)
+    with os.fdopen(fd, "w") as stream:
+        json.dump(report, stream, indent=2)
+        stream.write("\n")
+    return Path(filename)
 
-    echo "=== VM INTEGRATION ==="
-    ghost-vm-check
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true", help="Print summary without saving a file")
+    args = parser.parse_args()
+    if os.geteuid() == 0:
+        parser.error("Run diagnostics as your normal desktop user")
+    data = collect()
+    if args.json:
+        print(json.dumps(data, indent=2))
+        return
+    state = Path(os.environ.get("XDG_STATE_HOME") or str(Path.home()/".local/state"))
+    try:
+        filename = save(data, state/"ghostos/reports")
+    except (OSError, ValueError) as exc:
+        parser.exit(1, "Report not saved: "+str(exc)+"\n")
+    print("Report saved:", filename)
 
-    echo "=== NETWORK ==="
-    nmcli general status
-
-    echo "=== AUDIO ==="
-    wpctl status
-
-    echo "=== THEMES ==="
-    ghost-theme list
-    ghost-theme current
-
-    echo "=== INSTALLER ==="
-    calamares --version
-    cat /etc/calamares/settings.conf
-
-    echo "=== INSTALLATION IMAGE ==="
-    ls -lh /run/archiso/bootmnt/arch/x86_64/
-
-    echo "=== STORAGE ==="
-    lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
-
-    echo "=== BOOT MODE ==="
-    if [[ -d /sys/firmware/efi ]]; then
-        echo UEFI
-    else
-        echo BIOS
-    fi
-
-    echo "=== FAILED SERVICES ==="
-    systemctl --failed --no-pager
-    systemctl --user --failed --no-pager
-
-    echo "=== MEMORY ==="
-    free -h
-
-    echo "=== DESKTOP LOG ==="
-    ghost-shell logs
-
-    echo "=== END OF REPORT ==="
-
-} > "$REPORT" 2>&1
-
-echo "Report saved: $REPORT"
-
-notify-send "GhostOS" \
-    "Diagnostic report generated" || true
+if __name__ == "__main__":
+    main()

@@ -64,3 +64,19 @@ Run `ghost-hardware` for a read-only CPU, RAM, GPU-driver and power report. `gho
 ## Core diagnostics
 
 Use ghostctl boot, memory, storage, packages, or doctor. These do not change the kernel, bootloader, mounts, swap or services. See CORE.md.
+
+## Local diagnostic reports
+
+Run `ghost-report --json` for a read-only current-boot diagnostic summary, or
+`ghost-report` to save a new private JSON report under
+`~/.local/state/ghostos/reports/` (or XDG_STATE_HOME). Each report has a
+unique name and owner-only permissions. The tool does not run as root,
+upload reports, restart services, or collect crash dump contents. It replaces
+the old unbounded raw-log report. Counts reflect only readable current-boot
+journal entries, capped at 200 per query; errors are grouped into coarse
+categories, not incident counts. Review before sharing. Use the journal
+locally for detailed investigation, not the summary alone.
+
+The first observed post-fastboot hardware boot was 17.972 seconds, versus
+23.408 seconds before the timeout change. This is one observed reboot,
+not an average or fresh-ISO installation attestation.

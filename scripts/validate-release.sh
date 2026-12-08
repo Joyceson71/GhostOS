@@ -220,6 +220,7 @@ check "GhostRitual profile and launch fixtures" python scripts/check-ghost-ritua
 check "GhostTrace timeline and navigation fixtures" python scripts/check-ghost-trace.py
 check "GhostVoid focus and restoration fixtures" python scripts/check-ghost-void.py
 check "GhostRestore snapshot and rollback fixtures" python scripts/check-ghost-restore.py
+check "Private diagnostic report fixtures" python scripts/check-ghost-report.py
 check "Performance report and shared motion policy" python scripts/check-ghost-performance.py
 
 check "ISO publication regression" bash scripts/test-publish-iso.sh
