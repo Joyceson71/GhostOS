@@ -217,38 +217,40 @@ window {
     border: 1px;
     border-color: $ACCENT;
     border-radius: 12px;
-    padding: 24px;
+    padding: 18px;
     background-color: $BG;
 }
 mainbox {
     background-color: $BG;
-    spacing: 10px;
-    children: [ textbox-ghostheader, inputbar, listview, message, textbox-ghostfooter ];
+    spacing: 9px;
+    children: [ textbox-ghostheader, inputbar, message, listview, textbox-ghostfooter ];
 }
 textbox-ghostheader {
-    str: "󰊠   G H O S T O S  /  $LABEL";
+    str: "󰊠   GhostOS  ·  $LABEL";
     text-color: $ACCENT;
-    font: "JetBrainsMono Nerd Font Bold 16";
-    padding: 4px 0px 7px 0px;
+    font: "DejaVu Sans Bold 14";
+    expand: false;
+    padding: 0px 0px 8px 0px;
     border: 0px 0px 1px 0px;
     border-color: $ACCENT;
 }
 textbox-ghostfooter {
-    str: "↵  SELECT     •     ESC  RETURN";
+    str: "Enter  Select    ·    Esc  Close";
     text-color: $FG;
-    font: "JetBrainsMono Nerd Font 10";
-    padding: 10px 0px 0px 0px;
+    font: "DejaVu Sans 10";
+    expand: false;
+    padding: 4px 0px 0px 0px;
 }
 inputbar {
     background-color: $SURFACE;
     text-color: $FG;
     border-radius: 4px;
-    padding: 12px;
+    padding: 9px 11px;
     spacing: 8px;
     children: [ entry ];
 }
 prompt { background-color: transparent; text-color: $ACCENT; }
-entry { background-color: transparent; text-color: $FG; placeholder: "Search applications..."; placeholder-color: $FG; }
+entry { background-color: transparent; text-color: $FG; placeholder: "Search applications…"; placeholder-color: $FG; }
 listview {
     background-color: $BG;
     lines: 5;
@@ -256,8 +258,11 @@ listview {
     spacing: 8px;
     scrollbar: false;
     fixed-height: false;
+    dynamic: true;
+    border: 0;
+    padding: 0;
 }
-element { padding: 12px; spacing: 10px; border-radius: 6px; background-color: $BG; text-color: $FG; }
+element { padding: 9px; spacing: 10px; border-radius: 6px; background-color: $BG; text-color: $FG; }
 element normal.normal, element alternate.normal, element normal.active, element alternate.active, element normal.urgent, element alternate.urgent {
     background-color: $BG;
     text-color: $FG;
@@ -270,6 +275,7 @@ element selected.normal, element selected.active, element selected.urgent {
 }
 element-icon { background-color: transparent; size: 26px; }
 element-text { background-color: transparent; text-color: inherit; highlight: inherit; vertical-align: 0.5; }
+message { expand: false; border: 0; padding: 0; }
 message, textbox, error-message { background-color: $BG; text-color: $FG; }
 ROFI
 

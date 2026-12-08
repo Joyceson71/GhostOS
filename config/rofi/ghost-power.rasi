@@ -1,0 +1,9 @@
+/* Compact session actions; deliberately no search field. */
+@import "ghost-theme.rasi"
+window { width: 360px; padding: 18px; }
+mainbox { children: [ textbox-ghostheader, listview, textbox-ghostfooter ]; spacing: 9px; }
+textbox-ghostheader { str: "Power & session"; }
+textbox-ghostfooter { str: "↑ ↓  Navigate    ·    Enter  Select    ·    Esc  Close"; }
+listview { columns: 1; lines: 6; dynamic: false; fixed-height: true; }
+element { padding: 8px 10px; children: [ element-text ]; }
+element-text { font: "DejaVu Sans 12"; }

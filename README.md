@@ -360,6 +360,10 @@ Press **Ctrl+Alt+W** to open the theme picker. **Super+Alt+Right** advances and 
 Hover over the middle of the left edge to reveal the application sidebar. Floating desktop widgets have been removed.
 The six wallpapers and decorative assets are bundled, so no separate download is required.
 
+### System dialogs
+
+The application launcher, power menu, confirmations, clipboard and fallback settings lists use dedicated Rofi layouts with the active palette. Power actions never accept free-form text; logout, reboot and shutdown require a second explicit selection.
+
 ### Lightweight desktop runtime
 
 The hover sidebar uses GTK layer shell by default, with the existing Quickshell implementation

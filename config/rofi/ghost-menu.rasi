@@ -1,0 +1,10 @@
+/* Searchable utility list; inherits active theme colors. */
+@import "ghost-theme.rasi"
+window { width: 500px; padding: 16px; }
+mainbox { children: [ inputbar, message, listview, textbox-ghostfooter ]; spacing: 9px; }
+inputbar { children: [ prompt, entry ]; }
+prompt { font: "DejaVu Sans Bold 12"; padding: 0px 9px 0px 0px; }
+entry { placeholder: "Filter options…"; }
+listview { columns: 1; lines: 7; dynamic: true; fixed-height: false; scrollbar: true; spacing: 4px; }
+element { padding: 9px 11px; children: [ element-text ]; }
+element-text { font: "DejaVu Sans 11"; }

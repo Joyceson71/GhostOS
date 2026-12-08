@@ -92,7 +92,7 @@ bindcmd("SUPER + B", "firefox")
 hl.bind("SUPER + P", hl.dsp.exec_cmd("ghost-command --projects"), {description="Developer project picker"})
 hl.bind("SUPER + CTRL + ESCAPE", hl.dsp.exec_cmd("kitty --class ghostos-monitor btop"), {description="System resource monitor"})
 
-bindcmd("SUPER + V", "cliphist list | rofi -dmenu | cliphist decode | wl-copy")
+bindcmd("SUPER + V", "bash \"${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/desktop-actions.sh\" clipboard")
 
 hl.bind("SUPER + Q", hl.dsp.window.close())
 hl.bind("SUPER + SHIFT + E", hl.dsp.exit())

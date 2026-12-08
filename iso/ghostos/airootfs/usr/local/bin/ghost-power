@@ -1,30 +1,24 @@
 #!/usr/bin/env bash
-
-choice=$(printf '%s\n' \
-    "Logout" \
-    "Suspend" \
-    "Reboot" \
-    "Shutdown" \
-    "Cancel" |
-    rofi -dmenu -i -p "GhostOS Power")
-
+# Safe, compact session controls; no free-form actions.
+set -euo pipefail
+theme="${XDG_CONFIG_HOME:-$HOME/.config}/rofi"
+choice=$(printf '%s\n' Cancel Logout Suspend Reboot Shutdown |
+    LC_ALL=C.UTF-8 rofi -dmenu -no-custom -no-show-icons -theme "$theme/ghost-power.rasi" -p "Power & session") || exit 0
 case "$choice" in
-    Logout)
-        hyprctl dispatch 'hl.dsp.exit()'
-        ;;
-    Suspend)
-        systemctl suspend
-        ;;
-    Reboot|Shutdown)
-        confirm=$(printf 'No\nYes\n' |
-            rofi -dmenu -p "Confirm $choice")
-
-        if [[ "$confirm" == "Yes" ]]; then
-            if [[ "$choice" == "Reboot" ]]; then
-                systemctl reboot
-            else
-                systemctl poweroff
-            fi
-        fi
-        ;;
+    Cancel|"") exit 0 ;;
+    Suspend) systemctl suspend ;;
+    Logout|Reboot|Shutdown)
+        case "$choice" in
+            Logout) message="Log out of this session? Unsaved work may be lost." ;;
+            Reboot) message="Restart the computer? Unsaved work may be lost." ;;
+            Shutdown) message="Shut down the computer? Unsaved work may be lost." ;;
+        esac
+        confirm=$(printf 'Cancel\n%s\n' "$choice" |
+            LC_ALL=C.UTF-8 rofi -dmenu -no-custom -no-show-icons -theme "$theme/ghost-confirm.rasi" -mesg "$message") || exit 0
+        [[ "$confirm" == "$choice" ]] || exit 0
+        case "$choice" in
+            Logout) hyprctl dispatch 'hl.dsp.exit()' ;;
+            Reboot) systemctl reboot ;;
+            Shutdown) systemctl poweroff ;;
+        esac ;;
 esac

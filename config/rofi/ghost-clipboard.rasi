@@ -1,0 +1,6 @@
+/* Wider searchable text list, without application branding. */
+@import "ghost-menu.rasi"
+window { width: 660px; }
+listview { lines: 8; }
+entry { placeholder: "Search clipboard…"; }
+element-text { font: "JetBrainsMono Nerd Font 11"; }

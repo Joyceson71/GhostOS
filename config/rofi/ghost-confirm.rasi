@@ -1,0 +1,10 @@
+/* Two explicit choices; cancel is selected first. */
+@import "ghost-theme.rasi"
+window { width: 390px; padding: 18px; }
+mainbox { children: [ textbox-ghostheader, message, listview, textbox-ghostfooter ]; spacing: 10px; }
+textbox-ghostheader { str: "Confirm action"; }
+textbox-ghostfooter { str: "Enter  Select    ·    Esc  Cancel"; }
+textbox { font: "DejaVu Sans 11"; }
+listview { columns: 2; lines: 2; flow: horizontal; dynamic: false; fixed-height: true; }
+element { padding: 10px; children: [ element-text ]; }
+element-text { horizontal-align: 0.5; font: "DejaVu Sans 12"; }

@@ -23,7 +23,7 @@ case "${1:-}" in
         notify-send "Screenshot saved" "$out" || true
         ;;
     clipboard)
-        item=$(cliphist list | env LC_ALL=C.UTF-8 rofi -dmenu -i -no-custom) || exit 0
+        item=$(cliphist list | env LC_ALL=C.UTF-8 rofi -dmenu -i -no-custom -no-show-icons -theme "${XDG_CONFIG_HOME:-$HOME/.config}/rofi/ghost-clipboard.rasi" -p "Clipboard") || exit 0
         [[ -n "$item" ]] || exit 0
         printf '%s\n' "$item" | cliphist decode | wl-copy
         ;;

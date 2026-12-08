@@ -47,6 +47,10 @@ quickshell/ghostos/telemetry.py
 quickshell/ghostos/ghost-logo.png
 rofi/config.rasi
 rofi/ghost-theme.rasi
+rofi/ghost-menu.rasi
+rofi/ghost-power.rasi
+rofi/ghost-confirm.rasi
+rofi/ghost-clipboard.rasi
 waybar/config.jsonc
 waybar/style.css
 waybar/ghost-theme.css

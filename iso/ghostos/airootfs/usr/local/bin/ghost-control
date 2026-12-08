@@ -185,7 +185,7 @@ case "${1:-menu}" in
     legacy-menu) ;;
     *) echo "Usage: ghost-control [menu|legacy-menu|status|motion auto|on|off|performance auto|balanced|lightweight]" >&2; exit 2 ;;
 esac
-choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Performance and motion" "Hardware information" "Themes and wallpaper" "Wallpaper library" "Desktop mode" "System health" "Performance report" "Check updates" "Backups and recovery" "Power menu" | rofi -dmenu -i -p "GhostControl") || exit 0
+choice=$(printf '%s\n' "Network" "Bluetooth" "Audio" "Power profiles" "Performance and motion" "Hardware information" "Themes and wallpaper" "Wallpaper library" "Desktop mode" "System health" "Performance report" "Check updates" "Backups and recovery" "Power menu" | LC_ALL=C.UTF-8 rofi -dmenu -i -no-custom -no-show-icons -theme "${XDG_CONFIG_HOME:-$HOME/.config}/rofi/ghost-menu.rasi" -p "GhostControl") || exit 0
 case "$choice" in
     Network) exec ghost-command --network ;;
     Bluetooth) exec blueman-manager ;;
@@ -193,10 +193,10 @@ case "$choice" in
     "Power profiles")
         available=$(powerprofilesctl list | sed -nE 's/^[[:space:]*]*(power-saver|balanced|performance):.*/\1/p')
         [[ -n "$available" ]] || exit 1
-        profile=$(printf '%s\n' "$available" | rofi -dmenu -i -p "Power profile") || exit 0
+        profile=$(printf '%s\n' "$available" | LC_ALL=C.UTF-8 rofi -dmenu -i -no-custom -no-show-icons -theme "${XDG_CONFIG_HOME:-$HOME/.config}/rofi/ghost-menu.rasi" -p "Power profile") || exit 0
         if grep -Fxq -- "$profile" <<< "$available"; then powerprofilesctl set "$profile"; fi ;;
     "Performance and motion")
-        profile=$(printf '%s\n' auto balanced lightweight | rofi -dmenu -i -p "Motion: $(performance_status)") || exit 0
+        profile=$(printf '%s\n' auto balanced lightweight | LC_ALL=C.UTF-8 rofi -dmenu -i -no-custom -no-show-icons -theme "${XDG_CONFIG_HOME:-$HOME/.config}/rofi/ghost-menu.rasi" -p "Motion: $(performance_status)") || exit 0
         performance_set "$profile" ;;
     "Hardware information") exec kitty --hold "$helper/ghost-hardware" ;;
     "Themes and wallpaper") exec ghost-theme menu ;;
@@ -206,7 +206,7 @@ case "$choice" in
     "Performance report") exec kitty --hold "$helper/ghost-performance" ;;
     "Check updates") exec kitty --hold ghost-update check ;;
     "Backups and recovery")
-        action=$(printf '%s\n' "Create backup" "List backups" "Safe desktop" "Factory desktop reset" | rofi -dmenu -i -p "Recovery") || exit 0
+        action=$(printf '%s\n' "Create backup" "List backups" "Safe desktop" "Factory desktop reset" | LC_ALL=C.UTF-8 rofi -dmenu -i -no-custom -no-show-icons -theme "${XDG_CONFIG_HOME:-$HOME/.config}/rofi/ghost-menu.rasi" -p "Recovery") || exit 0
         case "$action" in
             "Create backup") exec kitty --hold ghost-backup create ;;
             "List backups") exec kitty --hold ghost-backup list ;;
