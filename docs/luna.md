@@ -662,3 +662,25 @@ and select config/ghostos/luna-browser/manifest.json. Temporary add-ons
 are removed when Firefox restarts. No signing bypass or automatic
 extension installation. A signed add-on and packaged installation
 remain production tasks. No persistent page history is written by Luna.
+
+## Phase 24: unified GTK workspace
+
+Open Luna using the application launcher or `luna ui`. The workspace
+now contains nine pages: Home, Chat, System, Actions, Browser, Projects,
+Activity, Memory, and Settings. System shows measured troubleshooting
+results and optional speech-engine presence checks. Actions supports
+natural-language workflow previews, selection of approved applications,
+and app/window inventory. Changing the request, app selection or
+project invalidates the pending preview. Run preview consumes it;
+mutating workflows still require the exact approval dialog. Browser
+lets the user choose a local HTML/text export, review the bounded
+excerpt and ask the installed local model without saving a chat.
+Live Firefox selection remains in the optional extension; browser
+control and window focusing remain separate explicit CLI operations.
+
+The optional GTK smoke test (`python scripts/check-luna-ui.py` inside
+a desktop session) exercises real widgets with isolated memory,
+live read-only diagnostics, a mocked inference backend and declined
+launch approval. It never records audio or launches an application.
+The test also covers stale preview invalidation and export review.
+Project registration no longer shadows Gtk.Application.register.

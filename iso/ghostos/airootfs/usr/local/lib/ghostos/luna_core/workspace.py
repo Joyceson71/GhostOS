@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -28,6 +28,38 @@ def report_text(report):
     last=report.get("latest_saved_chat")
     rows.append(last["created"]+" · "+str(last.get("last_saved_user_request") or "No saved request") if last else "No saved project conversation.")
     rows.extend(["",report["note"]])
+    return "\n".join(rows)
+
+def system_summary(report):
+    data=report["observations"];assessment=report["assessment"];derived=assessment["derived"]
+    def value(number,suffix=""):
+        return "Unavailable" if number is None else str(number)+suffix
+    rows=["SYSTEM  /  MEASURED SNAPSHOT",data["observed_utc"],"",
+          "Assessment: "+assessment["status"].replace("_"," "),
+          "CPU samples: "+", ".join(value(x,"%") for x in derived["cpu_samples_percent"]),
+          "RAM used: "+value(derived["ram_used_percent"],"%")+"  •  Available: "+value(data["memory"]["available_mib"]," MiB"),
+          "Swap allocated: "+value(derived["swap_used_percent"],"%"),
+          "Root storage free: "+value((data["root_storage"] or {}).get("free_mib")," MiB"),
+          "Boot: "+value((data["boot_seconds"] or {}).get("total")," s"),
+          "Failed units: system "+value(data["failed_units"]["system"])+" / user "+value(data["failed_units"]["user"]),
+          "Network links up: "+str(data["network"]["up"])+" (not an internet test)",""]
+    for finding in assessment["findings"]:
+        rows.extend([finding["severity"].upper()+"  •  "+finding["code"].replace("_"," "),
+                     finding["interpretation"],"Next check: "+finding["next_check"],""])
+    if not assessment["findings"]:rows.append("No configured thresholds triggered.")
+    if assessment["unavailable"]:rows.append("Unavailable: "+", ".join(assessment["unavailable"]))
+    rows.extend(["",assessment["note"]])
+    return "\n".join(rows)
+
+def workflow_summary(result):
+    rows=["WORKFLOW  /  "+result["workflow"],"Outcome: "+result["status"],""]
+    for step in result["steps"]:
+        rows.append(str(step["step"])+". "+step["operation"]+"  •  "+step["status"])
+        if "error" in step:rows.append(step["error"])
+        else:rows.append(formatted(step["result"]))
+        rows.append("")
+    rows.append("Not run: "+str(result.get("not_run",0)))
+    rows.append(result.get("note","No action performed."))
     return "\n".join(rows)
 
 def remembered_turn(memory,session,model,project_id,prompt,answer,remember):
@@ -70,7 +102,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             super().__init__(application_id=application_id)
             self.memory=memory or Memory();self.backend=backend or Ollama()
             self.win=None;self.busy=False;self.cancel=None;self.session=None
-            self.voice_turn=False;self.chat_history=[];self.chat_project=None;self.last_answer='';self.report=None;self.report_project=None;self.controls=[]
+            self.voice_turn=False;self.chat_history=[];self.chat_project=None;self.last_answer='';self.report=None;self.report_project=None;self.controls=[];self.pending_plan=None;self.page_export=None
         def label(self,text="",cls=None):
             w=Gtk.Label(label=text,xalign=0);w.set_line_wrap(True)
             if cls:w.get_style_context().add_class(cls)
@@ -118,7 +150,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.stack=Gtk.Stack();self.stack.set_hhomogeneous(False);self.stack.set_vhomogeneous(False);self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
             nav=Gtk.StackSidebar();nav.set_stack(self.stack);nav.set_size_request(165,-1);nav.get_style_context().add_class("luna-navigation")
             body.pack_start(nav,False,False,0);body.pack_start(self.stack,True,True,0)
-            self.build_home();self.build_chat();self.build_projects();self.build_activity();self.build_memory();self.build_settings()
+            self.build_home();self.build_chat();self.build_system();self.build_actions();self.build_browser();self.build_projects();self.build_activity();self.build_memory();self.build_settings()
             self.status=self.label("Ready • local only","luna-hint");root.pack_end(self.status,False,False,0)
             self.reload_projects();self.reload_memory();self.home_summary()
             self.win.show_all();self.stack.set_visible_child_name("home")
@@ -144,7 +176,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             if not old or not self.project.set_active_id(old):self.project.set_active(1 if len(projects.projects(self.memory))==1 else 0)
         def project_changed(self,*_):
             if not hasattr(self,"home"):return
-            self.report=None;self.report_project=None;self.home_summary()
+            self.report=None;self.report_project=None;self.invalidate_plan();self.home_summary()
         def home_summary(self):
             rows=projects.projects(self.memory)
             self.set_text(self.home,"Registered projects: "+str(len(rows))+"\nSaved conversations: "+str(len(self.memory.sessions()))+
@@ -153,6 +185,9 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             for w in self.controls:w.set_sensitive(not self.busy)
             self.cancel_button.set_sensitive(self.busy and self.cancel is not None)
             self.send_button.set_sensitive(not self.busy and bool(self.model.get_active_id()))
+            self.run_workflow_button.set_sensitive(not self.busy and self.pending_plan is not None)
+            self.ask_page_button.set_sensitive(not self.busy and self.page_export is not None and bool(self.model.get_active_id()))
+            self.page_cancel.set_sensitive(self.busy and self.cancel is not None)
         def work(self,fn,done=None,message="Working…",cancel=None):
             if self.busy:return
             self.busy=True;self.cancel=cancel;self.status.set_text(message);self.update_enabled()
@@ -172,6 +207,9 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.backend_label=self.label("Ollama status not checked","luna-heading");p.pack_start(self.backend_label,False,False,0)
             row=self.row(p);self.button(row,"Inspect project",self.inspect)
             self.button(row,"Use report in chat",self.use_report)
+            row=self.row(p)
+            for key,title in (("chat","Chat & voice"),("system","System"),("actions","Actions"),("browser","Browser")):
+                self.button(row,title,lambda _,k=key:self.stack.set_visible_child_name(k))
             self.home=self.output(p)
         def inspect(self,*_):
             try:name=self.project_name()
@@ -255,9 +293,122 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                     if safe_text(answer):self.speak_reply()
                     else:self.status.set_text("Possible sensitive response; not spoken.")
             self.work(run,done,("Reasoning locally: "+decision.reason if thinking else "Generating locally (fast mode)…"),cancellation)
+        def build_system(self):
+            p=self.page("system","System","Read-only measurements and deterministic recommendations. No automatic repairs.")
+            row=self.row(p);self.button(row,"Run diagnostics",self.check_system)
+            self.button(row,"Check voice engines",self.check_voice)
+            self.system_view=self.output(p)
+            self.set_text(self.system_view,"Run diagnostics to collect a fresh snapshot. No background monitoring.")
+        def check_system(self,*_):
+            self.work(troubleshoot.collect,lambda r,e:self.set_text(self.system_view,system_summary(r)) if not e else None,
+                      "Sampling system resources…")
+        def check_voice(self,*_):
+            self.work(lambda:{"speech_recognition":stt.status(),"speech_synthesis":voice.status()},
+                      lambda r,e:self.set_text(self.system_view,formatted(r)) if not e else None,"Checking local voice dependencies…")
+        def build_actions(self):
+            p=self.page("actions","Actions","Prepare an exact workflow first. Launches require separate approval; chat never executes actions.")
+            row=self.row(p);self.action_request=self.entry(row,"Try: Check my system, Inspect GhostOS, Open VS Code")
+            self.action_request.set_max_length(300);self.action_request.connect("changed",self.invalidate_plan)
+            self.button(row,"Preview",self.preview_request)
+            row=self.row(p);self.action_app=Gtk.ComboBoxText()
+            for key,(name,_) in desktop.APPS.items():self.action_app.append(key,name)
+            self.action_app.set_active(0);row.pack_start(self.action_app,True,True,0);self.controls.append(self.action_app)
+            self.action_app.connect("changed",self.invalidate_plan)
+            self.button(row,"Preview launch",self.preview_launch)
+            row=self.row(p)
+            self.button(row,"Apps",lambda *_:self.desktop_read(desktop.apps))
+            self.button(row,"Windows",lambda *_:self.desktop_read(desktop.windows))
+            self.run_workflow_button=self.button(row,"Run preview",self.run_workflow,False)
+            self.run_workflow_button.get_style_context().add_class("suggested-action")
+            self.action_view=self.output(p)
+            self.set_text(self.action_view,"Enter an action request or choose an approved application. A preview never launches software.")
+        def invalidate_plan(self,*_):
+            self.pending_plan=None
+            if hasattr(self,"run_workflow_button"):self.run_workflow_button.set_sensitive(False)
+        def prepare_workflow(self,fn):
+            if self.busy:return
+            self.invalidate_plan()
+            self.set_text(self.action_view,"Preparing preview…")
+            def done(result,error):
+                if error:self.set_text(self.action_view,"Preview refused: "+error);return
+                self.pending_plan=result
+                self.set_text(self.action_view,formatted({"id":result.ident,**result.preview()}))
+                self.update_enabled()
+            self.work(fn,done,"Preparing workflow preview…")
+        def preview_request(self,*_):
+            request=self.action_request.get_text()
+            self.prepare_workflow(lambda:intent.select(self.memory,request))
+        def preview_launch(self,*_):
+            app=self.action_app.get_active_id()
+            self.prepare_workflow(lambda:workflow.build(self.memory,"desktop-start",app=app))
+        def desktop_read(self,fn):
+            if self.busy:return
+            self.invalidate_plan()
+            self.work(fn,lambda r,e:self.set_text(self.action_view,formatted(r)) if not e else None,"Reading desktop state…")
+        def run_workflow(self,*_):
+            if self.busy or self.pending_plan is None:return
+            plan=self.pending_plan;self.invalidate_plan()
+            def done(result,error):
+                if error:self.set_text(self.action_view,"Workflow failed: "+error)
+                else:
+                    self.set_text(self.action_view,workflow_summary(result))
+                    self.status.set_text("Workflow: "+result["status"])
+            self.work(lambda:workflow.execute(self.memory,plan,confirm=self.approval),done,"Executing reviewed workflow…")
+        def build_browser(self):
+            p=self.page("browser","Browser","Read a selected export locally. For live selected text, use the optional Firefox Luna extension.")
+            row=self.row(p);self.page_file=Gtk.FileChooserButton(title="Select a page export",action=Gtk.FileChooserAction.OPEN)
+            f=Gtk.FileFilter();f.set_name("HTML and text exports")
+            for pattern in ("*.html","*.htm","*.txt"):f.add_pattern(pattern)
+            self.page_file.add_filter(f);row.pack_start(self.page_file,True,True,0);self.controls.append(self.page_file)
+            self.page_file.connect("file-set",self.invalidate_page)
+            self.button(row,"Read export",self.read_page)
+            p.pack_start(self.label("Review excerpt (first 2,500 characters; model budget may shorten it further).","luna-hint"),False,False,0)
+            self.page_preview=self.output(p,False,100)
+            row=self.row(p);self.page_question=self.entry(row,"Question about this excerpt")
+            self.page_question.set_max_length(600);self.page_question.set_text("Summarize this excerpt")
+            self.ask_page_button=self.button(row,"Ask Luna",self.ask_page,False)
+            self.page_cancel=self.button(row,"Cancel",lambda *_:self.cancel.cancel() if self.cancel else None,False)
+            self.page_answer=self.output(p,False,100)
+            self.set_text(self.page_answer,"For live pages: load the Luna extension via Firefox about:debugging, then select and review text there.")
+        def invalidate_page(self,*_):
+            self.page_export=None
+            if hasattr(self,"ask_page_button"):self.ask_page_button.set_sensitive(False)
+            if hasattr(self,"page_preview"):self.set_text(self.page_preview,"")
+        def read_page(self,*_):
+            if self.busy:return
+            path=self.page_file.get_filename();self.invalidate_page()
+            if not path:self.status.set_text("Select an HTML or text export first.");return
+            def done(result,error):
+                if error:self.set_text(self.page_preview,"Export refused: "+error);return
+                self.page_export={"text":result["text"][:2500]}
+                self.set_text(self.page_preview,self.page_export["text"]);self.update_enabled()
+                self.status.set_text("Review the excerpt before asking Luna.")
+            self.work(lambda:browser.read_export(path),done,"Reading selected export locally…")
+        def ask_page(self,*_):
+            if self.busy or self.page_export is None:return
+            model=self.model.get_active_id()
+            if not model:return
+            try:prompt,length=browser.prompt_for(self.page_export,self.page_question.get_text())
+            except ValueError as exc:self.status.set_text(str(exc));return
+            settings=Settings(model=model,context=4096,predict=384,timeout=90,temperature=.2,keep_alive=0)
+            cancellation=Cancellation()
+            self.set_text(self.page_answer,"Selected excerpt: "+str(length)+" characters\n\n")
+            def run():
+                chunks=[];metrics={}
+                stream=self.backend.stream(settings,prompt,cancel=cancellation,metrics=metrics)
+                try:
+                    for chunk in stream:
+                        chunks.append(chunk);GLib.idle_add(self.append,self.page_answer,chunk)
+                    cancellation.check()
+                    if not "".join(chunks).strip():raise ValueError("Empty local response")
+                    return metrics.get("done_reason")!="length"
+                finally:stream.close()
+            def done(complete,error):
+                self.append(self.page_answer,"\n\n"+("Incomplete response" if error or not complete else "Unverified model answer")+". Not saved to conversation memory.")
+            self.work(run,done,"Analyzing selected excerpt…",cancellation)
         def build_projects(self):
             p=self.page("projects","Projects","Register repositories, track tasks and prepare approved operations.")
-            row=self.row(p);self.name=self.entry(row,"Project name");self.path=self.entry(row,"Repository root");self.button(row,"Register",self.register)
+            row=self.row(p);self.name=self.entry(row,"Project name");self.path=self.entry(row,"Repository root");self.button(row,"Register",self.register_project)
             row=self.row(p);self.task_title=self.entry(row,"New task title");self.button(row,"Add task",self.add_task);self.button(row,"Refresh tasks",self.show_tasks)
             row=self.row(p);self.task_id=self.entry(row,"Task ID");self.task_state=Gtk.ComboBoxText()
             for state in projects.STATES:self.task_state.append(state,state)
@@ -273,7 +424,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             try:name=self.project_name()
             except ValueError as exc:self.status.set_text(str(exc));return
             self.work(lambda:fn(name),done or (lambda r,e:self.set_text(self.project_output,formatted(r)) if not e else None),message)
-        def register(self,*_):
+        def register_project(self,*_):
             name=self.name.get_text().strip();path=self.path.get_text().strip()
             def done(result,error):
                 if not error:self.reload_projects(name);self.set_text(self.project_output,formatted(result))
@@ -382,7 +533,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 spin.set_value(max(low,min(high,value)));row.pack_end(spin,False,False,0);setattr(self,key,spin);self.controls.append(spin)
             row=self.row(p);self.button(row,"Save preferences",self.save_settings)
             p.pack_start(self.label("Memory: "+str(self.memory.path),"luna-hint"),False,False,0)
-            p.pack_start(self.label("Permissions: interactive approval for edits and tests. No arbitrary shell, commits, pushes or browser actions.","luna-hint"),False,False,0)
+            p.pack_start(self.label("Permissions: interactive approval for edits and tests. No arbitrary shell, commits or pushes. Browser analysis is read-only.","luna-hint"),False,False,0)
             p.pack_start(self.label("Offline voice · Piper neural / eSpeak fallback","luna-heading"),False,False,0)
             row=self.row(p);self.voice_choice=Gtk.ComboBoxText()
             for key,label in voice.VOICES.items():self.voice_choice.append(key,label)
