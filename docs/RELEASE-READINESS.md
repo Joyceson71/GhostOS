@@ -128,3 +128,18 @@ installer, authentication, update, recovery, artwork and hardware checks.
 Source fixtures and development-host observations cannot substitute for
 fresh ISO installation evidence. Keep the version alpha until the signed
 candidate passes the complete gate inventory.
+
+### Additional stabilization acceptance requirements
+
+- animated_cursor_roles: verify the installed ghost-only pointer and specialized
+  text, wait, link, drag and resize cursors in native Wayland and XWayland
+  applications, stable click hotspots, and a fresh login.
+- installed_storage_maintenance: verify periodic SSD discard on a supported
+  test filesystem/device, no failed maintenance units, and healthy storage
+  after an installed-system restart. A device without discard support must
+  remain usable without claiming discard was exercised.
+
+The current build host's three unsigned package files passed the source
+consistency check. The required release key is unavailable, and signed
+database/package inputs and a fresh candidate are absent. This is not
+runtime acceptance evidence and must not be copied into a passing report.

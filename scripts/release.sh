@@ -76,6 +76,13 @@ upload() {
     jq -e --arg sha "$hash" --arg commit "$commit" '.sha256==$sha and .commit==$commit' RUNTIME-REPORT.json >/dev/null
     sha256sum "$ISO".part-* | cmp - SHA256PARTS
     cat "$ISO".part-* | sha256sum | sed "s/  -$/  $ISO/" | cmp - SHA256SUMS
+    # Recheck gate completeness on the authenticated staged report, not just its identity.
+    python - "$ROOT/scripts/release-evidence.py" "$ISO" "$hash" "$commit" <<'PYREPORT'
+import json,runpy,sys
+validator=runpy.run_path(sys.argv[1])
+validator["validate_report"](json.load(open("RUNTIME-REPORT.json")),
+    {"schema":1,"iso":sys.argv[2],"sha256":sys.argv[3],"commit":sys.argv[4]})
+PYREPORT
     if ! gh release view "$TAG" -R "$REPO" >/dev/null; then
         flags=(--draft --verify-tag --latest=false)
         if [[ "$iso_version" == *-* ]]; then flags+=(--prerelease); fi

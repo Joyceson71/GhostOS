@@ -139,3 +139,26 @@ with tempfile.TemporaryDirectory() as tmp:
     else:raise AssertionError("Symlinked VM directory accepted")
 assert 'vm-release-candidate.py' in (root/"scripts/test-iso.sh").read_text()
 print("Candidate-specific VM identity and tamper checks passed.")
+
+# Short database names consumed by pacman must authenticate the same bytes.
+local=load("check-local-repo")
+with tempfile.TemporaryDirectory() as tmp:
+    repo=Path(tmp)
+    for name,content in (("ghostos.db.tar.gz",b"database"),("ghostos.db.tar.gz.sig",b"signature")):
+        (repo/name).write_bytes(content)
+    def reject_alias():
+        try:local.verify_aliases(repo)
+        except ValueError:return
+        raise AssertionError("Unverified pacman alias accepted")
+    reject_alias()
+    (repo/"ghostos.db").symlink_to("ghostos.db.tar.gz")
+    (repo/"ghostos.db.sig").symlink_to("ghostos.db.tar.gz.sig")
+    local.verify_aliases(repo)
+    (repo/"ghostos.db").unlink();(repo/"ghostos.db").write_bytes(b"tampered")
+    reject_alias()
+    (repo/"ghostos.db").write_bytes(b"database");local.verify_aliases(repo)
+    (repo/"ghostos.db.sig").unlink();(repo/"ghostos.db.sig").symlink_to("missing")
+    reject_alias()
+assert {"animated_cursor_roles","installed_storage_maintenance"}<=set(gates.GATES)
+assert 'validator["validate_report"]' in (root/"scripts/release.sh").read_text()
+print("Pacman alias integrity and additional release acceptance gates passed.")

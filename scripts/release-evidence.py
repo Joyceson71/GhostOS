@@ -21,6 +21,7 @@ GATES=(
     "ghostnetwork_connectivity","ghostupdate_and_battery","themed_maintenance",
     "window_management","developer_workflow","luna_local_memory",
     "luna_action_permissions","luna_workspace_and_startup","optional_developer_integrations",
+    "animated_cursor_roles","installed_storage_maintenance",
 
 )
 def identity(iso):
@@ -37,9 +38,9 @@ def identity(iso):
     return {"schema":1,"iso":iso.name,"sha256":digest,"commit":commit}
 def template(iso):
     return {**identity(iso),"tests":{gate:{"status":"pending","evidence":""} for gate in GATES}}
-def validate(iso,report):
-    data=json.loads(report.read_text())
-    for key,value in identity(iso).items():
+def validate_report(data,expected):
+    if not isinstance(data,dict):raise ValueError("Invalid runtime report")
+    for key,value in expected.items():
         if data.get(key)!=value:
             raise ValueError(f"Runtime report does not match candidate: {key}")
     tests=data.get("tests",{})
@@ -55,6 +56,8 @@ def validate(iso,report):
             pending.append(gate)
     if pending:
         raise ValueError("Release blocked by runtime gates: "+", ".join(pending))
+def validate(iso,report):
+    validate_report(json.loads(report.read_text()),identity(iso))
     print("Runtime attestation complete for this exact ISO. Review evidence before publication.")
 def main():
     p=argparse.ArgumentParser(description=__doc__)

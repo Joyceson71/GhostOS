@@ -31,7 +31,7 @@ Run `scripts/check-build-host.sh` first. It reports missing build tools and sign
    Use a fresh unsigned ISO repository directory: existing signatures and
    database artifacts are refused. The script embeds package signatures,
    verifies against the committed project public key, and checks source
-   inventory. The signer now runs the unsigned input consistency check before creating any signatures; full release validation repeats it. The private key must remain on the authorized signing machine;
+   inventory, including byte equality of the short database aliases used by pacman. The signer now runs the unsigned input consistency check before creating any signatures; full release validation repeats it. The private key must remain on the authorized signing machine;
    a missing key is a hard blocker, not a reason to disable verification.
    The builder's pacman keyring must trust this verified project key.
    Install archiso, GnuPG, jq, Lua, GRUB, libarchive, libisoburn, squashfs-tools, Python with PyYAML and Pillow, and QEMU with OVMF.
@@ -70,7 +70,7 @@ releases/VERSION/. Push the build commit and its annotated vVERSION tag to the
 project repository. Run `scripts/release.sh upload` with an authenticated
 GitHub CLI. An interrupted upload can be resumed with that same command and
 the same release directory. Review any conflicting asset on the draft before
-retrying. The command checks remote asset names, sizes, state and SHA-256.
+retrying. The command checks remote asset names, sizes, state and SHA-256. Upload also rechecks all required runtime gates in the authenticated staged report.
 
 Before publishing, download the draft assets to an empty directory using
 `gh release download vVERSION -R Joyceson71/GhostOS`. Follow
