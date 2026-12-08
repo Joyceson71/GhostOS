@@ -684,3 +684,33 @@ live read-only diagnostics, a mocked inference backend and declined
 launch approval. It never records audio or launches an application.
 The test also covers stale preview invalidation and export review.
 Project registration no longer shadows Gtk.Application.register.
+
+## Phase 25: explicit performance and stability audit
+
+    python -B scripts/check-luna-performance.py
+
+This optional live audit runs short synthetic inference requests,
+measures system-wide MemAvailable every 200 ms, and tests speech
+recognition with synthetic audio and local synthesis without playback.
+No microphone, chat storage, or automatic downloads. Running it may
+change temporary model residency. Use only when no other inference
+work is active. Results depend on host workload, model and prompt.
+Identical repeated prompts benefit from prompt caching and must not be
+interpreted as general chat latency. The reasoning case is intended
+for Qwen3 on this test host. The test is not a stress test.
+
+Observed on the installed 8 GB Ryzen 3 7320U system with Qwen3:1.7b:
+first visible text 2.134s (2.176s total, 1.297s loading);
+identical warm requests 0.050/0.049s first text; reasoning 7.721s
+total with correct answer (163 tokens, 22.16 tokens/s). All four
+fixed inference answers matched expectations. Available memory:
+4749.8 MiB baseline, 3108.5 MiB minimum sampled, 4595.1 MiB final.
+Recognition took 1.477s for 1.555s synthetic speech but misrecognized
+the phrase; neural synthesis took 1.038s for 4.017s of audio.
+Speech recognition accuracy is unresolved; physical audio testing
+and longer mixed-workload benchmarks remain necessary.
+
+Voice conversation now returns to explicit turn selection after
+recognition, backend or playback failure instead of exiting the
+entire conversation. Failed inference is not spoken or retried.
+Cancellation and privacy boundaries remain unchanged.

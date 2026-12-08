@@ -1,4 +1,5 @@
 """Explicit turn-taking for offline voice chat. Never dispatches model actions."""
+import subprocess
 from . import actions, recall, routing, stt, voice
 from .memory import safe_text
 from .provider import Settings, BackendError, default_retention
@@ -61,14 +62,20 @@ def interactive(session,seconds=5,read=input,emit=print,notice=print):
             transcript=listener.listen(seconds)
         except KeyboardInterrupt:
             listener.cancel();return
-        except ValueError as exc:
-            notice(str(exc));continue
+        except (ValueError,OSError,subprocess.SubprocessError) as exc:
+            notice("Recognition failed: "+str(exc));continue
         try:decision,prompt=reviewed_prompt(transcript,read,emit)
         except EOFError:return
         if decision=="quit":return
         if decision!="send":continue
         emit("Luna:")
-        result=session.reply(prompt,lambda text:print(text,end="",flush=True),notice)
+        try:
+            result=session.reply(prompt,lambda text:print(text,end="",flush=True),notice)
+        except KeyboardInterrupt:
+            notice("Conversation cancelled; incomplete reply not spoken.");return
+        except (BackendError,ValueError,OSError) as exc:
+            notice("Reply failed: "+str(exc)+". Start another turn or quit; no automatic retry.")
+            continue
         print()
         if not result["complete"]:
             notice("Output limit reached; incomplete reply not saved or spoken.");continue
@@ -78,4 +85,4 @@ def interactive(session,seconds=5,read=input,emit=print,notice=print):
         try:speaker.speak(result["answer"],session.voice_name,session.rate)
         except KeyboardInterrupt:
             speaker.cancel();return
-        except ValueError as exc:notice("Playback failed: "+str(exc))
+        except (ValueError,OSError,subprocess.SubprocessError) as exc:notice("Playback failed: "+str(exc))

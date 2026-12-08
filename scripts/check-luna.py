@@ -652,6 +652,17 @@ class Tests(unittest.TestCase):
             listener=stt.Listener();listener.cancel()
             with self.assertRaises(ValueError):listener.transcribe(b"\x00\x00")
             self.assertEqual(parser().parse_args(["listen","--seconds","4"]).seconds,4)
+    def test_voice_conversation_recovers_from_failed_turn(self):
+        from luna_core import conversation
+        from unittest.mock import Mock
+        session=Mock();session.reply.side_effect=BackendError("fixture backend down")
+        commands=iter(("","s","q"));notices=[]
+        with patch.object(conversation.stt,"Listener") as listener,patch.object(conversation.voice,"Speech") as speaker:
+            listener.return_value.listen.return_value="hello"
+            conversation.interactive(session,read=lambda _:next(commands),emit=lambda _:None,notice=notices.append)
+            session.reply.assert_called_once()
+            speaker.assert_not_called()
+        self.assertTrue(any("Reply failed:" in n for n in notices))
     def test_voice_conversation_review_and_memory(self):
         from luna_core import conversation
         from unittest.mock import Mock
