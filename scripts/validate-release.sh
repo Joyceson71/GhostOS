@@ -212,6 +212,7 @@ check "Shared desktop action fixtures" python scripts/check-desktop-actions.py
 check "GhostEye network monitoring fixtures" python scripts/check-ghost-eye.py
 check "GhostShield security review fixtures" python scripts/check-ghost-shield.py
 check "Luna core fixtures" python scripts/check-luna.py
+check "Pinned web developer toolkit metadata" python scripts/check-webdev.py
 check "GhostOS VS Code theme fixtures" python scripts/check-vscode-themes.py
 check "GhostCommand search and launch fixtures" python scripts/check-ghost-palette-search.py
 check "GhostVault encryption round-trip fixtures" python scripts/check-ghost-vault.py

@@ -38,3 +38,16 @@ installed by this setup. No database or server is started at login.
 VS Code includes built-in HTML/CSS/JavaScript/TypeScript support. Optional
 extensions add ESLint, Prettier, Tailwind IntelliSense, REST Client, GitLens,
 path completion and HTML tag renaming. GhostOS colors/icons remain active.
+
+## Reproducible toolkit
+
+The optional toolkit now installs from committed exact versions and an npm
+lockfile using npm ci on a fresh directory. Existing manifests are preserved;
+a different local toolkit requires manual review rather than silent upgrades.
+Inspect the installed versions and launcher links without invoking scaffolders:
+
+    bash scripts/setup-webdev.sh --check
+
+In particular, create-vite is not executed as a version probe because that
+can create a project in the working directory. Lockfile integrity metadata
+is checked offline; this is not a vulnerability audit of the dependencies.

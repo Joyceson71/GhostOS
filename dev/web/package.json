@@ -1,0 +1,18 @@
+{
+  "name": "ghostos-webdev-toolkit",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@playwright/test": "1.65.2",
+    "create-next-app": "16.5.1",
+    "create-vite": "9.4.0",
+    "eslint": "10.16.0",
+    "pnpm": "12.26.0",
+    "prettier": "3.10.2",
+    "supabase": "3.5.0",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vercel": "68.6.0",
+    "vitest": "5.1.2"
+  }
+}
