@@ -66,6 +66,40 @@ class Tests(unittest.TestCase):
         self.assertEqual(client.models(),[("qwen3:1.7b",123)])
         self.assertEqual("".join(client.stream(Settings(),"hello")),"Hello Luna")
         with self.assertRaises(BackendError):list(client.stream(Settings(model="remote:cloud"),"hello"))
+    def test_latency_and_retention(self):
+        class Warm(Connection):
+            def request(self,method,path,body=None,headers=None):
+                self.path=path
+                if path=="/api/chat":
+                    data=json.loads(body)
+                    self_test.assertEqual(data["keep_alive"],30)
+                    self_test.assertFalse(data["think"])
+                    self_test.assertNotIn("tools",data)
+                    self_test.assertEqual(data["messages"][-2]["content"],"recent")
+            def getresponse(self):
+                if self.path=="/api/chat":
+                    return Response(b'{"message":{"content":"hi"},"done":true,"eval_count":10,"eval_duration":2000000000,"load_duration":1000000}\n')
+                return super().getresponse()
+        self_test=self
+        metrics={}
+        self.assertEqual("".join(Ollama(Warm).stream(Settings(keep_alive=30),"hello",[{"role":"assistant","content":"recent"}],metrics=metrics)),"hi")
+        self.assertEqual(metrics["tokens_per_second"],5)
+        self.assertEqual(metrics["load_seconds"],.001)
+        self.assertIsNotNone(metrics["first_text_seconds"])
+        for value in (-1,61,True):
+            with self.assertRaises(ValueError):Settings(keep_alive=value)
+    def test_on_demand_backend(self):
+        from luna_core import service
+        from unittest.mock import Mock
+        backend=Mock()
+        backend.models.side_effect=[BackendError("offline"),[("qwen3:1.7b",123)]]
+        with patch.object(service,"request",return_value={"backend":"ready"}) as request:
+            self.assertEqual(service.ensure_backend(backend),[("qwen3:1.7b",123)])
+            request.assert_called_once_with("start-backend")
+        backend.models.side_effect=None;backend.models.return_value=[]
+        with patch.object(service,"request") as request:
+            self.assertEqual(service.ensure_backend(backend),[])
+            request.assert_not_called()
     def test_backend_down(self):
         with self.assertRaises(BackendError):Ollama(lambda *a,**k:(_ for _ in ()).throw(ConnectionRefusedError())).models()
     def test_incomplete(self):

@@ -42,6 +42,17 @@ def request(command):
     except (OSError,ValueError) as exc:
         raise ValueError("Luna service unavailable; run luna startup enable") from exc
 
+def ensure_backend(backend):
+    """Start the existing local backend only on an explicit chat/UI request."""
+    try:return backend.models()
+    except BackendError:
+        try:result=request("start-backend")
+        except ValueError as exc:
+            raise BackendError("Local backend unavailable; enable Luna startup or run ollama serve") from exc
+        if result.get("error") or result.get("backend")!="ready":
+            raise BackendError("Local Ollama could not start; inspect the Luna user service journal")
+        return backend.models()
+
 def startup(operation):
     args={"status":["is-enabled",UNIT],"enable":["enable","--now",UNIT],"disable":["disable","--now",UNIT]}
     if operation not in args:raise ValueError("Invalid startup operation")

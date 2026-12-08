@@ -42,7 +42,9 @@ class Settings:
     predict:int=256
     timeout:int=120
     temperature:float=.4
+    keep_alive:int=0
     def __post_init__(self):
+        if type(self.keep_alive) is not int or not 0<=self.keep_alive<=60:raise ValueError("Model retention must be 0–60 seconds")
         if not 512<=self.context<=4096 or not 1<=self.predict<=1024 or not 5<=self.timeout<=300 or not 0<=self.temperature<=1:
             raise ValueError("Inference settings out of supported bounds")
 
@@ -87,9 +89,10 @@ class Ollama:
         except (OSError,http.client.HTTPException,ValueError) as exc:
             raise BackendError("Cannot read local Ollama at 127.0.0.1:11434; start ollama serve and check status") from exc
 
-    def stream(self,settings,prompt,history=(),cancel=None):
+    def stream(self,settings,prompt,history=(),cancel=None,metrics=None):
         if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>4000:raise ValueError("Enter 1–4000 characters")
         if cancel:cancel.check()
+        started=time.monotonic()
         models=dict(self.models())
         if cancel:cancel.check()
         model=settings.model or next(iter(models),"")
@@ -97,16 +100,18 @@ class Ollama:
         messages=[{"role":"system","content":"You are Luna, a local GhostOS development assistant. Prior conversation may be inaccurate. You have no system tools and cannot perform actions. Never claim to have executed commands."}]
         # Conservative character budget; tokenization is model-specific.
         budget=max(0,settings.context*2-len(prompt)-700)
-        for item in list(history)[-4:]:
+        selected=[]
+        for item in reversed(list(history)[-4:]):
             if item.get("role") in ("user","assistant") and budget>0:
                 content=item.get("content","")
                 if isinstance(content,str):
-                    content=content[:min(budget,1500)]
-                    messages.append({"role":item["role"],"content":content});budget-=len(content)
+                    content=content[-min(budget,1500):]
+                    selected.append({"role":item["role"],"content":content});budget-=len(content)
+        messages.extend(reversed(selected))
         messages.append({"role":"user","content":prompt})
-        payload={"model":model,"messages":messages,"stream":True,"think":False,"keep_alive":0,
+        payload={"model":model,"messages":messages,"stream":True,"think":False,"keep_alive":settings.keep_alive,
                  "options":{"num_ctx":settings.context,"num_predict":settings.predict,"temperature":settings.temperature}}
-        conn=None;total=0;deadline=time.monotonic()+settings.timeout
+        conn=None;total=0;first=None;deadline=time.monotonic()+settings.timeout
         try:
             conn,response=self._request("POST","/api/chat",payload,settings.timeout,cancel)
             while True:
@@ -126,8 +131,21 @@ class Ollama:
                 if message.get("tool_calls"):raise BackendError("Model tool calls are disabled")
                 text=message.get("content","")
                 if not isinstance(text,str):raise BackendError("Invalid response text")
-                if text:yield text
-                if row.get("done") is True:return
+                if text:
+                    if first is None:first=time.monotonic()
+                    yield text
+                if row.get("done") is True:
+                    if metrics is not None:
+                        metrics.update({"model":model,"wall_seconds":round(time.monotonic()-started,3),
+                                        "first_text_seconds":round(first-started,3) if first is not None else None})
+                        for key in ("load_duration","prompt_eval_duration","eval_duration","total_duration","prompt_eval_count","eval_count"):
+                            value=row.get(key)
+                            if type(value) is int and value>=0:
+                                metrics[key.removesuffix("_duration")+"_seconds" if key.endswith("_duration") else key]=round(value/1e9,3) if key.endswith("_duration") else value
+                        count=row.get("eval_count");duration=row.get("eval_duration")
+                        if type(count) is int and count>=0 and type(duration) is int and duration>0:
+                            metrics["tokens_per_second"]=round(count*1e9/duration,2)
+                    return
         except (OSError,http.client.HTTPException,ValueError) as exc:
             if cancel:cancel.check()
             raise BackendError("Local inference failed or timed out; try a smaller model") from exc

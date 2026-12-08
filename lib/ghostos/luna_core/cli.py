@@ -19,6 +19,12 @@ def parser():
     chat.add_argument("--context",type=int)
     chat.add_argument("--predict",type=int)
     chat.add_argument("--timeout",type=int)
+    chat.add_argument("--keep-alive",type=int,help="Retain model for 0–60 seconds")
+    chat.add_argument("--metrics",action="store_true",help="Print inference timing on stderr")
+    bench=sub.add_parser("benchmark")
+    bench.add_argument("--model")
+    bench.add_argument("--runs",type=int,choices=range(1,4),default=2)
+    bench.add_argument("--keep-alive",type=int,default=30)
     chat.add_argument("--remember",action="store_true",help="Store this conversation locally; avoid sensitive text")
     chat.add_argument("--project",help="Attach remembered conversation to a registered project")
     chat.add_argument("--session",help="Resume a saved chat (implies --remember)")
@@ -72,6 +78,20 @@ def main(argv=None):
             result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
             print(json.dumps(result,indent=2))
             return 1 if result.get("error") else 0
+        if cmd=="benchmark":
+            from . import service
+            models=dict(service.ensure_backend(backend))
+            model=args.model or memory.get("model","") or next(iter(models),"")
+            settings=Settings(model=model,predict=32,timeout=60,keep_alive=args.keep_alive)
+            rows=[]
+            for index in range(args.runs):
+                metrics={}
+                answer="".join(backend.stream(settings,"Reply with a short greeting in one sentence.",metrics=metrics))
+                if not answer.strip():raise BackendError("Empty benchmark response")
+                rows.append({"run":index+1,**metrics})
+            print(json.dumps({"runs":rows,"keep_alive_seconds":settings.keep_alive,
+                              "note":"Inference timings exclude backend startup; no chat contents saved. First run is not necessarily cold."},indent=2))
+            return 0
         if cmd=="speak":
             from .voice import Speech
             speech=Speech()
@@ -140,15 +160,18 @@ def main(argv=None):
             if args.project and not (args.remember or args.session):raise ValueError("--project requires --remember or --session")
             model=args.model or memory.get("model","")
             if args.session and not args.model:model=memory.session(args.session)["model"]
-            available=dict(backend.models())
+            from . import service
+            available=dict(service.ensure_backend(backend))
             model=model or next(iter(available),"")
             if model not in available:raise BackendError("Select an eligible installed model with luna models")
             settings=Settings(model=model,context=args.context if args.context is not None else int(memory.get("context",2048)),
-                predict=args.predict if args.predict is not None else int(memory.get("predict",256)),timeout=args.timeout if args.timeout is not None else int(memory.get("timeout",120)))
+                predict=args.predict if args.predict is not None else int(memory.get("predict",256)),timeout=args.timeout if args.timeout is not None else int(memory.get("timeout",120)),
+                keep_alive=args.keep_alive if args.keep_alive is not None else int(memory.get("keep_alive",0)))
             prompt=" ".join(args.prompt)
             history=memory.history(args.session) if args.session else []
             answer=[]
-            stream=backend.stream(settings,prompt,history)
+            metrics={}
+            stream=backend.stream(settings,prompt,history,metrics=metrics)
             try:
                 for chunk in stream:
                     # Prevent terminal escape injection from model output.
@@ -161,6 +184,7 @@ def main(argv=None):
                     if memory.save_turn(ident,prompt,"".join(answer)):print("Saved session:",ident,file=sys.stderr)
                     else:print("Conversation not saved: possible secret detected",file=sys.stderr)
                 memory.audit("chat","completed")
+                if args.metrics:print(json.dumps(metrics),file=sys.stderr)
             except KeyboardInterrupt:
                 memory.audit("chat","cancelled");print("\nCancelled; partial response not saved",file=sys.stderr);return 130
             except BackendError:

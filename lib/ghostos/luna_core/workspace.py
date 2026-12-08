@@ -207,7 +207,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             if self.session and self.memory.session(self.session)["model"]!=model:
                 self.status.set_text("Saved session uses another model. Start a new chat to change models.");return
             self.chat_project=project_id
-            settings=Settings(model=model,context=self.context.get_value_as_int(),predict=self.predict.get_value_as_int(),timeout=self.timeout.get_value_as_int())
+            settings=Settings(model=model,context=self.context.get_value_as_int(),predict=self.predict.get_value_as_int(),timeout=self.timeout.get_value_as_int(),keep_alive=self.keep_alive.get_value_as_int())
             remember=self.remember.get_active();session=self.session;history=self.chat_history[:]
             self.prompt.set_text("");self.append(self.chat,"\nYOU\n"+prompt+"\n\nLUNA\n")
             cancellation=Cancellation()
@@ -356,7 +356,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.button(row,"Disable login startup",lambda *_:self.set_startup("disable"))
             self.service_label=self.label("Startup status not checked","luna-hint");p.pack_start(self.service_label,False,False,0)
             self.button(row,"Check service",self.check_service)
-            for key,label,default,low,high in (("context","Context tokens",2048,512,4096),("predict","Output tokens",256,1,1024),("timeout","Timeout seconds",120,5,300)):
+            for key,label,default,low,high in (("context","Context tokens",2048,512,4096),("predict","Output tokens",256,1,1024),("timeout","Timeout seconds",120,5,300),("keep_alive","Keep model warm (seconds)",0,0,60)):
                 row=self.row(p);row.pack_start(self.label(label),True,True,0);spin=Gtk.SpinButton.new_with_range(low,high,1)
                 try:value=int(self.memory.get(key,default))
                 except ValueError:value=default
@@ -411,11 +411,11 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 if not old or not self.model.set_active_id(old):self.model.set_active(0)
                 self.backend_label.set_text("Ollama unavailable — start the local server" if error else f"Ollama connected · {len(rows)} eligible models")
                 self.update_enabled()
-            self.work(self.backend.models,done,"Checking local backend…")
+            self.work(lambda:service.ensure_backend(self.backend),done,"Connecting to local backend…")
         def save_settings(self,*_):
             model=self.model.get_active_id()
             if model:self.memory.set("model",model)
-            for key in ("context","predict","timeout"):self.memory.set(key,getattr(self,key).get_value_as_int())
+            for key in ("context","predict","timeout","keep_alive"):self.memory.set(key,getattr(self,key).get_value_as_int())
             self.memory.set("voice",self.voice_choice.get_active_id())
             self.memory.set("voice_rate",self.voice_rate.get_value_as_int())
             self.memory.set("auto_voice","1" if self.auto_voice.get_active() else "0")

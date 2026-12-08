@@ -222,3 +222,22 @@ access or saved audio files. The voice is synthetic, not a neural voice.
     luna speak "Hello, I am Luna."
 
 Push-to-talk recognition and natural neural speech are not implemented.
+
+## Phase 6: on-demand inference and latency measurements
+
+Opening the workspace or sending a CLI chat starts the existing local
+Ollama backend through the enabled Luna service if it is not already
+reachable. No model is loaded at login; no automatic downloads occur.
+The status command remains read-only. Existing local servers are reused.
+A saved Settings preference or CLI --keep-alive allows 0–60 seconds of
+model retention; zero is still the default for low-memory systems.
+Conversation context prioritizes recent messages within the existing
+character budget. No action approval rules or memory schema changed.
+
+    luna chat --metrics --keep-alive 30 "Explain a JavaScript closure"
+    luna benchmark --runs 2 --keep-alive 30
+
+Benchmark output reports first visible text, wall time, and model-supplied
+load/evaluation timings when available. It does not store chats or claim
+that the first run is cold, and excludes backend startup time.
+The benchmark can temporarily retain a model in RAM.
