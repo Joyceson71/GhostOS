@@ -476,3 +476,38 @@ text, treats them as untrusted context, and cannot dispatch navigation
 or any other action. No page or answer is saved as chat history.
 There is no live DOM, tab enumeration, cookie/profile inspection,
 JavaScript execution, clicking, form submission, or browser automation.
+
+## Phase 16: explicit offline speech recognition
+
+Optional Vosk 0.3.45 in a private Python venv with the small English
+model (vosk-model-small-en-us-0.15) under
+`~/.local/share/ghostos/luna/stt/` (or XDG_DATA_HOME equivalent).
+It is not a mandatory ISO dependency or automatic download. The venv
+may need rebuilding after a Python upgrade.
+
+    luna stt-status
+    luna listen --seconds 5
+    luna transcribe /path/to/actual-16khz-mono.wav
+
+The CLI records only after an explicit interactive request (1–15 seconds).
+The GTK Chat page offers Record 5s, cancellation, and editable
+transcription; it never sends the transcript automatically. A selected
+WAV must be mono 16-bit PCM at 16 kHz, at most 15 seconds. The local
+Vosk subprocess consumes bounded PCM in memory; no recorded file,
+chat history, or network request is created by the recognition workflow.
+The model and dependencies must be installed beforehand. Recognition
+accuracy varies by accent, microphone and noise. No wake word or
+background recording. Audio permissions and physical microphone capture
+require manual testing.
+
+Installed test environment: Vosk 0.3.45 from PyPI, Python 3.14.10
+venv, small US English model from Alpha Cephei
+(https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip).
+The downloaded archive SHA-256 was
+30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498
+(observed digest, not independently authenticated). Model loading was
+verified. Installation took approximately 115 MiB of disk space.
+To reproduce the optional installation, create a private venv at
+stt/venv, install vosk==0.3.45, and extract the official model archive
+into stt/ using a safe archive extractor. Keep the model directory
+named vosk-model-small-en-us-0.15. No runtime download is performed.

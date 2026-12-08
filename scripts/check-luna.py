@@ -509,6 +509,26 @@ class Tests(unittest.TestCase):
                     proc.terminate();proc.communicate(timeout=5)
                 self.assertEqual(proc.returncode,0)
                 self.assertFalse(service.socket_path().exists())
+    def test_offline_recognition_boundaries(self):
+        from luna_core import stt
+        import wave
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"speech.wav"
+            with wave.open(str(p),"wb") as stream:
+                stream.setnchannels(1);stream.setsampwidth(2);stream.setframerate(16000)
+                stream.writeframes(b"\x00\x00"*16000)
+            self.assertEqual(len(stt.wav_pcm(p)),32000)
+            link=p.with_name("link.wav");link.symlink_to(p)
+            with self.assertRaises(OSError):stt.wav_pcm(link)
+            with wave.open(str(p),"wb") as stream:
+                stream.setnchannels(2);stream.setsampwidth(2);stream.setframerate(16000)
+                stream.writeframes(b"\x00"*32000)
+            with self.assertRaises(ValueError):stt.wav_pcm(p)
+            for invalid in (0,16,True):
+                with self.assertRaises(ValueError):stt.validate_seconds(invalid)
+            listener=stt.Listener();listener.cancel()
+            with self.assertRaises(ValueError):listener.transcribe(b"\x00\x00")
+            self.assertEqual(parser().parse_args(["listen","--seconds","4"]).seconds,4)
     def test_offline_voice(self):
         from luna_core import voice
         self.assertEqual(voice.speech_args()[:3],["espeak-ng","-v","en-us+f3"])

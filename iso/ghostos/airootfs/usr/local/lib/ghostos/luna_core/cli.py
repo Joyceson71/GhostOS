@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -35,6 +35,9 @@ def parser():
     evaluate=sub.add_parser("evaluate");evaluate.add_argument("--model");evaluate.add_argument("--reason",action="store_true")
     sub.add_parser("system",help="Read-only local system snapshot")
     diagnose=sub.add_parser("diagnose");diagnose.add_argument("question",nargs="+");diagnose.add_argument("--model")
+    sub.add_parser("stt-status")
+    listen=sub.add_parser("listen");listen.add_argument("--seconds",type=int,default=5)
+    transcribe=sub.add_parser("transcribe");transcribe.add_argument("file")
     nav=sub.add_parser("browser-open");nav.add_argument("url")
     inspect=sub.add_parser("page-read");inspect.add_argument("file")
     ask=sub.add_parser("page-ask");ask.add_argument("file");ask.add_argument("question",nargs="+");ask.add_argument("--model")
@@ -102,6 +105,21 @@ def main(argv=None):
             return run()
         except (OSError,ValueError,ImportError,sqlite3.Error) as exc:
             print("Luna workspace:",str(exc),file=sys.stderr);return 1
+    if args.command in ("stt-status","listen","transcribe"):
+        if args.command=="stt-status":
+            print(json.dumps(stt.status(),indent=2));return 0
+        listener=stt.Listener()
+        try:
+            if args.command=="listen":
+                if not sys.stdin.isatty():raise ValueError("Microphone capture requires an interactive terminal")
+                print("Recording explicitly requested microphone audio; Ctrl+C cancels.",file=sys.stderr,flush=True)
+                text=listener.listen(args.seconds)
+            else:text=listener.transcribe(stt.wav_pcm(args.file))
+            print(text);return 0
+        except KeyboardInterrupt:
+            listener.cancel();return 130
+        except (ValueError,OSError,subprocess.SubprocessError) as exc:
+            print("Luna:",str(exc),file=sys.stderr);return 1
     if args.command in ("browser-open","page-read"):
         try:
             data=browser.open_url(args.url) if args.command=="browser-open" else browser.read_export(args.file)

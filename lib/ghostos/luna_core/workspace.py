@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing
+from . import actions,projects,service,voice,recall,routing,stt
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -191,6 +191,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.recall=Gtk.CheckButton(label="Recall saved context");row.pack_start(self.recall,False,False,0);self.controls.append(self.recall)
             self.button(row,"New chat",self.new_chat)
             self.button(row,"Speak reply",self.speak_reply)
+            self.button(row,"Record 5s",self.listen)
             row=self.row(p);row.pack_start(self.label("Inference mode"),False,False,0)
             self.reasoning_mode=Gtk.ComboBoxText()
             for key,label in (("auto","Automatic"),("fast","Fast"),("reason","Reasoning")):self.reasoning_mode.append(key,label)
@@ -390,6 +391,14 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.auto_voice=Gtk.CheckButton(label="Read new replies aloud (may expose private text nearby)")
             self.auto_voice.set_active(self.memory.get("auto_voice","0")=="1");p.pack_start(self.auto_voice,False,False,0);self.controls.append(self.auto_voice)
             p.pack_start(self.label("Voice available" if voice.available() else "Offline audio dependencies missing","luna-hint"),False,False,0)
+        def listen(self,*_):
+            if self.busy:return
+            listener=stt.Listener()
+            def done(text,error):
+                if not error:
+                    self.prompt.set_text(text)
+                    self.status.set_text("Review the transcript and press Send yourself.")
+            self.work(lambda:listener.listen(5),done,"Recording microphone for 5 seconds… Cancel to stop.",cancel=listener)
         def speak_reply(self,*_):
             self.speak(self.last_answer)
         def speak(self,text):

@@ -1,0 +1,121 @@
+"""Explicit, bounded offline transcription. Audio never enters chat storage."""
+import io
+import json
+import os
+from pathlib import Path
+import selectors
+import shutil
+import stat
+import subprocess
+import threading
+import time
+import wave
+
+RATE=16000
+MAX_SECONDS=15
+MAX_PCM=RATE*2*MAX_SECONDS
+MODEL="vosk-model-small-en-us-0.15"
+
+def paths():
+    base=Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")/"ghostos/luna/stt"
+    return base/"venv/bin/python",base/MODEL
+
+def status():
+    python,model=paths()
+    return {"engine_present":python.is_file(),"model_present":model.is_dir(),
+            "capture_tool":bool(shutil.which("parec")),
+            "language":"English (US)","max_seconds":MAX_SECONDS,
+            "note":"Presence check only; no microphone accessed."}
+
+def validate_seconds(seconds):
+    if type(seconds) is not int or not 1<=seconds<=MAX_SECONDS:
+        raise ValueError("Record for 1–15 seconds")
+    return seconds
+
+def wav_pcm(path):
+    path=Path(path).expanduser()
+    if path.suffix.lower()!=".wav":raise ValueError("Select a PCM WAV file")
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as stream:
+        st=os.fstat(stream.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_size>MAX_PCM+65536:
+            raise ValueError("Use a small regular user-owned WAV")
+        raw=stream.read(MAX_PCM+65537)
+    if len(raw)>MAX_PCM+65536:raise ValueError("WAV exceeds limit")
+    try:
+        with wave.open(io.BytesIO(raw),"rb") as wav:
+            if (wav.getnchannels(),wav.getsampwidth(),wav.getframerate(),wav.getcomptype())!=(1,2,RATE,"NONE"):
+                raise ValueError("WAV must be mono, 16-bit PCM, 16000 Hz")
+            frames=wav.getnframes()
+            if not 1<=frames<=RATE*MAX_SECONDS:raise ValueError("WAV duration exceeds limit")
+            audio=wav.readframes(frames)
+            if len(audio)!=frames*2:raise ValueError("Incomplete WAV")
+            return audio
+    except (wave.Error,EOFError) as exc:raise ValueError("Invalid WAV") from exc
+
+class Listener:
+    def __init__(self):
+        self.lock=threading.Lock();self.cancelled=False;self.proc=None
+    def cancel(self):
+        with self.lock:
+            self.cancelled=True
+            if self.proc is not None and self.proc.poll() is None:self.proc.terminate()
+    def check(self):
+        if self.cancelled:raise ValueError("Listening cancelled")
+    def start(self,args,**kw):
+        with self.lock:
+            self.check()
+            self.proc=subprocess.Popen(args,**kw)
+            return self.proc
+    def stop(self,proc):
+        with self.lock:
+            if proc.poll() is None:proc.terminate()
+        try:proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:proc.kill();proc.wait()
+        with self.lock:
+            if self.proc is proc:self.proc=None
+    def record(self,seconds=5):
+        seconds=validate_seconds(seconds)
+        python,model=paths()
+        if not python.is_file() or not model.is_dir():raise ValueError("Offline Vosk engine/model missing; run luna stt-status")
+        if not shutil.which("parec"):raise ValueError("Microphone capture requires parec")
+        args=["parec","--raw","--format=s16le","--rate=16000","--channels=1","--client-name=Luna microphone"]
+        proc=self.start(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+        data=bytearray();limit=seconds*RATE*2;deadline=time.monotonic()+seconds+2
+        try:
+            with selectors.DefaultSelector() as sel:
+                sel.register(proc.stdout,selectors.EVENT_READ)
+                while len(data)<limit:
+                    self.check()
+                    remaining=deadline-time.monotonic()
+                    if remaining<=0:break
+                    if not sel.select(min(.2,remaining)):continue
+                    chunk=os.read(proc.stdout.fileno(),min(8192,limit-len(data)))
+                    if not chunk:break
+                    data.extend(chunk)
+            self.check()
+            if len(data)<RATE or len(data)%2:raise ValueError("Microphone did not provide sufficient PCM audio")
+            return bytes(data)
+        finally:self.stop(proc);proc.stdout.close()
+    def transcribe(self,audio):
+        self.check()
+        if not isinstance(audio,bytes) or not 0<len(audio)<=MAX_PCM or len(audio)%2:
+            raise ValueError("Invalid PCM audio")
+        python,model=paths()
+        if not python.is_file() or not model.is_dir():raise ValueError("Offline Vosk engine/model missing; run luna stt-status")
+        worker=Path(__file__).with_name("stt_worker.py")
+        proc=self.start([str(python),"-I",str(worker),str(model)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+        try:
+            output,_=proc.communicate(audio,timeout=30)
+            self.check()
+            if proc.returncode or len(output)>65536:raise ValueError("Offline transcription failed")
+            try:text=json.loads(output)["text"]
+            except (ValueError,KeyError,TypeError) as exc:raise ValueError("Invalid transcription response") from exc
+            if not isinstance(text,str):raise ValueError("Invalid transcription text")
+            text=" ".join("".join(c if c.isprintable() else " " for c in text).split())[:4000]
+            if not text:raise ValueError("No speech recognized")
+            return text
+        except subprocess.TimeoutExpired:raise ValueError("Offline transcription timed out")
+        finally:self.stop(proc)
+    def listen(self,seconds=5):
+        return self.transcribe(self.record(seconds))
