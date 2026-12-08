@@ -8,7 +8,7 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]
 themes=json.loads((root/"config/ghostos/themes.json").read_text())
-assert set(themes)=={"haunt","spectre-core","obsidian-mist","luna-drift","corpsefield","celestial-phantom"}
+assert set(themes)=={"haunt","spectre-core","holy-darkness","luna-drift","corpsefield","celestial-phantom"}
 bar=json.loads((root/"config/waybar/config.jsonc").read_text())
 assert bar["height"]==70
 assert "group/presence" in bar["modules-left"] and "custom/ghost" not in bar
@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as temp:
     css=config/"waybar/style.css"
     sentinel="/* Custom rule after generated block */"
     css.write_text(css.read_text()+"\n"+sentinel+"\n")
-    order=["haunt","spectre-core","obsidian-mist","luna-drift","corpsefield","celestial-phantom"]
+    order=["haunt","spectre-core","holy-darkness","luna-drift","corpsefield","celestial-phantom"]
     active=config/"ghostos/active-theme"
     def cycle(action):
         subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),action],check=True,stdout=subprocess.DEVNULL)

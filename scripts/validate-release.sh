@@ -120,12 +120,12 @@ check "Theme JSON" \
     python -m json.tool config/ghostos/themes.json
 
 check "Exactly six theme definitions" \
-    jq -e 'keys == ["celestial-phantom","corpsefield","haunt","luna-drift","obsidian-mist","spectre-core"]' config/ghostos/themes.json
+    jq -e 'keys == ["celestial-phantom","corpsefield","haunt","holy-darkness","luna-drift","spectre-core"]' config/ghostos/themes.json
 
 check "Theme profiles match palette definitions" \
     jq -e -s '(.[0] | keys) == (.[1] | keys)' config/ghostos/themes.json config/ghostos/desktop-profiles.json
 
-for n in haunt spectre-core obsidian-mist luna-drift corpsefield celestial-phantom; do
+for n in haunt spectre-core holy-darkness luna-drift corpsefield celestial-phantom; do
     check "Concept wallpaper: $n" \
         test -s "$AIROOT/usr/share/backgrounds/ghostos/concepts/$n.png"
     check "Concept wallpaper mirror: $n" \

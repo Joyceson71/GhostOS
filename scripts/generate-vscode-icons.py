@@ -7,7 +7,7 @@ import math
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"config/ghostos"
 TARGET=BASE/"vscode-extension"
-LABELS={"haunt":"The Haunt","spectre-core":"Spectre Core","obsidian-mist":"Obsidian Mist","luna-drift":"Luna Drift","corpsefield":"Corpsefield","celestial-phantom":"Celestial Phantom"}
+LABELS={"haunt":"The Haunt","spectre-core":"Spectre Core","holy-darkness":"Holy Darkness","luna-drift":"Luna Drift","corpsefield":"Corpsefield","celestial-phantom":"Celestial Phantom"}
 GHOST='M4 19V10a8 8 0 0 1 16 0v9l-4-2.5-4 3-4-3z'
 # Original vector artwork, with consistent silhouettes and language markings.
 def svg(shape,accent,background,detail=""):

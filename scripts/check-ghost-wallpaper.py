@@ -4,7 +4,7 @@ import hashlib,json,os,subprocess,tempfile
 from pathlib import Path
 from PIL import Image
 root=Path(__file__).resolve().parents[1]
-names=["haunt","spectre-core","obsidian-mist","luna-drift","corpsefield","celestial-phantom"]
+names=["haunt","spectre-core","holy-darkness","luna-drift","corpsefield","celestial-phantom"]
 pack=root/"branding/wallpapers/concepts"
 files=sorted((root/"branding/wallpapers").rglob("*.png"))
 assert set(files)=={pack/(n+".png") for n in names}
@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as t:
         assert run("default",n)==str(pack/(n+".png"))
         (cfg/"active-theme").write_text(n+"\n")
         assert run("resolve")==str(pack/(n+".png"))
-    for n in ("void","obsidian","obsidian-ritual","phantom","apparition-07","../unknown"):
+    for n in ("void","obsidian","obsidian-ritual","obsidian-mist","phantom","apparition-07","../unknown"):
         run("default",n,expected=1)
     run("set","apparition-07.png",expected=1)
     assert run("transition")=="spectral"

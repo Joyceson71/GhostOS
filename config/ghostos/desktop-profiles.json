@@ -27,19 +27,19 @@
         "lock_x": 80,
         "workspace": "numbers"
     },
-    "obsidian-mist": {
-        "label": "Obsidian Mist",
+    "holy-darkness": {
+        "label": "Holy Darkness",
         "height": 46,
         "position": "top",
         "size": 36,
-        "font": "JetBrainsMono Nerd Font",
-        "layout": "instrument",
-        "rounding": 7,
-        "gap": 10,
+        "font": "DejaVu Serif",
+        "layout": "gothic",
+        "rounding": 6,
+        "gap": 12,
         "launcher_width": 720,
         "columns": 2,
         "lock_x": 80,
-        "workspace": "numbers"
+        "workspace": "roman"
     },
     "luna-drift": {
         "label": "Luna Drift",

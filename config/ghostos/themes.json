@@ -11,11 +11,11 @@
         "accent": "#C4A4FF",
         "foreground": "#EFE7FF"
     },
-    "obsidian-mist": {
-        "background": "#09070F",
-        "surface": "#181224",
-        "accent": "#BEA3F1",
-        "foreground": "#EDE7F7"
+    "holy-darkness": {
+        "background": "#090810",
+        "surface": "#191627",
+        "accent": "#E7DAC4",
+        "foreground": "#F3EFF8"
     },
     "luna-drift": {
         "background": "#080910",

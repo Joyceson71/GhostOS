@@ -9,7 +9,7 @@ root=/usr/share/backgrounds/ghostos/concepts
 if [[ -d "$helper/../branding/wallpapers/concepts" ]]; then
     root="$(cd "$helper/../branding/wallpapers/concepts" && pwd)"
 fi
-names=(haunt spectre-core obsidian-mist luna-drift corpsefield celestial-phantom)
+names=(haunt spectre-core holy-darkness luna-drift corpsefield celestial-phantom)
 default_name() {
     local n
     for n in "${names[@]}"; do

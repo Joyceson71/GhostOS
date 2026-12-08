@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"config/ghostos"
 TARGET=BASE/"vscode-extension"
-LABELS={"haunt":"The Haunt","spectre-core":"Spectre Core","obsidian-mist":"Obsidian Mist","luna-drift":"Luna Drift","corpsefield":"Corpsefield","celestial-phantom":"Celestial Phantom"}
+LABELS={"haunt":"The Haunt","spectre-core":"Spectre Core","holy-darkness":"Holy Darkness","luna-drift":"Luna Drift","corpsefield":"Corpsefield","celestial-phantom":"Celestial Phantom"}
 def mix(a,b,f):
     return "#"+"".join(f"{round(int(a[i:i+2],16)*(1-f)+int(b[i:i+2],16)*f):02X}" for i in (1,3,5))
 def build(key,p):

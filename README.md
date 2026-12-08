@@ -354,7 +354,7 @@ Built for a responsive desktop, thoughtful customization and transparent system 
 
 ## Six GhostOS themes
 
-The Haunt, Spectre Core, Obsidian Mist, Luna Drift, Corpsefield and Celestial Phantom are the only desktop themes.
+The Haunt, Spectre Core, Holy Darkness, Luna Drift, Corpsefield and Celestial Phantom are the only desktop themes.
 Each uses its own bundled reference wallpaper, matching Waybar, launcher and application colors.
 Press **Ctrl+Alt+W** to open the theme picker. **Super+Alt+Right** advances and **Super+Alt+Left** goes back in the order listed above; **Alt+Shift+W** and the wallpaper button advance in the same order. Wallpaper switching selects the associated theme.
 Hover over the middle of the left edge to reveal the application sidebar. Floating desktop widgets have been removed.

@@ -35,6 +35,11 @@
         "path": "./themes/spectre-core-color-theme.json"
       },
       {
+        "label": "GhostOS · Holy Darkness",
+        "uiTheme": "vs-dark",
+        "path": "./themes/holy-darkness-color-theme.json"
+      },
+      {
         "label": "GhostOS · Luna Drift",
         "uiTheme": "vs-dark",
         "path": "./themes/luna-drift-color-theme.json"
@@ -48,11 +53,6 @@
         "label": "GhostOS · Celestial Phantom",
         "uiTheme": "vs-dark",
         "path": "./themes/celestial-phantom-color-theme.json"
-      },
-      {
-        "label": "GhostOS · Obsidian Mist",
-        "uiTheme": "vs-dark",
-        "path": "./themes/obsidian-mist-color-theme.json"
       }
     ],
     "configuration": {
@@ -82,9 +82,9 @@
         "path": "./icons/spectre-core-file-icon-theme.json"
       },
       {
-        "id": "ghostos-files-obsidian-mist",
-        "label": "GhostOS Files · Obsidian Mist",
-        "path": "./icons/obsidian-mist-file-icon-theme.json"
+        "id": "ghostos-files-holy-darkness",
+        "label": "GhostOS Files · Holy Darkness",
+        "path": "./icons/holy-darkness-file-icon-theme.json"
       },
       {
         "id": "ghostos-files-luna-drift",

@@ -476,7 +476,7 @@ def theme_picker(Gtk,Gdk,GdkPixbuf):
     current=theme.get("label","GhostOS")
     profiles=json.loads((config/"ghostos/desktop-profiles.json").read_text())
     details={"haunt":"Gothic · Cinematic","spectre-core":"Ethereal · High-tech",
-             "obsidian-mist":"Charcoal · Spectral","luna-drift":"Moonlit · Minimal",
+             "holy-darkness":"Sacred · Cathedral","luna-drift":"Moonlit · Minimal",
              "corpsefield":"War-torn · Grunge","celestial-phantom":"Astral · Ethereal"}
     class Picker(Gtk.Application):
         def __init__(self):
