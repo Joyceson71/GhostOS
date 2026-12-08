@@ -19,7 +19,7 @@ A fresh rolling build needs its own version and tag.
 
 ## Build a new candidate
 
-Run `scripts/check-build-host.sh` first. It reports missing build tools and signed local package inputs without installing anything or changing the system. QEMU is needed for the later runtime tests.
+Run `scripts/check-build-host.sh` first. It verifies build tools, source-consistent packages, signatures and repository aliases without installing software or importing keys. On the authorized signing machine, run `scripts/check-build-host.sh --signer` to check key availability and unsigned input consistency. After the build, run `scripts/check-build-host.sh --runtime` to check QEMU, firmware and candidate identity. None of these checks creates signatures, launches a VM or establishes runtime acceptance.
 
 1. On a native x86_64 Arch host, initialize the pinned installer packaging with
    `git submodule update --init pkgbuilds/calamares`. Review all three PKGBUILDs (calamares, ghostctl, ghostos-memory),

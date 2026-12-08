@@ -162,3 +162,9 @@ with tempfile.TemporaryDirectory() as tmp:
 assert {"animated_cursor_roles","installed_storage_maintenance"}<=set(gates.GATES)
 assert 'validator["validate_report"]' in (root/"scripts/release.sh").read_text()
 print("Pacman alias integrity and additional release acceptance gates passed.")
+
+preflight=(root/"scripts/check-build-host.sh").read_text()
+assert "--signer|--runtime" in preflight
+assert 'verify "$repo/ghostos.db.tar.gz"' in preflight
+assert 'python "$ROOT/scripts/check-local-repo.py"' in preflight
+assert 'python "$ROOT/scripts/vm-release-candidate.py"' in preflight
