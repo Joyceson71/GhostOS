@@ -13,38 +13,45 @@ ALIASES=("left_ptr","default","arrow","top_left_arrow")
 TYPE=0xfffd0002
 
 def frame(size,index):
-    # Paint at 4x nominal geometry for clean outlines and transparent edges.
+    # Reuse the approved Celestial Phantom painting, isolating its hood and shroud.
+    # Coordinates are relative to a 310x175 reference of the wallpaper.
     n=size*4
-    def pt(x,y):return (round(x*n/64),round(y*n/64))
-    def polygon(draw,points,fill):draw.polygon([pt(*p) for p in points],fill=fill)
-    def ellipse(draw,box,fill):draw.ellipse((*pt(*box[:2]),*pt(*box[2:])),fill=fill)
     wave=math.sin(index*math.tau/FRAMES)
     pulse=(1+math.cos(index*math.tau/FRAMES))/2
+    art=Image.open(ROOT/"branding/wallpapers/concepts/celestial-phantom.png").convert("RGBA")
+    art=art.resize((620,350),Image.Resampling.LANCZOS)
+    mask=Image.new("L",art.size)
+    d=ImageDraw.Draw(mask)
+    outline=[(139,22),(147,23),(154,30),(157,42),(169,53),(177,68),
+             (190,83),(184,93),(163,89),(155,107),(140,100),(128,110),
+             (120,96),(100,100),(104,87),(87,85),(103,70),(116,56),
+             (125,40),(131,28)]
+    d.polygon([(x*2,y*2) for x,y in outline],fill=255)
+    mask=mask.filter(ImageFilter.GaussianBlur(2.2))
+    art.putalpha(mask)
+    art=art.crop((170,40,384,224))
+    # Keep the original painted folds and dimensional lighting.
+    from PIL import ImageEnhance
+    art=ImageEnhance.Brightness(art).enhance(1.22)
+    alpha=art.getchannel("A")
+    art=ImageEnhance.Contrast(art.convert("RGB")).enhance(1.12).convert("RGBA")
+    art.putalpha(alpha)
+    def pos(v):return round(v*n/64)
+    body=art.resize((pos(48),pos(43+1.5*wave)),Image.Resampling.LANCZOS)
     base=Image.new("RGBA",(n,n))
-    glow=Image.new("RGBA",(n,n));g=ImageDraw.Draw(glow)
-    body=[(6,5),(32,17),(43,19),(51,28),(54,39),(52,46),(56,55+2*wave),
-          (44,51-2*wave),(39,59),(30,51+2*wave),(23,57),(21,42),(14,35)]
-    polygon(g,body,(128,59,255,round(110+75*pulse)))
-    base.alpha_composite(glow.filter(ImageFilter.GaussianBlur(n/32)))
-    art=Image.new("RGBA",(n,n));d=ImageDraw.Draw(art)
-    polygon(d,body,(13,8,24,255))
-    # The pointed hood is also the pointer. Only the lower shroud moves.
-    polygon(d,[(8,7),(32,19),(43,21),(49,28),(51,38),(48,46),(51,52+2*wave),
-          (43,48-2*wave),(38,54),(30,48+2*wave),(25,51),(24,39),(16,33)],(139,96,204,255))
-    polygon(d,[(10,9),(31,21),(40,22),(46,28),(48,37),(44,43),(35,47),(27,44),(21,34)],(231,222,251,255))
-    polygon(d,[(24,23),(31,24),(32,33),(28,37),(24,32)],(19,9,31,255))
-    polygon(d,[(35,25),(43,23),(45,30),(40,36),(35,32)],(19,9,31,255))
-    # Deep-set eyes and elongated screaming mouth.
-    ellipse(d,(29,27,30.8,30.7),(239,74,111,round(180+75*pulse)))
-    ellipse(d,(39,27,41,30.7),(239,74,111,round(180+75*pulse)))
-    ellipse(d,(32,35,40,46),(22,10,35,255))
-    polygon(d,[(34,37),(38,37),(37,40),(35,40)],(172,118,203,255))
-    # Small trailing spectral embers, away from the click point.
-    ellipse(d,(55,45+wave*3,57.5,47.5+wave*3),(166,105,255,round(80+120*pulse)))
-    ellipse(d,(45,58-wave*2,47,60-wave*2),(187,155,255,round(60+100*(1-pulse))))
-    base.alpha_composite(art)
+    fog=Image.new("RGBA",(n,n));d=ImageDraw.Draw(fog)
+    for j in range(5):
+        x=28+j*5+3*math.sin(index*math.tau/FRAMES+j*.7)
+        y=45+j*2.5
+        d.ellipse((pos(x-8),pos(y-3),pos(x+8),pos(y+5)),fill=(120,92,211,round(35+35*pulse)))
+    base.alpha_composite(fog.filter(ImageFilter.GaussianBlur(pos(3))))
+    base.alpha_composite(body,(pos(13),pos(14)))
+    # A separate high-contrast arrow is stationary throughout the animation.
+    pointer=Image.new("RGBA",(n,n));d=ImageDraw.Draw(pointer)
+    shape=[(5,5),(23,14),(15,16),(19,25),(15,27),(11,18),(6,24)]
+    d.polygon([(pos(x),pos(y)) for x,y in shape],fill=(237,229,255,255),outline=(22,14,40,255),width=max(1,pos(1)))
+    base.alpha_composite(pointer)
     image=base.resize((size,size),Image.Resampling.LANCZOS)
-    # Stable hotspot inside the solid hood, never in the animated tail.
     hot=max(2,round(size*7/64))
     return image,hot,hot
 
@@ -64,7 +71,7 @@ def encode():
 def main():
     dest=ROOT/"branding/cursors/GhostOS-Apparition"
     (dest/"cursors").mkdir(parents=True,exist_ok=True)
-    (dest/"index.theme").write_text("[Icon Theme]\nName=GhostOS-Apparition\nComment=Animated spectral apparition pointer\nInherits=Adwaita\n")
+    (dest/"index.theme").write_text("[Icon Theme]\nName=GhostOS-Apparition\nComment=Animated painted celestial apparition pointer\nInherits=Adwaita\n")
     data=encode()
     for alias in ALIASES:(dest/"cursors"/alias).write_bytes(data)
 
