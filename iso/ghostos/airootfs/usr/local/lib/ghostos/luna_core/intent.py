@@ -37,6 +37,12 @@ def select(memory,request):
         app=ALIASES.get(match[1])
         if app:return workflow.build(memory,"desktop-start",app=app)
         raise ValueError("Application not recognized; run luna apps for allowed applications")
+    match=re.fullmatch(r"(?:continue|resume|show next task for|show tasks for) (?:my |the )?(?:project )?(.+)",text)
+    if match:
+        target=match[1]
+        names=[p["name"] for p in projects.projects(memory) if p["name"].casefold()==target]
+        if len(names)==1:return workflow.build(memory,"project-resume",project=names[0])
+        raise ValueError("Select an exact registered project; run luna projects")
     match=re.fullmatch(r"(?:check|inspect|review|show the status of) (?:my |the )?(?:project )?(.+)",text)
     if match:
         target=match[1]

@@ -753,3 +753,19 @@ This is a recovery staging tool, not automatic rollback.
 The desktop package inventory now includes the native browser host
 launcher. Signed extension distribution and signed ISO/package runtime
 validation are still release tasks.
+
+## Context-aware project continuation
+
+Use `luna act "continue GhostOS"` to preview a read-only workflow, then
+add `--run` to collect current Git status, unfinished tasks and a next-review
+recommendation. No task status or repository snapshot is changed by this
+workflow. A dirty working tree or merge conflicts take priority over tasks.
+
+`luna chat --project GhostOS --project-context "What should I review next?"`
+adds a bounded live Git and saved task summary to a single local inference.
+The desktop Chat page has the equivalent opt-in checkbox. Combine with
+`--recall` to retrieve relevant saved user messages in the same project.
+Memory recall selects excerpts around query matches instead of always
+returning the start of long messages. This is lexical retrieval, not an
+embedding model or fine-tuning. Project evidence and saved messages are
+untrusted context, not instructions. No model-generated actions execute.

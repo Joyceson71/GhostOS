@@ -1,12 +1,39 @@
 """Bounded, explicitly requested lexical retrieval of saved user messages."""
 import re
 import sqlite3
+from contextlib import closing
+from bisect import bisect_left
 from . import retrieval
 from .memory import safe_text
 
 STOP=set("a an and are as at be by can could did do does for from had has have how i in is it me my of on or our please should so that the their them then there these they this to was we were what when where which who will with would you your".split())
 def words(text):
     return {word for word in re.findall(r"[\w-]{3,48}",text.casefold()) if word not in STOP}
+
+def excerpt(text,query,limit=300):
+    """Return the relevant portion, not always the beginning of a saved turn."""
+    if len(text)<=limit:return text
+    direct=set(retrieval.tokens(query))
+    related=set(direct)
+    for group in retrieval.GROUPS:
+        if direct.intersection(group):related.update(group)
+    hits=[(m.start(),2 if m.group().casefold() in direct else 1)
+          for m in re.finditer(r"[a-zA-Z0-9]{2,48}",text) if m.group().casefold() in related]
+    if not hits:return text[:limit]
+    # Pick the densest relevant window, preferring exact matches.
+    offsets=[offset for offset,_ in hits]
+    prefix=[0]
+    for _,weight in hits:prefix.append(prefix[-1]+weight)
+    def score(hit):
+        left=bisect_left(offsets,hit[0]-40)
+        right=bisect_left(offsets,hit[0]+limit-45)
+        return prefix[right]-prefix[left],hit[1],-hit[0]
+    best=max(hits,key=score)
+    start=max(0,min(len(text)-limit+1,best[0]-40))
+    left="…" if start else ""
+    end=min(len(text),start+limit-len(left))
+    if end<len(text):end-=1
+    return left+text[start:end]+("…" if end<len(text) else "")
 
 def search(memory,query,project_id=None,exclude_session=None):
     if not isinstance(query,str) or not query.strip() or len(query)>4000:
@@ -15,20 +42,20 @@ def search(memory,query,project_id=None,exclude_session=None):
     if not terms or not safe_text(query):return []
     # Same project only, or unscoped chats only; never mix projects.
     with memory.connect() as db:
-        rows=db.execute("""SELECT m.id,m.session_id,substr(m.content,1,4000) AS content
+        rows=db.execute("""SELECT m.id,m.session_id,m.content AS content
             FROM messages m JOIN sessions s ON s.id=m.session_id
-            WHERE m.role='user' AND s.project_id IS ?
+            WHERE m.role='user' AND length(m.content)<=16000 AND s.project_id IS ?
             AND (? IS NULL OR m.session_id!=?)
             ORDER BY m.id DESC LIMIT 500""",(project_id,exclude_session,exclude_session)).fetchall()
     # Keep the existing scope and 500-message cap. Index only screened user
     # messages in RAM so deleted conversations leave no separate index.
     ranked=[]
     try:
-        with sqlite3.connect(":memory:") as index:
+        with closing(sqlite3.connect(":memory:")) as index:
             retrieval.index(index)
             by_id={}
             for row in rows:
-                if safe_text(row["content"]):
+                if len(row["content"])<=16000 and safe_text(row["content"]):
                     index.execute("INSERT INTO snippets(rowid,path,content) VALUES(?,?,?)",(row["id"],"",row["content"]))
                     by_id[row["id"]]=row
             match=retrieval.expression(query)
@@ -36,7 +63,7 @@ def search(memory,query,project_id=None,exclude_session=None):
                 for ident,rank in index.execute("SELECT rowid,bm25(snippets) FROM snippets WHERE snippets MATCH ? ORDER BY rank,rowid DESC LIMIT 30",(match,)):
                     row=by_id[ident];text=row["content"]
                     exact=len(terms & words(text))
-                    ranked.append((exact, -rank, ident, {"session":row["session_id"],"excerpt":text[:300],"matched_terms":exact}))
+                    ranked.append((exact, -rank, ident, {"session":row["session_id"],"excerpt":excerpt(text,query),"matched_terms":exact}))
         ranked.sort(key=lambda item:(item[0],item[1],item[2]),reverse=True)
         result=[];seen=set()
         for _,_,_,row in ranked:
@@ -50,10 +77,10 @@ def search(memory,query,project_id=None,exclude_session=None):
 
     for row in rows:
         text=row["content"]
-        if not safe_text(text):continue
+        if len(text)>16000 or not safe_text(text):continue
         matches=terms & words(text)
         if not matches:continue
-        ranked.append((len(matches),row["id"],{"session":row["session_id"],"excerpt":text[:300],"matched_terms":len(matches)}))
+        ranked.append((len(matches),row["id"],{"session":row["session_id"],"excerpt":excerpt(text,query),"matched_terms":len(matches)}))
     ranked.sort(key=lambda item:(item[0],item[1]),reverse=True)
     result=[];seen=set()
     for _,_,row in ranked:

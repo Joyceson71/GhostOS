@@ -247,6 +247,8 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             for key,label in (("auto","Automatic"),("fast","Fast"),("reason","Reasoning")):self.reasoning_mode.append(key,label)
             if not self.reasoning_mode.set_active_id(self.memory.get("reasoning_mode","auto")):self.reasoning_mode.set_active_id("auto")
             row.pack_start(self.reasoning_mode,False,False,0);self.controls.append(self.reasoning_mode)
+            self.include_project=Gtk.CheckButton(label="Include current project status and tasks")
+            p.pack_start(self.include_project,False,False,0);self.controls.append(self.include_project)
             self.chat_metrics=self.label("Timing appears after each completed request.","luna-hint")
             p.pack_start(self.chat_metrics,False,False,0)
             self.chat=self.output(p)
@@ -255,7 +257,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.cancel_button=self.button(row,"Cancel",lambda *_:self.cancel.cancel() if self.cancel else None,False)
         def new_chat(self,*_):
             self.voice_turn=False;self.session=None;self.chat_history=[];self.chat_project=None;self.last_answer="";self.set_text(self.chat,"")
-            self.remember.set_active(False);self.recall.set_active(False)
+            self.remember.set_active(False);self.recall.set_active(False);self.include_project.set_active(False)
             self.chat_metrics.set_text("Timing appears after each completed request.")
         def send(self,*_):
             if self.busy:return
@@ -266,6 +268,10 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 self.status.set_text("Project changed. Start a new chat or restore its original project.");return
             if self.session and self.memory.session(self.session)["model"]!=model:
                 self.status.set_text("Saved session uses another model. Start a new chat to change models.");return
+            use_project=self.include_project.get_active()
+            selected_project=self.project.get_active_id()
+            if use_project and not selected_project:
+                self.status.set_text("Select a registered project to include its current context.");return
             self.chat_project=project_id
             decision=routing.choose(prompt,model,self.reasoning_mode.get_active_id() or "auto")
             thinking=decision.mode=="reason"
@@ -280,6 +286,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 excerpts=recall.search(self.memory,prompt,project_id,session) if use_recall else []
                 metrics={}
                 options={"recalled":recall.context(excerpts)} if use_recall else {}
+                if use_project:options["project_context"]=projects.chat_context(self.memory,selected_project)
                 stream=self.backend.stream(settings,prompt,history,cancel=cancellation,metrics=metrics,**options)
                 try:
                     for text in stream:
@@ -326,7 +333,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                       lambda r,e:self.set_text(self.system_view,formatted(r)) if not e else None,"Checking local voice dependencies…")
         def build_actions(self):
             p=self.page("actions","Actions","Prepare an exact workflow first. Launches require separate approval; chat never executes actions.")
-            row=self.row(p);self.action_request=self.entry(row,"Try: Check my system, Inspect GhostOS, Open VS Code")
+            row=self.row(p);self.action_request=self.entry(row,"Try: Continue GhostOS, Check my system, Open VS Code")
             self.action_request.set_max_length(300);self.action_request.connect("changed",self.invalidate_plan)
             self.button(row,"Preview",self.preview_request)
             row=self.row(p);self.action_app=Gtk.ComboBoxText()

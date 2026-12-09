@@ -162,3 +162,34 @@ def continuation(memory,name=None):
     return {"project":p["name"],"path":p["path"],"previous":previous,"current":current,
             "changed_since_last_check":stale,"latest_saved_chat":latest,"unfinished_tasks":pending,"recommendation":recommendation,
             "note":"Task states and saved chat are user-recorded context, not verified outcomes. Tracked diffs and path status are compared; untracked file contents are not inspected. No project files changed."}
+
+def briefing(memory,name):
+    """Current Git and saved task evidence, without updating project snapshots."""
+    from .memory import safe_text
+    p=project(memory,name)
+    current=inspect(p["path"])
+    rows=tasks(memory,name,True)
+    priority={"in_progress":0,"pending":1,"failed":2,"blocked":3}
+    rows.sort(key=lambda row:priority.get(row["state"],4))
+    visible=[{"id":row["id"],"state":row["state"],"title":clean(row["title"],130)}
+             for row in rows if safe_text(row["title"])]
+    if current["conflicts"]:next_step="Review merge conflicts before editing."
+    elif current["tracked"] or current["untracked"]:next_step="Review existing changes before editing."
+    elif visible:
+        next_step="Review task: "+visible[0]["title"]+" ("+visible[0]["state"]+")."
+    else:next_step="No visible unfinished task; choose or record a task."
+    return {"project":name,"branch":current["branch"],"commit":current["head"][:12],
+            "tracked_changes":current["tracked"],"untracked":current["untracked"],"conflicts":current["conflicts"],
+            "unfinished_count":len(rows),"tasks":visible[:5],"next_step":next_step,
+            "note":"Live Git status; task states are user-recorded, not verified completion. No files or task states changed."}
+
+def chat_context(memory,name):
+    from .memory import safe_text
+    report=briefing(memory,name)
+    branch=report["branch"] if safe_text(report["branch"]) else "[redacted]"
+    lines=[f'Project: {report["project"]}; branch: {branch}; commit: {report["commit"]}.',
+           f'Git: {report["tracked_changes"]} changed, {report["untracked"]} untracked, {report["conflicts"]} conflicts.',
+           f'Unfinished tasks: {report["unfinished_count"]}.',
+           "Suggested next review: "+report["next_step"]]
+    lines.extend(t["state"]+": "+t["title"] for t in report["tasks"][:2])
+    return "\n".join(lines)[:500]

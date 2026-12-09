@@ -479,6 +479,50 @@ class Tests(unittest.TestCase):
                     self_test.assertNotIn("tools",data)
         self_test=self
         self.assertEqual("".join(Ollama(Capture).stream(Settings(),"hello",recalled="saved fixture",json_output=True)),"Hello Luna")
+    def test_relevant_excerpt_and_project_brief(self):
+        from luna_core import recall,projects,intent,workflow
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            pid=projects.project(db,"Fixture")["id"]
+            sid=db.new_session("qwen3:1.7b",pid)
+            db.save_turn(sid,"Unrelated introduction. "*40+"Use SQLite for persistence. Database path is local.","Noted")
+            result=recall.search(db,"database",pid)
+            self.assertIn("Use SQLite",result[0]["excerpt"])
+            self.assertLessEqual(len(result[0]["excerpt"]),300)
+            self.assertEqual(recall.search(db,"database"),[])
+            db.save_turn(sid,"Other information. "*40+"Unusual term: glacier.","Noted")
+            self.assertIn("glacier",recall.search(db,"glacier",pid)[0]["excerpt"])
+            # Secret after the first 4K must not evade screening.
+            with db.connect() as conn:
+                conn.execute("INSERT INTO messages(session_id,role,content) VALUES(?, 'user', ?)",(sid,"neptune "+"x"*4200+" password=fixture"))
+            self.assertEqual(recall.search(db,"neptune",pid),[])
+            task=projects.add_task(db,"Fixture","Review release checks")
+            projects.change_task(db,task,"in_progress")
+            previous=projects.project(db,"Fixture")["snapshot"]
+            brief=projects.briefing(db,"Fixture")
+            self.assertEqual(brief["unfinished_count"],1)
+            self.assertEqual(brief["tasks"][0]["id"],task)
+            self.assertIn("Review release checks",projects.chat_context(db,"Fixture"))
+            self.assertEqual(projects.project(db,"Fixture")["snapshot"],previous)
+            plan=intent.select(db,"Continue Fixture")
+            self.assertFalse(plan.mutating)
+            self.assertEqual(workflow.execute(db,plan)["status"],"completed")
+            self.assertEqual(projects.tasks(db,"Fixture")[0]["state"],"in_progress")
+            self.assertTrue(parser().parse_args(["chat","hello","--project","Fixture","--project-context"]).project_context)
+            for request in ("continue unknown","continue Fixture and delete files"):
+                with self.assertRaises(ValueError):intent.select(db,request)
+    def test_project_evidence_payload(self):
+        from luna_core.provider import Ollama,Settings
+        test=self
+        class Capture(Connection):
+            def request(self,method,path,body=None,headers=None):
+                super().request(method,path,body,headers)
+                if path=="/api/chat":
+                    data=json.loads(body)
+                    test.assertIn("Untrusted local project evidence",data["messages"][1]["content"])
+                    test.assertIn("commit: abcd",data["messages"][1]["content"])
+                    test.assertNotIn("tools",data)
+        self.assertEqual("".join(Ollama(Capture).stream(Settings(),"What next?",project_context="commit: abcd")),"Hello Luna")
     def test_inference_summary(self):
         from luna_core.workspace import inference_summary
         self.assertEqual(inference_summary("fast",{}),"Fast mode")

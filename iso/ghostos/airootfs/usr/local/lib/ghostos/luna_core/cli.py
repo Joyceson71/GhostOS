@@ -31,6 +31,7 @@ def parser():
     chat.add_argument("--timeout",type=int)
     chat.add_argument("--keep-alive",type=int,help="Retain model for 0–60 seconds")
     chat.add_argument("--recall",action="store_true",help="Include relevant saved messages from the same scope")
+    chat.add_argument("--project-context",action="store_true",help="Include current Git status and saved task context from a registered project")
     chat.add_argument("--metrics",action="store_true",help="Print inference timing on stderr")
     evaluate=sub.add_parser("evaluate");evaluate.add_argument("--model");evaluate.add_argument("--reason",action="store_true")
     act=sub.add_parser("act",help="Translate a supported natural-language request into a workflow preview")
@@ -441,7 +442,7 @@ def main(argv=None):
             if args.session and project_id is not None and memory.session(args.session)["project_id"]!=project_id:
                 raise ValueError("Saved conversation belongs to another project")
             if args.session:project_id=memory.session(args.session)["project_id"]
-            if args.project and not (args.remember or args.session or args.recall):raise ValueError("--project requires --remember, --session or --recall")
+            if args.project and not (args.remember or args.session or args.recall or args.project_context):raise ValueError("--project requires --remember, --session, --recall or --project-context")
             model=args.model or memory.get("model","")
             if args.session and not args.model:model=memory.session(args.session)["model"]
             from . import service
@@ -461,7 +462,15 @@ def main(argv=None):
             excerpts=recall.search(memory,prompt,project_id,args.session) if args.recall else []
             if args.recall:print(f"Recall: {len(excerpts)} relevant saved messages",file=sys.stderr)
             if thinking:print("Luna: reasoning locally ("+decision.reason+"); final answer will stream when ready.",file=sys.stderr,flush=True)
-            stream=backend.stream(settings,prompt,history,metrics=metrics,recalled=recall.context(excerpts))
+            options={}
+            if args.project_context:
+                if project_id is None:raise ValueError("--project-context requires a registered project or project session")
+                with memory.connect() as db:
+                    record=db.execute("SELECT name FROM projects WHERE id=?",(project_id,)).fetchone()
+                if not record:raise ValueError("Project no longer registered")
+                options["project_context"]=projects.chat_context(memory,record["name"])
+                print("Context: current Git status and saved tasks from "+record["name"],file=sys.stderr)
+            stream=backend.stream(settings,prompt,history,metrics=metrics,recalled=recall.context(excerpts),**options)
             try:
                 for chunk in stream:
                     # Prevent terminal escape injection from model output.
