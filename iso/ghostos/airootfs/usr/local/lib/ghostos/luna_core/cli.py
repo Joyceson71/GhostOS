@@ -60,6 +60,8 @@ def parser():
     launch=sub.add_parser("open-app");launch.add_argument("app",choices=tuple(desktop.APPS))
     focus=sub.add_parser("focus-window");focus.add_argument("address")
     sub.add_parser("doctor",help="Check local installation and dependencies")
+    dev_audit=sub.add_parser("dev-audit",help="Offline Git index and npm lock metadata review")
+    dev_audit.add_argument("path",nargs="?",default=".")
     consolidate=sub.add_parser("memory-consolidate",help="Review grouped explicit memories and unresolved conflicts")
     consolidate.add_argument("--project")
     note=sub.add_parser("memory-note",help="Explicitly save a keyed fact, preference or decision")
@@ -246,6 +248,14 @@ def main(argv=None):
             print(json.dumps(result,indent=2,ensure_ascii=False));return 0
         except (ValueError,OSError,subprocess.SubprocessError) as exc:
             print("Luna:",str(exc),file=sys.stderr);return 1
+    if args.command=="dev-audit":
+        from . import dev_audit
+        try:
+            result=dev_audit.audit(args.path)
+            print(json.dumps(result,indent=2,ensure_ascii=True))
+            return 0 if result["status"]=="no_selected_findings" else 2
+        except (ValueError,OSError,subprocess.SubprocessError):
+            print("Luna: developer audit unavailable or incomplete; inspect repository locally",file=sys.stderr);return 1
     if args.command in ("doctor","memory-check","memory-backup","memory-backups","memory-recover"):
         try:
             if args.command=="doctor":result=readiness.collect()

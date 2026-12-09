@@ -1273,3 +1273,27 @@ code or browser actions remains mandatory.
 
 Malformed deeply nested browser messages and responses exceeding the
 native encoded frame size now return a bounded error frame.
+
+## Secure development: offline index audit
+
+    luna dev-audit ~/GhostOS
+
+Run explicitly on a repository root before committing. This reads the
+Git index (including already committed entries), checks sensitive
+filenames and selected high-confidence credential markers, reviews up
+to eight npm lockfiles for registry origin, integrity metadata and
+install-script/local-link indicators, and counts selected executable
+Git configuration keys without displaying their values. Only file
+names and counts are reported, not matched content or dependency URLs.
+No model calls, memory writes, dependency installations or remote
+vulnerability requests. Git inspection disables lazy object fetching
+in supported Git versions and grep disables text conversion and
+submodule recursion. Exit 0 means no selected findings; 2 means
+review needed; 1 means audit failed. Git inspection has bounded output
+and command deadlines. This is not a comprehensive secret scanner or
+CVE audit; use a reviewed dedicated scanner and explicit advisory
+database lookup for those tasks. The index can contain legitimate
+test fixtures and dependency install scripts; review rather than
+automatically delete them. Untracked and unstaged edits, history,
+binaries and submodule contents are not audited. Existing approval
+and Bubblewrap isolation remain unchanged.

@@ -128,6 +128,40 @@ class Tests(unittest.TestCase):
             path=Path(tmp)/"control.sock"
             path.symlink_to("/dev/null")
             with self.assertRaises(ValueError):service.checked_socket(path)
+    def test_offline_developer_audit(self):
+        from luna_core import dev_audit
+        with tempfile.TemporaryDirectory() as tmp:
+            repo=Path(tmp)
+            def git(*args):subprocess.run(["git","-C",tmp,*args],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            git("init")
+            (repo/"README.md").write_text("Clean fixture")
+            git("add","README.md")
+            self.assertEqual(dev_audit.audit(repo)["status"],"no_selected_findings")
+            marker="ghp_"+"a"*36
+            (repo/"tracked.txt").write_text(marker)
+            (repo/".env").write_text("fixture")
+            (repo/"untracked.txt").write_text(marker)
+            (repo/"package-lock.json").write_text(json.dumps({"lockfileVersion":3,"packages":{"":{},"node_modules/x":{"resolved":"http://example.invalid/x","hasInstallScript":True}}}))
+            git("add","tracked.txt",".env","package-lock.json")
+            git("config","core.hooksPath","/unused-fixture")
+            (repo/"tracked.txt").write_text("unstaged change")
+            result=dev_audit.audit(repo)
+            self.assertEqual(result["secret_marker_paths"],["tracked.txt"])
+            self.assertEqual(result["risky_paths"],[".env"])
+            self.assertEqual(result["npm_locks"][0]["nonstandard_source"],1)
+            self.assertEqual(result["npm_locks"][0]["install_script"],1)
+            self.assertEqual(result["npm_locks"][0]["missing_integrity"],1)
+            entry={"resolved":"https://registry.npmjs.org/x/-/x-1.0.0.tgz","integrity":"sha512-YQ=="}
+            check=dev_audit.lock_review(json.dumps({"lockfileVersion":3,"packages":{"node_modules/x":entry}}))
+            self.assertEqual(check["missing_integrity"],1)
+
+            self.assertEqual(result["local_executable_git_config_count"],1)
+            self.assertNotIn(marker,json.dumps(result))
+            self.assertNotIn("example.invalid",json.dumps(result))
+            self.assertNotIn("untracked.txt",json.dumps(result))
+            self.assertEqual(result["vulnerability_scan"],"not_performed")
+            self.assertEqual(parser().parse_args(["dev-audit",tmp]).path,tmp)
+
     def test_models_and_stream(self):
         client=Ollama(Connection)
         self.assertEqual(client.models(),[("qwen3:1.7b",123)])

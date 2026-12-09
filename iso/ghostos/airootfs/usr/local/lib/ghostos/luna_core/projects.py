@@ -21,10 +21,10 @@ TRANSITIONS={
 def clean(value,limit=200):
     return "".join(c for c in str(value) if c.isprintable())[:limit]
 
-def git(path,*args):
+def git(path,*args,allow_no_match=False):
     # Fixed read-only Git commands only; ignore repository hooks, external diff and pager.
     env={k:v for k,v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_OPTIONAL_LOCKS="0",GIT_TERMINAL_PROMPT="0",LC_ALL="C")
+    env.update(GIT_OPTIONAL_LOCKS="0",GIT_TERMINAL_PROMPT="0",GIT_NO_LAZY_FETCH="1",LC_ALL="C")
     argv=["git","--no-pager","-c","core.fsmonitor=false","-c","core.hooksPath=/dev/null",
           "-c","core.untrackedCache=false","-C",str(path),*args]
     # Drain both pipes under one deadline and bound total captured bytes.
@@ -47,7 +47,7 @@ def git(path,*args):
             except (ValueError,subprocess.TimeoutExpired):
                 proc.kill();proc.wait()
                 raise ValueError("Git inspection timed out or exceeded output limit")
-        if proc.returncode:raise ValueError("Git inspection failed: "+args[0])
+        if proc.returncode and not (allow_no_match and proc.returncode==1):raise ValueError("Git inspection failed: "+args[0])
         return bytes(buffers["out"]).decode(errors="replace")
 
 def root_for(path):
