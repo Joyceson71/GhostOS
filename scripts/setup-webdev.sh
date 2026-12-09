@@ -25,7 +25,12 @@ PYLOCK
 else
     cp "$root/dev/web/package.json" "$root/dev/web/package-lock.json" "$kit/"
 fi
-if [[ ! -d "$kit/node_modules" ]]; then npm --prefix "$kit" ci --no-fund; fi
+if [[ ! -d "$kit/node_modules" ]]; then
+    echo "Checking public pinned dependency metadata against registry.npmjs.org."
+    echo "High/critical findings or unavailable advisory results block a new toolkit install."
+    python "$root/scripts/audit-webdev.py" --online
+    npm --prefix "$kit" ci --no-fund
+fi
 mapfile -t commands < <(python -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["commands"]))' "$root/dev/web/tools.json")
 for name in "${commands[@]}"; do
     test -x "$kit/node_modules/.bin/$name"

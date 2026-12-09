@@ -234,3 +234,15 @@ reload and removal preserved an unrelated test table. No running host
 firewall was changed. DHCP/DNS, mDNS, PMTU and full installed-guest
 verification remain required. The security suite includes 12 groups
 and the new installed firewall gate is mandatory for release evidence.
+
+### Web developer toolkit dependency blocker (2026-12-09)
+
+Public npm advisory lookup returned 37 affected package entries,
+including one critical and twenty high. The optional pinned toolkit's
+new-install path now blocks high/critical findings or failed advisory
+lookups. The offline CI suite tests these decisions without querying
+the registry. This does not remediate the dependency tree. Fresh
+toolkit setup remains blocked; review and test a compatible
+replacement lockfile and repeat the online audit before accepting
+the developer integration gate. Existing installs were not changed.
+The ISO signer and signed input checks remain blocked separately.

@@ -93,7 +93,7 @@ existing installations. No global sysctl changes on the development host.
     python scripts/check-security-suite.py
     python scripts/check-security-suite.py --require-sandbox
 
-The runner executes a fixed set of twelve checks under disposable HOME
+The runner executes a fixed set of thirteen checks under disposable HOME
 and XDG directories, with a minimal environment, no inherited API
 credentials, and per-check deadlines. It reports JSON outcomes on stdout
 and progress on stderr. The suites cover kernel policy, audit visibility,
@@ -137,3 +137,31 @@ replies. This does not test DHCP, DNS, discovery or installed-guest
 firewall behavior.
 GhostShield lists the managed service without treating its active
 state as proof of firewall effectiveness.
+
+## Public toolkit advisory preflight (2026-12-09)
+
+    python scripts/audit-webdev.py --online
+
+This explicitly sends the public pinned GhostOS npm toolkit dependency
+metadata to the public npm registry, using temporary manifest/lock
+copies, a clean environment, separate empty npm config files and
+disabled lifecycle scripts. It does not install packages, run
+advisory fixes or examine private projects. A fresh toolkit installation
+now requires a successful high/critical advisory preflight; an
+unavailable or malformed report blocks setup. Exit 0 means no high
+or critical findings in that response, 2 means blocked findings, and
+1 means unavailable (CLI usage errors can also exit 2). Lower findings
+still need review. Existing toolkit installations and package versions
+are unchanged; this guard is not a substitute for auditing installed
+tools or for an OS-wide vulnerability audit.
+
+Initial online audit of the public lock (SHA-256
+da2686a37f0a3bc928ec43f7636addaf96e4845ce64162dde8df90c0556ef3f1)
+reported 37 affected package entries: 1 critical, 20 high, 15 moderate,
+1 low. Most trace to Vercel's transitive dependencies; npm suggests a
+potentially incompatible Vercel change. Do not blindly force fixes.
+Seven lock entries declare installation scripts: five esbuild entries,
+fsevents and pnpm. Their declaration is not evidence of malicious code;
+the script implementations were not reviewed. They remain unexecuted
+in the audit. Existing Vercel tooling should not process untrusted
+inputs until the affected dependency tree is reviewed and remediated.

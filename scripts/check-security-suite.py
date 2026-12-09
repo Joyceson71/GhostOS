@@ -22,6 +22,7 @@ CHECKS=(
     ("privilege_command","check-ghost-command.py"),
     ("release_evidence","check-release-architecture.py"),
     ("dependency_metadata","check-webdev.py"),
+    ("dependency_advisory_policy","check-webdev-audit.py"),
     ("luna_core","check-luna.py"),
     ("sandbox_runtime","check-security-sandbox.py"),
     ("firewall_runtime","check-security-firewall.py"),
