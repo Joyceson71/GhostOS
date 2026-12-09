@@ -106,3 +106,34 @@ hardware before release. For an existing installed machine, review
 `lsblk -D` and the packaged unit, then an authorized administrator may
 enable periodic maintenance with `sudo systemctl enable --now fstrim.timer`.
 This is a maintenance setting, not a measured speedup.
+
+## Hardware power and CPU audit (2026-12-09)
+
+    ghost-performance --power-audit
+    ghost-performance --cpu-probe --seconds 5
+
+The read-only audit lists CPUFreq policies, reported instantaneous and
+average frequencies, driver, governor, EPP, boost, temperatures and
+power supplies. The explicit load probe pins a bounded 2–8 second Python
+workload to one available logical CPU and samples every 0.5 seconds.
+It refuses to start without a recognized CPU temperature sensor below
+80 C and terminates if the sensor disappears or reaches that threshold.
+It reports CPUFreq observations, workload throughput and CPPC delivered
+performance (reference_perf times delivered-counter delta divided by
+reference-counter delta). CPPC performance is an abstract scale; counter
+wraps/resets and missing readings stay unavailable. No privileged writes,
+CPU tuning, thermal-limit bypass or persistent stress process.
+
+Reference laptop: AMD Ryzen 3 7320U, AC online, full battery, performance
+governor/EPP, boost enabled, amd-pstate active, CPU temperature 42–43 C.
+A five-second pinned workload remained near 399 MHz in scaling_cur_freq
+and cpuinfo_avg_freq. The observed CPPC delta is consistent with the low
+reported performance. Policy minimum is approximately 1100 MHz, maximum
+4152 MHz. This establishes a low-performance observation under a short
+load, not its underlying cause. Kernel/firmware/charger/board diagnostics
+remain necessary. Keep the current thermal and electrical protections.
+
+References:
+- https://docs.kernel.org/admin-guide/acpi/cppc_sysfs.html
+- https://docs.kernel.org/admin-guide/pm/cpufreq.html
+- https://docs.kernel.org/admin-guide/pm/amd-pstate.html

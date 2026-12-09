@@ -39,3 +39,38 @@ with tempfile.TemporaryDirectory() as t:
     assert len(data["samples"])==3 and data["summary"]["used_mib"]["median"]==4
     assert data["summary"]["memory_full_avg10"]["max"]==0
 print("Bounded benchmark statistics and unavailable-metric fixtures passed.")
+
+assert m["delivered"]((100,50),(200,75),96)==24
+assert m["delivered"]((100,50),(90,75),96) is None
+assert m["delivered"]((100,50),(100,75),96) is None
+assert m["delivered"]((100,50),(200,40),96) is None
+assert m["delivered"](None,(200,75),96) is None
+assert m["safe_temperature"]([{"sensor":"k10temp","celsius":42}])
+assert not m["safe_temperature"]([{"sensor":"k10temp","celsius":80}])
+assert not m["safe_temperature"]([{"sensor":"nvme","celsius":30}])
+for seconds in (0,1,9,100):
+    try:m["cpu_probe"](seconds)
+    except ValueError:pass
+    else:raise AssertionError("Unbounded CPU probe")
+with tempfile.TemporaryDirectory() as t:
+    sys=Path(t)
+    policy=sys/"devices/system/cpu/cpufreq/policy0";policy.mkdir(parents=True)
+    (policy/"scaling_cur_freq").write_text("399000")
+    (policy/"cpuinfo_avg_freq").write_text("399000")
+    (policy/"scaling_min_freq").write_text("1100000")
+    (policy/"scaling_driver").write_text("amd-pstate-epp")
+    sensor=sys/"class/hwmon/hwmon0";sensor.mkdir(parents=True)
+    (sensor/"name").write_text("k10temp")
+    (sensor/"temp1_input").write_text("42000")
+    mains=sys/"class/power_supply/ADP1";mains.mkdir(parents=True)
+    (mains/"type").write_text("Mains")
+    (mains/"online").write_text("1")
+    snapshot=m["policy_snapshot"](sys)
+    assert snapshot["policies"][0]["average_mhz"]==399
+    assert snapshot["policies"][0]["policy_min_mhz"]==1100
+    assert snapshot["policies"][0]["hardware_max_mhz"] is None
+    assert snapshot["power_supplies"][0]["online"]==1
+    assert m["safe_temperature"](snapshot["temperatures"])
+    (sensor/"temp1_input").write_text("81000")
+    assert not m["safe_temperature"](m["temperatures"](sys))
+print("Power audit, CPPC arithmetic and load refusal fixtures passed.")

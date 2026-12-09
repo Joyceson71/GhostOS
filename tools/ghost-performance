@@ -8,6 +8,8 @@ import re
 import subprocess
 import time
 import statistics
+import os
+import sys as python_sys
 
 def read(p):
     try:return p.read_text()
@@ -89,14 +91,136 @@ def benchmark(samples=5,interval=1,proc=Path("/proc"),label="unspecified"):
             "memory_total_mib":memory["total_mib"],"summary":summarize(rows),"samples":rows,
             "note":"System-wide foreground measurements, not an idle test unless the workload is actually idle."}
 
+def integer(path,minimum=0,maximum=10**18):
+    try:value=int(read(path).strip())
+    except ValueError:return None
+    return value if minimum<=value<=maximum else None
+
+def mhz(path):
+    value=integer(path,1,20000000)
+    return round(value/1000,2) if value is not None else None
+
+def temperatures(sys):
+    rows=[]
+    for d in sorted((sys/"class/hwmon").glob("hwmon*"))[:64]:
+        name=read(d/"name").strip()[:64]
+        for f in sorted(d.glob("temp*_input"))[:32]:
+            raw=integer(f,-40000,150000)
+            if raw is not None:
+                prefix=f.name.removesuffix("_input")
+                rows.append({"sensor":name,"channel":prefix,"label":read(d/(prefix+"_label")).strip()[:80],
+                             "celsius":round(raw/1000,2)})
+    return rows
+
+def feedback(path):
+    match=re.fullmatch(r"ref:(\d+)\s+del:(\d+)",read(path).strip())
+    return tuple(map(int,match.groups())) if match else None
+
+def delivered(before,after,reference):
+    if before is None or after is None or reference is None:return None
+    ref=after[0]-before[0];delta=after[1]-before[1]
+    # Counter resets/wraps are not reconstructed.
+    if ref<=0 or delta<0:return None
+    return round(reference*delta/ref,2)
+
+def policy_snapshot(sys=Path("/sys")):
+    root=sys/"devices/system/cpu"
+    policies=[]
+    for d in sorted((root/"cpufreq").glob("policy[0-9]*"))[:256]:
+        policies.append({"policy":d.name,"cpus":read(d/"affected_cpus").strip()[:128],
+                         "driver":read(d/"scaling_driver").strip() or None,
+                         "governor":read(d/"scaling_governor").strip() or None,
+                         "epp":read(d/"energy_performance_preference").strip() or None,
+                         "current_mhz":mhz(d/"scaling_cur_freq"),"average_mhz":mhz(d/"cpuinfo_avg_freq"),
+                         "policy_min_mhz":mhz(d/"scaling_min_freq"),"policy_max_mhz":mhz(d/"scaling_max_freq"),
+                         "hardware_max_mhz":mhz(d/"cpuinfo_max_freq")})
+    supplies=[]
+    for d in sorted((sys/"class/power_supply").glob("*"))[:32]:
+        supplies.append({"name":d.name,"type":read(d/"type").strip() or None,
+                         "online":integer(d/"online",0,1),"status":read(d/"status").strip() or None,
+                         "capacity_percent":integer(d/"capacity",0,100)})
+    return {"policies":policies,"amd_pstate":read(root/"amd_pstate/status").strip() or None,
+            "boost":integer(root/"cpufreq/boost",0,1),
+            "platform_profile":read(sys/"firmware/acpi/platform_profile").strip() or None,
+            "power_supplies":supplies,"temperatures":temperatures(sys),
+            "note":"Read-only kernel/firmware observations. Unavailable fields are null. Profile and instantaneous frequency alone do not establish actual delivered performance."}
+
+def probe_sample(sys,cpu_id):
+    base=sys/"devices/system/cpu"/("cpu"+str(cpu_id))
+    freq=base/"cpufreq";cppc=base/"acpi_cppc"
+    return {"scaling_mhz":mhz(freq/"scaling_cur_freq"),"average_mhz":mhz(freq/"cpuinfo_avg_freq"),
+            "policy_min_mhz":mhz(freq/"scaling_min_freq"),"feedback":feedback(cppc/"feedback_ctrs"),
+            "reference_perf":integer(cppc/"reference_perf",1,1000000),
+            "temperatures":temperatures(sys)}
+
+def safe_temperature(rows):
+    # Require a recognized CPU package sensor for a deliberate load.
+    cpu=[r["celsius"] for r in rows if r["sensor"] in ("k10temp","coretemp","zenpower","cpu_thermal")]
+    return bool(cpu) and max(cpu)<80
+
+def cpu_probe(seconds=5,cpu_id=None,sys=Path("/sys")):
+    if type(seconds) is not int or not 2<=seconds<=8:raise ValueError("Probe duration must be 2–8 seconds")
+    allowed=os.sched_getaffinity(0)
+    if cpu_id is None:cpu_id=min(allowed)
+    if type(cpu_id) is not int or cpu_id not in allowed:raise ValueError("Select an available logical CPU")
+    initial=probe_sample(sys,cpu_id)
+    if not safe_temperature(initial["temperatures"]):raise ValueError("CPU temperature unavailable or >=80 C; load probe refused")
+    # The child is pinned to one logical CPU and exits on its own deadline.
+    # No package installation, privilege, governor change or persistent load.
+    code=("import os,sys,time,json\n"
+          "os.sched_setaffinity(0,{int(sys.argv[1])})\n"
+          "start=time.monotonic(); n=0\n"
+          "while time.monotonic()-start<float(sys.argv[2]):\n"
+          "    sum(i*i for i in range(10000)); n+=10000\n"
+          "print(json.dumps({'iterations':n,'seconds':time.monotonic()-start}))\n")
+    child=subprocess.Popen([python_sys.executable,"-I","-B","-c",code,str(cpu_id),str(seconds)],
+                           stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+    rows=[];stopped=None;result=None;start=time.monotonic();previous=initial
+    try:
+        while child.poll() is None and time.monotonic()-start<seconds+1:
+            time.sleep(.5)
+            if child.poll() is not None:break
+            current=probe_sample(sys,cpu_id)
+            current["delivered_perf"]=delivered(previous["feedback"],current["feedback"],current["reference_perf"])
+            previous=current
+            rows.append(current)
+            if not safe_temperature(current["temperatures"]):
+                stopped="CPU temperature unavailable or >=80 C";break
+        if stopped is not None:
+            child.terminate();child.communicate(timeout=2)
+        else:
+            out,_=child.communicate(timeout=2)
+            if child.returncode==0:
+                result=json.loads(out)
+                result["iterations_per_second"]=round(result["iterations"]/result["seconds"])
+            else:stopped="Load process failed"
+    finally:
+        if child.poll() is None:child.kill();child.wait()
+    samples=[r for r in rows if r["average_mhz"] is not None]
+    below=[r for r in samples if r["policy_min_mhz"] is not None and r["average_mhz"]<.8*r["policy_min_mhz"]]
+    low=len(samples)>=3 and len(below)==len(samples)
+    return {"cpu":cpu_id,"requested_seconds":seconds,"initial":initial,"samples":rows,
+            "workload":result,"stopped":stopped,"median_average_mhz":round(statistics.median([r["average_mhz"] for r in samples]),2) if samples else None,
+            "persistently_below_policy_min":low if len(samples)>=3 else None,
+            "note":"Single-core Python workload, not a maximum multicore or thermal stress test. CPPC delivered_perf is an abstract performance level. Low measured performance does not identify a firmware, electrical or thermal cause."}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--json",action="store_true")
-    p.add_argument("--benchmark",action="store_true",help="Take repeated foreground CPU/RAM/pressure samples")
+    modes=p.add_mutually_exclusive_group()
+    modes.add_argument("--power-audit",action="store_true",help="Read CPU policies, sensors and power supplies")
+    modes.add_argument("--cpu-probe",action="store_true",help="Run a bounded single-core load with temperature guard")
+    p.add_argument("--seconds",type=int,default=5)
+    p.add_argument("--cpu",type=int)
+    modes.add_argument("--benchmark",action="store_true",help="Take repeated foreground CPU/RAM/pressure samples")
     p.add_argument("--samples",type=int,default=5)
     p.add_argument("--interval",type=float,default=1)
     p.add_argument("--workload",default="unspecified",help="Describe the workload for comparison")
     args=p.parse_args()
+    if args.power_audit or args.cpu_probe:
+        try:d=cpu_probe(args.seconds,args.cpu) if args.cpu_probe else policy_snapshot()
+        except (ValueError,OSError,subprocess.SubprocessError) as exc:p.error(str(exc))
+        print(json.dumps(d,indent=2));return
     if args.benchmark:
         try:d=benchmark(args.samples,args.interval,label=args.workload[:120])
         except ValueError as exc:p.error(str(exc))
