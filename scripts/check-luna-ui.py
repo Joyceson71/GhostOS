@@ -14,9 +14,9 @@ from luna_core import workspace
 
 class Backend:
     def models(self):return [("qwen3:1.7b",1500000000)]
-    def stream(self,settings,prompt,**kw):
+    def stream(self,settings,prompt,history=(),**kw):
         assert "8421" in prompt
-        kw["metrics"]["done_reason"]="stop"
+        kw["metrics"].update(done_reason="stop",first_text_seconds=.12,wall_seconds=.4,load_seconds=.01,tokens_per_second=25)
         yield "8421"
 
 def wait(app):
@@ -62,6 +62,15 @@ def main():
             app.ask_page();wait(app)
             assert "8421" in app.text(app.page_answer)
             assert db.sessions()==[]
+            app.stack.set_visible_child_name("chat")
+            app.prompt.set_text("Reply 8421");app.send();wait(app)
+            assert "8421" in app.text(app.chat)
+            assert "First text: 0.12s" in app.chat_metrics.get_text()
+            assert "Speed: 25.00 tok/s" in app.chat_metrics.get_text()
+            assert db.sessions()==[]
+            app.new_chat()
+            assert "Timing appears" in app.chat_metrics.get_text()
+
             app.invalidate_page();assert not app.ask_page_button.get_sensitive()
             print("Export review, mocked model answer, no memory write, stale preview invalidation passed",flush=True)
         finally:app.win.destroy();app.quit()

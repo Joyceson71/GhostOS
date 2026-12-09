@@ -11,6 +11,17 @@ from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
+def inference_summary(mode, metrics):
+    """Present measured timing only, never imply a successful inference."""
+    parts=[mode.capitalize()+" mode"]
+    for key,label,suffix in (("first_text_seconds","First text","s"),("wall_seconds","Total","s"),
+                             ("load_seconds","Model load","s"),("tokens_per_second","Speed"," tok/s")):
+        value=metrics.get(key)
+        if isinstance(value,(int,float)) and not isinstance(value,bool) and 0<=value<float("inf"):
+            parts.append(f"{label}: {value:.2f}{suffix}")
+    if metrics.get("done_reason")=="length":parts.append("Output limit reached")
+    return "  ·  ".join(parts)
+
 def formatted(value):
     return json.dumps(value,ensure_ascii=False,indent=2)
 
@@ -236,6 +247,8 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             for key,label in (("auto","Automatic"),("fast","Fast"),("reason","Reasoning")):self.reasoning_mode.append(key,label)
             if not self.reasoning_mode.set_active_id(self.memory.get("reasoning_mode","auto")):self.reasoning_mode.set_active_id("auto")
             row.pack_start(self.reasoning_mode,False,False,0);self.controls.append(self.reasoning_mode)
+            self.chat_metrics=self.label("Timing appears after each completed request.","luna-hint")
+            p.pack_start(self.chat_metrics,False,False,0)
             self.chat=self.output(p)
             row=self.row(p);self.prompt=self.entry(row,"Ask Luna…");self.prompt.set_max_length(4000);self.prompt.connect("activate",self.send)
             self.send_button=self.button(row,"Send",self.send);self.send_button.get_style_context().add_class("suggested-action")
@@ -243,6 +256,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
         def new_chat(self,*_):
             self.voice_turn=False;self.session=None;self.chat_history=[];self.chat_project=None;self.last_answer="";self.set_text(self.chat,"")
             self.remember.set_active(False);self.recall.set_active(False)
+            self.chat_metrics.set_text("Timing appears after each completed request.")
         def send(self,*_):
             if self.busy:return
             prompt=self.prompt.get_text().strip();model=self.model.get_active_id()
@@ -259,6 +273,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             remember=self.remember.get_active();session=self.session;history=self.chat_history[:];use_recall=self.recall.get_active()
             speak_this=self.voice_turn and self.voice_reply.get_active();self.voice_turn=False
             self.prompt.set_text("");self.append(self.chat,"\nYOU\n"+prompt+"\n\nLUNA\n")
+            self.chat_metrics.set_text(decision.mode.capitalize()+" mode · Waiting for first text…")
             cancellation=Cancellation()
             def run():
                 chunks=[]
@@ -268,23 +283,27 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 stream=self.backend.stream(settings,prompt,history,cancel=cancellation,metrics=metrics,**options)
                 try:
                     for text in stream:
+                        if not chunks:GLib.idle_add(self.chat_metrics.set_text,decision.mode.capitalize()+" mode · Streaming response…")
                         chunks.append(text);GLib.idle_add(self.append,self.chat,text)
                     cancellation.check()
                     answer="".join(chunks)
                     if not answer.strip():raise ValueError("Empty response")
                     if metrics.get("done_reason")=="length":
-                        return answer,session,"Output limit reached; incomplete response not saved",False
+                        return answer,session,"Output limit reached; incomplete response not saved",False,metrics
                     ident,note=remembered_turn(self.memory,session,model,project_id,prompt,answer,remember)
                     self.memory.audit("workspace_chat","completed")
-                    return answer,ident,note,True
+                    return answer,ident,note,True,metrics
                 except Cancelled:
                     self.memory.audit("workspace_chat","cancelled");raise
                 except Exception:
                     self.memory.audit("workspace_chat","failed");raise
                 finally:stream.close()
             def done(result,error):
-                if error:self.append(self.chat,"\n[Incomplete response; not saved]\n");return
-                answer,self.session,note,complete=result
+                if error:
+                    self.chat_metrics.set_text(decision.mode.capitalize()+" mode · Incomplete request")
+                    self.append(self.chat,"\n[Incomplete response; not saved]\n");return
+                answer,self.session,note,complete,metrics=result
+                self.chat_metrics.set_text(inference_summary(decision.mode,metrics))
                 self.last_answer=answer
                 if complete:self.chat_history=(history+[{"role":"user","content":prompt},{"role":"assistant","content":answer}])[-4:]
                 self.append(self.chat,"\n");self.status.set_text(note);self.reload_memory()

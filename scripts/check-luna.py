@@ -479,6 +479,14 @@ class Tests(unittest.TestCase):
                     self_test.assertNotIn("tools",data)
         self_test=self
         self.assertEqual("".join(Ollama(Capture).stream(Settings(),"hello",recalled="saved fixture",json_output=True)),"Hello Luna")
+    def test_inference_summary(self):
+        from luna_core.workspace import inference_summary
+        self.assertEqual(inference_summary("fast",{}),"Fast mode")
+        text=inference_summary("reason",{"first_text_seconds":2.8,"wall_seconds":6.75,
+            "load_seconds":0,"tokens_per_second":25,"done_reason":"length"})
+        for part in ("Reason mode","First text: 2.80s","Total: 6.75s","Model load: 0.00s","Speed: 25.00 tok/s","Output limit reached"):
+            self.assertIn(part,text)
+        self.assertEqual(inference_summary("fast",{"wall_seconds":-1,"load_seconds":True}),"Fast mode")
     def test_adaptive_retention_and_profiles(self):
         from luna_core.provider import default_retention
         with tempfile.TemporaryDirectory() as tmp:

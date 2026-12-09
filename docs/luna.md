@@ -31,8 +31,11 @@ Start your existing user Ollama server in another terminal if necessary:
     luna forget SESSION_ID --yes
     luna ui
 
-Chat is streamed; Ctrl+C closes the request. Model unloading is requested
-after each response. Context defaults to 2048, output to 256 tokens,
+Chat is streamed; Ctrl+C closes the request. The default chat retention
+keeps a recently used model warm for 30 seconds when RAM headroom permits.
+The desktop Chat page displays first-text latency, total inference time,
+model loading time and generation throughput from completed responses.
+These timings exclude voice playback and initial backend connection. Context defaults to 2048, output to 256 tokens,
 and requests to 120 seconds; flags allow bounded adjustments.
 Only eligible installed local models up to 4 GiB on disk are listed;
 this is a conservative filter, not a guarantee of available RAM.
