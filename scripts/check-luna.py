@@ -283,6 +283,69 @@ class Tests(unittest.TestCase):
                     metrics["done_reason"]="length";yield "{}"
             with self.assertRaises(BackendError):agent.propose(db,prepared,Incomplete(),"qwen3:1.7b")
             self.assertEqual(parser().parse_args(["code-agent","Fixture","change","--discover"]).discover,True)
+    def test_personalized_learning_scope_revisions_and_opt_in(self):
+        from luna_core import learning,recall,semantic,conversation
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            pid=projects.project(db,"Fixture")["id"]
+            a=learning.teach(db,"correction","database","Use SQLite",pid)
+            b=learning.teach(db,"correction","Database","Use PostgreSQL",pid)
+            self.assertEqual(a["id"],b["id"])
+            self.assertEqual(b["revisions"],2)
+            self.assertFalse(learning.teach(db,"correction","database","Use PostgreSQL",pid)["changed"])
+            learning.teach(db,"style","response","concise",pid)
+            learning.teach(db,"correction","database","Other scope")
+            self.assertEqual(learning.context(db,"Which database?",pid),"")
+            self.assertEqual(learning.context(db,"Which database?",pid,False),"")
+            text=learning.context(db,"Which database.",pid,True)
+            self.assertIn("Use PostgreSQL",text)
+            self.assertIn("Response style: concise",text)
+            self.assertNotIn("Use SQLite",text)
+            self.assertNotIn("Other scope",text)
+            self.assertNotIn("PostgreSQL",learning.context(db,"unrelated",pid,True))
+            self.assertNotIn("PostgreSQL",learning.context(db,"databases",pid,True))
+            self.assertEqual(learning.context(db,"database password=fixture",pid,True),"")
+            self.assertEqual(recall.search(db,"database",pid,mode="lexical"),[])
+            self.assertEqual(semantic.search(db,"database",pid,encoder=lambda _:self.fail("Learning notes must not enter embeddings")),[])
+            with self.assertRaises(ValueError):learning.teach(db,"correction","api key","fixture",pid)
+            with self.assertRaises(ValueError):learning.teach(db,"style","response","arbitrary",pid)
+            db.set("learning_mode","on")
+            self.assertIn("PostgreSQL",learning.context(db,"database",pid))
+            self.assertEqual(learning.context(db,"database",pid,False),"")
+            class Backend:
+                def stream(self,settings,prompt,history,metrics,**options):
+                    self.options=options;metrics["done_reason"]="stop";yield "ready"
+            backend=Backend()
+            conv=conversation.Conversation(db,backend,"qwen3:1.7b",project=pid)
+            conv.reply("database")
+            self.assertIn("PostgreSQL",backend.options["learning_context"])
+            self.assertEqual(len(db.history(a["id"],100)),2)
+            with self.assertRaises(ValueError):learning.remove(db,a["id"])
+            learning.remove(db,a["id"],pid)
+            self.assertNotIn("PostgreSQL",learning.context(db,"database",pid))
+            self.assertNotIn("SQLite",learning.context(db,"database",pid))
+            self.assertIn("Other scope",learning.context(db,"database"))
+            self.assertIsNone(parser().parse_args(["chat","hello"]).learned)
+            self.assertTrue(parser().parse_args(["chat","hello","--learned"]).learned)
+            self.assertFalse(parser().parse_args(["chat","hello","--no-learned"]).learned)
+    def test_learning_context_payload_and_structured_exclusion(self):
+        test=self
+        class Capture(Connection):
+            def request(self,method,path,body=None,headers=None):
+                super().request(method,path,body,headers)
+                if path=="/api/chat":
+                    data=json.loads(body)
+                    text=json.dumps(data["messages"])
+                    test.assertEqual(data["messages"][-1]["content"],"database")
+                    test.assertNotIn("tools",data)
+                    if "format" in data:test.assertNotIn("Use SQLite",text)
+                    else:
+                        test.assertIn("user-approved",text)
+                        test.assertIn("Use SQLite",text)
+                        test.assertIn("Current request takes precedence",text)
+        context="User correction about database: Use SQLite"
+        self.assertEqual("".join(Ollama(Capture).stream(Settings(),"database",learning_context=context)),"Hello Luna")
+        self.assertEqual("".join(Ollama(Capture).stream(Settings(),"database",learning_context=context,json_output=True)),"Hello Luna")
     def test_unified_orchestration_and_fail_stop(self):
         from luna_core import orchestrator,consolidation,actions
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,6 +1,6 @@
 """Explicit turn-taking for offline voice chat. Never dispatches model actions."""
 import subprocess
-from . import actions, recall, routing, stt, voice
+from . import actions, recall, routing, stt, voice, learning
 from .memory import safe_text
 from .provider import Settings, BackendError, default_retention
 
@@ -21,7 +21,10 @@ class Conversation:
         excerpts=recall.search(self.memory,prompt,self.project,self.session) if self.use_recall else []
         notice("Inference: "+decision.mode+" ("+decision.reason+")")
         metrics={};chunks=[]
-        stream=self.backend.stream(settings,prompt,self.history,metrics=metrics,recalled=recall.context(excerpts))
+        learned=learning.context(self.memory,prompt,self.project)
+        options={"learning_context":learned} if learned else {}
+        if learned:notice("Using explicitly approved learning context.")
+        stream=self.backend.stream(settings,prompt,self.history,metrics=metrics,recalled=recall.context(excerpts),**options)
         try:
             for chunk in stream:
                 clean=actions.visible(chunk)

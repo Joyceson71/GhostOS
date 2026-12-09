@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent,orchestrator
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent,orchestrator,learning
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -32,6 +32,9 @@ def parser():
     chat.add_argument("--timeout",type=int)
     chat.add_argument("--keep-alive",type=int,help="Retain model for 0–60 seconds")
     chat.add_argument("--recall",action="store_true",help="Include relevant saved messages from the same scope")
+    learned=chat.add_mutually_exclusive_group()
+    learned.add_argument("--learned",dest="learned",action="store_true",default=None,help="Use explicitly approved lessons for this reply")
+    learned.add_argument("--no-learned",dest="learned",action="store_false",help="Do not use learned context")
     chat.add_argument("--project-context",action="store_true",help="Include current Git status and saved task context from a registered project")
     chat.add_argument("--metrics",action="store_true",help="Print inference timing on stderr")
     ask=sub.add_parser("ask",help="Select a local tool or answer with Qwen")
@@ -62,6 +65,16 @@ def parser():
     note=sub.add_parser("memory-note",help="Explicitly save a keyed fact, preference or decision")
     note.add_argument("kind",choices=consolidation.KINDS);note.add_argument("key");note.add_argument("value")
     note.add_argument("--project")
+    teach=sub.add_parser("learn",help="Save or revise an explicit topic correction")
+    teach.add_argument("topic");teach.add_argument("value");teach.add_argument("--project")
+    style=sub.add_parser("learn-style",help="Save an explicit response style")
+    style.add_argument("style",choices=learning.STYLES);style.add_argument("--project")
+    lessons=sub.add_parser("learn-list",help="Show current approved lessons")
+    lessons.add_argument("--project")
+    forget=sub.add_parser("learn-remove",help="Remove one lesson and all of its revisions from live memory")
+    forget.add_argument("id");forget.add_argument("--project")
+    mode_learn=sub.add_parser("learn-mode",help="Inspect or change the default use of learned context")
+    mode_learn.add_argument("mode",nargs="?",choices=("on","off"))
     sub.add_parser("memory-check",help="Verify existing local memory without initializing it")
     sub.add_parser("memory-backup",help="Create a private verified SQLite snapshot")
     sub.add_parser("memory-backups",help="List available private snapshots")
@@ -282,7 +295,7 @@ def main(argv=None):
                 print(tool_router.format_result(route,tool_router.read(memory,route)))
                 return 1 if route.kind=="blocked" else 0
             # Normal chat is still model-only, with no implicit memory or project context.
-            argv=["chat",prompt]
+            argv=["chat",prompt,"--no-learned"]
             if args.model:argv.extend(["--model",args.model])
             return main(argv)
         if cmd=="task-recover":
@@ -367,6 +380,16 @@ def main(argv=None):
         if cmd=="recall-mode":
             if args.mode:memory.set("recall_mode",args.mode)
             print(json.dumps({"mode":memory.get("recall_mode","lexical"),"note":"Hybrid uses local all-minilm:22m; keyword fallback on unavailable embeddings. Recall remains opt-in."},indent=2));return 0
+        if cmd=="learn-mode":
+            if args.mode:memory.set("learning_mode",args.mode)
+            print(json.dumps({"enabled":learning.enabled(memory),"note":"Only explicit lessons; no automatic training"}));return 0
+        if cmd in ("learn","learn-style","learn-list","learn-remove"):
+            pid=projects.project(memory,args.project)["id"] if args.project else None
+            if cmd=="learn":result=learning.teach(memory,"correction",args.topic,args.value,pid)
+            elif cmd=="learn-style":result=learning.teach(memory,"style","response",args.style,pid)
+            elif cmd=="learn-remove":result=learning.remove(memory,args.id,pid)
+            else:result=learning.listing(memory,pid)
+            print(json.dumps(result,ensure_ascii=False,indent=2));return 0
         if cmd in ("memory-consolidate","memory-note"):
             pid=projects.project(memory,args.project)["id"] if args.project else None
             result=consolidation.report(memory,pid) if cmd=="memory-consolidate" else consolidation.add(memory,args.kind,args.key,args.value,pid)
@@ -598,11 +621,11 @@ def main(argv=None):
             memory.delete(args.session);print("Conversation deleted from Luna database")
         elif cmd=="chat":
             project_id=projects.project(memory,args.project)["id"] if args.project else None
-            if args.session and memory.session(args.session)["model"]=="memory-note":raise ValueError("Memory notes cannot be resumed as chats")
+            if args.session and memory.session(args.session)["model"] in ("memory-note",learning.MODEL):raise ValueError("Memory notes cannot be resumed as chats")
             if args.session and project_id is not None and memory.session(args.session)["project_id"]!=project_id:
                 raise ValueError("Saved conversation belongs to another project")
             if args.session:project_id=memory.session(args.session)["project_id"]
-            if args.project and not (args.remember or args.session or args.recall or args.project_context):raise ValueError("--project requires --remember, --session, --recall or --project-context")
+            if args.project and not (args.remember or args.session or args.recall or args.project_context or (args.learned if args.learned is not None else learning.enabled(memory))):raise ValueError("--project requires explicit context, learning or saved conversation")
             model=args.model or memory.get("model","")
             if args.session and not args.model:model=memory.session(args.session)["model"]
             from . import service
@@ -630,6 +653,10 @@ def main(argv=None):
                 if not record:raise ValueError("Project no longer registered")
                 options["project_context"]=projects.chat_context(memory,record["name"])
                 print("Context: current Git status and saved tasks from "+record["name"],file=sys.stderr)
+            learned_context=learning.context(memory,prompt,project_id,args.learned)
+            if learned_context:
+                options["learning_context"]=learned_context
+                print("Using explicitly approved learning context.",file=sys.stderr)
             stream=backend.stream(settings,prompt,history,metrics=metrics,recalled=recall.context(excerpts),**options)
             try:
                 for chunk in stream:

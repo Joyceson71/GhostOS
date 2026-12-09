@@ -8,7 +8,7 @@ import threading
 import time
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation,orchestrator
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation,orchestrator,learning
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -344,6 +344,11 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             row.pack_start(self.smart_tools,False,False,0);self.controls.append(self.smart_tools)
             self.include_project=Gtk.CheckButton(label="Include project context")
             row.pack_start(self.include_project,False,False,0);self.controls.append(self.include_project)
+            row=self.row(opts)
+            self.use_learning=Gtk.CheckButton(label="Use approved learning")
+            self.use_learning.set_active(learning.enabled(self.memory))
+            row.pack_start(self.use_learning,False,False,0);self.controls.append(self.use_learning)
+            self.button(row,"Teach Luna",self.teach_luna)
             self.chat_metrics=self.label("Timing appears after each completed request.","luna-hint")
             p.pack_start(self.chat_metrics,False,False,0)
             content=Gtk.Box(spacing=10);p.pack_start(content,True,True,0)
@@ -395,7 +400,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             decision=routing.choose(prompt,model,self.reasoning_mode.get_active_id() or "auto")
             thinking=decision.mode=="reason"
             settings=Settings(model=model,context=self.context.get_value_as_int(),predict=max(768,self.predict.get_value_as_int()) if thinking else self.predict.get_value_as_int(),timeout=self.timeout.get_value_as_int(),keep_alive=self.keep_alive.get_value_as_int(),reasoning=thinking)
-            remember=self.remember.get_active();session=self.session;history=self.chat_history[:];use_recall=self.recall.get_active()
+            remember=self.remember.get_active();session=self.session;history=self.chat_history[:];use_recall=self.recall.get_active();use_learning=self.use_learning.get_active()
             speak_this=self.voice_turn and self.voice_reply.get_active();self.voice_turn=False
             self.prompt.set_text("");self.append(self.chat,"\nYOU\n"+prompt+"\n\nLUNA\n")
             self.chat_metrics.set_text(decision.mode.capitalize()+" mode · Waiting for first text…")
@@ -406,6 +411,8 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 metrics={}
                 options={"recalled":recall.context(excerpts)} if use_recall else {}
                 if use_project:options["project_context"]=projects.chat_context(self.memory,selected_project)
+                learned=learning.context(self.memory,prompt,project_id,use_learning)
+                if learned:options["learning_context"]=learned
                 stream=self.backend.stream(settings,prompt,history,cancel=cancellation,metrics=metrics,**options)
                 try:
                     for text in stream:
@@ -666,7 +673,37 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             row=self.row(p)
             self.button(row,"Consolidated memories",self.show_consolidated)
             self.button(row,"Add memory note",self.add_memory_note)
+            self.button(row,"Learning",self.show_learning)
             self.memory_view=self.output(p)
+        def show_learning(self,*_):
+            pid=self.project_id();scope=self.project.get_active_id() or "Unscoped"
+            self.stack.set_visible_child_name("memory")
+            self.work(lambda:learning.listing(self.memory,pid),lambda r,e:self.set_text(self.memory_view,
+                "APPROVED LEARNING · "+scope+"\n"+formatted(r)+"\nDelete the learning-note session to remove all its revisions." if not e else e),"Reading approved lessons…")
+        def teach_luna(self,*_):
+            pid=self.project_id();scope=self.project.get_active_id() or "Unscoped"
+            d=Gtk.Dialog(title="Teach Luna explicitly",transient_for=self.win,modal=True)
+            d.add_button("Cancel",Gtk.ResponseType.CANCEL);d.add_button("Save lesson",Gtk.ResponseType.OK)
+            box=d.get_content_area();box.set_border_width(14)
+            box.pack_start(self.label("Scope: "+scope+" · No automatic training"),False,False,4)
+            kind=Gtk.ComboBoxText();kind.append("correction","Topic correction");kind.append("style","Response style");kind.set_active(0)
+            box.pack_start(kind,False,False,4)
+            topic=Gtk.Entry();topic.set_placeholder_text("Topic, e.g. database");topic.set_max_length(64)
+            value=Gtk.Entry();value.set_placeholder_text("Corrected fact or preference");value.set_max_length(300)
+            style=Gtk.ComboBoxText()
+            for item in learning.STYLES:style.append(item,item.capitalize())
+            style.set_active(0)
+            for field in (topic,value,style):box.pack_start(field,False,False,4)
+            def changed(*_):
+                correction=kind.get_active_id()=="correction";topic.set_sensitive(correction);value.set_sensitive(correction);style.set_sensitive(not correction)
+            kind.connect("changed",changed);d.show_all();changed()
+            approved=d.run()==Gtk.ResponseType.OK
+            fields=("style","response",style.get_active_id()) if kind.get_active_id()=="style" else ("correction",topic.get_text(),value.get_text())
+            d.destroy()
+            if not approved:return
+            try:learning.teach(self.memory,*fields,pid)
+            except ValueError as exc:self.status.set_text(str(exc));return
+            self.reload_memory();self.status.set_text("Lesson saved. Enable Use approved learning in Chat to apply it.")
         def show_consolidated(self,*_):
             pid=self.project_id();scope=self.project.get_active_id() or "Unscoped"
             def done(report,error):
@@ -711,7 +748,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             ident=self.saved.get_active_id()
             if not ident:return
             session=self.memory.session(ident)
-            if session["model"]=="memory-note":self.status.set_text("Memory notes cannot be resumed as chats.");return
+            if session["model"] in ("memory-note",learning.MODEL):self.status.set_text("Memory notes cannot be resumed as chats.");return
             name=next((p["name"] for p in projects.projects(self.memory) if projects.project(self.memory,p["name"])["id"]==session["project_id"]), "")
             if not self.project.set_active_id(name):self.status.set_text("Saved project unavailable");return
             self.chat_project=session["project_id"];self.session=ident

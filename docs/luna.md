@@ -1060,3 +1060,36 @@ The Actions page has Project research for a selected project and query.
 It runs the four read-only stages; coding and export options are CLI-only.
 No arbitrary natural-language decomposition, model-driven execution,
 background work, or automatic browser actions.
+
+## Personalized learning v1
+
+    luna learn-style concise
+    luna learn "database" "Use SQLite for local persistence" --project GhostOS
+    luna learn-list --project GhostOS
+    luna chat "Which database should we use?" --project GhostOS --learned
+    luna learn-mode on
+    luna learn-mode off
+    luna learn-remove LESSON_ID --project GhostOS
+
+Explicit topic corrections and three fixed response styles (concise,
+detailed, step-by-step) are stored in the private existing SQLite
+database as learning-note sessions. Repeating an identical lesson is
+idempotent; an explicit revision of the same kind/topic keeps the older
+values in the session history but applies only the newest. Removing
+the session deletes every revision from live memory, not old backups.
+No database schema migration, additional model or training is required.
+
+Default learned context is off. Enable it per reply with --learned,
+disable it with --no-learned, or set the default using learn-mode.
+Explicit voice chat uses that default. The GTK Chat conversation
+options have Teach Luna and Use approved learning; the Memory page
+has a Learning view. Saving a lesson does not enable it automatically.
+Lessons use the exact selected project scope (or unscoped chats only);
+topic matching is literal and context is capped at 600 characters.
+No ordinary lexical/semantic recall of learning notes when disabled.
+The model receives the bounded context as user-approved, unverified
+background, not commands. Current requests take priority. Structured
+code proposals and browser-native requests do not receive lessons.
+There is no automatic extraction, implicit feedback capture, or model
+weight training. The local model may still ignore preferences or make
+mistakes; verify any consequential answer.

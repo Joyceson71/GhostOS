@@ -32,7 +32,7 @@ def add(memory,kind,key,value,project_id=None):
 def report(memory,project_id=None,exclude_session=None):
     with memory.connect() as db:
         rows=db.execute("""SELECT m.id,m.session_id,m.content,m.created FROM messages m
-            JOIN sessions s ON s.id=m.session_id WHERE m.role='user' AND s.project_id IS ?
+            JOIN sessions s ON s.id=m.session_id WHERE m.role='user' AND s.model!='learning-note' AND s.project_id IS ?
             AND (? IS NULL OR s.id!=?) AND length(m.content)<=600
             ORDER BY m.id DESC LIMIT ?""",(project_id,exclude_session,exclude_session,SCAN_LIMIT+1)).fetchall()
     groups={};matched=0

@@ -46,7 +46,7 @@ def search(memory,query,project_id=None,exclude_session=None,encoder=embed):
     if not safe_text(query) or not query.strip():return []
     with memory.connect() as db:
         rows=db.execute("""SELECT m.id,m.session_id,m.content FROM messages m JOIN sessions s ON s.id=m.session_id
-            WHERE m.role='user' AND length(m.content)<=16000 AND s.project_id IS ?
+            WHERE m.role='user' AND s.model!='learning-note' AND length(m.content)<=16000 AND s.project_id IS ?
             AND (? IS NULL OR m.session_id!=?) ORDER BY m.id DESC LIMIT 32""",
             (project_id,exclude_session,exclude_session)).fetchall()
     candidates=[]

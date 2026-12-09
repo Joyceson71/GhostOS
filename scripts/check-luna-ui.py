@@ -98,6 +98,16 @@ def main():
             assert "Neovim" not in app.text(app.memory_view)
             assert "consistent" in app.text(app.memory_view)
             print("Consolidated memory conflict and deletion view passed",flush=True)
+            from luna_core import learning
+            assert not app.use_learning.get_active()
+            lesson=learning.teach(db,"correction","database","Use SQLite")
+            app.show_learning();wait(app)
+            assert "Use SQLite" in app.text(app.memory_view)
+            assert "APPROVED LEARNING" in app.text(app.memory_view)
+            learning.remove(db,lesson["id"]);app.show_learning();wait(app)
+            assert "Use SQLite" not in app.text(app.memory_view)
+            print("Explicit learning view and removal passed",flush=True)
+
 
         finally:app.win.destroy();app.quit()
 
