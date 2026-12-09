@@ -1,0 +1,7 @@
+[Unit]
+Description=GhostOS Luna workspace (wake activation)
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/env PATH=%h/.local/bin:/usr/local/bin:/usr/bin luna ui --wake
+NoNewPrivileges=true

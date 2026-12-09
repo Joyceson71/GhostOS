@@ -909,3 +909,24 @@ results do not enter the saved conversation or speech path in this version.
 Voice conversation and the explicit chat command keep their existing
 behavior. No arbitrary commands, model-generated tool calls or network
 services are added.
+
+## Offline wake word
+
+    luna wake enable
+    luna wake status
+    luna wake disable
+
+The optional user service listens for the standalone English word "Luna"
+using the already-installed Vosk model and a constrained grammar. It opens
+the desktop workspace on the Chat page; no spoken command is executed or
+submitted automatically. Enable is explicit and persists across logins.
+The listener releases the microphone when the workspace is open, the
+graphical session is inactive or locked (including Hyprlock), the default
+source is muted or is a monitor, or the session bus is unavailable.
+Closing the workspace resumes listening after the cooldown. The header
+shows wake status and has a Stop wake mic button; Settings also offers
+enable/disable controls. Audio frames and recognition are ephemeral and
+not stored, and no cloud service is contacted. A small constrained speech
+model can misrecognize names; synthetic recognition is not a substitute
+for testing the user's microphone and accent. The wake service is not
+enabled by default on new installs.

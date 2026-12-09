@@ -434,6 +434,39 @@ class Tests(unittest.TestCase):
             for text in ("don't open Firefox","open Firefox and terminal","open Firefox; shutdown","open shell","check unknown","tell me how to open VS Code","open Firefox --private-window","open Firefox\nopen code","password=fixture",""):
                 with self.assertRaises(ValueError,msg=text):intent.select(db,text)
             self.assertFalse(parser().parse_args(["act","open VS Code"]).run)
+    def test_wake_word_and_privacy_guards(self):
+        from luna_core import wake,wake_worker
+        from unittest.mock import Mock
+        good={"text":"luna","result":[{"word":"luna","conf":.95}]}
+        self.assertTrue(wake_worker.accepted(good))
+        for value in ({}, {"text":"luna"}, {"text":"hello luna","result":good["result"]},
+                      {"text":"luna","result":[{"word":"luna","conf":.2}]},
+                      {"text":"luna","result":[{"word":"luna","conf":True}]},
+                      {"text":"luna","result":[{"word":"luna","conf":float("nan")}]},
+                      {"text":"luna [unk]","result":good["result"]}):
+            self.assertFalse(wake_worker.accepted(value))
+        def command(*args):
+            if args[0]=="loginctl":
+                if args[1]=="show-user":return "2"
+                return values["session"]
+            if args[0]=="gdbus":return values["owner"]
+            if args[1]=="get-default-source":return values["source"]
+            return values["mute"]
+        values=dict(session="Active=yes"+chr(10)+"LockedHint=no"+chr(10)+"Type=wayland"+chr(10)+"Remote=no",owner="(false,)",source="alsa_input.fixture",mute="Mute: no")
+        with patch.object(wake_worker,"command",side_effect=command),patch.object(wake_worker.subprocess,"run",return_value=Mock(returncode=1)) as lock:
+            self.assertEqual(wake_worker.eligible_source()[0],"alsa_input.fixture")
+            values["owner"]="(true,)";self.assertIsNone(wake_worker.eligible_source()[0])
+            values["owner"]="(false,)";values["source"]="fixture.monitor";self.assertIsNone(wake_worker.eligible_source()[0])
+            values["source"]="alsa_input.fixture";values["mute"]="Mute: yes";self.assertIsNone(wake_worker.eligible_source()[0])
+            values["mute"]="Mute: no";lock.return_value.returncode=0;self.assertIsNone(wake_worker.eligible_source()[0])
+            lock.return_value.returncode=1;values["session"]=values["session"].replace("LockedHint=no","LockedHint=yes")
+            self.assertIsNone(wake_worker.eligible_source()[0])
+        with patch.object(wake,"systemctl",return_value=Mock(returncode=0,stdout="",stderr="")) as ctl:
+            with patch.object(wake,"status",return_value={"enabled":False}):
+                self.assertFalse(wake.control("disable")["enabled"])
+            ctl.assert_called_once_with("disable","--now",wake.UNIT)
+        self.assertEqual(parser().parse_args(["wake","enable"]).operation,"enable")
+        self.assertTrue(parser().parse_args(["ui","--wake"]).wake)
     def test_intelligent_tool_router(self):
         from luna_core import tool_router,taskplan
         with tempfile.TemporaryDirectory() as tmp:

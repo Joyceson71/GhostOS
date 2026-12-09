@@ -1,0 +1,17 @@
+[Unit]
+Description=GhostOS Luna offline wake word (opt-in)
+After=pipewire-pulse.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/env PATH=%h/.local/bin:/usr/local/bin:/usr/bin luna wake serve
+RuntimeDirectory=ghostos-luna-wake
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=5
+
+[Install]
+WantedBy=default.target

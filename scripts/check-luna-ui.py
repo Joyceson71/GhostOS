@@ -30,11 +30,13 @@ def wait(app):
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         base=Path(tmp);db=Memory(base/"memory.sqlite3")
-        app=workspace.make_app(Gtk,Gdk,Gio,GLib,memory=db,backend=Backend(),application_id="org.ghostos.LunaWorkspaceSmoke")
+        app=workspace.make_app(Gtk,Gdk,Gio,GLib,memory=db,backend=Backend(),application_id="org.ghostos.LunaWorkspaceSmoke",wake_open=True)
         assert app.register(None)
         app.activate()
         try:
             app.win.hide();wait(app)
+            assert app.stack.get_visible_child_name()=="chat"
+            assert hasattr(app,"wake_off") and hasattr(app,"wake_label")
             pages=[app.stack.child_get_property(c,"name") for c in app.stack.get_children()]
             print("Pages:",pages,flush=True)
             assert set(pages)=={"home","chat","system","actions","browser","projects","activity","memory","settings"}

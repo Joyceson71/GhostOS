@@ -18,7 +18,8 @@ DEFAULTS = Path("usr/share/ghostos/desktop-defaults")
 def inventory(root):
     files = {Path("usr/bin") / name: (root / "tools" / name, 0o755)
              for name in TOOLS}
-    files[Path("usr/lib/systemd/user/ghostos-luna.service")]=(root/"installer/systemd/user/ghostos-luna.service",0o644)
+    for unit in ("ghostos-luna.service","ghostos-luna-wake.service","ghostos-luna-ui.service"):
+        files[Path("usr/lib/systemd/user")/unit]=(root/"installer/systemd/user"/unit,0o644)
     for path in sorted((root / "lib/ghostos/luna_core").glob("*.py")):
         files[Path("usr/lib/ghostos/luna_core") / path.name]=(path,0o644)
     for theme in ("GhostOS-Apparition",):

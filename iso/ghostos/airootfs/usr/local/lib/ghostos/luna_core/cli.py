@@ -8,12 +8,13 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
     sub=p.add_subparsers(dest="command")
-    for name in ("status","models","history","ui","projects","serve","service-status","backend-start"):sub.add_parser(name)
+    for name in ("status","models","history","projects","serve","service-status","backend-start"):sub.add_parser(name)
+    ui=sub.add_parser("ui");ui.add_argument("--wake",action="store_true",help="Open the chat page after wake-word activation")
     chat=sub.add_parser("chat")
     chat.add_argument("prompt",nargs="+")
     chat.add_argument("--model")
@@ -49,6 +50,8 @@ def parser():
     flow=sub.add_parser("workflow",help="Preview or explicitly run a fixed local workflow")
     flow.add_argument("name",choices=workflow.NAMES);flow.add_argument("--project")
     flow.add_argument("--app",choices=tuple(desktop.APPS));flow.add_argument("--run",action="store_true")
+    wake_cmd=sub.add_parser("wake",help="Manage optional offline Luna wake word")
+    wake_cmd.add_argument("operation",choices=("status","enable","disable","serve"),nargs="?",default="status")
     sub.add_parser("apps",help="List approved desktop applications")
     sub.add_parser("windows",help="List mapped windows without titles")
     launch=sub.add_parser("open-app");launch.add_argument("app",choices=tuple(desktop.APPS))
@@ -156,7 +159,7 @@ def main(argv=None):
     if args.command in (None,"ui"):
         try:
             from .workspace import run
-            return run()
+            return run(wake_open=getattr(args,"wake",False))
         except (OSError,ValueError,ImportError,sqlite3.Error) as exc:
             print("Luna workspace:",str(exc),file=sys.stderr);return 1
     if args.command in ("stt-status","listen","transcribe"):
@@ -202,6 +205,11 @@ def main(argv=None):
             print(json.dumps(result,indent=2));return 0
         except (ValueError,OSError,sqlite3.Error,subprocess.SubprocessError) as exc:
             print("Luna:",str(exc),file=sys.stderr);return 1
+    if args.command=="wake":
+        try:
+            if args.operation=="serve":return wake.serve()
+            print(json.dumps(wake.control(args.operation),indent=2));return 0
+        except (ValueError,OSError,subprocess.SubprocessError) as exc:print("Luna:",str(exc),file=sys.stderr);return 1
     if args.command=="troubleshoot":
         try:print(json.dumps(troubleshoot.collect(),indent=2));return 0
         except (ValueError,OSError,subprocess.SubprocessError) as exc:print("Luna:",str(exc),file=sys.stderr);return 1

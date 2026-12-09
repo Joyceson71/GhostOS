@@ -46,6 +46,8 @@ FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
     (ROOT / "installer/desktop/ghostos-battery.desktop", OVERLAY / "usr/share/applications/ghostos-battery.desktop", False),
     (ROOT / "installer/desktop/ghostos-update.desktop", OVERLAY / "usr/share/applications/ghostos-update.desktop", False),
     (ROOT / "installer/systemd/user/ghostos-luna.service", OVERLAY / "usr/lib/systemd/user/ghostos-luna.service", False),
+    (ROOT / "installer/systemd/user/ghostos-luna-wake.service", OVERLAY / "usr/lib/systemd/user/ghostos-luna-wake.service", False),
+    (ROOT / "installer/systemd/user/ghostos-luna-ui.service", OVERLAY / "usr/lib/systemd/user/ghostos-luna-ui.service", False),
     (ROOT / "installer/desktop/ghostos-luna.desktop", OVERLAY / "usr/share/applications/ghostos-luna.desktop", False),
     (ROOT / "installer/desktop/ghostos-lab.desktop", OVERLAY / "usr/share/applications/ghostos-lab.desktop", False),
     (ROOT / "installer/desktop/ghostos-eye.desktop", OVERLAY / "usr/share/applications/ghostos-eye.desktop", False),

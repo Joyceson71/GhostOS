@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -109,7 +109,7 @@ textview {{border:1px solid alpha({accent},.18);}}
     provider=Gtk.CssProvider();provider.load_from_data(css.encode())
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+1)
 
-def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghostos.LunaWorkspace"):
+def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghostos.LunaWorkspace",wake_open=False):
     class Workspace(Gtk.Application):
         def __init__(self):
             super().__init__(application_id=application_id)
@@ -157,6 +157,8 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.win.connect("delete-event",self.close)
             root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);root.set_border_width(14);self.win.add(root)
             header=self.row(root);header.pack_start(self.label("LUNA  /  DEVELOPMENT WORKSPACE","luna-heading"),True,True,0)
+            self.wake_label=self.label("Wake word: checking","luna-hint");header.pack_start(self.wake_label,False,False,0)
+            self.wake_off=self.button(header,"Stop wake mic",lambda *_:self.change_wake("disable"),False)
             self.project=Gtk.ComboBoxText();header.pack_start(self.project,False,False,0);self.controls.append(self.project)
             self.project.connect("changed",self.project_changed)
             body=Gtk.Box(spacing=12);root.pack_start(body,True,True,0)
@@ -166,9 +168,39 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.build_home();self.build_chat();self.build_system();self.build_actions();self.build_browser();self.build_projects();self.build_activity();self.build_memory();self.build_settings()
             self.status=self.label("Ready • local only","luna-hint");root.pack_end(self.status,False,False,0)
             self.reload_projects();self.reload_memory();self.home_summary()
-            self.win.show_all();self.stack.set_visible_child_name("home")
+            self.win.show_all();self.stack.set_visible_child_name("chat" if wake_open else "home")
+            if wake_open:self.prompt.grab_focus()
             self.update_enabled()
             self.refresh_backend()
+            self.refresh_wake()
+            GLib.timeout_add_seconds(5,self.refresh_wake)
+        def refresh_wake(self):
+            if not self.win:return False
+            if getattr(self,"wake_polling",False):return True
+            self.wake_polling=True
+            def worker():
+                try:result=wake.status()
+                except Exception:result={"enabled":False,"microphone":"unknown"}
+                def done():
+                    self.wake_polling=False
+                    state=result["microphone"]
+                    self.wake_label.set_text("Wake: "+("paused" if state.startswith("paused:") else state))
+                    self.wake_label.set_tooltip_text(state+" · "+("login enabled" if result["enabled"] else "login disabled"))
+                    self.wake_off.set_sensitive(result["enabled"] or result.get("service")=="active")
+                    return False
+                GLib.idle_add(done)
+            threading.Thread(target=worker,daemon=True).start()
+            return True
+        def change_wake(self,operation):
+            def worker():
+                try:wake.control(operation);message=None
+                except Exception as exc:message=str(exc)
+                def done():
+                    self.refresh_wake()
+                    if message:self.status.set_text(message)
+                    return False
+                GLib.idle_add(done)
+            threading.Thread(target=worker,daemon=True).start()
         def close(self,*_):
             if self.busy:
                 if self.cancel:self.cancel.cancel()
@@ -604,6 +636,11 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             row=self.row(p);self.button(row,"Save preferences",self.save_settings)
             p.pack_start(self.label("Memory: "+str(self.memory.path),"luna-hint"),False,False,0)
             p.pack_start(self.label("Permissions: interactive approval for edits and tests. No arbitrary shell, commits or pushes. Browser analysis is read-only.","luna-hint"),False,False,0)
+            p.pack_start(self.label("Wake word · Luna (offline)","luna-heading"),False,False,0)
+            p.pack_start(self.label("Enable background microphone listening at login. Saying Luna opens this workspace. Listening pauses while the workspace is open or the screen is locked. No audio or transcripts are saved.","luna-hint"),False,False,0)
+            row=self.row(p);self.button(row,"Enable wake word",lambda *_:self.change_wake("enable"))
+            self.button(row,"Disable wake word",lambda *_:self.change_wake("disable"))
+            self.button(row,"Refresh wake status",lambda *_:self.refresh_wake())
             p.pack_start(self.label("Offline voice · Piper neural / eSpeak fallback","luna-heading"),False,False,0)
             row=self.row(p);self.voice_choice=Gtk.ComboBoxText()
             for key,label in voice.VOICES.items():self.voice_choice.append(key,label)
@@ -671,8 +708,8 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.status.set_text("Preferences saved.")
     return Workspace()
 
-def run():
+def run(wake_open=False):
     import gi
     gi.require_version("Gtk","3.0");gi.require_version("Gdk","3.0")
     from gi.repository import Gtk,Gdk,Gio,GLib
-    return make_app(Gtk,Gdk,Gio,GLib).run([])
+    return make_app(Gtk,Gdk,Gio,GLib,wake_open=wake_open).run([])
