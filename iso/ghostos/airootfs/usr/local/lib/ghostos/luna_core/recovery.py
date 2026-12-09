@@ -41,9 +41,9 @@ def verify(path):
     with closing(connect_read(path)) as db:
         db.set_progress_handler(lambda:int(time.monotonic()>deadline),1000)
         version=db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (3,SCHEMA):raise ValueError("Unsupported Luna snapshot schema")
+        if version not in (3,4,SCHEMA):raise ValueError("Unsupported Luna snapshot schema")
         tables={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if not (TABLES|({"workflow_runs"} if version>=4 else set())).issubset(tables):raise ValueError("Required Luna tables missing")
+        if not (TABLES|({"workflow_runs"} if version>=4 else set())|({"reminders"} if version>=5 else set())).issubset(tables):raise ValueError("Required Luna tables missing")
         if db.execute("PRAGMA quick_check(1)").fetchone()!=("ok",):
             raise ValueError("SQLite quick_check failed")
         if db.execute("PRAGMA foreign_key_check").fetchone() is not None:

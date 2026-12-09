@@ -138,6 +138,17 @@ def main():
                 app.voice_loop_tick();assert not app.voice_loop.active
                 assert len(events)==4
             print("Reviewed voice loop, playback handoff, explicit stop and idle expiry passed (mock audio)",flush=True)
+            from luna_core import reminders
+            reminder=reminders.schedule(db,"Review fixture reminder",30)
+            app.stack.set_visible_child_name("home");app.show_reminders();wait(app)
+            assert "Review fixture reminder" in app.text(app.home)
+            assert reminder["id"] in app.text(app.home)
+            reminders.cancel(db,reminder["id"]);app.show_reminders();wait(app)
+            assert "cancelled" in app.text(app.home)
+            reminders.remove(db,reminder["id"]);app.show_reminders();wait(app)
+            assert "Review fixture reminder" not in app.text(app.home)
+            print("Local reminder dashboard and management passed (no notifications sent)",flush=True)
+
 
 
 

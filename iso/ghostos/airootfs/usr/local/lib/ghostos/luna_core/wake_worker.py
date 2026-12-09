@@ -178,7 +178,7 @@ def command(*args):
         return p.stdout.strip() if p.returncode==0 else None
     except (OSError,subprocess.SubprocessError):return None
 
-def eligible_source(foreground=False):
+def local_session():
     # Fail closed outside an active, unlocked local graphical session.
     session=command("loginctl","show-user",str(os.getuid()),"-p","Display","--value")
     if not session:return None,"waiting for graphical login"
@@ -191,6 +191,11 @@ def eligible_source(foreground=False):
         lock=subprocess.run(["pgrep","-u",str(os.getuid()),"-x","hyprlock"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=2)
         if lock.returncode!=1:return None,"screen lock active or unknown"
     except (OSError,subprocess.SubprocessError):return None,"screen lock state unavailable"
+    return session,"active local session"
+
+def eligible_source(foreground=False):
+    session,reason=local_session()
+    if not session:return None,reason
     if not foreground:
         owner=ui_owner()
         if owner not in ("(true,)","(false,)"):return None,"session bus unavailable"

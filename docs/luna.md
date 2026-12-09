@@ -733,7 +733,7 @@ audio, download software or repair anything. Optional engines may be
 absent on a fresh system. Engine imports do not prove model compatibility.
 
 Memory checks use read-only SQLite connections, quick_check and foreign
-key checks against schema 4 (legacy schema 3 snapshots remain readable). Backup uses SQLite's online backup API,
+key checks against schema 5 (legacy schema 3 and 4 snapshots remain readable). Backup uses SQLite's online backup API,
 not a raw file copy of an active database. New snapshots are private
 (mode 0600 in a 0700 directory), verified before publication and kept
 under the Luna data directory in backups/. Backups contain saved
@@ -1157,3 +1157,25 @@ selected local model/voice/rate, and explicit remember, recall and
 learning choices. Live project report inclusion is not supported in
 this mode. Reopen Chat to start another session; wake opens the UI
 as before. Real microphone and audio playback still require user testing.
+
+## Desktop integration: local reminders v1
+
+    luna remind "Review project changes" --in-minutes 30
+    luna remind "Finish testing" --in-minutes 60 --task TASK_ID
+    luna reminders
+    luna reminder-cancel REMINDER_ID
+    luna reminder-remove REMINDER_ID
+
+The Home page has Reminders, Schedule reminder and Cancel / remove
+reminder. The existing login-enabled Luna service checks due one-shot
+reminders at most every 30 seconds (busy service requests can delay it).
+Notifications require an active unlocked local session. Due reminders
+are retained while logged out or locked; there is no wake-from-sleep
+guarantee. Notifications contain only the count, not private titles.
+Task-linked reminders are skipped if the task has completed or been
+cancelled when the service claims due reminders. No automatic model calls, command execution,
+calendar integration or recurring schedules. Notification command
+success is recorded as notified, not proof of receipt. A failed or
+interrupted delivery is not replayed automatically; schedule a new
+reminder after reviewing it. The service marks interrupted claims as\nunconfirmed on restart. Schema 5 adds a reminders table, and older
+snapshots remain readable. Keep the pre-migration backup private.

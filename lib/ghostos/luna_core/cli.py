@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent,orchestrator,learning,performance
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent,orchestrator,learning,performance,reminders
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -153,6 +153,11 @@ def parser():
     cfg=sub.add_parser("model");cfg.add_argument("name")
     register=sub.add_parser("register");register.add_argument("name");register.add_argument("path")
     resume=sub.add_parser("continue");resume.add_argument("name",nargs="?")
+    remind=sub.add_parser("remind",help="Schedule a local one-shot notification")
+    remind.add_argument("title");remind.add_argument("--in-minutes",type=int,required=True);remind.add_argument("--task")
+    sub.add_parser("reminders",help="List local reminders and notification outcomes")
+    for command in ("reminder-cancel","reminder-remove"):
+        reminder=sub.add_parser(command);reminder.add_argument("id")
     task=sub.add_parser("task");task.add_argument("project");task.add_argument("title")
     listing=sub.add_parser("tasks");listing.add_argument("project")
     transition=sub.add_parser("task-state");transition.add_argument("id");transition.add_argument("state",choices=projects.STATES)
@@ -272,6 +277,12 @@ def main(argv=None):
         memory=Memory()
         backend=Ollama()
         cmd=args.command
+        if cmd in ("remind","reminders","reminder-cancel","reminder-remove"):
+            if cmd=="remind":result=reminders.schedule(memory,args.title,args.in_minutes,args.task)
+            elif cmd=="reminders":result=reminders.listing(memory)
+            elif cmd=="reminder-cancel":result=reminders.cancel(memory,args.id)
+            else:result=reminders.remove(memory,args.id)
+            print(json.dumps(result,indent=2,ensure_ascii=False));return 0
         if cmd in ("serve","service-status","backend-start","startup"):
             from . import service
             if cmd=="serve":return service.serve()

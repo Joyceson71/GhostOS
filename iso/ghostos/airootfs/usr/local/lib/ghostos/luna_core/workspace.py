@@ -8,7 +8,7 @@ import threading
 import time
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation,orchestrator,learning,voice_loop,conversation
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation,orchestrator,learning,voice_loop,conversation,reminders
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -318,7 +318,35 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             row=self.row(p)
             for key,title in (("chat","Chat & voice"),("system","System"),("actions","Actions"),("browser","Browser")):
                 self.button(row,title,lambda _,k=key:self.stack.set_visible_child_name(k))
+            row=self.row(p)
+            self.button(row,"Reminders",self.show_reminders)
+            self.button(row,"Schedule reminder",self.schedule_reminder)
+            self.button(row,"Cancel / remove reminder",self.manage_reminder)
             self.home=self.output(p)
+        def show_reminders(self,*_):
+            self.work(lambda:reminders.listing(self.memory),lambda r,e:self.set_text(self.home,
+                "LOCAL REMINDERS\n\n"+formatted(r)+"\n\nNotified means the notification command succeeded, not that you saw it. Notifying means in progress; unconfirmed means interrupted. Login service required." if not e else e),"Reading reminders…")
+        def schedule_reminder(self,*_):
+            d=Gtk.Dialog(title="Schedule local reminder",transient_for=self.win,modal=True)
+            d.add_button("Cancel",Gtk.ResponseType.CANCEL);d.add_button("Schedule",Gtk.ResponseType.OK)
+            box=d.get_content_area();box.set_border_width(14)
+            title=Gtk.Entry();title.set_placeholder_text("Reminder title");title.set_max_length(200)
+            delay=Gtk.SpinButton.new_with_range(1,525600,1);delay.set_value(30)
+            task=Gtk.Entry();task.set_placeholder_text("Optional existing task ID");task.set_max_length(32)
+            for widget in (self.label("One-shot desktop notification. No model actions. Login service must be running."),title,self.label("Minutes from now"),delay,task):box.pack_start(widget,False,False,4)
+            d.show_all();approved=d.run()==Gtk.ResponseType.OK
+            values=(title.get_text(),delay.get_value_as_int(),task.get_text().strip() or None);d.destroy()
+            if not approved:return
+            self.work(lambda:reminders.schedule(self.memory,*values),lambda r,e:self.show_reminders() if not e else None,"Scheduling local reminder…")
+        def manage_reminder(self,*_):
+            d=Gtk.Dialog(title="Manage local reminder",transient_for=self.win,modal=True)
+            d.add_button("Keep",Gtk.ResponseType.CANCEL);d.add_button("Cancel pending",1);d.add_button("Remove finished",2)
+            box=d.get_content_area();box.set_border_width(14)
+            ident=Gtk.Entry();ident.set_placeholder_text("Reminder ID from Reminders view");ident.set_max_length(32)
+            box.pack_start(ident,False,False,4);d.show_all();choice=d.run();value=ident.get_text().strip();d.destroy()
+            if choice not in (1,2):return
+            fn=reminders.cancel if choice==1 else reminders.remove
+            self.work(lambda:fn(self.memory,value),lambda r,e:self.show_reminders() if not e else None,"Updating reminder…")
         def inspect(self,*_):
             try:name=self.project_name()
             except ValueError as exc:self.status.set_text(str(exc));return

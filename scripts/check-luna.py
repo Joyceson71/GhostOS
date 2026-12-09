@@ -71,7 +71,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(db.sessions()[0]["messages"],2)
             self.assertEqual(path.stat().st_mode&0o777,0o600)
             with db.connect() as conn:
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],4)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],5)
                 self.assertEqual(conn.execute("SELECT outcome FROM audit").fetchone()[0],"completed")
             db.delete(ident);self.assertEqual(db.sessions(),[])
             with db.connect() as conn:self.assertEqual(conn.execute("SELECT count(*) FROM messages").fetchone()[0],0)
@@ -1363,6 +1363,59 @@ class Tests(unittest.TestCase):
             self.assertEqual(len(db.history(ident)),2)
         cancel=Cancellation();cancel.cancel()
         with self.assertRaises(Cancelled):list(Ollama(Connection).stream(Settings(),"hello",cancel=cancel))
+    def test_reminder_schema4_migration(self):
+        from luna_core import recovery,reminders
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"memory.sqlite3";db=Memory(path)
+            ident=db.new_session("qwen3:1.7b");db.save_turn(ident,"fixture","preserve")
+            with db.connect() as conn:
+                conn.execute("DROP TABLE reminders")
+                conn.execute("PRAGMA user_version=4")
+            self.assertEqual(recovery.verify(path)["schema"],4)
+            db=Memory(path)
+            self.assertEqual(recovery.verify(path)["schema"],5)
+            self.assertEqual(db.history(ident)[1]["content"],"preserve")
+            self.assertEqual(reminders.listing(db),[])
+    def test_reminders_delivery_and_task_guards(self):
+        from luna_core import reminders
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            task=projects.add_task(db,"Fixture","Review fixture")
+            first=reminders.schedule(db,"Review",1,task,now=100)
+            other=reminders.schedule(db,"Private note",2,now=100)
+            send=Mock(return_value=True)
+            unlocked=lambda:("2","active")
+            locked=lambda:(None,"locked")
+            self.assertEqual(reminders.poll(db,159,unlocked,send),0)
+            self.assertEqual(reminders.poll(db,160,locked,send),0)
+            send.assert_not_called()
+            projects.change_task(db,task,"in_progress")
+            projects.change_task(db,task,"completed")
+            self.assertEqual(reminders.poll(db,160,unlocked,send),0)
+            self.assertEqual(reminders.poll(db,220,unlocked,send),1)
+            send.assert_called_once_with(1)
+            self.assertEqual(reminders.poll(db,221,unlocked,send),0)
+            states={r["id"]:r["state"] for r in reminders.listing(db)}
+            self.assertEqual(states[first["id"]],"skipped")
+            self.assertEqual(states[other["id"]],"notified")
+            bad=reminders.schedule(db,"Another",1,now=100)
+            self.assertEqual(reminders.poll(db,160,unlocked,lambda _:False),1)
+            self.assertEqual(next(r["state"] for r in reminders.listing(db) if r["id"]==bad["id"]),"failed")
+            pending=reminders.schedule(db,"Cancel me",1,now=100)
+            with self.assertRaises(ValueError):reminders.remove(db,pending["id"])
+            reminders.cancel(db,pending["id"]);reminders.remove(db,pending["id"])
+            with self.assertRaises(ValueError):reminders.schedule(db,"password=fixture",1)
+            with self.assertRaises(ValueError):reminders.schedule(db,"bad",0)
+            with self.assertRaises(ValueError):reminders.schedule(db,"bad",1,task)
+            interrupted=reminders.schedule(db,"Interrupted",1,now=100)
+            with db.connect() as conn:conn.execute("UPDATE reminders SET state='notifying' WHERE id=?",(interrupted["id"],))
+            self.assertEqual(reminders.recover_interrupted(db),1)
+            self.assertEqual(next(r["state"] for r in reminders.listing(db) if r["id"]==interrupted["id"]),"unconfirmed")
+            self.assertEqual(reminders.poll(db,160,unlocked,send),0)
+            reminders.remove(db,interrupted["id"])
+
+            self.assertEqual(parser().parse_args(["remind","hello","--in-minutes","5"]).in_minutes,5)
     def test_service_protocol(self):
         from luna_core import service
         import time

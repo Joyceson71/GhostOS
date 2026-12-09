@@ -8,8 +8,10 @@ import socket
 import stat
 import subprocess
 import time
+import sqlite3
 
 from .memory import Memory
+from . import reminders
 from .provider import Ollama,BackendError
 
 UNIT="ghostos-luna.service"
@@ -108,8 +110,19 @@ def serve():
     try:
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as listener:
             listener.bind(str(path));bound=True;path.chmod(0o600);listener.listen(4)
+            reminders.recover_interrupted(controller.memory)
+            listener.settimeout(reminders.POLL_SECONDS)
+            next_poll=0.
             while True:
-                client,_=listener.accept()
+                now=time.monotonic()
+                if now>=next_poll:
+                    try:reminders.poll(controller.memory)
+                    except (OSError,ValueError,sqlite3.Error,subprocess.SubprocessError):
+                        pass  # Retain pending/unconfirmed state; never kill the control socket.
+                    next_poll=time.monotonic()+reminders.POLL_SECONDS
+                listener.settimeout(max(.1,next_poll-time.monotonic()))
+                try:client,_=listener.accept()
+                except socket.timeout:continue
                 with client:
                     client.settimeout(2)
                     try:
