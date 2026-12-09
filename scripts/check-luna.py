@@ -694,6 +694,56 @@ class Tests(unittest.TestCase):
             with patch.object(semantic,"search",side_effect=AssertionError("Unnecessary embedding")):
                 result=recall.search(db,"database schema",mode="hybrid")
             self.assertEqual(len(result),3)
+    def test_wake_stalled_capture_main_loop(self):
+        from luna_core import wake_worker as w
+        from unittest.mock import Mock
+        from types import SimpleNamespace
+        clock=[0.]
+        proc=Mock();proc.poll.return_value=None
+        sel=Mock()
+        def no_frames(*_):
+            clock[0]+=.25
+            return []
+        sel.select.side_effect=no_frames
+        cm=Mock();cm.__enter__=Mock(return_value=sel);cm.__exit__=Mock(return_value=False)
+        fake_vosk=SimpleNamespace(Model=Mock(),KaldiRecognizer=Mock(),SetLogLevel=Mock())
+        states=[]
+        def record(state,diagnostics=None):states.append((state,dict(diagnostics or {})))
+        with patch.dict(sys.modules,{"vosk":fake_vosk}),patch.object(sys,"argv",["wake_worker","fixture"]),patch.object(w.signal,"signal"),patch.object(w,"eligible_source",return_value=("alsa_input.fixture","listening")),patch.object(w.subprocess,"Popen",return_value=proc),patch.object(w.selectors,"DefaultSelector",return_value=cm),patch.object(w.time,"monotonic",side_effect=lambda:clock[0]),patch.object(w.time,"sleep",side_effect=KeyboardInterrupt),patch.object(w,"stop_capture") as stop,patch.object(w,"write_state",side_effect=record),patch.object(w,"activate_ui") as activate:
+            self.assertEqual(w.main(),0)
+        stop.assert_any_call(proc);activate.assert_not_called()
+        self.assertTrue(any(state=="microphone stalled; retrying" and data["capture_restarts"]==1 for state,data in states))
+        self.assertEqual(states[-1][0],"stopped")
+        fake_vosk.KaldiRecognizer.assert_not_called()
+    def test_wake_decoder_and_stale_capture_recovery(self):
+        from luna_core import wake_worker as w,wake
+        from unittest.mock import Mock
+        self.assertFalse(w.capture_stalled(10.,13.99))
+        self.assertTrue(w.capture_stalled(10.,14.))
+        self.assertEqual(wake.runtime_state({"heartbeat_monotonic":1.,"state":"listening"},40.)[0],"status stale or unavailable")
+        self.assertEqual(wake.runtime_state({"heartbeat_monotonic":10.,"state":"listening","frames":3,"raw_audio":"never report"},11.),("listening",{"frames":3}))
+        self.assertEqual(wake.runtime_state({"heartbeat_monotonic":12.,"state":"listening"},11.)[1],{})
+        full=Mock();narrow=Mock()
+        for rec in (full,narrow):
+            rec.AcceptWaveform.return_value=False;rec.FinalResult.return_value='{"text":""}'
+        narrow.FinalResult.return_value=json.dumps({"text":"hey luna","result":[{"word":"hey","conf":.95},{"word":"luna","conf":.95}]})
+        factory=Mock(return_value=(full,narrow));decoder=w.WakeDecoder(factory);frame=bytes(3200)
+        for _ in range(10):self.assertEqual(decoder.feed(frame,-38.),(0,False,False,b""))
+        factory.assert_not_called()
+        for _ in range(5):self.assertFalse(decoder.feed(frame,-20.)[1])
+        self.assertEqual(factory.call_count,1)
+        for _ in range(10):
+            decoded,detected,ended,pcm=decoder.feed(frame,-38.)
+            if ended:break
+        self.assertTrue(detected);self.assertTrue(ended);self.assertEqual(pcm,b"")
+        self.assertIsNone(decoder.rec);self.assertEqual(len(decoder.audio),0)
+        narrow.FinalResult.return_value='{"text":""}'
+        for _ in range(5):decoder.feed(frame,-20.)
+        for _ in range(10):
+            decoded,detected,ended,pcm=decoder.feed(frame,-38.)
+            if ended:break
+        self.assertFalse(detected);self.assertTrue(ended);self.assertTrue(0<len(pcm)<=160000)
+        self.assertIsNone(decoder.rec);self.assertEqual(len(decoder.audio),0)
     def test_wake_speech_gate(self):
         from luna_core import wake_worker as w
         gate=w.SpeechGate();frame=bytes(3200)

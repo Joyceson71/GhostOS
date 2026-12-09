@@ -4,12 +4,23 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import time
 from . import stt
 
 UNIT="ghostos-luna-wake.service"
 
 def systemctl(*args):
     return subprocess.run(["systemctl","--user",*args],capture_output=True,text=True,timeout=20)
+
+def runtime_state(data,now=None):
+    now=time.monotonic() if now is None else now
+    if not isinstance(data,dict):return "status unavailable",{}
+    stamp=data.get("heartbeat_monotonic")
+    if type(stamp) not in (int,float) or not 0<=now-stamp<=30:return "status stale or unavailable",{}
+    state=data.get("state")
+    if not isinstance(state,str) or len(state)>120:return "status unavailable",{}
+    fields=("capture_restarts","decoded_frames","gated_frames","whisper_checks","frames","utterances","detections","activation_requests","last_event","input_dbfs","peak_dbfs")
+    return state,{k:data[k] for k in fields if k in data}
 
 def status():
     try:
@@ -23,8 +34,7 @@ def status():
         try:
             raw=(Path(runtime)/"ghostos-luna-wake/status.json").read_text()
             if len(raw)<2048:
-                data=json.loads(raw);state=data["state"]
-                diagnostics={k:data[k] for k in ("decoded_frames","gated_frames","whisper_checks","frames","utterances","detections","activation_requests","last_event","input_dbfs","peak_dbfs") if k in data}
+                state,diagnostics=runtime_state(json.loads(raw))
         except (OSError,ValueError,KeyError,TypeError):pass
     return {"enabled":enabled=="enabled","service":active,"microphone":state,"word":"Luna / Hey Luna","diagnostics":diagnostics,
             "note":"Local recognition only; opens or focuses the workspace. Pauses while workspace is focused or busy, or session locked."}

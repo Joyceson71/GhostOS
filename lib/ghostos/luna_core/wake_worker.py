@@ -85,6 +85,39 @@ class SpeechGate:
     def reset(self):
         self.active=False;self.above=0.;self.quiet=0.;self.duration=0.;self.buffer.clear()
 
+class WakeDecoder:
+    """One capture stream, with gated decoding and bounded utterance pre-roll."""
+    def __init__(self,recognizer):
+        self.recognizer=recognizer;self.gate=SpeechGate();self.rec=None
+        self.audio=deque(maxlen=50)
+    def feed(self,chunk,db):
+        frames,ended=self.gate.feed(chunk,db)
+        if not frames:return 0,False,False,b""
+        if self.rec is None:
+            self.rec=self.recognizer();self.audio.clear()
+        full,narrow=self.rec
+        detected=False;full_result={};narrow_result={};decoded=0
+        for frame in frames:
+            self.audio.append(frame);decoded+=1
+            if full.AcceptWaveform(frame):full_result=json.loads(full.Result())
+            if narrow.AcceptWaveform(frame):narrow_result=json.loads(narrow.Result())
+            if confirmed(full_result,narrow_result):
+                detected=True;break
+        if ended and not detected:
+            detected=confirmed(json.loads(full.FinalResult()),json.loads(narrow.FinalResult())) or confirmed(full_result,narrow_result)
+        # Only the caller can approve the bounded offline fallback. A reset or
+        # completed utterance discards its in-memory audio immediately.
+        pcm=b""
+        if ended or detected:
+            if ended and not detected:pcm=b"".join(self.audio)[-160000:]
+            self.audio.clear();self.rec=None;self.gate.reset()
+        return decoded,detected,ended,pcm
+
+CAPTURE_STALL_SECONDS=4.
+
+def capture_stalled(last_audio,now):
+    return now-last_audio>=CAPTURE_STALL_SECONDS
+
 def whisper_phrase(data):
     if not isinstance(data,dict) or data.get("confidence_ok") is not True:return False
     text=data.get("text")
@@ -175,7 +208,7 @@ def eligible_source():
 def write_state(state,diagnostics=None):
     base=Path(os.environ["XDG_RUNTIME_DIR"])/"ghostos-luna-wake"
     temp=base/"status.tmp"
-    temp.write_text(json.dumps({"state":state,**(diagnostics or {})}))
+    temp.write_text(json.dumps({"state":state,"heartbeat_monotonic":time.monotonic(),**(diagnostics or {})}))
     temp.chmod(0o600);temp.replace(base/"status.json")
 
 def stop_capture(proc):
@@ -198,8 +231,8 @@ def main():
         return full,narrow
     def terminate(*_):raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,terminate)
-    proc=None;source=None;rec=None;last_state=None;next_check=0.;cooldown=0.
-    gate=SpeechGate();audio_window=deque(maxlen=50);next_whisper=0.;diagnostics={"decoded_frames":0,"gated_frames":0,"whisper_checks":0,"frames":0,"utterances":0,"detections":0,"activation_requests":0,"last_event":"starting","input_dbfs":None,"peak_dbfs":None};last_write=0.
+    proc=None;source=None;decoder=None;last_state=None;next_check=0.;cooldown=0.;last_audio=0.
+    next_whisper=0.;diagnostics={"capture_restarts":0,"decoded_frames":0,"gated_frames":0,"whisper_checks":0,"frames":0,"utterances":0,"detections":0,"activation_requests":0,"last_event":"starting","input_dbfs":None,"peak_dbfs":None};last_write=0.
     def state(value):
         nonlocal last_state,last_write
         now=time.monotonic()
@@ -212,65 +245,58 @@ def main():
                 selected,reason=eligible_source()
                 if now<cooldown:selected=None;reason="activation cooldown"
                 if selected!=source or (proc is not None and proc.poll() is not None):
-                    stop_capture(proc);proc=None;source=None;rec=None
+                    stop_capture(proc);proc=None;source=None;decoder=None
                 if selected is None:
+                    decoder=None
                     state("paused: "+reason);time.sleep(1);continue
                 if proc is None:
-                    rec=None;gate=SpeechGate();audio_window.clear()
+                    decoder=WakeDecoder(recognizer)
                     proc=subprocess.Popen(["parec","--device="+selected,"--raw","--format=s16le","--rate=16000","--channels=1","--client-name=Luna wake word","--latency-msec=100"],
                                           stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
-                    source=selected
+                    source=selected;last_audio=time.monotonic()
                     state("connecting microphone")
                 next_check=now+1
             with selectors.DefaultSelector() as sel:
                 sel.register(proc.stdout,selectors.EVENT_READ)
-                if not sel.select(.25):continue
+                if not sel.select(.25):
+                    if capture_stalled(last_audio,time.monotonic()):
+                        stop_capture(proc);proc=None;source=None;decoder=None
+                        diagnostics["capture_restarts"]+=1;diagnostics["last_event"]="capture stalled"
+                        state("microphone stalled; retrying");time.sleep(2)
+                    else:state("waiting for microphone frames")
+                    continue
                 chunk=os.read(proc.stdout.fileno(),3200)
             if not chunk:
-                stop_capture(proc);proc=None;source=None;state("microphone unavailable");time.sleep(2);continue
-            db=level_db(chunk)
+                stop_capture(proc);proc=None;source=None;decoder=None;diagnostics["capture_restarts"]+=1;diagnostics["last_event"]="capture ended";state("microphone unavailable");time.sleep(2);continue
+            last_audio=time.monotonic();db=level_db(chunk)
             diagnostics["frames"]+=1;diagnostics["input_dbfs"]=db
             diagnostics["peak_dbfs"]=max(db,diagnostics["peak_dbfs"] if diagnostics["peak_dbfs"] is not None else -96.)
             state("listening")
-            frames,ended=gate.feed(chunk,db)
-            if not frames:
+            decoded,detected,ended,pcm=decoder.feed(chunk,db)
+            diagnostics["decoded_frames"]+=decoded
+            if not decoded:
                 diagnostics["gated_frames"]+=1
                 continue
-            if rec is None:
-                rec=recognizer();audio_window.clear()
-            full,narrow=rec
-            full_result={};narrow_result={};detected=False
-            for frame in frames:
-                audio_window.append(frame);diagnostics["decoded_frames"]+=1
-                if full.AcceptWaveform(frame):
-                    full_result=json.loads(full.Result())
-                if narrow.AcceptWaveform(frame):
-                    narrow_result=json.loads(narrow.Result())
-                if confirmed(full_result,narrow_result):detected=True;break
-            if ended and not detected:
-                full_final=json.loads(full.FinalResult());narrow_final=json.loads(narrow.FinalResult())
-                detected=confirmed(full_final,narrow_final) or confirmed(full_result,narrow_result)
+            if ended or detected:
+                diagnostics["utterances"]+=1
+                diagnostics["last_event"]="wake recognized" if detected else "speech rejected"
                 if not detected and time.monotonic()>=next_whisper:
                     selected,_=eligible_source()
                     if selected==source:
                         next_whisper=time.monotonic()+10
                         diagnostics["whisper_checks"]+=1
                         state("verifying speech locally")
-                        stop_capture(proc);proc=None
-                        checked=whisper_check(b"".join(audio_window)[-160000:],sys.argv[1])
+                        stop_capture(proc);proc=None;decoder=None
+                        checked=whisper_check(pcm,sys.argv[1])
                         detected=checked is True
                         diagnostics["last_event"]="whisper confirmed" if detected else "whisper rejected" if checked is False else "whisper unavailable"
-            if ended or detected:
-                diagnostics["utterances"]+=1
-                if detected:diagnostics["last_event"]="wake recognized"
-                elif diagnostics["last_event"] not in ("whisper rejected","whisper unavailable"):diagnostics["last_event"]="speech rejected"
-                audio_window.clear();rec=None;gate.reset()
+                pcm=b""
             if detected:
                 diagnostics["detections"]+=1
                 # Recheck session, mute, and UI before opening anything.
                 source_at_detection=source
                 selected,_=eligible_source()
-                stop_capture(proc);proc=None;source=None;rec=None
+                stop_capture(proc);proc=None;source=None;decoder=None
                 cooldown=time.monotonic()+8
                 if selected and selected==source_at_detection:
                     state("opening Luna")

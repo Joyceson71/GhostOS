@@ -1114,3 +1114,24 @@ Clock readings are instantaneous, not a diagnosis of thermal or firmware
 throttling. The fixed-answer benchmark measures load, prompt evaluation,
 first text and generation separately without saving chats. No kernel,
 firmware, CPU governor, model weights or power limits are modified.
+
+### Wake capture stability
+
+The wake worker now uses the same testable gated decoder for live and
+synthetic PCM. Completed utterances and stopped/replaced microphone
+streams discard in-memory decoder state. If capture produces no frames
+for four seconds, it closes the capture process, clears decoder state,
+and retries after a two-second delay. The status contains a monotonic
+heartbeat and a capture restart counter; an old heartbeat (over 30
+seconds) is shown as stale instead of claiming the microphone is
+listening. These diagnostics contain no recording or transcript.
+The microphone, lock, mute and foreground eligibility checks remain.
+
+For optional synthetic regression using the installed Vosk environment:
+
+    ~/.local/share/ghostos/luna/stt/venv/bin/python -B scripts/check-luna-wake-live.py
+
+Requires eSpeak NG and ffmpeg, uses no real microphone or playback, and
+checks two synthesized wake phrases, two unrelated phrases, and silence.
+This exercises the gated Vosk decoder only, not Whisper, the real
+microphone, or desktop activation.
