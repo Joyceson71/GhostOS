@@ -37,6 +37,9 @@ def main():
             app.win.hide();wait(app)
             assert app.stack.get_visible_child_name()=="chat"
             assert hasattr(app,"wake_off") and hasattr(app,"wake_label")
+            assert hasattr(app,"reactor") and app.lookup_action("wake") is not None
+            app.stack.set_visible_child_name("home");app.lookup_action("wake").activate(None)
+            assert app.stack.get_visible_child_name()=="chat"
             pages=[app.stack.child_get_property(c,"name") for c in app.stack.get_children()]
             print("Pages:",pages,flush=True)
             assert set(pages)=={"home","chat","system","actions","browser","projects","activity","memory","settings"}

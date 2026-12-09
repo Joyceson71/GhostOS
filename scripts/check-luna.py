@@ -467,6 +467,37 @@ class Tests(unittest.TestCase):
             ctl.assert_called_once_with("disable","--now",wake.UNIT)
         self.assertEqual(parser().parse_args(["wake","enable"]).operation,"enable")
         self.assertTrue(parser().parse_args(["ui","--wake"]).wake)
+    def test_wake_background_activation_and_dual_detector(self):
+        from luna_core import wake_worker as w
+        from unittest.mock import Mock
+        one={"text":"luna","result":[{"word":"luna","conf":.95}]}
+        two={"text":"hey luna","result":[{"word":"hey","conf":.95},{"word":"luna","conf":.95}]}
+        self.assertTrue(w.confirmed(one,{}))
+        self.assertTrue(w.confirmed({},two))
+        self.assertFalse(w.confirmed({"text":"blue moon"},one))
+        win={"class":"luna","title":"GhostLuna","mapped":True,"address":"0x123"}
+        with patch.object(w,"ui_owner",return_value="(true,)"),patch.object(w,"busy_marker",return_value=False),patch.object(w,"ui_window",return_value=win),patch.object(w,"command",side_effect=["ok",json.dumps({"address":"0x123"}),"()"]) as cmd:
+            self.assertTrue(w.activate_ui())
+            self.assertEqual(cmd.call_args_list[0].args,("hyprctl","eval",'local w=hl.get_window("address:0x123"); if w then hl.dispatch(hl.dsp.focus({window=w})) end'))
+            self.assertEqual(cmd.call_args_list[2].args,("gdbus","call","--session","--dest",w.APP,"--object-path","/org/ghostos/LunaWorkspace","--method","org.gtk.Actions.Activate","wake","[]","{}"))
+        with patch.object(w,"ui_owner",return_value="(true,)"),patch.object(w,"busy_marker",return_value=True),patch.object(w,"command") as cmd:
+            self.assertFalse(w.activate_ui());cmd.assert_not_called()
+        with patch.object(w,"ui_owner",return_value="(false,)"),patch.object(w,"command",return_value="") as cmd:
+            self.assertTrue(w.activate_ui())
+            cmd.assert_called_once_with("systemctl","--user","--no-block","start",w.UI)
+        def lookup(*args):
+            if args[:2]==("loginctl","show-user"):return "2"
+            if args[:2]==("loginctl","show-session"):return "Active=yes"+chr(10)+"LockedHint=no"+chr(10)+"Type=wayland"+chr(10)+"Remote=no"
+            if args[:2]==("hyprctl","activewindow"):return json.dumps({"address":foreground[0]})
+            if args[:2]==("pactl","get-default-source"):return "alsa_input.fixture"
+            if args[:2]==("pactl","get-source-mute"):return "Mute: no"
+        foreground=["0x999"]
+        with patch.object(w,"command",side_effect=lookup),patch.object(w,"ui_owner",return_value="(true,)"),patch.object(w,"busy_marker",return_value=False),patch.object(w,"ui_window",return_value=win),patch.object(w.subprocess,"run",return_value=Mock(returncode=1)):
+            self.assertEqual(w.eligible_source()[0],"alsa_input.fixture")
+            foreground[0]="0x123"
+            self.assertIsNone(w.eligible_source()[0])
+        with patch.object(w,"command",return_value=json.dumps([win,dict(win,address="0x456")])):
+            self.assertIsNone(w.ui_window())
     def test_intelligent_tool_router(self):
         from luna_core import tool_router,taskplan
         with tempfile.TemporaryDirectory() as tmp:

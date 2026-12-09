@@ -5,9 +5,10 @@ import os
 from pathlib import Path
 import sqlite3
 import threading
+import time
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -115,6 +116,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             super().__init__(application_id=application_id)
             self.memory=memory or Memory();self.backend=backend or Ollama()
             self.win=None;self.busy=False;self.cancel=None;self.session=None
+            self.hud_state="idle";self.hud_cpu=None;self.hud_ram=None;self.hud_prev=None;self.hud_phase=0.;self.hud_last=0.
             self.voice_turn=False;self.chat_history=[];self.chat_project=None;self.last_answer='';self.report=None;self.report_project=None;self.controls=[];self.pending_plan=None;self.page_export=None
         def label(self,text="",cls=None):
             w=Gtk.Label(label=text,xalign=0);w.set_line_wrap(True)
@@ -153,11 +155,15 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
         def do_activate(self):
             if self.win:self.win.present();return
             style(Gtk,Gdk)
-            self.win=Gtk.ApplicationWindow(application=self,title="GhostLuna");self.win.set_default_size(1080,620)
+            self.win=Gtk.ApplicationWindow(application=self,title="GhostLuna");self.win.set_default_size(1120,620)
             self.win.connect("delete-event",self.close)
+            self.set_busy_marker(False)
+            action=Gio.SimpleAction.new("wake",None);action.connect("activate",lambda *_:self.wake_arrived());self.add_action(action)
+
             root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);root.set_border_width(14);self.win.add(root)
-            header=self.row(root);header.pack_start(self.label("LUNA  /  DEVELOPMENT WORKSPACE","luna-heading"),True,True,0)
+            header=self.row(root);header.pack_start(self.label("LUNA  /  LOCAL COMMAND CENTER","luna-heading"),True,True,0)
             self.wake_label=self.label("Wake word: checking","luna-hint");header.pack_start(self.wake_label,False,False,0)
+            self.button(header,"Sleep",lambda *_:self.win.close(),False)
             self.wake_off=self.button(header,"Stop wake mic",lambda *_:self.change_wake("disable"),False)
             self.project=Gtk.ComboBoxText();header.pack_start(self.project,False,False,0);self.controls.append(self.project)
             self.project.connect("changed",self.project_changed)
@@ -174,6 +180,41 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.refresh_backend()
             self.refresh_wake()
             GLib.timeout_add_seconds(5,self.refresh_wake)
+            GLib.timeout_add(125,self.tick_hud)
+            if wake_open:GLib.timeout_add(300,self.wake_arrived)
+        def set_busy_marker(self,value):
+            # Only the real app coordinates with the microphone worker, never test instances.
+            if application_id!="org.ghostos.LunaWorkspace":return
+            runtime=os.environ.get("XDG_RUNTIME_DIR")
+            if not runtime:return
+            marker=Path(runtime)/"ghostos-luna-ui.busy"
+            try:
+                if value:marker.write_text("busy")
+                else:marker.unlink(missing_ok=True)
+            except OSError:pass
+        def wake_arrived(self):
+            if not self.win:return False
+            self.win.present();self.stack.set_visible_child_name("chat")
+            self.prompt.grab_focus()
+            if self.busy:
+                # The initial model refresh can still be running when the wake window appears.
+                if self.memory.get("wake_followup","0")=="1":self.pending_wake=True
+                self.status.set_text("Awake • waiting for the current operation.");return False
+            if self.memory.get("wake_followup","0")=="1":
+                self.voice_reply.set_active(True)
+                self.listen()
+            else:self.status.set_text("Awake • type or record your request.")
+            return False
+        def tick_hud(self):
+            if not self.win:return False
+            if self.stack.get_visible_child_name()!="chat" or not self.win.get_mapped() or not self.win.is_active():return True
+            now=time.monotonic()
+            if now-self.hud_last>=2:
+                self.hud_prev,self.hud_cpu,self.hud_ram=hud.sample(self.hud_prev);self.hud_last=now
+            self.hud_phase+=.09 if self.busy else .025
+            self.reactor.queue_draw()
+            return True
+
         def refresh_wake(self):
             if not self.win:return False
             if getattr(self,"wake_polling",False):return True
@@ -235,17 +276,20 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.page_cancel.set_sensitive(self.busy and self.cancel is not None)
         def work(self,fn,done=None,message="Working…",cancel=None):
             if self.busy:return
-            self.busy=True;self.cancel=cancel;self.status.set_text(message);self.update_enabled()
+            self.busy=True;self.cancel=cancel;self.set_busy_marker(True);self.hud_state="listening" if isinstance(cancel,stt.Listener) else "speaking" if isinstance(cancel,voice.Speech) else "working";self.status.set_text(message);self.update_enabled()
             def worker():
                 try:r=fn();error=None
                 except Exception as exc:r=None;error=str(exc)
                 GLib.idle_add(self.finished,r,error,done)
             threading.Thread(target=worker,daemon=True).start()
         def finished(self,result,error,done):
-            self.busy=False;self.cancel=None
+            self.busy=False;self.cancel=None;self.set_busy_marker(False);self.hud_state="ready"
             self.status.set_text("Error: "+error if error else "Ready • local only")
             self.update_enabled()
             if done:done(result,error)
+            if getattr(self,"pending_wake",False) and not self.busy:
+                self.pending_wake=False
+                GLib.timeout_add(300,self.wake_arrived)
             return False
         def build_home(self):
             p=self.page("home","Home","Verified project context, not invented activity.")
@@ -270,26 +314,36 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.status.set_text("Review the editable prompt before sending.")
         def build_chat(self):
             p=self.page("chat","Chat","Local inference. Project reports are sent only when you explicitly include them.")
-            row=self.row(p);self.remember=Gtk.CheckButton(label="Remember conversation");row.pack_start(self.remember,False,False,0);self.controls.append(self.remember)
-            self.recall=Gtk.CheckButton(label="Recall saved context");row.pack_start(self.recall,False,False,0);self.controls.append(self.recall)
-            self.button(row,"New chat",self.new_chat)
+            row=self.row(p)
+            self.button(row,"Record 5s",self.listen).get_style_context().add_class("suggested-action")
             self.button(row,"Speak reply",self.speak_reply)
-            self.button(row,"Record 5s",self.listen)
-            row=self.row(p);self.voice_reply=Gtk.CheckButton(label="Speak replies to recorded prompts");row.pack_start(self.voice_reply,False,False,0);self.controls.append(self.voice_reply)
-            row=self.row(p);row.pack_start(self.label("Inference mode"),False,False,0)
+            self.button(row,"New chat",self.new_chat)
+            row.pack_end(self.label("OFFLINE  /  LOCAL MODEL","luna-heading"),False,False,0)
+            options=Gtk.Expander(label="Conversation options · memory, inference and tools")
+            p.pack_start(options,False,False,0)
+            opts=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6);options.add(opts)
+            row=self.row(opts);self.remember=Gtk.CheckButton(label="Remember conversation");row.pack_start(self.remember,False,False,0);self.controls.append(self.remember)
+            self.recall=Gtk.CheckButton(label="Recall saved context");row.pack_start(self.recall,False,False,0);self.controls.append(self.recall)
+            self.voice_reply=Gtk.CheckButton(label="Speak voice replies");row.pack_start(self.voice_reply,False,False,0);self.controls.append(self.voice_reply)
+            row=self.row(opts);row.pack_start(self.label("Inference"),False,False,0)
             self.reasoning_mode=Gtk.ComboBoxText()
             for key,label in (("auto","Automatic"),("fast","Fast"),("reason","Reasoning")):self.reasoning_mode.append(key,label)
             if not self.reasoning_mode.set_active_id(self.memory.get("reasoning_mode","auto")):self.reasoning_mode.set_active_id("auto")
             row.pack_start(self.reasoning_mode,False,False,0);self.controls.append(self.reasoning_mode)
-            self.smart_tools=Gtk.CheckButton(label="Select local tools (read-only or workflow preview)")
+            self.smart_tools=Gtk.CheckButton(label="Select local tools")
             self.smart_tools.set_active(True)
             self.smart_tools.connect("toggled",lambda *_:self.update_enabled())
-            p.pack_start(self.smart_tools,False,False,0);self.controls.append(self.smart_tools)
-            self.include_project=Gtk.CheckButton(label="Include current project status and tasks")
-            p.pack_start(self.include_project,False,False,0);self.controls.append(self.include_project)
+            row.pack_start(self.smart_tools,False,False,0);self.controls.append(self.smart_tools)
+            self.include_project=Gtk.CheckButton(label="Include project context")
+            row.pack_start(self.include_project,False,False,0);self.controls.append(self.include_project)
             self.chat_metrics=self.label("Timing appears after each completed request.","luna-hint")
             p.pack_start(self.chat_metrics,False,False,0)
-            self.chat=self.output(p)
+            content=Gtk.Box(spacing=10);p.pack_start(content,True,True,0)
+            self.reactor=Gtk.DrawingArea();self.reactor.set_size_request(265,250)
+            self.reactor.connect("draw",lambda widget,cr:hud.draw(cr,widget.get_allocated_width(),widget.get_allocated_height(),self.hud_phase,self.hud_state,self.hud_cpu,self.hud_ram))
+            content.pack_start(self.reactor,False,False,0)
+            transcript=Gtk.Box(orientation=Gtk.Orientation.VERTICAL);content.pack_start(transcript,True,True,0)
+            self.chat=self.output(transcript)
             row=self.row(p);self.prompt=self.entry(row,"Ask Luna…");self.prompt.set_max_length(4000);self.prompt.connect("activate",self.send)
             self.send_button=self.button(row,"Send",self.send);self.send_button.get_style_context().add_class("suggested-action")
             self.cancel_button=self.button(row,"Cancel",lambda *_:self.cancel.cancel() if self.cancel else None,False)
@@ -637,10 +691,15 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             p.pack_start(self.label("Memory: "+str(self.memory.path),"luna-hint"),False,False,0)
             p.pack_start(self.label("Permissions: interactive approval for edits and tests. No arbitrary shell, commits or pushes. Browser analysis is read-only.","luna-hint"),False,False,0)
             p.pack_start(self.label("Wake word · Luna (offline)","luna-heading"),False,False,0)
-            p.pack_start(self.label("Enable background microphone listening at login. Saying Luna opens this workspace. Listening pauses while the workspace is open or the screen is locked. No audio or transcripts are saved.","luna-hint"),False,False,0)
+            p.pack_start(self.label("Say Luna or Hey Luna to open or focus this workspace. Wake listening pauses in the foreground, while busy, or while locked. No wake audio or transcripts are saved.","luna-hint"),False,False,0)
             row=self.row(p);self.button(row,"Enable wake word",lambda *_:self.change_wake("enable"))
             self.button(row,"Disable wake word",lambda *_:self.change_wake("disable"))
             self.button(row,"Refresh wake status",lambda *_:self.refresh_wake())
+            self.wake_followup=Gtk.CheckButton(label="Record a 5-second command after wake (review before Send)")
+            self.wake_followup.set_active(self.memory.get("wake_followup","0")=="1")
+            self.wake_followup.connect("toggled",lambda w:self.memory.set("wake_followup","1" if w.get_active() else "0"))
+            p.pack_start(self.wake_followup,False,False,0);self.controls.append(self.wake_followup)
+
             p.pack_start(self.label("Offline voice · Piper neural / eSpeak fallback","luna-heading"),False,False,0)
             row=self.row(p);self.voice_choice=Gtk.ComboBoxText()
             for key,label in voice.VOICES.items():self.voice_choice.append(key,label)

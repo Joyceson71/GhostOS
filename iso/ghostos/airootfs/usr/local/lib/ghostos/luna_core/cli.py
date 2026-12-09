@@ -51,7 +51,7 @@ def parser():
     flow.add_argument("name",choices=workflow.NAMES);flow.add_argument("--project")
     flow.add_argument("--app",choices=tuple(desktop.APPS));flow.add_argument("--run",action="store_true")
     wake_cmd=sub.add_parser("wake",help="Manage optional offline Luna wake word")
-    wake_cmd.add_argument("operation",choices=("status","enable","disable","serve"),nargs="?",default="status")
+    wake_cmd.add_argument("operation",choices=("status","enable","disable","serve","followup-on","followup-off"),nargs="?",default="status")
     sub.add_parser("apps",help="List approved desktop applications")
     sub.add_parser("windows",help="List mapped windows without titles")
     launch=sub.add_parser("open-app");launch.add_argument("app",choices=tuple(desktop.APPS))
@@ -208,6 +208,8 @@ def main(argv=None):
     if args.command=="wake":
         try:
             if args.operation=="serve":return wake.serve()
+            if args.operation in ("followup-on","followup-off"):
+                Memory().set("wake_followup","1" if args.operation=="followup-on" else "0");print("Wake follow-up preference saved.");return 0
             print(json.dumps(wake.control(args.operation),indent=2));return 0
         except (ValueError,OSError,subprocess.SubprocessError) as exc:print("Luna:",str(exc),file=sys.stderr);return 1
     if args.command=="troubleshoot":

@@ -915,17 +915,19 @@ services are added.
     luna wake enable
     luna wake status
     luna wake disable
+    luna wake followup-on
+    luna wake followup-off
 
 The optional user service listens for the standalone English word "Luna"
-using the already-installed Vosk model and a constrained grammar. It opens
+or "Hey Luna" using the already-installed Vosk model with full-vocabulary\nand constrained recognition. It opens
 the desktop workspace on the Chat page; no spoken command is executed or
 submitted automatically. Enable is explicit and persists across logins.
-The listener releases the microphone when the workspace is open, the
+The listener releases the microphone when the workspace is in the foreground or busy, the
 graphical session is inactive or locked (including Hyprlock), the default
 source is muted or is a monitor, or the session bus is unavailable.
-Closing the workspace resumes listening after the cooldown. The header
+Closing the workspace with Sleep resumes listening after the cooldown.\nAn already-open background window can be focused by the wake word. The header
 shows wake status and has a Stop wake mic button; Settings also offers
-enable/disable controls. Audio frames and recognition are ephemeral and
+enable/disable controls and an optional five-second follow-up recording\n(review the transcript before sending). The Chat page has a low-rate animated\nreactor and live CPU/RAM gauges inspired by Joyceson71/LUNA-AI (reference\ncommit 6127bd0), implemented independently in GTK without copying its\nCC BY-NC source or assets. Audio frames and recognition are ephemeral and
 not stored, and no cloud service is contacted. A small constrained speech
 model can misrecognize names; synthetic recognition is not a substitute
 for testing the user's microphone and accent. The wake service is not

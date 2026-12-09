@@ -24,14 +24,14 @@ def status():
             if len(raw)<512:state=json.loads(raw)["state"]
         except (OSError,ValueError,KeyError,TypeError):pass
     return {"enabled":enabled=="enabled","service":active,"microphone":state,"word":"Luna",
-            "note":"Local recognition only; opens the workspace, never sends a prompt. Pauses while workspace is open or session locked."}
+            "note":"Local recognition only; opens or focuses the workspace. Pauses while workspace is focused or busy, or session locked."}
 
 def control(operation):
     if operation=="status":return status()
     if operation=="enable":
         if not all(stt.status()[k] for k in ("engine_present","model_present","capture_tool")):
             raise ValueError("Offline speech engine missing; run luna stt-status")
-        if not all(shutil.which(x) for x in ("loginctl","gdbus","pactl","pgrep")):raise ValueError("Wake-word session tools unavailable")
+        if not all(shutil.which(x) for x in ("loginctl","gdbus","pactl","pgrep","hyprctl")):raise ValueError("Wake-word session tools unavailable")
     if operation not in ("enable","disable"):raise ValueError("Unknown wake operation")
     result=systemctl(operation,"--now",UNIT)
     if result.returncode:raise ValueError("Wake service change failed: "+result.stderr.strip()[:250])
