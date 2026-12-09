@@ -254,7 +254,12 @@ class Tests(unittest.TestCase):
     def test_repair_loop_and_stop_guards(self):
         from luna_core import repair,agent
         from unittest.mock import Mock
-        with tempfile.TemporaryDirectory() as tmp:
+        # This is a source-only fixture: test results are injected below.
+        # Mock sandbox command construction as in test_test_approval_and_audit,
+        # and make accidental execution fail rather than depend on host tools.
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(actions,"sandbox_argv",return_value=["fixture"]), \
+                patch.object(actions,"capture",side_effect=AssertionError("Fixture must not execute a test process")):
             db,repo=self.action_fixture(tmp)
             path=repo/"main.py";original=path.read_bytes()
             (repo/"check.py").write_text("assert True"+chr(10))
@@ -889,6 +894,25 @@ class Tests(unittest.TestCase):
         self.assertEqual(out["stdout"].strip(),"out");self.assertEqual(out["stderr"].strip(),"err")
         self.assertEqual(actions.capture([sys.executable,"-c","import time; time.sleep(10)"],1)["state"],"timed_out")
         self.assertEqual(actions.capture([sys.executable,"-c","print('x'*100000)"],3)["state"],"output_limit")
+    def test_sandbox_required_for_repair(self):
+        from luna_core import repair
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            (repo/"check.py").write_text("assert True"+chr(10))
+            subprocess.run(["git","-C",str(repo),"add","check.py"],check=True)
+            original_is_file=Path.is_file
+            def missing_bwrap(path,*args,**kwargs):
+                if path==Path("/usr/bin/bwrap"):return False
+                return original_is_file(path,*args,**kwargs)
+            before=(repo/"main.py").read_bytes()
+            with patch.object(Path,"is_file",missing_bwrap),patch.object(actions,"capture") as run:
+                with self.assertRaisesRegex(ValueError,"Bubblewrap unavailable"):
+                    repair.prepare(db,"Fixture","Correct the result","main.py","check.py")
+                with self.assertRaisesRegex(ValueError,"Bubblewrap unavailable"):
+                    actions.test(db,"Fixture","check.py",confirm=lambda *_:True)
+                run.assert_not_called()
+            self.assertEqual((repo/"main.py").read_bytes(),before)
+            self.assertEqual(actions.activity(db,"Fixture"),[])
     def test_test_approval_and_audit(self):
         with tempfile.TemporaryDirectory() as tmp:
             db,repo=self.action_fixture(tmp)
