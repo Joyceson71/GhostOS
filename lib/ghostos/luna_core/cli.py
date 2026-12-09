@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -85,6 +85,12 @@ def parser():
     coder.add_argument("--model");coder.add_argument("--discover",action="store_true")
     coder.add_argument("--apply",action="store_true");coder.add_argument("--test")
     coder.add_argument("--timeout",type=int,default=30)
+    fixcode=sub.add_parser("code-repair",help="Preview or run a bounded test-driven repair")
+    fixcode.add_argument("project");fixcode.add_argument("request",nargs="+")
+    fixcode.add_argument("--file",required=True);fixcode.add_argument("--test",required=True)
+    fixcode.add_argument("--attempts",type=int,choices=range(1,4),default=2)
+    fixcode.add_argument("--timeout",type=int,default=30);fixcode.add_argument("--model")
+    fixcode.add_argument("--run",action="store_true")
     undo=sub.add_parser("code-rollback",help="Preview or restore a completed edit from its verified backup")
     undo.add_argument("project");undo.add_argument("id");undo.add_argument("--apply",action="store_true")
 
@@ -323,6 +329,18 @@ def main(argv=None):
             if metrics.get("done_reason")=="length":print("Luna: answer reached output limit.",file=sys.stderr)
             print("Read-only source-based suggestions; verify citations and conclusions.",file=sys.stderr)
             return 0
+        if cmd=="code-repair":
+            from . import service
+            plan=repair.prepare(memory,args.project," ".join(args.request),args.file,args.test,args.attempts,args.timeout)
+            print(json.dumps(plan,indent=2),flush=True)
+            if not args.run:return 0
+            models=dict(service.ensure_backend(backend))
+            model=args.model or memory.get("model","") or next(iter(models),"")
+            if model not in models:raise BackendError("Select an eligible installed model")
+            result=repair.execute(memory,plan,backend,model,confirm_action,
+                                  emit=lambda row:print(json.dumps(row),flush=True))
+            print(json.dumps(result,indent=2))
+            return 0 if result["status"] in ("baseline_passed","test_passed") else 1
         if cmd=="code-rollback":
             result=agent.rollback(memory,args.project,args.id,confirm_action if args.apply else None)
             print(result.get("preview") or json.dumps(result,indent=2))

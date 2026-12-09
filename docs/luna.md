@@ -837,3 +837,25 @@ It requires a new approval, never commits, pushes, or deletes files.
 The sandbox can read the project tree, so use a trusted repository without
 secrets. Test success is not a guarantee of correctness. No generated
 shell commands or automatic repair loops are executed.
+
+## Bounded autonomous repair loop
+
+    luna code-repair GhostOS "Fix the failing assertion" --file path.py --test check.py
+    luna code-repair GhostOS "Fix the failing assertion" --file path.py --test check.py --attempts 2 --run
+    luna activity GhostOS
+
+The default command previews a plan without running tests or inference.
+With --run, a separately approved sandboxed baseline test must fail with a
+screened Python traceback before generating a correction. Passing baselines,
+unconfirmed execution, missing dependencies, output limits and declined
+approvals stop the loop. Each new patch requires approval and is statically
+checked; each retest has its own approval. Up to three patches are allowed,
+two by default. Repeated content hashes stop cycles. Only the specified
+tracked Python/JSON source may change, not the test file. Source and test
+hashes plus observed Git state are checked before each action. Test evidence
+is bounded and used locally as untrusted input; raw logs are not persisted
+by the repair loop. Activity stores step outcomes, edit IDs and test IDs.
+Use code-rollback with the last edit ID to review and restore the previous
+version. No automatic rollback or commit. This is not full repository
+isolation or proof of functional correctness; work in a trusted repository
+and review every patch.

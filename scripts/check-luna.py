@@ -203,6 +203,62 @@ class Tests(unittest.TestCase):
                     metrics["done_reason"]="length";yield "{}"
             with self.assertRaises(BackendError):agent.propose(db,prepared,Incomplete(),"qwen3:1.7b")
             self.assertEqual(parser().parse_args(["code-agent","Fixture","change","--discover"]).discover,True)
+    def test_repair_loop_and_stop_guards(self):
+        from luna_core import repair,agent
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            path=repo/"main.py";original=path.read_bytes()
+            (repo/"check.py").write_text("assert True"+chr(10))
+            subprocess.run(["git","-C",str(repo),"add","check.py"],check=True)
+            failure={"state":"failed","exit_code":1,"stderr":"Traceback (most recent call last):"+chr(10)+"AssertionError: expected 42","stdout":""}
+            passed={"state":"completed","exit_code":0}
+            plan=repair.prepare(db,"Fixture","Correct the result","main.py","check.py")
+            gen=Mock()
+            result=repair.execute(db,plan,None,"qwen3:1.7b",lambda *_:True,run_test=Mock(return_value=passed),propose=gen)
+            self.assertEqual(result["status"],"baseline_passed")
+            gen.assert_not_called()
+            self.assertEqual(path.read_bytes(),original)
+            class Backend:
+                def stream(self,settings,prompt,metrics,**options):
+                    assert "AssertionError: expected 42" in prompt
+                    metrics["done_reason"]="stop"
+                    yield json.dumps({"replacement":"answer = 42"+chr(10)})
+            result=repair.execute(db,plan,Backend(),"qwen3:1.7b",lambda *_:True,
+                                  run_test=Mock(side_effect=[failure,passed]))
+            self.assertEqual(result["status"],"test_passed")
+            self.assertEqual(path.read_text(),"answer = 42"+chr(10))
+            self.assertEqual((repo/"check.py").read_text(),"assert True"+chr(10))
+            saved=actions.activity(db,"Fixture")
+            self.assertTrue(any(row["kind"]=="repair" and row["state"]=="test_passed" for row in saved))
+            self.assertNotIn("AssertionError",json.dumps(saved))
+            edit=next(row["edit_id"] for row in result["steps"] if row["kind"]=="edit")
+            agent.rollback(db,"Fixture",edit,lambda *_:True)
+            self.assertEqual(path.read_bytes(),original)
+            plan=repair.prepare(db,"Fixture","Correct the result","main.py","check.py",1)
+            result=repair.execute(db,plan,Backend(),"qwen3:1.7b",lambda *_:True,run_test=Mock(return_value=failure))
+            self.assertEqual(result["status"],"attempt_limit")
+            edit=next(row["edit_id"] for row in result["steps"] if row["kind"]=="edit")
+            agent.rollback(db,"Fixture",edit,lambda *_:True)
+            plan=repair.prepare(db,"Fixture","Correct the result","main.py","check.py")
+            gen=Mock()
+            for state in ("timed_out","cancelled","output_limit"):
+                report=repair.execute(db,plan,None,"qwen3:1.7b",lambda *_:True,
+                                      run_test=Mock(return_value={"state":state}),propose=gen)
+                self.assertEqual(report["status"],"stopped")
+            gen.assert_not_called()
+            self.assertEqual(path.read_bytes(),original)
+            self.assertIsNone(repair.failure_evidence(dict(failure,stderr="bwrap: failure")))
+            self.assertIsNone(repair.failure_evidence(dict(failure,stderr=failure["stderr"]+" password=fixture")))
+            self.assertIsNone(repair.failure_evidence(dict(failure,stderr=failure["stderr"]+" ModuleNotFoundError: missing")))
+            def repeat(memory,prepared,backend,model):
+                return {"path":"main.py","before":prepared["snapshots"]["main.py"]["sha256"],"replacement":original,"multi_file":False}
+            report=repair.execute(db,plan,None,"qwen3:1.7b",lambda *_:True,run_test=Mock(return_value=failure),propose=repeat)
+            self.assertEqual(report["status"],"repeated_patch")
+            self.assertEqual(path.read_bytes(),original)
+            (repo/"check.py").write_text("assert False"+chr(10))
+            with self.assertRaises(ValueError):repair.execute(db,plan,None,"qwen3:1.7b",lambda *_:True)
+            self.assertEqual(parser().parse_args(["code-repair","Fixture","fix","--file","main.py","--test","check.py"]).attempts,2)
     def test_diff_final_newline(self):
         diff=actions.diff_text(b"x = 1\n",b"x = 1","file.py")
         self.assertIn("+x = 1\n\\ No newline at end of file\n",diff)
