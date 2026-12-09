@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -57,6 +57,11 @@ def parser():
     launch=sub.add_parser("open-app");launch.add_argument("app",choices=tuple(desktop.APPS))
     focus=sub.add_parser("focus-window");focus.add_argument("address")
     sub.add_parser("doctor",help="Check local installation and dependencies")
+    consolidate=sub.add_parser("memory-consolidate",help="Review grouped explicit memories and unresolved conflicts")
+    consolidate.add_argument("--project")
+    note=sub.add_parser("memory-note",help="Explicitly save a keyed fact, preference or decision")
+    note.add_argument("kind",choices=consolidation.KINDS);note.add_argument("key");note.add_argument("value")
+    note.add_argument("--project")
     sub.add_parser("memory-check",help="Verify existing local memory without initializing it")
     sub.add_parser("memory-backup",help="Create a private verified SQLite snapshot")
     sub.add_parser("memory-backups",help="List available private snapshots")
@@ -355,6 +360,10 @@ def main(argv=None):
         if cmd=="recall-mode":
             if args.mode:memory.set("recall_mode",args.mode)
             print(json.dumps({"mode":memory.get("recall_mode","lexical"),"note":"Hybrid uses local all-minilm:22m; keyword fallback on unavailable embeddings. Recall remains opt-in."},indent=2));return 0
+        if cmd in ("memory-consolidate","memory-note"):
+            pid=projects.project(memory,args.project)["id"] if args.project else None
+            result=consolidation.report(memory,pid) if cmd=="memory-consolidate" else consolidation.add(memory,args.kind,args.key,args.value,pid)
+            print(json.dumps(result,ensure_ascii=False,indent=2));return 0
         if cmd=="recall":
             pid=projects.project(memory,args.project)["id"] if args.project else None
             rows=recall.search(memory," ".join(args.query),pid,mode=args.mode)
@@ -564,6 +573,7 @@ def main(argv=None):
             memory.delete(args.session);print("Conversation deleted from Luna database")
         elif cmd=="chat":
             project_id=projects.project(memory,args.project)["id"] if args.project else None
+            if args.session and memory.session(args.session)["model"]=="memory-note":raise ValueError("Memory notes cannot be resumed as chats")
             if args.session and project_id is not None and memory.session(args.session)["project_id"]!=project_id:
                 raise ValueError("Saved conversation belongs to another project")
             if args.session:project_id=memory.session(args.session)["project_id"]

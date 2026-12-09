@@ -8,7 +8,7 @@ import threading
 import time
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -650,7 +650,42 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             row=self.row(p);self.saved=Gtk.ComboBoxText();row.pack_start(self.saved,True,True,0);self.controls.append(self.saved)
             self.button(row,"Refresh",lambda *_:self.reload_memory())
             self.button(row,"View",self.view_saved);self.button(row,"Resume",self.resume_saved);self.button(row,"Delete",self.delete_saved)
+            row=self.row(p)
+            self.button(row,"Consolidated memories",self.show_consolidated)
+            self.button(row,"Add memory note",self.add_memory_note)
             self.memory_view=self.output(p)
+        def show_consolidated(self,*_):
+            pid=self.project_id();scope=self.project.get_active_id() or "Unscoped"
+            def done(report,error):
+                if error:return
+                lines=["CONSOLIDATED MEMORY · "+scope,
+                       f'{report["explicit_notes"]} notes · {report["duplicates"]} duplicates · {report["conflicts"]} unresolved conflicts',"",report["note"],""]
+                for group in report["groups"]:
+                    lines.append(group["kind"].upper()+" · "+group["key"]+" · "+group["state"])
+                    for v in group["variants"]:
+                        lines.append(f'  {v["value"]}  (sources: {v["count"]}; latest session {v["latest_session"]})')
+                    lines.append("")
+                if not report["groups"]:lines.append("No explicit keyed notes in this scope. Add one or save a conversation containing Fact: key = value.")
+                if report["truncated"]:lines.append("Scan limit reached; older notes may not be shown.")
+                self.set_text(self.memory_view,"\n".join(lines))
+            self.work(lambda:consolidation.report(self.memory,pid),done,"Consolidating saved statements…")
+        def add_memory_note(self,*_):
+            d=Gtk.Dialog(title="Save explicit memory note",transient_for=self.win,modal=True)
+            d.add_button("Cancel",Gtk.ResponseType.CANCEL);d.add_button("Save note",Gtk.ResponseType.OK)
+            box=d.get_content_area();box.set_border_width(14)
+            box.pack_start(self.label("Scope: "+(self.project.get_active_id() or "Unscoped")),False,False,4)
+            kind=Gtk.ComboBoxText()
+            for k in consolidation.KINDS:kind.append(k,k.capitalize())
+            kind.set_active(0);box.pack_start(kind,False,False,4)
+            key=Gtk.Entry();key.set_placeholder_text("Key, e.g. editor");key.set_max_length(64);box.pack_start(key,False,False,4)
+            value=Gtk.Entry();value.set_placeholder_text("Value, e.g. VS Code");value.set_max_length(300);box.pack_start(value,False,False,4)
+            d.show_all();approved=d.run()==Gtk.ResponseType.OK
+            fields=(kind.get_active_id(),key.get_text(),value.get_text());d.destroy()
+            if not approved:return
+            try:consolidation.add(self.memory,*fields,self.project_id())
+            except ValueError as exc:self.status.set_text(str(exc));return
+            self.reload_memory();self.show_consolidated()
+
         def reload_memory(self):
             old=self.saved.get_active_id();self.saved.remove_all()
             for row in self.memory.sessions():
@@ -663,6 +698,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             ident=self.saved.get_active_id()
             if not ident:return
             session=self.memory.session(ident)
+            if session["model"]=="memory-note":self.status.set_text("Memory notes cannot be resumed as chats.");return
             name=next((p["name"] for p in projects.projects(self.memory) if projects.project(self.memory,p["name"])["id"]==session["project_id"]), "")
             if not self.project.set_active_id(name):self.status.set_text("Saved project unavailable");return
             self.chat_project=session["project_id"];self.session=ident

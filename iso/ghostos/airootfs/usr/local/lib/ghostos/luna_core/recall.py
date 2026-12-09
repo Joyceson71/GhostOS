@@ -95,15 +95,18 @@ def search(memory,query,project_id=None,exclude_session=None,mode=None):
     mode=mode or memory.get("recall_mode","lexical")
     if mode not in ("lexical","hybrid"):raise ValueError("Unknown recall mode")
     lexical=lexical_search(memory,query,project_id,exclude_session)
-    if mode=="lexical" or not words(query) or not safe_text(query):return lexical
-    try:neural=semantic.search(memory,query,project_id,exclude_session)
-    except (BackendError,OSError,ValueError):return lexical
-    # Keep precise multi-term matches, then meaning-based matches, then other keyword hits.
-    result=[];seen=set()
-    for row in [r for r in lexical if r["matched_terms"]>=2]+neural+lexical:
+    if not safe_text(query):return lexical
+    from . import consolidation
+    notes,covered=consolidation.search(memory,query,project_id,exclude_session)
+    neural=[]
+    if mode=="hybrid" and words(query) and len(notes)<3:
+        try:neural=semantic.search(memory,query,project_id,exclude_session)
+        except (BackendError,OSError,ValueError):pass
+    result=list(notes);seen=set(covered)
+    for row in (lexical if mode=="lexical" else [r for r in lexical if r["matched_terms"]>=2]+neural+lexical):
+        if len(result)>=3:break
         if row["message_id"] in seen:continue
         seen.add(row["message_id"]);result.append(row)
-        if len(result)>=3:break
     return result
 
 def context(rows):

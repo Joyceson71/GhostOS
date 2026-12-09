@@ -88,6 +88,17 @@ def main():
             assert db.sessions()==[]
             app.invalidate_page();assert not app.ask_page_button.get_sensitive()
             print("Export review, mocked model answer, no memory write, stale preview invalidation passed",flush=True)
+            from luna_core import consolidation
+            a=consolidation.add(db,"decision","editor","VS Code")
+            b=consolidation.add(db,"decision","editor","Neovim")
+            app.reload_memory();app.show_consolidated();wait(app)
+            assert "conflicting" in app.text(app.memory_view)
+            assert "VS Code" in app.text(app.memory_view) and "Neovim" in app.text(app.memory_view)
+            db.delete(b["session"]);app.reload_memory();app.show_consolidated();wait(app)
+            assert "Neovim" not in app.text(app.memory_view)
+            assert "consistent" in app.text(app.memory_view)
+            print("Consolidated memory conflict and deletion view passed",flush=True)
+
         finally:app.win.destroy();app.quit()
 
 if __name__=="__main__":main()

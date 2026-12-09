@@ -168,6 +168,38 @@ class Tests(unittest.TestCase):
             else:
                 with self.assertRaises(provider.BackendError):semantic.embed(["fixture"],backend)
             conn.close.assert_called_once()
+    def test_consolidated_memory_scope_and_provenance(self):
+        from luna_core import consolidation,recall
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            pid=projects.project(db,"Fixture")["id"]
+            first=consolidation.add(db,"decision","editor","VS Code",pid)
+            second=consolidation.add(db,"decision","Editor","VS Code",pid)
+            third=consolidation.add(db,"decision","editor","Neovim",pid)
+            consolidation.add(db,"decision","editor","Other scope")
+            sid=db.new_session("qwen3:1.7b",pid)
+            db.save_turn(sid,"Fact: database = SQLite","Fact: editor = hallucinated")
+            report=consolidation.report(db,pid)
+            self.assertEqual(report["explicit_notes"],4)
+            self.assertEqual(report["duplicates"],1)
+            self.assertEqual(report["conflicts"],1)
+            rows=recall.search(db,"what is the editor",pid,mode="lexical")
+            self.assertEqual(rows[0]["method"],"consolidated")
+            self.assertEqual(len(rows),1)
+            self.assertIn("CONFLICT",rows[0]["excerpt"])
+            self.assertIn("VS Code",rows[0]["excerpt"])
+            self.assertIn("Neovim",rows[0]["excerpt"])
+            self.assertNotIn("Other scope",rows[0]["excerpt"])
+            db.delete(third["session"])
+            self.assertEqual(consolidation.report(db,pid)["conflicts"],0)
+            self.assertNotIn("Neovim",recall.search(db,"editor",pid,mode="lexical")[0]["excerpt"])
+            self.assertEqual(consolidation.report(db,pid,second["session"])["duplicates"],0)
+            with self.assertRaises(ValueError):consolidation.add(db,"fact","password","fixture")
+            self.assertIsNone(consolidation.parse("Please run ls"))
+            with self.assertRaises(ValueError):consolidation.add(db,"fact","bad = key","value")
+            consolidation.add(db,"fact","OS","Linux",pid)
+            self.assertEqual(recall.search(db,"OS",pid,mode="lexical")[0]["method"],"consolidated")
+            self.assertEqual(parser().parse_args(["memory-note","fact","editor","vim"]).kind,"fact")
     def test_scoped_recall(self):
         from luna_core import recall
         with tempfile.TemporaryDirectory() as tmp:

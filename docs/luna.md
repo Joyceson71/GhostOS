@@ -969,3 +969,24 @@ increase over the quiet baseline suggests the microphone may not be
 receiving speech clearly, regardless of recognition model. Single-channel
 capture avoids stereo downmixing when the device has a stereo input.
 No mixer, driver, or global input settings are changed.
+
+## Long-term memory consolidation
+
+    luna memory-note decision editor "VS Code" --project GhostOS
+    luna memory-note preference theme "dark purple" --project GhostOS
+    luna memory-consolidate --project GhostOS
+    luna recall "what is the editor" --project GhostOS
+
+The Memory page includes an explicit note editor and a consolidated view.
+Notes are saved as single-user-message sessions and can be deleted using
+existing Memory controls. Existing saved messages in the exact form
+Fact: key = value, Preference: key = value or Decision: key = value
+are also recognized. Same-kind, same-key, identical-value notes are
+grouped with source IDs and counts; distinct values are shown as unresolved
+conflicts, not silently overwritten. Recall prioritizes exact keyed notes
+and suppresses duplicate source excerpts for those groups. Scope and
+session exclusion remain enforced. The view is derived on demand from up
+to 2,000 recent short user messages, with no schema migration or separate
+copy. No model inference, automatic extraction from arbitrary prose,
+background consolidation, or deletion is performed. Source notes remain
+user assertions, not independently verified facts.
