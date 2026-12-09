@@ -283,6 +283,49 @@ class Tests(unittest.TestCase):
                     metrics["done_reason"]="length";yield "{}"
             with self.assertRaises(BackendError):agent.propose(db,prepared,Incomplete(),"qwen3:1.7b")
             self.assertEqual(parser().parse_args(["code-agent","Fixture","change","--discover"]).discover,True)
+    def test_unified_orchestration_and_fail_stop(self):
+        from luna_core import orchestrator,consolidation,actions
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            pid=projects.project(db,"Fixture")["id"]
+            consolidation.add(db,"decision","original","keep context",pid)
+            export=Path(tmp)/"page.txt";export.write_text("Local documentation")
+            source=repo/"main.py";before=source.read_bytes()
+            class Backend:
+                def stream(self,settings,prompt,metrics,**options):
+                    assert "Local documentation" not in prompt
+                    metrics["done_reason"]="stop"
+                    yield json.dumps({"replacement":"print(42)"+chr(10)})
+            plan=orchestrator.compile_plan(db,"Fixture","Change original",["main.py"],str(export))
+            self.assertEqual(plan["stages"],["project","memory","source","system","page","proposal"])
+            self.assertEqual(source.read_bytes(),before)
+            self.assertFalse(any(r["kind"]=="orchestration" for r in actions.activity(db,"Fixture")))
+            result=orchestrator.execute(db,plan,Backend(),"qwen3:1.7b")
+            self.assertEqual(result["status"],"completed")
+            self.assertEqual(len(result["steps"]),6)
+            self.assertEqual(result["steps"][1]["result"]["matches"][0]["method"],"consolidated")
+            self.assertEqual(source.read_bytes(),before)
+            journal=next(r for r in actions.activity(db,"Fixture") if r["id"]==result["id"])
+            self.assertNotIn("Local documentation",json.dumps(journal))
+            self.assertNotIn("Change original",json.dumps(journal))
+            export.write_text("changed")
+            with self.assertRaises(ValueError):orchestrator.execute(db,plan,Backend(),"qwen3:1.7b")
+            plan=orchestrator.compile_plan(db,"Fixture","Change original",["main.py"],apply=True)
+            result=orchestrator.execute(db,plan,Backend(),"qwen3:1.7b",lambda *_:False)
+            self.assertEqual(result["status"],"stopped")
+            self.assertEqual(source.read_bytes(),before)
+            result=orchestrator.execute(db,plan,Backend(),"qwen3:1.7b",lambda *_:True)
+            self.assertEqual(result["status"],"completed")
+            self.assertEqual(source.read_text(),"print(42)"+chr(10))
+            self.assertIn("child_id",result["steps"][-1])
+            with self.assertRaises(ValueError):orchestrator.execute(db,plan,Backend(),"qwen3:1.7b",lambda *_:True)
+            plan=orchestrator.compile_plan(db,"Fixture","original")
+            with patch.object(orchestrator.repo_search,"search",side_effect=ValueError("fixture failure")):
+                result=orchestrator.execute(db,plan)
+            self.assertEqual(result["status"],"failed")
+            self.assertEqual(result["not_run"],1)
+            self.assertEqual(result["steps"][-1]["operation"],"source")
+            self.assertTrue(parser().parse_args(["orchestrate","Fixture","original","--run"]).run)
     def test_multi_agent_apply_recover_and_guards(self):
         from luna_core import agent,multi_agent,actions
         with tempfile.TemporaryDirectory() as tmp:

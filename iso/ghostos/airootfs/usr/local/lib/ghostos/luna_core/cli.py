@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent,orchestrator
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -101,6 +101,11 @@ def parser():
         find_code.add_argument("project");find_code.add_argument("query",nargs="+")
         if name=="ask-code":find_code.add_argument("--model")
     candidates=sub.add_parser("code-files");candidates.add_argument("project")
+    orchestration=sub.add_parser("orchestrate",help="Preview or run a coordinated local project workflow")
+    orchestration.add_argument("project");orchestration.add_argument("request",nargs="+")
+    orchestration.add_argument("--file",action="append",default=[]);orchestration.add_argument("--page")
+    orchestration.add_argument("--run",action="store_true");orchestration.add_argument("--apply",action="store_true")
+    orchestration.add_argument("--test");orchestration.add_argument("--timeout",type=int,default=30);orchestration.add_argument("--model")
     coder=sub.add_parser("code-agent",help="Discover source, propose verified patches, optionally apply a reviewed bundle")
     coder.add_argument("project");coder.add_argument("request",nargs="+")
     coder.add_argument("--file",action="append",default=[])
@@ -416,6 +421,19 @@ def main(argv=None):
             result=agent.rollback(memory,args.project,args.id,confirm_action if args.apply else None)
             print(result.get("preview") or json.dumps(result,indent=2))
             return 1 if args.apply and not result.get("applied") else 0
+        if cmd=="orchestrate":
+            from . import service
+            plan=orchestrator.compile_plan(memory,args.project," ".join(args.request),args.file,args.page,args.apply,args.test,args.timeout)
+            print(json.dumps(orchestrator.public_plan(plan),indent=2),flush=True)
+            if not args.run:return 0
+            model=None
+            if args.file:
+                available=dict(service.ensure_backend(backend))
+                model=args.model or memory.get("model","") or next(iter(available),"")
+                if model not in available:raise BackendError("Select an eligible installed model")
+            result=orchestrator.execute(memory,plan,backend,model,confirm_action if args.apply else None,
+                emit=lambda row:print("Stage "+row["operation"]+": "+row["status"],file=sys.stderr,flush=True))
+            print(json.dumps(result,indent=2,ensure_ascii=False));return 0 if result["status"]=="completed" else 1
         if cmd=="code-agent":
             from . import service
             task=" ".join(args.request)

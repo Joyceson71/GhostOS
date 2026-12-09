@@ -8,7 +8,7 @@ import threading
 import time
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation,orchestrator
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -455,6 +455,8 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             row=self.row(p);self.action_request=self.entry(row,"Try: Continue GhostOS then check my system")
             self.action_request.set_max_length(300);self.action_request.connect("changed",self.invalidate_plan)
             self.button(row,"Preview",self.preview_request)
+            self.button(row,"Project research",self.orchestrate_project)
+
             row=self.row(p);self.action_app=Gtk.ComboBoxText()
             for key,(name,_) in desktop.APPS.items():self.action_app.append(key,name)
             self.action_app.set_active(0);row.pack_start(self.action_app,True,True,0);self.controls.append(self.action_app)
@@ -472,6 +474,17 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.button(row,"Recheck",lambda *_:self.recover_run(True))
             self.action_view=self.output(p)
             self.set_text(self.action_view,"Enter an action request or choose an approved application. A preview never launches software.")
+        def orchestrate_project(self,*_):
+            if self.busy:return
+            try:project=self.project_name()
+            except ValueError as exc:self.status.set_text(str(exc));return
+            task=self.action_request.get_text().strip()
+            self.invalidate_plan()
+            def run():
+                plan=orchestrator.compile_plan(self.memory,project,task)
+                return orchestrator.execute(self.memory,plan)
+            self.work(run,lambda result,error:self.set_text(self.action_view,formatted(result) if not error else "Research refused: "+error),
+                      "Collecting project, memory, source and system evidence…")
         def invalidate_plan(self,*_):
             self.pending_plan=None
             if hasattr(self,"run_workflow_button"):self.run_workflow_button.set_sensitive(False)

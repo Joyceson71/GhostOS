@@ -1033,3 +1033,30 @@ Temporary add-on activation remains manual via Firefox about:debugging;
 select config/ghostos/luna-browser/manifest.json. Test the DOM operations
 with python3 -B scripts/check-luna-browser.py (requires Firefox).
 This is a user-guided browser tool, not unattended agent automation.
+
+## Unified agent orchestration v1
+
+    luna orchestrate GhostOS "memory retrieval"
+    luna orchestrate GhostOS "memory retrieval" --run
+    luna orchestrate GhostOS "review the interface" --page /path/to/export.txt --run
+    luna orchestrate GhostOS "coordinate changes" --file small.py --file config.json --run
+    luna orchestrate GhostOS "coordinate changes" --file small.py --file config.json --run --apply --test check.py
+
+The first command is a preview only. The fixed sequence collects live
+project/task state, scoped saved memory, tracked-source matches and system
+resources; optionally reads an explicitly chosen offline export and asks
+the local coding model for a proposal on one to three explicit files.
+Read-only evidence is returned together, not automatically inserted into
+the coding prompt. Browser control stays in the reviewed Firefox add-on.
+The plan binds the project ID/path, observed Git state, selected source
+hashes, optional extracted-page digest and test hash. Revalidation
+rejects stale plans. Apply uses the existing exact patch approval and
+separate sandbox test approval; no automatic repair or rollback.
+The project activity journal retains stage outcomes, plan/task digests
+and child edit/bundle IDs, not raw evidence or prompts. A failed stage
+stops the remaining sequence. Use luna activity GhostOS to inspect runs
+and existing rollback tools for any approved changes.
+The Actions page has Project research for a selected project and query.
+It runs the four read-only stages; coding and export options are CLI-only.
+No arbitrary natural-language decomposition, model-driven execution,
+background work, or automatic browser actions.
