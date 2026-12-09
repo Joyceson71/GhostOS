@@ -1135,3 +1135,25 @@ Requires eSpeak NG and ffmpeg, uses no real microphone or playback, and
 checks two synthesized wake phrases, two unrelated phrases, and silence.
 This exercises the gated Vosk decoder only, not Whisper, the real
 microphone, or desktop activation.
+
+## Continuous voice interaction v1 (reviewed, half-duplex)
+
+In the Chat page, select a local model and click Voice session, then
+confirm. Luna records five seconds, displays an editable transcript,
+and waits for Send. After a complete safe response, local speech plays;
+after a 750 ms settling delay the next recording starts. The session
+never submits a transcript without explicit review, never dispatches
+model actions, and never records during playback. Stop session or
+Cancel ends the loop and cancels the current worker; focus loss,
+leaving Chat, capture/reply/playback failure, two minutes waiting for
+review, ten completed turns or ten minutes also end it.
+Existing wake listening is handed off before capture and is not
+reconfigured. Physical microphone selection, mute and unlocked local
+session are checked before and during recording. The source is pinned
+for that turn. Unsupported sources are refused. Audio is not saved.
+The session uses the existing voice-chat inference defaults (2048
+context, 192 fast or 768 reasoning output tokens, bounded retention),
+selected local model/voice/rate, and explicit remember, recall and
+learning choices. Live project report inclusion is not supported in
+this mode. Reopen Chat to start another session; wake opens the UI
+as before. Real microphone and audio playback still require user testing.

@@ -1416,6 +1416,53 @@ class Tests(unittest.TestCase):
             listener=stt.Listener();listener.cancel()
             with self.assertRaises(ValueError):listener.transcribe(b"\x00\x00")
             self.assertEqual(parser().parse_args(["listen","--seconds","4"]).seconds,4)
+    def test_reviewed_continuous_voice_state_and_handoff(self):
+        from luna_core import voice_loop,stt
+        from unittest.mock import Mock
+        loop=voice_loop.Loop();token=loop.begin(0.)
+        self.assertFalse(loop.transition(token,"thinking"))
+        self.assertTrue(loop.transition(token,"review",1.))
+        self.assertFalse(loop.expired(120.))
+        self.assertTrue(loop.expired(121.))
+        self.assertTrue(loop.transition(token,"thinking",2.))
+        self.assertTrue(loop.transition(token,"speaking",3.))
+        self.assertTrue(loop.transition(token,"cooldown",4.))
+        self.assertEqual(loop.turns,1)
+        self.assertTrue(loop.transition(token,"recording",5.))
+        loop.stop();self.assertFalse(loop.transition(token,"review"))
+        newer=loop.begin(10.);self.assertNotEqual(token,newer)
+        self.assertFalse(loop.transition(token,"review"))
+        self.assertTrue(loop.expired(610.))
+        listener=Mock()
+        def capture(seconds):
+            self.assertEqual(listener.source,"alsa_input.fixture")
+            listener.guard()
+            return "hello"
+        listener.listen.side_effect=capture
+        with patch.object(voice_loop.wake,"status",return_value={"service":"active","microphone":"paused: workspace busy"}),patch.object(voice_loop.wake_worker,"eligible_source",return_value=("alsa_input.fixture","listening")):
+            self.assertEqual(voice_loop.capture(listener), "hello")
+        with patch.object(voice_loop.wake_worker,"eligible_source",return_value=(None,"microphone muted")):
+            with self.assertRaises(ValueError):listener.guard()
+        listener=Mock()
+        with patch.object(voice_loop.wake,"status",return_value={"service":"inactive","microphone":"off"}),patch.object(voice_loop.wake_worker,"eligible_source",return_value=(None,"session locked")):
+            with self.assertRaises(ValueError):voice_loop.capture(listener)
+        listener.listen.assert_not_called()
+        with patch.object(voice_loop.wake,"status",return_value={"service":"active","microphone":"listening"}),patch.object(voice_loop.time,"monotonic",side_effect=[0.,9.]):
+            with self.assertRaises(ValueError):voice_loop.capture(listener)
+        listener.listen.assert_not_called()
+    def test_voice_reply_cancellation_not_saved(self):
+        from luna_core import conversation
+        cancel=Cancellation()
+        class Backend:
+            def stream(self,settings,prompt,history,metrics,**kw):
+                yield "partial"
+                cancel.cancel()
+                metrics["done_reason"]="stop"
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Memory(Path(tmp)/"memory.sqlite3")
+            session=conversation.Conversation(db,Backend(),"qwen3:1.7b",remember=True)
+            with self.assertRaises(Cancelled):session.reply("hello",cancel=cancel)
+            self.assertEqual(db.sessions(),[]);self.assertEqual(session.history,[])
     def test_voice_conversation_recovers_from_failed_turn(self):
         from luna_core import conversation
         from unittest.mock import Mock

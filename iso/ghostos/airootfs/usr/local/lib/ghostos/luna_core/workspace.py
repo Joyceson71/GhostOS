@@ -8,7 +8,7 @@ import threading
 import time
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation,orchestrator,learning
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation,orchestrator,learning,voice_loop,conversation
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -116,6 +116,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             super().__init__(application_id=application_id)
             self.memory=memory or Memory();self.backend=backend or Ollama()
             self.win=None;self.busy=False;self.cancel=None;self.session=None
+            self.voice_loop=voice_loop.Loop();self.voice_conversation=None;self.voice_stop_reason=None
             self.hud_state="idle";self.hud_cpu=None;self.hud_ram=None;self.hud_prev=None;self.hud_phase=0.;self.hud_last=0.
             self.voice_turn=False;self.chat_history=[];self.chat_project=None;self.last_answer='';self.report=None;self.report_project=None;self.controls=[];self.pending_plan=None;self.page_export=None
         def label(self,text="",cls=None):
@@ -181,6 +182,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.refresh_wake()
             GLib.timeout_add_seconds(5,self.refresh_wake)
             GLib.timeout_add(125,self.tick_hud)
+            GLib.timeout_add(250,self.voice_loop_tick)
             if wake_open:GLib.timeout_add(300,self.wake_arrived)
         def set_busy_marker(self,value):
             # Only the real app coordinates with the microphone worker, never test instances.
@@ -193,7 +195,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 else:marker.unlink(missing_ok=True)
             except OSError:pass
         def wake_arrived(self):
-            if not self.win:return False
+            if not self.win or self.voice_loop.active:return False
             self.win.present();self.stack.set_visible_child_name("chat")
             self.prompt.grab_focus()
             if self.busy:
@@ -251,6 +253,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 GLib.idle_add(done)
             threading.Thread(target=worker,daemon=True).start()
         def close(self,*_):
+            if self.voice_loop.active:self.stop_voice_loop(reason="Voice session closed.")
             if self.busy:
                 if self.cancel:self.cancel.cancel()
                 self.status.set_text("Operation still active. Close after it finishes.")
@@ -282,6 +285,13 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.run_workflow_button.set_sensitive(not self.busy and self.pending_plan is not None)
             self.ask_page_button.set_sensitive(not self.busy and self.page_export is not None and bool(self.model.get_active_id()))
             self.page_cancel.set_sensitive(self.busy and self.cancel is not None)
+            if self.voice_loop.active:
+                for w in self.controls:w.set_sensitive(False)
+                review=not self.busy and self.voice_loop.state=="review"
+                self.prompt.set_sensitive(review);self.send_button.set_sensitive(review)
+                self.run_workflow_button.set_sensitive(False);self.ask_page_button.set_sensitive(False)
+            self.stop_voice_button.set_sensitive(self.voice_loop.active)
+
         def work(self,fn,done=None,message="Working…",cancel=None):
             if self.busy:return
             self.busy=True;self.cancel=cancel;self.set_busy_marker(True);self.hud_state="listening" if isinstance(cancel,stt.Listener) else "speaking" if isinstance(cancel,voice.Speech) else "working";self.status.set_text(message);self.update_enabled()
@@ -291,11 +301,12 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 GLib.idle_add(self.finished,r,error,done)
             threading.Thread(target=worker,daemon=True).start()
         def finished(self,result,error,done):
-            self.busy=False;self.cancel=None;self.set_busy_marker(False);self.hud_state="ready"
-            self.status.set_text("Error: "+error if error else "Ready • local only")
+            self.busy=False;self.cancel=None;self.set_busy_marker(self.voice_loop.active);self.hud_state="ready"
+            self.status.set_text(self.voice_stop_reason or ("Error: "+error if error else "Ready • local only"))
+            self.voice_stop_reason=None
             self.update_enabled()
             if done:done(result,error)
-            if getattr(self,"pending_wake",False) and not self.busy:
+            if getattr(self,"pending_wake",False) and not self.busy and not self.voice_loop.active:
                 self.pending_wake=False
                 GLib.timeout_add(300,self.wake_arrived)
             return False
@@ -326,6 +337,8 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.button(row,"Record 5s",self.listen).get_style_context().add_class("suggested-action")
             self.button(row,"Speak reply",self.speak_reply)
             self.button(row,"New chat",self.new_chat)
+            self.button(row,"Voice session",self.start_voice_loop)
+            self.stop_voice_button=self.button(row,"Stop session",self.stop_voice_loop,False)
             row.pack_end(self.label("OFFLINE  /  LOCAL MODEL","luna-heading"),False,False,0)
             options=Gtk.Expander(label="Conversation options · memory, inference and tools")
             p.pack_start(options,False,False,0)
@@ -359,13 +372,15 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.chat=self.output(transcript)
             row=self.row(p);self.prompt=self.entry(row,"Ask Luna…");self.prompt.set_max_length(4000);self.prompt.connect("activate",self.send)
             self.send_button=self.button(row,"Send",self.send);self.send_button.get_style_context().add_class("suggested-action")
-            self.cancel_button=self.button(row,"Cancel",lambda *_:self.cancel.cancel() if self.cancel else None,False)
+            self.cancel_button=self.button(row,"Cancel",self.cancel_current,False)
         def new_chat(self,*_):
             self.voice_turn=False;self.session=None;self.chat_history=[];self.chat_project=None;self.last_answer="";self.set_text(self.chat,"")
             self.remember.set_active(False);self.recall.set_active(False);self.include_project.set_active(False)
             self.chat_metrics.set_text("Timing appears after each completed request.")
         def send(self,*_):
             if self.busy:return
+            if self.voice_loop.active:
+                self.send_voice_loop();return
             prompt=self.prompt.get_text().strip();model=self.model.get_active_id()
             if not prompt:self.status.set_text("Enter a prompt.");return
             if self.smart_tools.get_active():
@@ -810,8 +825,110 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.auto_voice=Gtk.CheckButton(label="Read new replies aloud (may expose private text nearby)")
             self.auto_voice.set_active(self.memory.get("auto_voice","0")=="1");p.pack_start(self.auto_voice,False,False,0);self.controls.append(self.auto_voice)
             p.pack_start(self.label("Voice available" if voice.available() else "Offline audio dependencies missing","luna-hint"),False,False,0)
+        def cancel_current(self,*_):
+            if self.voice_loop.active:self.stop_voice_loop(reason="Voice session cancelled.")
+            elif self.cancel:self.cancel.cancel()
+        def voice_foreground(self):
+            return bool(self.win and self.win.is_active() and self.win.get_mapped() and self.stack.get_visible_child_name()=="chat")
+        def voice_loop_tick(self):
+            if not self.win:return False
+            if self.voice_loop.active:
+                if not self.voice_foreground():self.stop_voice_loop(reason="Voice session stopped: window not in foreground.")
+                elif self.voice_loop.expired():self.stop_voice_loop(reason="Voice session limit reached. Microphone closed.")
+            return True
+        def stop_voice_loop(self,*_,reason="Voice session stopped."):
+            if not self.voice_loop.active:return
+            if self.voice_loop.state=="review":self.prompt.set_text("")
+            self.voice_loop.stop();self.voice_conversation=None;self.voice_turn=False;self.pending_wake=False
+            if self.busy:self.voice_stop_reason=reason
+            if self.cancel:self.cancel.cancel()
+            self.set_busy_marker(self.busy);self.update_enabled();self.status.set_text(reason)
+        def start_voice_loop(self,*_):
+            if self.busy or self.voice_loop.active:return
+            if not self.voice_foreground():self.status.set_text("Focus the Chat window first.");return
+            if self.prompt.get_text().strip():self.status.set_text("Send or clear the existing draft first.");return
+            model=self.model.get_active_id()
+            if not model:self.status.set_text("Select an installed local model first.");return
+            project=self.project_id()
+            if self.chat_history and self.chat_project!=project:
+                self.status.set_text("Start a new chat or restore its original project.");return
+            if self.session and self.memory.session(self.session)["model"]!=model:
+                self.status.set_text("Start a new chat before changing models.");return
+            if self.include_project.get_active():
+                self.status.set_text("Voice sessions use saved recall and learning only; uncheck Include project context first.");return
+            d=Gtk.MessageDialog(transient_for=self.win,modal=True,message_type=Gtk.MessageType.QUESTION,
+                buttons=Gtk.ButtonsType.OK_CANCEL,text="Start a reviewed voice session?")
+            d.format_secondary_text("Records 5-second turns, speaks completed replies aloud, then records again. Review each transcript and press Send. Stops on focus loss, failure, inactivity, 10 turns or 10 minutes. No audio files saved. Local chat only.")
+            approved=d.run()==Gtk.ResponseType.OK;d.destroy()
+            if not approved:return
+            self.begin_voice_loop(model,project)
+        def begin_voice_loop(self,model,project):
+            self.voice_conversation=conversation.Conversation(self.memory,self.backend,model,project,
+                self.remember.get_active(),self.recall.get_active(),self.reasoning_mode.get_active_id() or "auto",
+                self.voice_choice.get_active_id(),self.voice_rate.get_value_as_int(),self.use_learning.get_active())
+            self.voice_conversation.history=self.chat_history[:];self.voice_conversation.session=self.session
+            self.chat_project=project;self.voice_turn=False;self.pending_wake=False
+            token=self.voice_loop.begin();self.set_busy_marker(True);self.update_enabled();self.capture_voice_loop(token)
+        def capture_voice_loop(self,token):
+            if not self.voice_loop.valid(token,"recording"):return False
+            if self.busy or self.voice_loop.expired() or not self.voice_foreground():
+                self.stop_voice_loop(reason="Voice session ended before recording.");return False
+            listener=stt.Listener()
+            def done(text,error):
+                if not self.voice_loop.valid(token,"recording"):return
+                if error or not self.voice_foreground():
+                    self.stop_voice_loop(reason="Voice session ended: "+(error or "focus lost"));return
+                if self.voice_loop.transition(token,"review"):
+                    self.prompt.set_text(text);self.update_enabled();self.prompt.grab_focus()
+                    self.status.set_text("Voice session · review or edit transcript, then Send. Stop session to discard.")
+            self.work(lambda:voice_loop.capture(listener,5),done,"Voice session · waiting for microphone, then recording 5 seconds…",listener)
+            return False
+        def send_voice_loop(self):
+            token=self.voice_loop.generation
+            if not self.voice_loop.valid(token,"review"):return
+            if not self.voice_foreground() or self.voice_loop.expired():
+                self.stop_voice_loop(reason="Voice session expired or lost focus.");return
+            prompt=self.prompt.get_text().strip()
+            from .memory import safe_text
+            if not prompt or not safe_text(prompt):
+                self.status.set_text("Enter a non-sensitive transcript or stop the session.");return
+            session=self.voice_conversation
+            self.voice_loop.transition(token,"thinking");self.prompt.set_text("")
+            self.append(self.chat,"\nYOU · VOICE\n"+prompt+"\n\nLUNA\n")
+            cancellation=Cancellation()
+            def emit(text):
+                def show():
+                    if self.voice_loop.valid(token,"thinking"):self.append(self.chat,text)
+                    return False
+                GLib.idle_add(show)
+            def done(result,error):
+                if not self.voice_loop.valid(token,"thinking"):return
+                if error:
+                    self.append(self.chat,"\n[Incomplete reply]\n")
+                    self.stop_voice_loop(reason="Voice session ended: "+error);return
+                self.session=session.session;self.chat_history=session.history[:]
+                self.chat_metrics.set_text(inference_summary("reason" if result["metrics"].get("reasoning") else "fast",result["metrics"]))
+                self.last_answer=result["answer"];self.append(self.chat,"\n");self.reload_memory()
+                if not result["speakable"] or not self.voice_foreground():
+                    self.stop_voice_loop(reason="Reply not spoken; voice session ended.");return
+                self.voice_loop.transition(token,"speaking")
+                speaker=voice.Speech()
+                def spoken(_,error):
+                    if not self.voice_loop.valid(token,"speaking"):return
+                    if error:
+                        self.stop_voice_loop(reason="Voice session ended: "+error);return
+                    self.voice_loop.transition(token,"cooldown")
+                    if self.voice_loop.expired():
+                        self.stop_voice_loop(reason="Voice session limit reached.");return
+                    self.status.set_text("Voice session · waiting for playback echo to settle…")
+                    def again():
+                        if self.voice_loop.transition(token,"recording"):self.capture_voice_loop(token)
+                        return False
+                    GLib.timeout_add(750,again)
+                self.work(lambda:speaker.speak(result["answer"],session.voice_name,session.rate),spoken,"Voice session · speaking locally…",speaker)
+            self.work(lambda:session.reply(prompt,emit=emit,cancel=cancellation),done,"Voice session · generating locally…",cancellation)
         def listen(self,*_):
-            if self.busy:return
+            if self.busy or self.voice_loop.active:return
             listener=stt.Listener()
             def done(text,error):
                 if not error:

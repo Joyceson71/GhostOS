@@ -107,6 +107,38 @@ def main():
             learning.remove(db,lesson["id"]);app.show_learning();wait(app)
             assert "Use SQLite" not in app.text(app.memory_view)
             print("Explicit learning view and removal passed",flush=True)
+            from unittest.mock import patch
+            from luna_core import voice_loop,voice
+            app.new_chat();app.stack.set_visible_child_name("chat");app.voice_foreground=lambda:True
+            app.prompt.set_text("")
+            existing_sessions=db.sessions()
+            events=[]
+            def capture(listener,seconds):
+                events.append("capture");return "Reply 8421"
+            def speak(speaker,text,name,rate):
+                events.append("speak");assert text=="8421"
+            def until(predicate):
+                end=time.monotonic()+10
+                while not predicate() and time.monotonic()<end:
+                    while GLib.MainContext.default().pending():GLib.MainContext.default().iteration(False)
+                    time.sleep(.02)
+                assert predicate(),(app.voice_loop.state,app.status.get_text())
+            with patch.object(voice_loop,"capture",side_effect=capture),patch.object(voice.Speech,"speak",speak):
+                app.begin_voice_loop("qwen3:1.7b",None);wait(app)
+                assert app.voice_loop.state=="review" and app.prompt.get_text()=="Reply 8421"
+                assert events==["capture"] and app.chat_history==[]
+                app.send();until(lambda:app.voice_loop.state=="review" and len(events)==3)
+                assert events==["capture","speak","capture"]
+                assert app.chat_history[-1]["content"]=="8421"
+                app.stop_voice_loop();assert not app.voice_loop.active and app.prompt.get_text()==""
+                assert db.sessions()==existing_sessions
+                app.begin_voice_loop("qwen3:1.7b",None);wait(app)
+                assert app.voice_loop.state=="review"
+                app.voice_loop.deadline=time.monotonic()-1
+                app.voice_loop_tick();assert not app.voice_loop.active
+                assert len(events)==4
+            print("Reviewed voice loop, playback handoff, explicit stop and idle expiry passed (mock audio)",flush=True)
+
 
 
         finally:app.win.destroy();app.quit()

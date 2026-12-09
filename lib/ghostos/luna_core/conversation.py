@@ -5,15 +5,16 @@ from .memory import safe_text
 from .provider import Settings, BackendError, default_retention
 
 class Conversation:
-    def __init__(self,memory,backend,model,project=None,remember=False,use_recall=False,mode="auto",voice_name="auto",rate=165):
+    def __init__(self,memory,backend,model,project=None,remember=False,use_recall=False,mode="auto",voice_name="auto",rate=165,use_learning=None):
         self.memory=memory;self.backend=backend;self.model=model
         self.project=project;self.remember=remember;self.use_recall=use_recall
-        self.mode=mode;self.voice_name=voice_name;self.rate=rate
+        self.mode=mode;self.voice_name=voice_name;self.rate=rate;self.use_learning=use_learning
         self.history=[];self.session=None
-    def reply(self,prompt,emit=lambda text:None,notice=lambda text:None):
+    def reply(self,prompt,emit=lambda text:None,notice=lambda text:None,cancel=None):
         if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>4000:
             raise ValueError("Enter 1–4000 characters")
         if not safe_text(prompt):raise ValueError("Potential sensitive content; remove it before voice chat")
+        if cancel:cancel.check()
         decision=routing.choose(prompt,self.model,self.mode)
         thinking=decision.mode=="reason"
         settings=Settings(model=self.model,context=2048,predict=768 if thinking else 192,
@@ -21,15 +22,17 @@ class Conversation:
         excerpts=recall.search(self.memory,prompt,self.project,self.session) if self.use_recall else []
         notice("Inference: "+decision.mode+" ("+decision.reason+")")
         metrics={};chunks=[]
-        learned=learning.context(self.memory,prompt,self.project)
+        learned=learning.context(self.memory,prompt,self.project,self.use_learning)
         options={"learning_context":learned} if learned else {}
         if learned:notice("Using explicitly approved learning context.")
+        if cancel:options["cancel"]=cancel;cancel.check()
         stream=self.backend.stream(settings,prompt,self.history,metrics=metrics,recalled=recall.context(excerpts),**options)
         try:
             for chunk in stream:
                 clean=actions.visible(chunk)
                 emit(clean);chunks.append(clean)
         finally:stream.close()
+        if cancel:cancel.check()
         answer="".join(chunks)
         if not answer.strip():raise BackendError("Model returned no visible response")
         complete=metrics.get("done_reason")!="length"

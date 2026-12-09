@@ -178,7 +178,7 @@ def command(*args):
         return p.stdout.strip() if p.returncode==0 else None
     except (OSError,subprocess.SubprocessError):return None
 
-def eligible_source():
+def eligible_source(foreground=False):
     # Fail closed outside an active, unlocked local graphical session.
     session=command("loginctl","show-user",str(os.getuid()),"-p","Display","--value")
     if not session:return None,"waiting for graphical login"
@@ -191,15 +191,16 @@ def eligible_source():
         lock=subprocess.run(["pgrep","-u",str(os.getuid()),"-x","hyprlock"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=2)
         if lock.returncode!=1:return None,"screen lock active or unknown"
     except (OSError,subprocess.SubprocessError):return None,"screen lock state unavailable"
-    owner=ui_owner()
-    if owner not in ("(true,)","(false,)"):return None,"session bus unavailable"
-    if owner=="(true,)":
-        if busy_marker():return None,"workspace busy"
-        window=ui_window()
-        active=command("hyprctl","activewindow","-j")
-        try:active=json.loads(active)
-        except (ValueError,TypeError):return None,"window state unavailable"
-        if not window or not isinstance(active,dict) or active.get("address")==window["address"]:return None,"workspace in foreground"
+    if not foreground:
+        owner=ui_owner()
+        if owner not in ("(true,)","(false,)"):return None,"session bus unavailable"
+        if owner=="(true,)":
+            if busy_marker():return None,"workspace busy"
+            window=ui_window()
+            active=command("hyprctl","activewindow","-j")
+            try:active=json.loads(active)
+            except (ValueError,TypeError):return None,"window state unavailable"
+            if not window or not isinstance(active,dict) or active.get("address")==window["address"]:return None,"workspace in foreground"
     source=command("pactl","get-default-source")
     if not source or source.endswith(".monitor"):return None,"no physical microphone selected"
     if command("pactl","get-source-mute",source)!="Mute: no":return None,"microphone muted or unavailable"

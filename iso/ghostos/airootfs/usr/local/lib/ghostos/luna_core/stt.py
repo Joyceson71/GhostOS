@@ -107,7 +107,7 @@ def mic_check(channel,seconds,playback=False):
 
 class Listener:
     def __init__(self,channel="mono"):
-        self.channel=channel
+        self.channel=channel;self.source=None;self.guard=None
         self.lock=threading.Lock();self.cancelled=False;self.proc=None
     def cancel(self):
         with self.lock:
@@ -133,13 +133,20 @@ class Listener:
         if not python.is_file() or not model.is_dir():raise ValueError("Offline Vosk engine/model missing; run luna stt-status")
         if not shutil.which("parec"):raise ValueError("Microphone capture requires parec")
         args=capture_args(self.channel)
+        if self.source:
+            if not isinstance(self.source,str) or not self.source.startswith(("alsa_input.","bluez_input.","bluez_source.")) or self.source.endswith(".monitor"):
+                raise ValueError("Unsupported physical microphone source")
+            args[1]="--device="+self.source
+        if self.guard:self.guard()
         proc=self.start(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
-        data=bytearray();limit=seconds*RATE*2;deadline=time.monotonic()+seconds+2
+        data=bytearray();limit=seconds*RATE*2;deadline=time.monotonic()+seconds+2;next_guard=time.monotonic()+1
         try:
             with selectors.DefaultSelector() as sel:
                 sel.register(proc.stdout,selectors.EVENT_READ)
                 while len(data)<limit:
                     self.check()
+                    if self.guard and time.monotonic()>=next_guard:
+                        self.guard();next_guard=time.monotonic()+1
                     remaining=deadline-time.monotonic()
                     if remaining<=0:break
                     if not sel.select(min(.2,remaining)):continue
@@ -147,6 +154,7 @@ class Listener:
                     if not chunk:break
                     data.extend(chunk)
             self.check()
+            if self.guard:self.guard()
             if len(data)<RATE or len(data)%2:raise ValueError("Microphone did not provide sufficient PCM audio")
             return bytes(data)
         finally:self.stop(proc);proc.stdout.close()
@@ -174,4 +182,8 @@ class Listener:
         except subprocess.TimeoutExpired:raise ValueError("Offline transcription timed out")
         finally:self.stop(proc)
     def listen(self,seconds=5):
-        return self.transcribe(self.record(seconds))
+        audio=self.record(seconds)
+        if self.guard:self.guard()
+        text=self.transcribe(audio)
+        if self.guard:self.guard()
+        return text
