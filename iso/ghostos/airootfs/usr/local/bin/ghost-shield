@@ -114,12 +114,25 @@ def checks(report):
         rows.append(("UNKNOWN","Repository signatures","Repository policy unavailable"))
     return rows
 
+def resolver_check():
+    # Query the running manager rather than guessing from one config file.
+    # Do not start a stopped resolver merely to audit it.
+    code,out,_=run(["busctl","--system","--auto-start=no","get-property",
+                    "org.freedesktop.resolve1","/org/freedesktop/resolve1",
+                    "org.freedesktop.resolve1.Manager","LLMNR"])
+    if code!=0:return ("UNKNOWN","Resolver LLMNR","Running systemd-resolved policy unavailable")
+    value=out.strip()
+    if value=='s "no"':return ("PASS","Resolver LLMNR","Globally disabled in the running resolver")
+    if value in ('s "yes"','s "resolve"'):
+        return ("REVIEW","Resolver LLMNR","Enabled or resolve-only globally; review need for link-local name resolution")
+    return ("UNKNOWN","Resolver LLMNR","Unrecognized resolver policy")
+
 def snapshot():
     report=audit()
     code,out,_=run(["ss","-H","-lntu","-p"])
     listeners=parse_listeners(out) if code==0 else None
     events,note=journal()
-    return dict(checks=checks(report),services=service_info(report),firewall=nft_summary(),
+    return dict(checks=checks(report)+[resolver_check()],audit_available=report is not None,services=service_info(report),firewall=nft_summary(),
                 listeners=listeners,events=events,journal_note=note,
                 time=datetime.now().strftime("%H:%M:%S"))
 
@@ -233,7 +246,7 @@ def gui():
             for l in (self.firewall,self.auth):
                 l.get_style_context().add_class("card");overview.pack_start(l,False,False,0)
             overview.pack_start(self.label("A wildcard or non-loopback bind is not proof of external reachability. No active probes are sent.","muted"),False,False,0)
-            review=self.page(tabs,"Checks","Kernel settings, sensitive file permissions and repository signature policy from the existing GhostOS audit.")
+            review=self.page(tabs,"Checks","Kernel settings, sensitive file permissions, repository signature policy and running resolver settings.")
             self.check_model=self.table(review,("Result","Check","Details"),(90,220,280))
             services=self.page(tabs,"Services","Service activity alone does not establish effective firewall policy.")
             self.service_model=self.table(services,("Service","Load","Active","Unit state"),(150,110,110,120))
@@ -281,9 +294,10 @@ def main():
     if args.check:
         d=snapshot()
         print(json.dumps({"checks":dict(Counter(r[0] for r in d["checks"])),
-                          "firewall":d["firewall"][0],
+                          "firewall":d["firewall"][0],"audit_available":d["audit_available"],
+                          "resolver_llmnr":next(r[0] for r in d["checks"] if r[1]=="Resolver LLMNR"),
                           "sockets":len(d["listeners"]) if d["listeners"] is not None else None,
                           "auth_records":len(d["events"]) if d["events"] is not None else None}))
-        return 0 if d["listeners"] is not None and any(r[1]!="Audit backend" for r in d["checks"]) else 1
+        return 0 if d["listeners"] is not None and d["audit_available"] else 1
     return gui()
 if __name__=="__main__":raise SystemExit(main())

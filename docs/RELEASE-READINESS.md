@@ -195,3 +195,12 @@ dependencies of the three local package artifacts. This was not a
 transaction containing the signed local packages; it did not download,
 verify or install packages, and does not establish current mirror or
 runtime compatibility. The signed-input gate remains mandatory.
+
+### Resolver security regression
+
+The candidate now defaults to global LLMNR=no, retaining existing
+mDNS and ordinary DNS. Include effective resolver property, port 5355,
+DNS, DHCP and supported mDNS observations in the existing network
+acceptance gate on both live and installed guests. Source-only tests
+and the currently installed development system do not attest to the
+new default.

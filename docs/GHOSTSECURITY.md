@@ -45,3 +45,25 @@ ruleset remotely. Keep emergency access and test in disposable VMs.
 Before release, run source validation and package verification, then test
 signed package installation and security policy on a newly built BIOS
 and UEFI VM. Review real firewall rules with authorized local privileges.
+
+## Name resolution defaults (2026-12-09)
+
+The managed candidate profile installs
+/etc/systemd/resolved.conf.d/70-ghostos-resolver.conf with LLMNR=no.
+Global disablement overrides per-link LLMNR enablement. Standard DNS
+and the existing mDNS setting are unchanged. Environments depending on
+LLMNR for single-label names may need DNS search domains or explicit
+administrator configuration instead. See systemd resolved.conf(5).
+
+On the development machine, systemd-resolved reported LLMNR=yes and
+MulticastDNS=yes; wildcard TCP/UDP 5355 and UDP 5353 were observed.
+Neither wildcard binds nor the inactive firewall units establish
+external reachability. No running resolver, firewall, sysctl or
+network connection was modified during this work.
+
+On a newly built live and installed guest, check the effective global
+LLMNR value, absence of resolver-owned port 5355 listeners, ordinary
+DNS resolution, DHCP, mDNS where supported, and admin override
+behavior. Static fixtures alone do not establish these results.
+The existing kptr_restrict candidate and firewall design still
+require reviewed privileged deployment.

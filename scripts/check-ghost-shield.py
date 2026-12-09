@@ -32,6 +32,15 @@ assert [r[0] for r in m["checks"](report)]==["PASS","UNKNOWN"]
 with patch("subprocess.run",side_effect=PermissionError):
     assert m["nft_summary"]()[0]=="UNKNOWN"
     assert m["journal"]()[0] is None
+# Check effective running resolver policy, never trigger D-Bus service activation.
+for code,out,expected in ((0,'s "no"',"PASS"),(0,'s "yes"',"REVIEW"),
+                          (0,'s "resolve"',"REVIEW"),(0,'s "unexpected"',"UNKNOWN"),
+                          (1,"","UNKNOWN")):
+    with patch.dict(m["resolver_check"].__globals__,{"run":lambda args:(code,out,"")}):
+        assert m["resolver_check"]()[0]==expected
+with patch.dict(m["resolver_check"].__globals__,{"run":lambda args:(
+        0,'s "no"', "") if "--auto-start=no" in args else (1,"","")}):
+    assert m["resolver_check"]()[0]=="PASS"
 assert 'bindcmd("CTRL + ALT + S", "ghost-shield")' in (root/"config/hypr/hyprland.lua").read_text()
 assert 'cmd: ["ghost-shield"]' in (root/"config/quickshell/ghostos/shell.qml").read_text()
 bar=json.loads((root/"config/waybar/config.jsonc").read_text())

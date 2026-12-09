@@ -113,4 +113,10 @@ assert bootloader["efiBootLoader"] == "grub"
 assert bootloader["installEFIFallback"] is True
 assert bootloader["installHybridGRUB"] is False
 assert "bootloaderEntryName" not in bootloader
+resolver=a/"etc/systemd/resolved.conf.d/70-ghostos-resolver.conf"
+same(root/"security/70-ghostos-resolver.conf",resolver)
+cfg=configparser.ConfigParser()
+cfg.read([a/"etc/systemd/resolved.conf.d/archiso.conf",resolver])
+assert cfg["Resolve"]["LLMNR"]=="no"
+assert cfg["Resolve"]["MulticastDNS"]=="yes"
 print("Live-boot regression checks passed (static only).")

@@ -30,3 +30,14 @@ Run ghost-shield --check for a local health summary without raw logs.
 Run python scripts/check-ghost-shield.py for fixture validation.
 The existing ghost-security CLI is shipped by ghostctl; on development
 checkouts GhostShield uses the adjacent copy of that read-only utility.
+
+## Resolver hardening check
+
+GhostShield now queries the running systemd-resolved manager over the
+local system bus, without starting the service. Globally disabled LLMNR
+passes this selected check; enabled or resolve-only requires review.
+Missing service, inaccessible property and unknown responses are
+UNKNOWN. This is not a test of remote reachability, DNSSEC or mDNS.
+The --check summary distinguishes backend availability from individual
+checks; adding an independent resolver result does not mask a missing
+core audit backend.
