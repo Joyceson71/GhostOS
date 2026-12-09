@@ -71,6 +71,16 @@ def main():
             app.new_chat()
             assert "Timing appears" in app.chat_metrics.get_text()
 
+            app.prompt.set_text("Calculate 21 * 4");app.send();wait(app)
+            assert "84" in app.text(app.chat)
+            assert "Local tool: calculate" in app.chat_metrics.get_text()
+            app.prompt.set_text("Open VS Code");app.send();wait(app)
+            assert app.stack.get_visible_child_name()=="actions"
+            assert app.pending_plan.mutating
+            app.approval=lambda *_:False
+            app.run_workflow();wait(app)
+            assert "Outcome: declined" in app.text(app.action_view)
+            assert db.sessions()==[]
             app.invalidate_page();assert not app.ask_page_button.get_sensitive()
             print("Export review, mocked model answer, no memory write, stale preview invalidation passed",flush=True)
         finally:app.win.destroy();app.quit()

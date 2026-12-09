@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -197,7 +197,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
         def update_enabled(self):
             for w in self.controls:w.set_sensitive(not self.busy)
             self.cancel_button.set_sensitive(self.busy and self.cancel is not None)
-            self.send_button.set_sensitive(not self.busy and bool(self.model.get_active_id()))
+            self.send_button.set_sensitive(not self.busy and (bool(self.model.get_active_id()) or self.smart_tools.get_active()))
             self.run_workflow_button.set_sensitive(not self.busy and self.pending_plan is not None)
             self.ask_page_button.set_sensitive(not self.busy and self.page_export is not None and bool(self.model.get_active_id()))
             self.page_cancel.set_sensitive(self.busy and self.cancel is not None)
@@ -249,6 +249,10 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             for key,label in (("auto","Automatic"),("fast","Fast"),("reason","Reasoning")):self.reasoning_mode.append(key,label)
             if not self.reasoning_mode.set_active_id(self.memory.get("reasoning_mode","auto")):self.reasoning_mode.set_active_id("auto")
             row.pack_start(self.reasoning_mode,False,False,0);self.controls.append(self.reasoning_mode)
+            self.smart_tools=Gtk.CheckButton(label="Select local tools (read-only or workflow preview)")
+            self.smart_tools.set_active(True)
+            self.smart_tools.connect("toggled",lambda *_:self.update_enabled())
+            p.pack_start(self.smart_tools,False,False,0);self.controls.append(self.smart_tools)
             self.include_project=Gtk.CheckButton(label="Include current project status and tasks")
             p.pack_start(self.include_project,False,False,0);self.controls.append(self.include_project)
             self.chat_metrics=self.label("Timing appears after each completed request.","luna-hint")
@@ -264,7 +268,26 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
         def send(self,*_):
             if self.busy:return
             prompt=self.prompt.get_text().strip();model=self.model.get_active_id()
-            if not prompt or not model:self.status.set_text("Enter a prompt and select an installed model in Settings.");return
+            if not prompt:self.status.set_text("Enter a prompt.");return
+            if self.smart_tools.get_active():
+                try:route=tool_router.select(self.memory,prompt,self.project.get_active_id() or None)
+                except ValueError as exc:self.status.set_text(str(exc));return
+                if route.kind!="chat":
+                    self.prompt.set_text("");self.voice_turn=False
+                    self.append(self.chat,"\nYOU\n"+prompt+"\n\nLUNA · "+route.kind.upper()+"\n")
+                    self.chat_metrics.set_text("Local tool: "+route.kind)
+                    if route.kind=="workflow":
+                        self.action_request.set_text(prompt)
+                        self.stack.set_visible_child_name("actions")
+                        self.prepare_workflow(lambda:tool_router.preview(self.memory,route))
+                        self.append(self.chat,"Workflow preview opened in Actions. Nothing executed.\n")
+                    else:
+                        def done_tool(result,error):
+                            self.append(self.chat,("\nTool failed: "+error if error else tool_router.format_result(route,result))+"\n")
+                            self.chat_metrics.set_text("Local tool: "+route.kind+" · "+("failed" if error else "finished"))
+                        self.work(lambda:tool_router.read(self.memory,route,self.session),done_tool,"Reading local evidence…")
+                    return
+            if not model:self.status.set_text("Select an installed model in Settings.");return
             project_id=self.project_id()
             if self.chat_history and self.chat_project!=project_id:
                 self.status.set_text("Project changed. Start a new chat or restore its original project.");return

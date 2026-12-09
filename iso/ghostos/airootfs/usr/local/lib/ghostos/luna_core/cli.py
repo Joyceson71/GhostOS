@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -33,6 +33,10 @@ def parser():
     chat.add_argument("--recall",action="store_true",help="Include relevant saved messages from the same scope")
     chat.add_argument("--project-context",action="store_true",help="Include current Git status and saved task context from a registered project")
     chat.add_argument("--metrics",action="store_true",help="Print inference timing on stderr")
+    ask=sub.add_parser("ask",help="Select a local tool or answer with Qwen")
+    ask.add_argument("request",nargs="+");ask.add_argument("--project");ask.add_argument("--model")
+    ask.add_argument("--preview",action="store_true",help="Show routing decision only")
+    ask.add_argument("--run",action="store_true",help="Explicitly run a validated workflow; launches still require approval")
     evaluate=sub.add_parser("evaluate");evaluate.add_argument("--model");evaluate.add_argument("--reason",action="store_true")
     act=sub.add_parser("act",help="Translate a supported natural-language request into a workflow preview")
     act.add_argument("request",nargs="+");act.add_argument("--run",action="store_true")
@@ -223,6 +227,29 @@ def main(argv=None):
             result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
             print(json.dumps(result,indent=2))
             return 1 if result.get("error") else 0
+        if cmd=="ask":
+            prompt=" ".join(args.request)
+            route=tool_router.select(memory,prompt,args.project)
+            print("Luna route: "+route.kind+" ("+route.reason+")",file=sys.stderr,flush=True)
+            if args.preview:
+                print(json.dumps({"route":route.kind,"reason":route.reason},indent=2));return 0
+            if args.run and route.kind!="workflow":raise ValueError("--run applies only to a supported workflow")
+            if route.kind=="workflow":
+                plan=tool_router.preview(memory,route)
+                print(json.dumps({"id":plan.ident,**plan.preview()},indent=2),flush=True)
+                if not args.run:return 0
+                result=taskplan.execute(memory,plan,confirm=confirm_action,
+                    emit=lambda row:print(json.dumps(row,ensure_ascii=False),flush=True))
+                if result.get("run_id") and result["status"]!="completed":result["recovery"]=correction.review(memory,result["run_id"])
+                print(json.dumps({k:v for k,v in result.items() if k!="steps"},indent=2))
+                return 0 if result["status"]=="completed" else 1
+            if route.kind!="chat":
+                print(tool_router.format_result(route,tool_router.read(memory,route)))
+                return 1 if route.kind=="blocked" else 0
+            # Normal chat is still model-only, with no implicit memory or project context.
+            argv=["chat",prompt]
+            if args.model:argv.extend(["--model",args.model])
+            return main(argv)
         if cmd=="task-recover":
             result=correction.check(memory,args.id) if args.check else correction.review(memory,args.id)
             print(json.dumps(result,indent=2,ensure_ascii=False));return 0

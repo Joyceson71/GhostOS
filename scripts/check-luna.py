@@ -434,6 +434,46 @@ class Tests(unittest.TestCase):
             for text in ("don't open Firefox","open Firefox and terminal","open Firefox; shutdown","open shell","check unknown","tell me how to open VS Code","open Firefox --private-window","open Firefox\nopen code","password=fixture",""):
                 with self.assertRaises(ValueError,msg=text):intent.select(db,text)
             self.assertFalse(parser().parse_args(["act","open VS Code"]).run)
+    def test_intelligent_tool_router(self):
+        from luna_core import tool_router,taskplan
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            cases={"Calculate (19 + 3) * 4":"calculate","what is 7 / 2?":"calculate",
+                   "What did we discuss about database?":"recall","Find code for original":"source",
+                   "where is startup implemented?":"source","show my RAM usage":"system",
+                   "Why is my laptop slow?":"diagnose","Open VS Code":"workflow",
+                   "Continue Fixture then check my system":"workflow","Explain authentication":"chat",
+                   "Open VS Code then run arbitrary command":"blocked","Open unknown-app":"blocked",
+                   "Where is startup implemented? then open VS Code":"chat",
+                   "password=fixture":"chat"}
+            with patch.object(taskplan,"execute",side_effect=AssertionError("Router must not execute workflows")):
+                for prompt,kind in cases.items():
+                    with self.subTest(prompt=prompt):
+                        self.assertEqual(tool_router.select(db,prompt,"Fixture").kind,kind)
+                route=tool_router.select(db,"Calculate (19+3)*4")
+                self.assertEqual(tool_router.read(db,route),{"value":"88"})
+                self.assertEqual(tool_router.select(db,"find code for original").kind,"blocked")
+                route=tool_router.select(db,"Find code for original","Fixture")
+                self.assertEqual(tool_router.read(db,route)["matches"][0]["path"],"main.py")
+                self.assertEqual(tool_router.select(db,"where is startup implemented?","Fixture").query,"startup")
+                sid=db.new_session("qwen3:1.7b",projects.project(db,"Fixture")["id"])
+                db.save_turn(sid,"database is SQLite","Noted")
+                other=db.new_session("qwen3:1.7b")
+                db.save_turn(other,"database is PostgreSQL","Noted")
+                route=tool_router.select(db,"Recall database","Fixture")
+                self.assertIn("SQLite",tool_router.format_result(route,tool_router.read(db,route)))
+                self.assertNotIn("PostgreSQL",tool_router.format_result(route,tool_router.read(db,route)))
+                self.assertEqual(tool_router.read(db,route,sid)["matches"],[])
+                route=tool_router.select(db,"Open VS Code")
+                self.assertTrue(tool_router.preview(db,route).mutating)
+                with self.assertRaises(ValueError):tool_router.read(db,route)
+                self.assertEqual(taskplan.listing(db),[])
+                self.assertEqual(parser().parse_args(["ask","open VS Code","--preview"]).preview,True)
+            with patch("luna_core.tool_router.system_info.collect",return_value={"cpu_busy_percent":5,"memory":{"available_mib":4096},"root_storage":None}) as collect:
+                route=tool_router.select(db,"show my RAM usage")
+                collect.assert_not_called()
+                self.assertEqual(tool_router.read(db,route)["memory"]["available_mib"],4096)
+                collect.assert_called_once()
     def test_workflow_preview_approval_and_fail_stop(self):
         from luna_core import workflow
         from unittest.mock import Mock

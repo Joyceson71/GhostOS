@@ -882,3 +882,30 @@ request and no automatic model download occurs in Luna. Unavailable
 embeddings fall back to keyword search. This is English-oriented bounded
 retrieval, not comprehensive understanding of every memory; scores are
 similarities, not confidence probabilities. No cloud or background indexing.
+
+## Intelligent local tool selection
+
+    luna ask "calculate (21 + 3) * 4"
+    luna ask "show my RAM usage"
+    luna ask "why is my laptop slow"
+    luna ask "recall database settings" --project GhostOS
+    luna ask "find code for wallpaper" --project GhostOS
+    luna ask "open VS Code"
+    luna ask "continue GhostOS then check my system" --run
+    luna ask "explain HTTP caching"
+    luna ask "open VS Code" --preview
+
+The router uses narrow, complete English request patterns, not another
+language model. Direct arithmetic, explicit saved-memory lookup, source
+search and explicit diagnostic requests return real local observations;
+general requests go to Qwen with normal inference routing. Workflow
+requests only preview by default; --run is required to execute, and
+launches still require separate approval. Unsupported or ambiguous action
+requests are refused. A selected project scopes memory and source lookup;
+normal model chat does not automatically receive project or memory content.
+The Chat page's Select local tools checkbox enables direct lookups and
+opens workflow previews in Actions, never launching from chat. Tool
+results do not enter the saved conversation or speech path in this version.
+Voice conversation and the explicit chat command keep their existing
+behavior. No arbitrary commands, model-generated tool calls or network
+services are added.
