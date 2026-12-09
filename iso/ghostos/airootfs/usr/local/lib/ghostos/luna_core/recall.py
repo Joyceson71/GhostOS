@@ -99,7 +99,10 @@ def search(memory,query,project_id=None,exclude_session=None,mode=None):
     from . import consolidation
     notes,covered=consolidation.search(memory,query,project_id,exclude_session)
     neural=[]
-    if mode=="hybrid" and words(query) and len(notes)<3:
+    # Hybrid ranking always places multi-term lexical hits before embeddings.
+    # When those already fill the result, inference would not change the output.
+    preferred={r["message_id"] for r in lexical if r["matched_terms"]>=2 and r["message_id"] not in covered}
+    if mode=="hybrid" and words(query) and len(notes)+len(preferred)<3:
         try:neural=semantic.search(memory,query,project_id,exclude_session)
         except (BackendError,OSError,ValueError):pass
     result=list(notes);seen=set(covered)

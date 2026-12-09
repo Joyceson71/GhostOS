@@ -679,6 +679,38 @@ class Tests(unittest.TestCase):
         for result in ({"text":"Luna","confidence_ok":False},{"text":"blue moon","confidence_ok":True},
                        {"text":"Luna open Firefox","confidence_ok":True},{"text":"Luna"},{"text":None,"confidence_ok":True}):
             self.assertFalse(w.whisper_phrase(result))
+    def test_performance_metrics_and_redundant_embedding_skip(self):
+        from luna_core import performance,recall,semantic
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);cpu=root/"cpu0/cpufreq";cpu.mkdir(parents=True)
+            for name,val in (("scaling_cur_freq","399000"),("scaling_min_freq","1100000"),("scaling_max_freq","4150000")):
+                (cpu/name).write_text(val)
+            self.assertEqual(performance.clocks(root)[0]["current_mhz"],399)
+            self.assertEqual(performance.summarize([{"wall_seconds":2},{"wall_seconds":4}])["median_wall_seconds"],3)
+            db=Memory(root/"memory.sqlite3")
+            for i in range(3):
+                sid=db.new_session("qwen3:1.7b")
+                db.save_turn(sid,"database schema example "+str(i),"noted")
+            with patch.object(semantic,"search",side_effect=AssertionError("Unnecessary embedding")):
+                result=recall.search(db,"database schema",mode="hybrid")
+            self.assertEqual(len(result),3)
+    def test_wake_speech_gate(self):
+        from luna_core import wake_worker as w
+        gate=w.SpeechGate();frame=bytes(3200)
+        for _ in range(20):self.assertEqual(gate.feed(frame,-38.),([],False))
+        self.assertEqual(gate.feed(frame,-27.),([],False))
+        frames,end=gate.feed(frame,-27.)
+        self.assertGreaterEqual(len(frames),2)
+        self.assertFalse(end)
+        for _ in range(5):self.assertFalse(gate.feed(frame,-25.)[1])
+        ended=False
+        for _ in range(9):
+            _,ended=gate.feed(frame,-38.)
+            if ended:break
+        self.assertTrue(ended)
+        gate.reset()
+        self.assertEqual(gate.feed(frame,-38.),([],False))
+        self.assertEqual(gate.feed(frame,-34.),([],False))
     def test_wake_signal_and_endpoint(self):
         from luna_core import wake_worker as w
         import struct

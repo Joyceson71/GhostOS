@@ -1093,3 +1093,24 @@ code proposals and browser-native requests do not receive lessons.
 There is no automatic extraction, implicit feedback capture, or model
 weight training. The local model may still ignore preferences or make
 mistakes; verify any consequential answer.
+
+## Performance and stability v1
+
+The wake worker now uses an adaptive speech-energy gate with a short
+calibration period and half-second RAM-only pre-roll. Quiet frames
+are not sent to the two Vosk decoders; speech bursts use the existing
+phrase checks, privacy guards and bounded Whisper fallback.
+The wake service remains enabled if previously enabled. Very quiet
+speech may be missed; actual microphone recognition still needs testing.
+Runtime diagnostics expose decoded_frames and gated_frames.
+Hybrid recall avoids embedding requests when exact multi-term results
+and consolidated notes already fill its three-result ranking.
+
+    luna performance-status
+    luna performance-benchmark --runs 2
+    luna wake status
+
+Clock readings are instantaneous, not a diagnosis of thermal or firmware
+throttling. The fixed-answer benchmark measures load, prompt evaluation,
+first text and generation separately without saving chats. No kernel,
+firmware, CPU governor, model weights or power limits are modified.

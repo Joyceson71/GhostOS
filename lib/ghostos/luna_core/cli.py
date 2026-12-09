@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent,orchestrator,learning
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent,orchestrator,learning,performance
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -97,6 +97,9 @@ def parser():
     ask=sub.add_parser("page-ask");ask.add_argument("file");ask.add_argument("question",nargs="+");ask.add_argument("--model")
     calc=sub.add_parser("calc");calc.add_argument("expression",nargs="+")
     verify=sub.add_parser("verify-code");verify.add_argument("project");verify.add_argument("path")
+    sub.add_parser("performance-status",help="Read CPU clock and resource evidence without changing power settings")
+    perf=sub.add_parser("performance-benchmark",help="Fixed-answer latency and CPU clock benchmark")
+    perf.add_argument("--model");perf.add_argument("--runs",type=int,choices=range(1,4),default=2)
     bench=sub.add_parser("benchmark")
     bench.add_argument("--model")
     bench.add_argument("--runs",type=int,choices=range(1,4),default=2)
@@ -544,6 +547,15 @@ def main(argv=None):
                 print(result["preview"] if "preview" in result else json.dumps(result,indent=2))
                 if args.apply and not result["applied"]:return 1
             return 0
+        if cmd=="performance-status":
+            print(json.dumps(performance.report(),indent=2));return 0
+        if cmd=="performance-benchmark":
+            from . import service
+            models=dict(service.ensure_backend(backend))
+            model=args.model or memory.get("model","") or next(iter(models),"")
+            if model not in models:raise BackendError("Select an eligible installed model")
+            result=performance.benchmark(backend,Settings(model=model,predict=32,timeout=90,temperature=0,keep_alive=30),args.runs)
+            print(json.dumps(result,indent=2));return 0
         if cmd=="benchmark":
             from . import service
             models=dict(service.ensure_backend(backend))

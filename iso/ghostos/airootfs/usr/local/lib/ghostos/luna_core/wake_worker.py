@@ -56,6 +56,35 @@ class Endpoint:
     def reset(self):
         self.voiced=0.;self.quiet=0.;self.duration=0.
 
+class SpeechGate:
+    """Adaptive energy gate with pre-roll; never stores audio outside RAM."""
+    def __init__(self):
+        self.floor=None;self.buffer=deque(maxlen=5);self.above=0.;self.active=False
+        self.quiet=0.;self.duration=0.;self.calibration=0.
+    def feed(self,pcm,db):
+        seconds=min(.2,len(pcm)/32000)
+        if self.active:
+            self.duration+=seconds
+            threshold=max(-57.,min(-24.,self.floor+4.))
+            self.quiet=self.quiet+seconds if db<threshold else 0.
+            return [pcm],self.quiet>=.7 or self.duration>=4.
+        self.buffer.append(pcm)
+        if self.floor is None:self.floor=db
+        if self.calibration<.6:
+            self.calibration+=seconds;self.floor=.8*self.floor+.2*db
+            return [],False
+        threshold=max(-57.,min(-24.,self.floor+6.))
+        if db>=threshold:
+            self.above+=seconds
+        else:
+            self.above=0.;self.floor=.97*self.floor+.03*db
+        if self.above<.12:return [],False
+        self.active=True;self.duration=self.above;self.quiet=0.
+        chunks=list(self.buffer);self.buffer.clear()
+        return chunks,False
+    def reset(self):
+        self.active=False;self.above=0.;self.quiet=0.;self.duration=0.;self.buffer.clear()
+
 def whisper_phrase(data):
     if not isinstance(data,dict) or data.get("confidence_ok") is not True:return False
     text=data.get("text")
@@ -169,8 +198,8 @@ def main():
         return full,narrow
     def terminate(*_):raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,terminate)
-    proc=None;source=None;rec=None;last_state=None;next_check=0.;cooldown=0.;reset_at=0.
-    endpoint=Endpoint();audio_window=deque(maxlen=50);next_whisper=0.;diagnostics={"whisper_checks":0,"frames":0,"utterances":0,"detections":0,"activation_requests":0,"last_event":"starting","input_dbfs":None,"peak_dbfs":None};last_write=0.
+    proc=None;source=None;rec=None;last_state=None;next_check=0.;cooldown=0.
+    gate=SpeechGate();audio_window=deque(maxlen=50);next_whisper=0.;diagnostics={"decoded_frames":0,"gated_frames":0,"whisper_checks":0,"frames":0,"utterances":0,"detections":0,"activation_requests":0,"last_event":"starting","input_dbfs":None,"peak_dbfs":None};last_write=0.
     def state(value):
         nonlocal last_state,last_write
         now=time.monotonic()
@@ -187,7 +216,7 @@ def main():
                 if selected is None:
                     state("paused: "+reason);time.sleep(1);continue
                 if proc is None:
-                    rec=recognizer();endpoint=Endpoint();audio_window.clear();reset_at=time.monotonic()+30
+                    rec=None;gate=SpeechGate();audio_window.clear()
                     proc=subprocess.Popen(["parec","--device="+selected,"--raw","--format=s16le","--rate=16000","--channels=1","--client-name=Luna wake word","--latency-msec=100"],
                                           stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
                     source=selected
@@ -199,44 +228,43 @@ def main():
                 chunk=os.read(proc.stdout.fileno(),3200)
             if not chunk:
                 stop_capture(proc);proc=None;source=None;state("microphone unavailable");time.sleep(2);continue
-            audio_window.append(chunk)
             db=level_db(chunk)
             diagnostics["frames"]+=1;diagnostics["input_dbfs"]=db
             diagnostics["peak_dbfs"]=max(db,diagnostics["peak_dbfs"] if diagnostics["peak_dbfs"] is not None else -96.)
             state("listening")
-            if time.monotonic()>=reset_at:
-                rec=recognizer();endpoint.reset();reset_at=time.monotonic()+30
+            frames,ended=gate.feed(chunk,db)
+            if not frames:
+                diagnostics["gated_frames"]+=1
+                continue
+            if rec is None:
+                rec=recognizer();audio_window.clear()
             full,narrow=rec
-            full_done=full.AcceptWaveform(chunk);narrow_done=narrow.AcceptWaveform(chunk)
-            full_result=json.loads(full.Result()) if full_done else {}
-            narrow_result=json.loads(narrow.Result()) if narrow_done else {}
-            detected=confirmed(full_result,narrow_result)
-            checked=None;whisper_attempted=False
-            if endpoint.feed(db,len(chunk)/32000):
-                # Vosk's own endpoint can be delayed by background noise. Force
-                # final decoding after a real utterance followed by quiet.
-                if not full_done:full_result=json.loads(full.FinalResult())
-                if not narrow_done:narrow_result=json.loads(narrow.FinalResult())
-                detected=detected or confirmed(full_result,narrow_result)
-                # Whisper fallback only after at least 250ms of above-floor audio,
-                # with a 10s cooldown. No recognition text is persisted.
-                if not detected and endpoint.voiced>=.25 and time.monotonic()>=next_whisper:
+            full_result={};narrow_result={};detected=False
+            for frame in frames:
+                audio_window.append(frame);diagnostics["decoded_frames"]+=1
+                if full.AcceptWaveform(frame):
+                    full_result=json.loads(full.Result())
+                if narrow.AcceptWaveform(frame):
+                    narrow_result=json.loads(narrow.Result())
+                if confirmed(full_result,narrow_result):detected=True;break
+            if ended and not detected:
+                full_final=json.loads(full.FinalResult());narrow_final=json.loads(narrow.FinalResult())
+                detected=confirmed(full_final,narrow_final) or confirmed(full_result,narrow_result)
+                if not detected and time.monotonic()>=next_whisper:
                     selected,_=eligible_source()
                     if selected==source:
                         next_whisper=time.monotonic()+10
-                        diagnostics["whisper_checks"]+=1;whisper_attempted=True
+                        diagnostics["whisper_checks"]+=1
                         state("verifying speech locally")
                         stop_capture(proc);proc=None
                         checked=whisper_check(b"".join(audio_window)[-160000:],sys.argv[1])
                         detected=checked is True
                         diagnostics["last_event"]="whisper confirmed" if detected else "whisper rejected" if checked is False else "whisper unavailable"
-                audio_window.clear()
-                full_done=narrow_done=True
-                rec=recognizer();endpoint.reset();reset_at=time.monotonic()+30
-            if full_done or narrow_done:
-                if full_result.get("text") or narrow_result.get("text"):
-                    diagnostics["utterances"]+=1
-                    if not whisper_attempted:diagnostics["last_event"]="wake recognized" if detected else "speech rejected"
+            if ended or detected:
+                diagnostics["utterances"]+=1
+                if detected:diagnostics["last_event"]="wake recognized"
+                elif diagnostics["last_event"] not in ("whisper rejected","whisper unavailable"):diagnostics["last_event"]="speech rejected"
+                audio_window.clear();rec=None;gate.reset()
             if detected:
                 diagnostics["detections"]+=1
                 # Recheck session, mute, and UI before opening anything.
