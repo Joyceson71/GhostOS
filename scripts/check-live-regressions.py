@@ -119,4 +119,12 @@ cfg=configparser.ConfigParser()
 cfg.read([a/"etc/systemd/resolved.conf.d/archiso.conf",resolver])
 assert cfg["Resolve"]["LLMNR"]=="no"
 assert cfg["Resolve"]["MulticastDNS"]=="yes"
+same(root/"security/60-ghostos-hardening.conf",a/"etc/sysctl.d/60-ghostos-hardening.conf")
+hardening={}
+for line in read(root/"security/60-ghostos-hardening.conf").splitlines():
+    if line.strip() and not line.startswith("#"):
+        key,value=map(str.strip,line.split("=",1));hardening[key]=value
+assert hardening=={"kernel.kptr_restrict":"1","kernel.dmesg_restrict":"1",
+    "kernel.randomize_va_space":"2","fs.protected_hardlinks":"1","fs.protected_symlinks":"1",
+    "fs.protected_fifos":"1","fs.protected_regular":"1"}
 print("Live-boot regression checks passed (static only).")

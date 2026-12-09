@@ -38,6 +38,19 @@ with tempfile.TemporaryDirectory() as temp:
             ast.parse(path.read_text(),filename=str(path))
         else:
             subprocess.run(["bash","-n",str(path)],check=True)
+    import configparser
+    for name in ("ghostos-luna.service","ghostos-luna-wake.service","ghostos-luna-ui.service"):
+        unit=root/"installer/systemd/user"/name
+        cfg=configparser.ConfigParser(interpolation=None);cfg.read(unit)
+        service=cfg["Service"]
+        assert service["NoNewPrivileges"]=="true" and service["UMask"]=="0077"
+        assert service["LockPersonality"]=="true"
+        if name!="ghostos-luna-ui.service":
+            assert service["RestrictRealtime"]=="true"
+            assert "RestrictSUIDSGID" not in service
+            assert service["RuntimeDirectoryMode"]=="0700"
+        assert "PrivateNetwork" not in service and "RestrictNamespaces" not in service
+        assert (target/"usr/lib/systemd/user"/name).read_bytes()==unit.read_bytes()
     # Explicit coverage rather than comparing an incomplete inventory to itself.
     native={"ghost-session-guard","ghost-sidebar","ghost-eye","ghost-shield","ghost-command","ghost-vault","ghost-ritual",
             "ghost-trace","ghost-void","ghost-restore","ghost-performance"}

@@ -37,6 +37,7 @@ FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
          for name in TOOLS] + [
     (ROOT / "branding/identity/logo.svg", OVERLAY / "usr/share/pixmaps/ghostos.svg", False),
     (ROOT / "config/fastfetch/ghostos.txt", OVERLAY / "usr/share/ghostos/branding/logo.txt", False),
+    (ROOT / "security/60-ghostos-hardening.conf", OVERLAY / "etc/sysctl.d/60-ghostos-hardening.conf", False),
     (ROOT / "security/70-ghostos-resolver.conf", OVERLAY / "etc/systemd/resolved.conf.d/70-ghostos-resolver.conf", False),
     (ROOT / "tools/ghost-install-finalize", OVERLAY / "usr/local/lib/ghostos/install-finalize", True),
     (ROOT / "tools/ghost-normalize-locale", OVERLAY / "usr/local/lib/ghostos/normalize-locale", True),

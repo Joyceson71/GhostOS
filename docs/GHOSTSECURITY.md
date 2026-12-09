@@ -17,12 +17,12 @@ packet-filter rules exist. The package command uses pacman -Qk to check
 file presence for linux, systemd, pacman and ghostctl; it is not a
 cryptographic content integrity check.
 
-## Optional hardening candidate
+## Kernel hardening baseline
 
-security/60-ghostos-hardening.conf is a reviewed source template, not
-an automatically installed sysctl policy. The candidate raises
-kernel.kptr_restrict to 1 and retains existing ASLR, dmesg restrictions and
-protected link settings. Review all local overrides and debugger needs,
+security/60-ghostos-hardening.conf is now synchronized into the candidate
+ISO /etc/sysctl.d. It raises kernel.kptr_restrict to 1 and retains ASLR,
+dmesg restrictions, protected links, FIFOs and regular files. Existing
+installations are not modified automatically. Review all local overrides and debugger needs,
 and test the effective settings in a disposable VM before deployment.
 Do not blindly apply all sysctl files on a running production machine.
 
@@ -67,3 +67,23 @@ DNS resolution, DHCP, mDNS where supported, and admin override
 behavior. Static fixtures alone do not establish these results.
 The existing kptr_restrict candidate and firewall design still
 require reviewed privileged deployment.
+
+## Luna service privilege reduction
+
+All three user units retain NoNewPrivileges and use a private 0077
+umask. LockPersonality restricts process execution-domain changes.
+The two background units also restrict realtime scheduling. Their
+private runtime directories remain mode 0700. RestrictSUIDSGID was
+rejected: on the development host it caused Bubblewrap to fail opening
+/usr with Function not implemented. Preserve sandbox functionality;
+NoNewPrivileges continues to prevent privilege gain on execution.
+These are defense-in-depth controls, not full isolation from the same
+user account or a guarantee that all systemd sandbox features are
+enforced on every host. No global user-namespace disablement, blanket
+network restrictions, BPF changes or debugger policy changes. The
+workspace keeps its existing reviewed action and Bubblewrap boundaries.
+
+Validate actual user service startup, local backend startup, inference,
+speech, notifications, sandbox tests and cancellation on the candidate.
+The kernel defaults require boot testing and administrator review on
+existing installations. No global sysctl changes on the development host.

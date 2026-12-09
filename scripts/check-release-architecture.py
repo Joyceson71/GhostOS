@@ -18,7 +18,7 @@ assert {"six_theme_profiles","native_hover_sidebar","ghostcenter_controls","ghos
 assert {"window_management","developer_workflow","luna_local_memory","luna_action_permissions",
         "luna_workspace_and_startup","optional_developer_integrations"} <= set(gates.GATES)
 luna_gates={"luna_memory_upgrade_and_learning","luna_reviewed_agent_recovery",
-    "luna_browser_review","luna_voice_handoff","luna_reminders_and_health","luna_dashboard_idle_backend"}
+    "luna_browser_review","luna_voice_handoff","luna_reminders_and_health","luna_dashboard_idle_backend","kernel_and_service_hardening"}
 assert luna_gates <= set(gates.GATES)
 assert len(gates.GATES)==len(set(gates.GATES))
 sync=load("sync-profile")

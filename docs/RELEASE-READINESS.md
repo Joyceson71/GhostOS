@@ -204,3 +204,15 @@ DNS, DHCP and supported mDNS observations in the existing network
 acceptance gate on both live and installed guests. Source-only tests
 and the currently installed development system do not attest to the
 new default.
+
+### Kernel and service hardening acceptance
+
+The kernel_and_service_hardening gate requires the candidate to boot
+with the effective seven sysctl baseline values, protected local
+runtime directories and restrictive Luna service settings. Verify
+actual process NoNewPrivs, umask and supported seccomp controls;
+exercise local inference, microphone handoff, notifications, the
+approved test sandbox and desktop actions. Verify later administrator
+overrides and confirm that ordinary DNS, developer namespaces and
+debugging remain available. Do not claim a full security sandbox
+or use source checks as evidence of runtime enforcement.

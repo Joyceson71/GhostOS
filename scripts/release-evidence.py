@@ -24,7 +24,7 @@ GATES=(
     "animated_cursor_roles","installed_storage_maintenance",
     "luna_memory_upgrade_and_learning","luna_reviewed_agent_recovery",
     "luna_browser_review","luna_voice_handoff","luna_reminders_and_health",
-    "luna_dashboard_idle_backend",
+    "luna_dashboard_idle_backend","kernel_and_service_hardening",
 
 
 )
