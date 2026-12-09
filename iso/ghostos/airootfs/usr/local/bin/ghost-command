@@ -1227,13 +1227,35 @@ def luna_panel(Gtk,Gdk,GLib):
         dialog.run();dialog.destroy();return 1
 
 
-LAB_TOOLS=(
-    ("nmap","Network discovery"),("wireshark","Packet analysis"),("tshark","Packet analysis CLI"),
-    ("tcpdump","Packet capture"),("curl","HTTP client"),("dig","DNS diagnostics"),
-    ("openssl","TLS and cryptography"),("git","Version control"),("python","Scripting"),
-    ("john","Password auditing"),("hydra","Authentication testing"),("gobuster","Content discovery"),
-    ("ffuf","Web testing"),("sqlmap","Database security testing"),("nikto","Web server auditing"),
+# Ordered groups use executable checks only; no subprocess or network polling.
+LAB_GROUPS=(
+    ("Core · Network and diagnostics",(
+        ("nmap","Network discovery"),("tcpdump","Packet capture CLI"),("nc","Socket diagnostics"),
+        ("dig","DNS diagnostics"),("whois","Domain registration lookup"),("traceroute","Network path diagnostics"),
+        ("socat","Socket utility"),("ss","Local socket inventory"),("ssh","Secure remote access"),
+        ("openssl","TLS and cryptography"),("curl","HTTP client"),("wget","Download client"),
+    )),
+    ("Core · Web security",(
+        ("gobuster","Content discovery"),("sqlmap","Database security testing"),
+        ("nikto","Web server auditing"),
+    )),
+    ("Optional · Packet and authentication labs",(
+        ("wireshark","Graphical packet analysis"),("tshark","Packet analysis CLI"),
+        ("john","Password auditing"),("hydra","Authentication testing"),
+    )),
+    ("Development and externally managed",(
+        ("git","Version control"),("python","Scripting"),("ffuf","Web testing · not bundled"),
+    )),
 )
+LAB_TOOLS=tuple(tool for _,group in LAB_GROUPS for tool in group)
+LAB_PACKAGES={
+    "core":("nmap","tcpdump","openbsd-netcat","bind","whois","traceroute","socat","curl","wget","openssl","iproute2","openssh","gobuster","sqlmap","nikto"),
+    "extra":("wireshark-qt","wireshark-cli","john","hydra"),
+}
+def lab_install_command(tier):
+    if tier not in LAB_PACKAGES:raise ValueError("Unknown security toolkit")
+    return "sudo pacman -Syu --needed "+" ".join(LAB_PACKAGES[tier])
+
 LAB_ACTIONS={
     "shield":("ghost-shield",),
     "eye":("ghost-eye",),
@@ -1346,14 +1368,37 @@ def lab_panel(Gtk,Gdk,GLib):
             for label,key in (("File integrity","integrity"),("HTTP headers","headers"),("Socket pair","socket")):
                 b=Gtk.Button(label=label);b.connect("clicked",lambda _,k=key:self.practice.get_buffer().set_text(lab_exercise(k)));row.pack_start(b,True,True,0)
             inventory=self.page(tabs,"Tool inventory")
-            inventory.pack_start(self.label("Availability only. Tools are not installed or run from this page.","hint"),False,False,0)
-            for name,detail,ready in lab_inventory():
-                row=Gtk.Box(spacing=8);row.pack_start(self.label(name),False,False,0)
-                row.pack_start(self.label(detail,"hint"),True,True,0)
-                row.pack_end(self.label("Available" if ready else "Missing","heading" if ready else "hint"),False,False,0)
-                inventory.pack_start(row,False,False,0)
+            inventory.pack_start(self.label("Core tools are bundled in the next ISO. Extra tools are opt-in. Installation commands are copied only; review the transaction in your terminal.","hint"),False,False,0)
+            controls=Gtk.Box(spacing=8);inventory.pack_start(controls,False,False,0)
+            for tier,title in (("core","Copy core install command"),("extra","Copy optional install command")):
+                button=Gtk.Button(label=title)
+                button.connect("clicked",lambda _,k=tier:self.copy_install(k))
+                controls.pack_start(button,True,True,0)
+            refresh=Gtk.Button(label="Refresh")
+            controls.pack_start(refresh,False,False,0)
+            self.tool_list=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=7)
+            inventory.pack_start(self.tool_list,False,False,0)
+            refresh.connect("clicked",lambda *_:self.populate_inventory())
+            self.populate_inventory()
             self.status=self.label("Ready. No security tools started automatically.","hint");root.pack_end(self.status,False,False,0)
             self.win.show_all()
+        def copy_install(self,tier):
+            Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(lab_install_command(tier),-1)
+            self.status.set_text("Install command copied. No packages or privileges changed.")
+        def populate_inventory(self):
+            for child in self.tool_list.get_children():child.destroy()
+            available={name:ready for name,_,ready in lab_inventory()}
+            for title,group in LAB_GROUPS:
+                count=sum(available[name] for name,_ in group)
+                self.tool_list.pack_start(self.label(f"{title}  ·  {count}/{len(group)}","heading"),False,False,0)
+                for name,detail in group:
+                    ready=available[name]
+                    row=Gtk.Box(spacing=8)
+                    row.pack_start(self.label(name),False,False,0)
+                    row.pack_start(self.label(detail,"hint"),True,True,0)
+                    row.pack_end(self.label("Available" if ready else "Missing","heading" if ready else "hint"),False,False,0)
+                    self.tool_list.pack_start(row,False,False,0)
+            self.tool_list.show_all()
         def label(self,text,style=""):
             label=Gtk.Label(label=text,xalign=0);label.set_line_wrap(True)
             if style:label.get_style_context().add_class(style)

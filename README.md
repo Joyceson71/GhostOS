@@ -426,6 +426,26 @@ private socket-pair exercises. It does not install tools, scan remote
 systems, capture packets, or start background services. External tools
 open only when explicitly selected; use them only on authorized systems.
 
+#### Kali-style security toolkit
+
+GhostOS uses signed Arch repository packages rather than mixing Debian/Kali
+repositories into the system. The standard ISO includes the core networking
+and web-security toolkit in `packages/security.txt`. Wireshark/TShark and
+password-auditing utilities are optional (`packages/security-extra.txt`).
+GhostLab's Tool inventory tab groups executables, shows availability, and
+copies explicit install commands. It never starts scans or installs packages
+automatically. Packet capture privileges are not granted by GhostOS.
+On installed systems, review the full Arch upgrade and package transaction:
+
+```bash
+sudo pacman -Syu --needed nmap tcpdump openbsd-netcat bind whois traceroute socat curl wget openssl iproute2 openssh gobuster sqlmap nikto
+# Optional, only if needed:
+sudo pacman -Syu --needed wireshark-qt wireshark-cli john hydra
+```
+
+ffuf is shown as externally managed, not bundled. No AUR build is
+automatically fetched. Use tools only in your own or authorized labs.
+
 ### Integrated desktop services
 
 The notification icon opens Notifications: searchable Dunst history,

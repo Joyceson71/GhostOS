@@ -1,0 +1,4 @@
+wireshark-qt
+wireshark-cli
+john
+hydra

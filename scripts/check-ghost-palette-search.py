@@ -180,6 +180,14 @@ with patch("subprocess.run",return_value=CompletedProcess([],0,"fixture","")) as
     assert run.call_count==1
 with patch("shutil.which",return_value=None):
     assert all(not ready for _,_,ready in m["lab_inventory"]())
+for tier,manifest in (("core","security.txt"),("extra","security-extra.txt")):
+    packages=(root/"packages"/manifest).read_text().splitlines()
+    assert list(m["LAB_PACKAGES"][tier])==packages
+    assert m["lab_install_command"](tier).split()==["sudo","pacman","-Syu","--needed",*packages]
+try:m["lab_install_command"]("unknown")
+except ValueError:pass
+else:raise AssertionError("Unknown package tier accepted")
+assert len({name for name,_ in m["LAB_TOOLS"]})==len(m["LAB_TOOLS"])
 assert "GhostLab" in (root/"config/hypr/hyprland.lua").read_text()
 print("GhostLab fixtures passed: fixed diagnostics, offline practice, optional tools and launcher integration.")
 

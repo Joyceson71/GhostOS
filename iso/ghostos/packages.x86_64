@@ -244,3 +244,10 @@ python-cairo
 
 iproute2
 gnupg
+openbsd-netcat
+whois
+traceroute
+socat
+gobuster
+sqlmap
+nikto

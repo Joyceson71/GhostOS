@@ -13,11 +13,14 @@ def names(path):
 packages=names(profile/"packages.x86_64")
 assert len(packages)==len(set(packages)), "Duplicate package entries in profile"
 assert all(re.fullmatch(r"[a-zA-Z0-9@._+-]+",p) for p in packages), "Invalid package name"
-for path in [root/"packages"/(name+".txt") for name in ("desktop","development","system")]:
+for path in [root/"packages"/(name+".txt") for name in ("desktop","development","system","security")]:
     missing=set(names(path))-set(packages)
     assert not missing, f"{path.name}: missing from profile: {sorted(missing)}"
 assert {"calamares","ghostctl","ghostos-memory","zram-generator","linux","grub","sudo","mkinitcpio","e2fsprogs","dosfstools"} <= set(packages)
 assert "virtualbox-guest-utils-nox" not in packages
+optional=names(root/"packages/security-extra.txt")
+assert len(optional)==len(set(optional)) and not (set(optional)&set(packages)), "Optional security tools must remain opt-in"
+assert all(re.fullmatch(r"[a-zA-Z0-9@._+-]+",p) for p in optional)
 conf=(profile/"pacman.conf").read_text()
 assert not re.search(r"^\s*Server\s*=\s*file://",conf,re.M), "Host-specific repo leaked into profile"
 assert not re.search(r"^\s*SigLevel\s*=.*(?:Never|TrustAll)",conf,re.M), "Insecure package trust"
