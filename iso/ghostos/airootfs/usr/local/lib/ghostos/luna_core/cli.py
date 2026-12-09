@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -79,6 +79,15 @@ def parser():
         find_code.add_argument("project");find_code.add_argument("query",nargs="+")
         if name=="ask-code":find_code.add_argument("--model")
     candidates=sub.add_parser("code-files");candidates.add_argument("project")
+    coder=sub.add_parser("code-agent",help="Discover source, propose verified patches, optionally apply one reviewed file")
+    coder.add_argument("project");coder.add_argument("request",nargs="+")
+    coder.add_argument("--file",action="append",default=[])
+    coder.add_argument("--model");coder.add_argument("--discover",action="store_true")
+    coder.add_argument("--apply",action="store_true");coder.add_argument("--test")
+    coder.add_argument("--timeout",type=int,default=30)
+    undo=sub.add_parser("code-rollback",help="Preview or restore a completed edit from its verified backup")
+    undo.add_argument("project");undo.add_argument("id");undo.add_argument("--apply",action="store_true")
+
     for name in ("code-review","propose"):
         code=sub.add_parser(name);code.add_argument("project");code.add_argument("path");code.add_argument("request",nargs="+")
         code.add_argument("--model")
@@ -313,6 +322,34 @@ def main(argv=None):
             if not visible:raise BackendError("Model returned no visible response")
             if metrics.get("done_reason")=="length":print("Luna: answer reached output limit.",file=sys.stderr)
             print("Read-only source-based suggestions; verify citations and conclusions.",file=sys.stderr)
+            return 0
+        if cmd=="code-rollback":
+            result=agent.rollback(memory,args.project,args.id,confirm_action if args.apply else None)
+            print(result.get("preview") or json.dumps(result,indent=2))
+            return 1 if args.apply and not result.get("applied") else 0
+        if cmd=="code-agent":
+            from . import service
+            task=" ".join(args.request)
+            if args.discover:
+                if args.apply or args.test or args.file:raise ValueError("--discover is read-only and takes no file, apply or test options")
+                print(json.dumps(agent.discover(memory,args.project,task),indent=2));return 0
+            if args.test and not args.apply:raise ValueError("--test requires --apply and separate test approval")
+            if args.apply and len(args.file)>1:raise ValueError("Multi-file changes are preview-only")
+            prepared=agent.prepare(memory,args.project,task,args.file)
+            print("Luna selected: "+", ".join(prepared["files"]),file=sys.stderr,flush=True)
+            models=dict(service.ensure_backend(backend))
+            model=args.model or memory.get("model","") or next(iter(models),"")
+            if model not in models:raise BackendError("Select an eligible installed model")
+            proposal=agent.propose(memory,prepared,backend,model)
+            if proposal["multi_file"]:
+                for row in proposal["previews"]:print(row["preview"])
+                print("Multi-file preview only; no edits or tests executed.",file=sys.stderr)
+            else:
+                print(proposal["preview"],flush=True)
+                print(json.dumps(proposal["static_check"]),file=sys.stderr)
+                if args.apply:
+                    result=agent.apply(memory,args.project,proposal,confirm_action,args.test,args.timeout)
+                    print(json.dumps(result,indent=2));return 0 if result["status"] in ("patch_verified","test_passed") else 1
             return 0
         if cmd=="code-files":
             print(json.dumps(coding.candidates(memory,args.project),indent=2,ensure_ascii=False))

@@ -811,3 +811,29 @@ registration blocks recovery. Raw error text is not retained in the
 journal, and failure codes do not claim a root cause. The Actions page
 provides Analyze failure and Recheck controls. No automatic repair,
 relaunch, or replay is performed.
+
+## Repository-aware coding agent (v1)
+
+    luna code-agent GhostOS "find the relevant Python configuration" --discover
+    luna code-agent GhostOS "change the selected logic" --file path.py
+    luna code-agent GhostOS "change the selected logic" --file path.py --apply
+    luna code-agent GhostOS "change the selected logic" --file path.py --apply --test tests/check.py
+    luna activity GhostOS
+    luna code-rollback GhostOS EDIT_ID
+    luna code-rollback GhostOS EDIT_ID --apply
+
+The agent suggests tracked canonical Python or JSON files using local lexical
+search. Without an explicit file, it selects the first eligible ranked hit;
+review this selection and exact diff. Source files are limited to 1,800
+characters each and combined multi-file prompts to 3,600 characters.
+Repeat --file up to three times for multi-file previews, never multi-file
+application. Model output is schema-checked, stale source hashes rejected,
+and Python/JSON statically verified. Single-file application requires
+interactive approval, and the existing approved sandbox test is a separate
+action. A failed test leaves the reviewed patch in place for inspection.
+Rollback restores only an existing tracked file whose current hash still
+matches the completed edit and whose private backup hash matches the original.
+It requires a new approval, never commits, pushes, or deletes files.
+The sandbox can read the project tree, so use a trusted repository without
+secrets. Test success is not a guarantee of correctness. No generated
+shell commands or automatic repair loops are executed.

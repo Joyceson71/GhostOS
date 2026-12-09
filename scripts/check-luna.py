@@ -162,6 +162,47 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 actions.edit(db,"Fixture","sample.py",new,lambda *_:True,expected_sha256=sha)
             self.assertEqual(file.read_text(),"x = 3\n")
+    def test_coding_agent_review_apply_and_rollback(self):
+        from luna_core import agent
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            path=repo/"main.py";original=path.read_bytes()
+            (repo/"untracked.py").write_text("print('original')")
+            report=agent.discover(db,"Fixture","original")
+            self.assertEqual(report["candidates"][0]["path"],"main.py")
+            prepared=agent.prepare(db,"Fixture","Change original to revised")
+            self.assertEqual(prepared["files"],["main.py"])
+            self.assertTrue(prepared["automatic_selection"])
+            class Backend:
+                def stream(self,settings,prompt,metrics,**options):
+                    assert options["json_output"]
+                    metrics["done_reason"]="stop"
+                    yield json.dumps({"replacement":"print('revised')"+chr(10)})
+            proposal=agent.propose(db,prepared,Backend(),"qwen3:1.7b")
+            self.assertEqual(proposal["static_check"]["status"],"passed")
+            self.assertEqual(path.read_bytes(),original)
+            self.assertEqual(agent.apply(db,"Fixture",proposal,lambda *_:False)["status"],"declined")
+            self.assertEqual(path.read_bytes(),original)
+            result=agent.apply(db,"Fixture",proposal,lambda *_:True)
+            self.assertEqual(result["status"],"patch_verified")
+            ident=result["edit"]["id"]
+            self.assertEqual(path.read_text(),"print('revised')"+chr(10))
+            self.assertIn("original",agent.rollback(db,"Fixture",ident)["preview"])
+            path.write_text("print('newer')")
+            with self.assertRaises(ValueError):agent.rollback(db,"Fixture",ident,lambda *_:True)
+            path.write_bytes(proposal["replacement"])
+            self.assertTrue(agent.rollback(db,"Fixture",ident,lambda *_:True)["applied"])
+            self.assertEqual(path.read_bytes(),original)
+            with self.assertRaises(ValueError):agent.prepare(db,"Fixture","Change",["untracked.py"])
+            with self.assertRaises(ValueError):agent.apply(db,"Fixture",{"multi_file":True},lambda *_:True)
+            with self.assertRaises(ValueError):agent.apply(db,"Fixture",proposal,lambda *_:True,"untracked.py")
+            self.assertEqual(path.read_bytes(),original)
+            class Incomplete(Backend):
+                def stream(self,settings,prompt,metrics,**options):
+                    metrics["done_reason"]="length";yield "{}"
+            with self.assertRaises(BackendError):agent.propose(db,prepared,Incomplete(),"qwen3:1.7b")
+            self.assertEqual(parser().parse_args(["code-agent","Fixture","change","--discover"]).discover,True)
     def test_diff_final_newline(self):
         diff=actions.diff_text(b"x = 1\n",b"x = 1","file.py")
         self.assertIn("+x = 1\n\\ No newline at end of file\n",diff)
