@@ -90,7 +90,7 @@ def strict_object(pairs):
         data[key]=value
     return data
 
-def multi_preview(memory,project,snapshots,answer):
+def multi_preview(memory,project,snapshots,answer,include_replacements=False):
     try:data=json.loads(answer,object_pairs_hook=strict_object)
     except (ValueError,TypeError) as exc:raise BackendError("Invalid multi-file proposal; no files changed") from exc
     if not isinstance(data,dict) or set(data)!={"changes"} or not isinstance(data["changes"],list) or not 1<=len(data["changes"])<=len(snapshots):
@@ -118,6 +118,8 @@ def multi_preview(memory,project,snapshots,answer):
         item=snapshots[path]
         if new==item["text"].encode("utf-8"):continue
         result=actions.edit(memory,project,path,new,expected_sha256=item["sha256"])
-        previews.append({"path":path,"preview":result["preview"]})
+        row={"path":path,"preview":result["preview"]}
+        if include_replacements:row["replacement"]=new;row["before"]=item["sha256"]
+        previews.append(row)
     if not previews:raise BackendError("No changes proposed")
     return previews

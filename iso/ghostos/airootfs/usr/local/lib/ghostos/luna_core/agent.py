@@ -71,7 +71,7 @@ def propose(memory,prepared,backend,model):
     for path,item in snapshots.items():
         if eligible(memory,project,path,paths)[1]!=item["sha256"]:raise ValueError("Source changed; regenerate proposal")
     if len(files)>1:
-        return {"previews":coding.multi_preview(memory,project,snapshots,answer),"metrics":metrics,"multi_file":True}
+        return {"previews":coding.multi_preview(memory,project,snapshots,answer,include_replacements=True),"context":{p:s["sha256"] for p,s in snapshots.items()},"metrics":metrics,"multi_file":True}
     path=files[0];new=coding.replacement(answer)
     check=quality.verify(path,new)
     if check["status"]!="passed":raise ValueError("Static verification unavailable")
@@ -80,7 +80,9 @@ def propose(memory,prepared,backend,model):
             "static_check":check,"metrics":metrics,"multi_file":False}
 
 def apply(memory,project,proposal,confirm,test_script=None,timeout=30):
-    if proposal.get("multi_file"):raise ValueError("Multi-file changes are preview-only")
+    if proposal.get("multi_file"):
+        from . import multi_agent
+        return multi_agent.apply(memory,project,proposal,confirm,test_script,timeout)
     if confirm is None:raise ValueError("Interactive approval required")
     path=proposal["path"];new=proposal["replacement"];expected=proposal["before"]
     if eligible(memory,project,path,tracked(memory,project))[1]!=expected:raise ValueError("Source changed; regenerate proposal")

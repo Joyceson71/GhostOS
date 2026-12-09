@@ -990,3 +990,27 @@ to 2,000 recent short user messages, with no schema migration or separate
 copy. No model inference, automatic extraction from arbitrary prose,
 background consolidation, or deletion is performed. Source notes remain
 user assertions, not independently verified facts.
+
+## Multi-file coding agent: reviewed bundle apply and recovery
+
+    luna code-agent GhostOS "Coordinate these changes" --file small.py --file config.json
+    luna code-agent GhostOS "Coordinate these changes" --file small.py --file config.json --apply --test check.py
+    luna code-bundle-rollback GhostOS BUNDLE_ID
+    luna code-bundle-rollback GhostOS BUNDLE_ID --apply
+
+This supersedes the earlier preview-only restriction specifically for
+code-agent. The standalone multi-propose command remains read-only.
+Select two or three existing tracked canonical Python/JSON files
+(up to 1,800 source characters each; combined prompt up to 3,600).
+The model may propose changes to a subset only. All changed files receive
+static checks, exact diffs and hashes; the entire bundle requires one
+interactive approval before writes. Original files are backed up privately
+before the first edit, and child edits and results are journaled.
+The complete context and observed Git state are rechecked before each
+write; a separate tracked Python test can run only with its own approval
+in the existing Bubblewrap sandbox. The test is not modified.
+Recovery checks every changed file against its original/applied digest
+and mode, refuses unrelated edits, and previews restoration as a bundle.
+Each file replacement is atomic; the bundle is not a filesystem transaction.
+An interruption can leave partial changes. The durable bundle ID supports
+explicit recovery; there is no automatic replay, rollback, commit or push.

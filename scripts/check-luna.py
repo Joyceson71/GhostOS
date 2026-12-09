@@ -283,6 +283,73 @@ class Tests(unittest.TestCase):
                     metrics["done_reason"]="length";yield "{}"
             with self.assertRaises(BackendError):agent.propose(db,prepared,Incomplete(),"qwen3:1.7b")
             self.assertEqual(parser().parse_args(["code-agent","Fixture","change","--discover"]).discover,True)
+    def test_multi_agent_apply_recover_and_guards(self):
+        from luna_core import agent,multi_agent,actions
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            (repo/"settings.json").write_text('{"value":1}'+chr(10))
+            (repo/"check.py").write_text("assert True"+chr(10))
+            subprocess.run(["git","-C",str(repo),"add","settings.json","check.py"],check=True)
+            names=["main.py","settings.json"]
+            originals={p:(repo/p).read_bytes() for p in names}
+            replacements={"main.py":b"print(2)"+bytes([10]),"settings.json":b'{"value":2}'+bytes([10])}
+            class Backend:
+                def stream(self,settings,prompt,metrics,**options):
+                    assert "json_schema" in options
+                    metrics["done_reason"]="stop"
+                    yield json.dumps({"changes":[{"path":p,"replacement":v.decode()} for p,v in replacements.items()]})
+            prepared=agent.prepare(db,"Fixture","Change both values to two",names)
+            proposal=agent.propose(db,prepared,Backend(),"qwen3:1.7b")
+            self.assertTrue(proposal["multi_file"])
+            self.assertEqual({p:(repo/p).read_bytes() for p in names},originals)
+            seen=[]
+            def decline(ident,preview):
+                seen.append(preview);return False
+            self.assertEqual(agent.apply(db,"Fixture",proposal,decline)["status"],"declined")
+            self.assertEqual(len(seen),1)
+            self.assertTrue(all(p in seen[0] for p in names))
+            self.assertEqual({p:(repo/p).read_bytes() for p in names},originals)
+            seen.clear()
+            def approve(ident,preview):
+                seen.append(preview);return True
+            result=agent.apply(db,"Fixture",proposal,approve)
+            self.assertEqual(result["status"],"patch_verified")
+            self.assertEqual(len(seen),1)
+            self.assertEqual({p:(repo/p).read_bytes() for p in names},replacements)
+            ident=result["id"]
+            self.assertIn("main.py",multi_agent.rollback(db,"Fixture",ident)["preview"])
+            (repo/"settings.json").write_text('{"value":3}')
+            with self.assertRaises(ValueError):multi_agent.rollback(db,"Fixture",ident,approve)
+            self.assertEqual((repo/"main.py").read_bytes(),replacements["main.py"])
+            (repo/"settings.json").write_bytes(replacements["settings.json"])
+            self.assertTrue(multi_agent.rollback(db,"Fixture",ident,approve)["applied"])
+            self.assertEqual({p:(repo/p).read_bytes() for p in names},originals)
+            self.assertEqual(multi_agent.rollback(db,"Fixture",ident)["status"],"already_restored")
+            # Simulate a failed write on the second file, after the first is applied.
+            actual_edit=actions.edit
+            def interrupted(memory,project,path,new,confirm=None,expected_sha256=None):
+                if confirm and path=="settings.json":raise OSError("fixture write failure")
+                return actual_edit(memory,project,path,new,confirm,expected_sha256)
+            with patch.object(actions,"edit",side_effect=interrupted):
+                partial=agent.apply(db,"Fixture",proposal,approve)
+            self.assertEqual(partial["status"],"partial_or_unconfirmed")
+            self.assertEqual((repo/"main.py").read_bytes(),replacements["main.py"])
+            self.assertEqual((repo/"settings.json").read_bytes(),originals["settings.json"])
+            self.assertTrue(multi_agent.rollback(db,"Fixture",partial["id"],approve)["applied"])
+            self.assertEqual({p:(repo/p).read_bytes() for p in names},originals)
+            def stale(ident,preview):
+                (repo/"settings.json").write_text('{"value":99}');return True
+            self.assertEqual(agent.apply(db,"Fixture",proposal,stale)["status"],"partial_or_unconfirmed")
+            self.assertEqual((repo/"main.py").read_bytes(),originals["main.py"])
+            (repo/"settings.json").write_bytes(originals["settings.json"])
+            # No external sandbox required in source-only fixtures.
+            with patch.object(actions,"sandbox_argv",return_value=["fixture"]),patch.object(actions,"capture",return_value={"state":"completed","exit_code":0,"seconds":.01,"stdout":"","stderr":""}):
+                seen.clear()
+                result=agent.apply(db,"Fixture",proposal,approve,"check.py")
+                self.assertEqual(result["status"],"test_passed")
+                self.assertEqual(len(seen),2)
+            self.assertTrue(multi_agent.rollback(db,"Fixture",result["id"],approve)["applied"])
+            self.assertEqual(parser().parse_args(["code-bundle-rollback","Fixture",ident,"--apply"]).id,ident)
     def test_repair_loop_and_stop_guards(self):
         from luna_core import repair,agent
         from unittest.mock import Mock

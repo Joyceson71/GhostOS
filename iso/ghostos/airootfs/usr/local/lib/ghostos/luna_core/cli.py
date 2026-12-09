@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -101,7 +101,7 @@ def parser():
         find_code.add_argument("project");find_code.add_argument("query",nargs="+")
         if name=="ask-code":find_code.add_argument("--model")
     candidates=sub.add_parser("code-files");candidates.add_argument("project")
-    coder=sub.add_parser("code-agent",help="Discover source, propose verified patches, optionally apply one reviewed file")
+    coder=sub.add_parser("code-agent",help="Discover source, propose verified patches, optionally apply a reviewed bundle")
     coder.add_argument("project");coder.add_argument("request",nargs="+")
     coder.add_argument("--file",action="append",default=[])
     coder.add_argument("--model");coder.add_argument("--discover",action="store_true")
@@ -113,6 +113,8 @@ def parser():
     fixcode.add_argument("--attempts",type=int,choices=range(1,4),default=2)
     fixcode.add_argument("--timeout",type=int,default=30);fixcode.add_argument("--model")
     fixcode.add_argument("--run",action="store_true")
+    bundle_undo=sub.add_parser("code-bundle-rollback",help="Preview or restore a verified multi-file bundle")
+    bundle_undo.add_argument("project");bundle_undo.add_argument("id");bundle_undo.add_argument("--apply",action="store_true")
     undo=sub.add_parser("code-rollback",help="Preview or restore a completed edit from its verified backup")
     undo.add_argument("project");undo.add_argument("id");undo.add_argument("--apply",action="store_true")
 
@@ -407,6 +409,9 @@ def main(argv=None):
                                   emit=lambda row:print(json.dumps(row),flush=True))
             print(json.dumps(result,indent=2))
             return 0 if result["status"] in ("baseline_passed","test_passed") else 1
+        if cmd=="code-bundle-rollback":
+            result=multi_agent.rollback(memory,args.project,args.id,confirm_action if args.apply else None)
+            print(result.get("preview") or json.dumps(result,indent=2));return 0 if not args.apply or result.get("applied") or result.get("status")=="already_restored" else 1
         if cmd=="code-rollback":
             result=agent.rollback(memory,args.project,args.id,confirm_action if args.apply else None)
             print(result.get("preview") or json.dumps(result,indent=2))
@@ -418,7 +423,6 @@ def main(argv=None):
                 if args.apply or args.test or args.file:raise ValueError("--discover is read-only and takes no file, apply or test options")
                 print(json.dumps(agent.discover(memory,args.project,task),indent=2));return 0
             if args.test and not args.apply:raise ValueError("--test requires --apply and separate test approval")
-            if args.apply and len(args.file)>1:raise ValueError("Multi-file changes are preview-only")
             prepared=agent.prepare(memory,args.project,task,args.file)
             print("Luna selected: "+", ".join(prepared["files"]),file=sys.stderr,flush=True)
             models=dict(service.ensure_backend(backend))
@@ -427,7 +431,10 @@ def main(argv=None):
             proposal=agent.propose(memory,prepared,backend,model)
             if proposal["multi_file"]:
                 for row in proposal["previews"]:print(row["preview"])
-                print("Multi-file preview only; no edits or tests executed.",file=sys.stderr)
+                if args.apply:
+                    result=agent.apply(memory,args.project,proposal,confirm_action,args.test,args.timeout)
+                    print(json.dumps(result,indent=2));return 0 if result["status"] in ("patch_verified","test_passed") else 1
+                print("Multi-file preview only; add --apply to review and approve the complete bundle.",file=sys.stderr)
             else:
                 print(proposal["preview"],flush=True)
                 print(json.dumps(proposal["static_check"]),file=sys.stderr)
