@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Inspect pinned toolkit metadata and installed commands without executing them."""
 import argparse
+import base64
+import binascii
 import json
 import os
 from pathlib import Path
@@ -8,6 +10,14 @@ import re
 from urllib.parse import urlparse
 
 ROOT=Path(__file__).resolve().parents[1]
+# Only the known native binary initialization steps are permitted. No
+# generic dependency lifecycle execution.
+INSTALL_SCRIPTS={"node_modules/pnpm","node_modules/esbuild","node_modules/fsevents"}
+def valid_integrity(value):
+    if not isinstance(value,str) or not value.startswith("sha512-"):return False
+    try:return len(base64.b64decode(value[7:],validate=True))==64
+    except (ValueError,binascii.Error):return False
+
 def inventory():
     tools=json.loads((ROOT/"dev/web/tools.json").read_text())
     manifest=json.loads((ROOT/"dev/web/package.json").read_text())
@@ -23,8 +33,13 @@ def inventory():
     for name,entry in lock["packages"].items():
         if not name:continue
         url=urlparse(entry["resolved"])
-        if url.scheme!="https" or url.netloc!="registry.npmjs.org" or url.query or url.fragment or not entry.get("integrity","").startswith(("sha512-","sha1-")):
+        if url.scheme!="https" or url.netloc!="registry.npmjs.org" or url.query or url.fragment or not valid_integrity(entry.get("integrity")):
             raise ValueError("Unexpected package source or integrity: "+name)
+    if {name for name,entry in lock["packages"].items() if entry.get("hasInstallScript")}!=INSTALL_SCRIPTS:
+        raise ValueError("Unexpected dependency install-script inventory")
+    fsevents=lock["packages"]["node_modules/fsevents"]
+    if fsevents.get("os")!=["darwin"] or fsevents.get("optional") is not True:
+        raise ValueError("Unexpected fsevents platform policy")
     return tools,deps
 
 def installed(kit,binpath):

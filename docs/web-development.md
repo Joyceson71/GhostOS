@@ -2,7 +2,7 @@
 
 GhostOS includes Node.js, npm, Git, GitHub CLI, Python, build tools and Firefox.
 The optional user-local toolkit adds pnpm, TypeScript, formatting, linting,
-Vite/Next.js scaffolders, Vercel, Supabase CLI, Vitest, Playwright and TSX.
+Vite/Next.js scaffolders, Supabase CLI, Vitest, Playwright and TSX.
 Install explicitly from a trusted checkout:
 
     bash scripts/setup-webdev.sh --extensions
@@ -51,3 +51,30 @@ Inspect the installed versions and launcher links without invoking scaffolders:
 In particular, create-vite is not executed as a version probe because that
 can create a project in the working directory. Lockfile integrity metadata
 is checked offline; this is not a vulnerability audit of the dependencies.
+
+## Toolkit 1.1.0 security remediation
+
+The shared toolkit temporarily excludes Vercel CLI. The previous
+68.6.0 pin, registry release 68.9.0 (including a freshly resolved lock)
+and npm-suggested 65.2.0 all retained critical/high findings. The
+ten remaining direct pins are unchanged, with a freshly resolved
+227-entry lock and zero findings in the observed npm advisory response.
+Vercel deployment through its web dashboard remains independent of
+the local shared toolkit. Reintroduce the CLI only after a compatible
+version passes the audit and smoke tests; do not install it through
+this toolkit in the meantime.
+
+New setup uses a fresh staging directory, a clean npm environment,
+npm ci with lifecycle scripts disabled, then executes only the pinned
+pnpm and esbuild native setup entry points in a network-isolated
+Bubblewrap environment. An unsupported sandbox or failed setup
+aborts; no unsandboxed fallback. The staged metadata and launcher
+inventory are checked before publication. This is not proof that
+dependency code is benign; version and advisory checks are limited.
+
+Existing toolkits and command links are not automatically migrated,
+and may still contain the vulnerable Vercel tree. Do not use the
+old Vercel CLI on untrusted inputs. Review and back up the old
+toolkit and its launcher links before replacing it. A different
+existing manifest is deliberately refused by setup; this avoids
+silently removing an existing deployment workflow.

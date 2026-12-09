@@ -246,3 +246,15 @@ toolkit setup remains blocked; review and test a compatible
 replacement lockfile and repeat the online audit before accepting
 the developer integration gate. Existing installs were not changed.
 The ISO signer and signed input checks remain blocked separately.
+
+### Optional toolkit remediation (2026-12-10)
+
+Registry audit of Vercel 68.9.0 (retained and fresh lock) reported
+37 affected package entries, 1 critical and 20 high. The suggested
+65.2.0 reported 36, 1 critical and 21 high. Neither was accepted.
+Toolkit 1.1.0 with Vercel temporarily withheld resolved 227 entries
+and reported zero findings (SHA-256
+e9525d508328cbb3e16112f90fd9ea6b12550134ab4fb74efc3636b382ad1c4a).
+The remaining ten direct versions are unchanged. The shared toolkit
+does not install Vercel until a safe compatible candidate is verified.
+Prior installations remain unchanged. This is not OS-wide remediation.
