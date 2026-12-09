@@ -199,15 +199,50 @@ def cpu_probe(seconds=5,cpu_id=None,sys=Path("/sys")):
     samples=[r for r in rows if r["average_mhz"] is not None]
     below=[r for r in samples if r["policy_min_mhz"] is not None and r["average_mhz"]<.8*r["policy_min_mhz"]]
     low=len(samples)>=3 and len(below)==len(samples)
-    return {"cpu":cpu_id,"requested_seconds":seconds,"initial":initial,"samples":rows,
+    freqroot=sys/"devices/system/cpu"/("cpu"+str(cpu_id))/"cpufreq"
+    return {"schema":2,"cpu":cpu_id,"requested_seconds":seconds,
+            "kernel":os.uname().release,"driver":read(freqroot/"scaling_driver").strip() or None,
+            "governor":read(freqroot/"scaling_governor").strip() or None,
+            "amd_pstate":read(sys/"devices/system/cpu/amd_pstate/status").strip() or None,
+            "initial":initial,"samples":rows,
             "workload":result,"stopped":stopped,"median_average_mhz":round(statistics.median([r["average_mhz"] for r in samples]),2) if samples else None,
             "persistently_below_policy_min":low if len(samples)>=3 else None,
             "note":"Single-core Python workload, not a maximum multicore or thermal stress test. CPPC delivered_perf is an abstract performance level. Low measured performance does not identify a firmware, electrical or thermal cause."}
+
+def compare_probes(baseline,candidate):
+    for row in (baseline,candidate):
+        if not isinstance(row,dict) or row.get("schema")!=2 or row.get("stopped") is not None:
+            raise ValueError("Use complete schema-2 CPU probe reports")
+        if type(row.get("cpu")) is not int or type(row.get("requested_seconds")) is not int or not 2<=row["requested_seconds"]<=8:
+            raise ValueError("Invalid probe settings")
+        work=row.get("workload")
+        if not isinstance(work,dict) or type(work.get("iterations_per_second")) is not int or work["iterations_per_second"]<=0:
+            raise ValueError("Missing workload throughput")
+        freq=row.get("median_average_mhz")
+        if freq is not None and (type(freq) not in (int,float) or not 0<freq<=20000):
+            raise ValueError("Invalid frequency observation")
+    if any(baseline[k]!=candidate[k] for k in ("cpu","requested_seconds")):
+        raise ValueError("Compare the same logical CPU and workload duration")
+    a=baseline["workload"]["iterations_per_second"];b=candidate["workload"]["iterations_per_second"]
+    def summarize_probe(row):
+        return {k:row.get(k) for k in ("kernel","driver","governor","amd_pstate","median_average_mhz","persistently_below_policy_min")}
+    return {"baseline":{**summarize_probe(baseline),"iterations_per_second":a},
+            "candidate":{**summarize_probe(candidate),"iterations_per_second":b},
+            "throughput_ratio":round(b/a,3),"throughput_change_percent":round(100*(b-a)/a,1),
+            "cpu":baseline["cpu"],"seconds":baseline["requested_seconds"],
+            "note":"Compare equivalent workload, AC status and temperature across repeated runs. A change in throughput does not prove a root cause or establish stable recovery."}
+
+def load_probe(path):
+    with open(path,"rb") as stream:
+        raw=stream.read(131073)
+    if len(raw)>131072:raise ValueError("CPU probe report too large")
+    return json.loads(raw)
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--json",action="store_true")
     modes=p.add_mutually_exclusive_group()
+    modes.add_argument("--compare-probes",nargs=2,metavar=("BASELINE","CANDIDATE"),help="Compare completed CPU probe reports")
     modes.add_argument("--power-audit",action="store_true",help="Read CPU policies, sensors and power supplies")
     modes.add_argument("--cpu-probe",action="store_true",help="Run a bounded single-core load with temperature guard")
     p.add_argument("--seconds",type=int,default=5)
@@ -217,6 +252,10 @@ def main():
     p.add_argument("--interval",type=float,default=1)
     p.add_argument("--workload",default="unspecified",help="Describe the workload for comparison")
     args=p.parse_args()
+    if args.compare_probes:
+        try:print(json.dumps(compare_probes(*(load_probe(path) for path in args.compare_probes)),indent=2))
+        except (ValueError,OSError) as exc:p.error(str(exc))
+        return
     if args.power_audit or args.cpu_probe:
         try:d=cpu_probe(args.seconds,args.cpu) if args.cpu_probe else policy_snapshot()
         except (ValueError,OSError,subprocess.SubprocessError) as exc:p.error(str(exc))

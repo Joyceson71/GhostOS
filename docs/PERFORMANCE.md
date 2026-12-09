@@ -137,3 +137,43 @@ References:
 - https://docs.kernel.org/admin-guide/acpi/cppc_sysfs.html
 - https://docs.kernel.org/admin-guide/pm/cpufreq.html
 - https://docs.kernel.org/admin-guide/pm/amd-pstate.html
+
+### Reversible AMD driver compatibility trial
+
+On the reference Acer One Z14-55M (BIOS Acer P21-A15, 2025-11-19),
+kernel 7.3.7-arch1-1, both balanced and performance profiles gave a
+median 399.27 MHz during identical three-second pinned workloads.
+CPPC delivered performance remained 16. The initial performance profile
+was restored. No firmware or kernel settings were changed. Active
+amd-pstate remains in use.
+
+Save a baseline using the upgraded probe (schema 2):
+
+    ghost-performance --cpu-probe --cpu 0 --seconds 5 > ~/ghostos-cpu-active.json
+
+For a one-boot trial, save open work and reboot manually. At the GRUB
+menu select the usual GhostOS entry and press e. Append only
+amd_pstate=passive to the Linux kernel line; remove a pre-existing
+amd_pstate argument if present rather than adding a conflicting option.
+Boot with Ctrl+X or F10. This edit is temporary. Do not edit /etc/default/grub
+or regenerate grub.cfg for this trial.
+
+After login, keep the AC adapter connected and the workload comparable.
+Verify driver mode before collecting the new report:
+
+    cat /sys/devices/system/cpu/amd_pstate/status
+    cat /sys/devices/system/cpu/cpufreq/policy0/scaling_driver
+    ghost-performance --cpu-probe --cpu 0 --seconds 5 > ~/ghostos-cpu-passive.json
+    ghost-performance --compare-probes ~/ghostos-cpu-active.json ~/ghostos-cpu-passive.json
+
+Compare throughput as well as frequency: reported clock readings can
+differ between drivers. Return to the ordinary boot entry on the next
+reboot; there is no persistent change to undo. If passive mode does not
+improve throughput, investigate official vendor firmware and hardware
+support rather than forcing frequencies, disabling protections or writing
+to SMU/MSR/EC registers. If the trial fails to boot, restart and select the
+unchanged normal entry. The fallback initramfs uses the same kernel and
+is not an independent kernel-version comparison. An LTS kernel comparison
+would require a separate reviewed administrator installation.
+
+No trial boot or persistent driver selection was performed by this audit.

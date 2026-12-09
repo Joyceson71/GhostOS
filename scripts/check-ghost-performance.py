@@ -74,3 +74,13 @@ with tempfile.TemporaryDirectory() as t:
     (sensor/"temp1_input").write_text("81000")
     assert not m["safe_temperature"](m["temperatures"](sys))
 print("Power audit, CPPC arithmetic and load refusal fixtures passed.")
+
+baseline={"schema":2,"cpu":0,"requested_seconds":5,"stopped":None,"workload":{"iterations_per_second":1000},"driver":"amd-pstate-epp","median_average_mhz":399}
+candidate={**baseline,"driver":"amd-pstate","workload":{"iterations_per_second":3000},"median_average_mhz":1200}
+comparison=m["compare_probes"](baseline,candidate)
+assert comparison["throughput_ratio"]==3 and comparison["throughput_change_percent"]==200
+for bad in ({**candidate,"cpu":1},{**candidate,"requested_seconds":3},{**candidate,"stopped":"temperature"},{**candidate,"schema":1},{**candidate,"workload":{"iterations_per_second":0}},{**candidate,"median_average_mhz":float("nan")}):
+    try:m["compare_probes"](baseline,bad)
+    except ValueError:pass
+    else:raise AssertionError("Invalid comparison accepted")
+print("CPU driver trial comparison fixtures passed.")
