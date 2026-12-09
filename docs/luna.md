@@ -1224,3 +1224,16 @@ establish functioning hardware. The same read-only snapshot is available:
     luna dashboard --project GhostOS
 
 No schema change or additional background service.
+
+### Production readiness follow-up
+
+Chat has an explicit Start / refresh AI button. Opening Home does not
+start Ollama; use the button when the backend is stopped, without
+losing the current draft. The doctor report distinguishes an absent
+Ollama executable from an unreachable backend and probes the optional
+Whisper Python environment as well as Vosk and Piper.
+
+Before claiming a stable release, verify source checks, the installed
+desktop, a real local model reply, signed release inputs and fresh
+live/install guest tests. Microphone hardware and the system-wide low
+CPU frequency remain unresolved on the Acer development laptop.

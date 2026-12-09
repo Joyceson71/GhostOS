@@ -1,5 +1,4 @@
 """Local dependency and installation diagnostics; never starts or installs software."""
-import importlib.util
 import shutil
 import sqlite3
 import subprocess
@@ -21,12 +20,12 @@ def collect():
     except FileNotFoundError:memory={"status":"missing"}
     except (ValueError,OSError,sqlite3.Error):memory={"status":"failed"}
     try:backend={"status":"reachable","eligible_models":len(Ollama().models())}
-    except BackendError:backend={"status":"unavailable"}
+    except BackendError:backend={"status":"unreachable" if tools["ollama"] else "command_missing","eligible_models":None,"note":"A stopped backend is expected during idle use. Start explicitly for inference."}
     try:startup=service.startup("status")
     except (OSError,ValueError,subprocess.SubprocessError):startup={"state":"unavailable"}
     try:daemon=service.request("status")
     except (OSError,ValueError):daemon={"service":"unavailable"}
-    stt_python,_=stt.paths();tts_python,_=voice.neural_paths()
+    stt_python,_=stt.paths();tts_python,_=voice.neural_paths();whisper_python,_=stt.whisper_paths()
     try:
         import gi
         gi.require_version("Gtk","3.0")
@@ -35,6 +34,6 @@ def collect():
     except (ImportError,ValueError):gtk=False
     return {"python":sys.version.split()[0],"sqlite":sqlite3.sqlite_version,"gtk3_import":gtk,
             "commands":tools,"memory":memory,"backend":backend,"startup":startup,"service":daemon,
-            "speech_recognition":{**stt.status(),"import_probe":probe(stt_python,"vosk","vosk")},
+            "speech_recognition":{**stt.status(),"import_probe":probe(stt_python,"vosk","vosk"),"whisper_import_probe":probe(whisper_python,"faster_whisper","faster-whisper")},
             "speech_synthesis":{**voice.status(),"import_probe":probe(tts_python,"piper_tts","piper-tts")},
             "note":"Read-only readiness report; missing optional features do not invalidate the core. No model loading, repairs, downloads, microphone or playback."}

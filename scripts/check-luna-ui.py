@@ -172,6 +172,15 @@ def main():
             app.refresh_dashboard(force=True);until(lambda:not app.dashboard_pending)
             assert "RECENT ACTIVITY" in app.text(app.home)
             print("Dashboard cards, refresh and detail-view preservation passed",flush=True)
+            # Starting the model is explicit and must preserve the draft.
+            from luna_core import service
+            app.stack.set_visible_child_name("chat");app.prompt.set_text("Preserved draft")
+            with patch.object(service,"ensure_backend",return_value=[("qwen3:1.7b",1500000000)]) as start:
+                app.refresh_backend(start=False);wait(app);start.assert_not_called()
+                app.refresh_backend(start=True);wait(app);start.assert_called_once_with(app.backend)
+            assert app.prompt.get_text()=="Preserved draft"
+            print("Explicit backend startup and draft preservation passed",flush=True)
+
 
 
 

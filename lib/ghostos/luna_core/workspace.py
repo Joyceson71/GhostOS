@@ -409,6 +409,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.button(row,"Record 5s",self.listen).get_style_context().add_class("suggested-action")
             self.button(row,"Speak reply",self.speak_reply)
             self.button(row,"New chat",self.new_chat)
+            self.button(row,"Start / refresh AI",lambda *_:self.refresh_backend(start=True))
             self.button(row,"Voice session",self.start_voice_loop)
             self.stop_voice_button=self.button(row,"Stop session",self.stop_voice_loop,False)
             row.pack_end(self.label("OFFLINE  /  LOCAL MODEL","luna-heading"),False,False,0)
@@ -473,7 +474,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                             self.chat_metrics.set_text("Local tool: "+route.kind+" · "+("failed" if error else "finished"))
                         self.work(lambda:tool_router.read(self.memory,route,self.session),done_tool,"Reading local evidence…")
                     return
-            if not model:self.status.set_text("Select an installed model in Settings.");return
+            if not model:self.status.set_text("Use Start / refresh AI in Chat, then send your preserved draft.");return
             project_id=self.project_id()
             if self.chat_history and self.chat_project!=project_id:
                 self.status.set_text("Project changed. Start a new chat or restore its original project.");return
@@ -931,7 +932,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             if not self.voice_foreground():self.status.set_text("Focus the Chat window first.");return
             if self.prompt.get_text().strip():self.status.set_text("Send or clear the existing draft first.");return
             model=self.model.get_active_id()
-            if not model:self.status.set_text("Select an installed local model first.");return
+            if not model:self.status.set_text("Use Start / refresh AI before beginning a voice session.");return
             project=self.project_id()
             if self.chat_history and self.chat_project!=project:
                 self.status.set_text("Start a new chat or restore its original project.");return
