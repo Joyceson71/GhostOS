@@ -1092,6 +1092,18 @@ class Tests(unittest.TestCase):
                     proc.terminate();proc.communicate(timeout=5)
                 self.assertEqual(proc.returncode,0)
                 self.assertFalse(service.socket_path().exists())
+    def test_mic_channel_diagnostics(self):
+        from luna_core import stt
+        import struct
+        self.assertIn("--channel-map=front-left",stt.capture_args("left"))
+        self.assertIn("--no-remix",stt.capture_args("right"))
+        self.assertNotIn("--no-remix",stt.capture_args("mono"))
+        with self.assertRaises(ValueError):stt.capture_args("bad")
+        self.assertEqual(stt.audio_levels(bytes(3200))["rms_dbfs"],-96)
+        signal=struct.pack("<1600h",*([3277,-3277]*800))
+        self.assertAlmostEqual(stt.audio_levels(signal)["rms_dbfs"],-20,places=1)
+        self.assertEqual(parser().parse_args(["mic-check","--playback"]).channel,"left")
+        self.assertEqual(parser().parse_args(["listen","--channel","right"]).channel,"right")
     def test_offline_recognition_boundaries(self):
         from luna_core import stt
         import wave

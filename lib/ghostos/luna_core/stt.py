@@ -1,5 +1,7 @@
 """Explicit, bounded offline transcription. Audio never enters chat storage."""
 import io
+import array
+import math
 import json
 import os
 from pathlib import Path
@@ -62,8 +64,50 @@ def wav_pcm(path):
             return audio
     except (wave.Error,EOFError) as exc:raise ValueError("Invalid WAV") from exc
 
+def capture_args(channel="mono"):
+    if channel not in ("mono","left","right"):raise ValueError("Invalid microphone channel")
+    args=["parec","--device=@DEFAULT_SOURCE@","--raw","--format=s16le","--rate=16000","--channels=1","--client-name=Luna microphone","--latency-msec=100"]
+    if channel!="mono":args+=["--channel-map=front-"+channel,"--no-remix"]
+    return args
+
+def audio_levels(audio):
+    samples=array.array("h");samples.frombytes(audio)
+    if not samples:return {"samples":0,"rms_dbfs":None,"peak_dbfs":None}
+    mean=sum(samples)/len(samples)
+    rms=math.sqrt(sum((v-mean)**2 for v in samples)/len(samples))
+    peak=max(abs(v-mean) for v in samples)
+    def db(value):return round(max(-96,20*math.log10(max(.5,value)/32768)),1)
+    return {"samples":len(samples),"rms_dbfs":db(rms),"peak_dbfs":db(peak),
+            "clipped_samples":sum(abs(v)>=32760 for v in samples)}
+
+def mic_check(channel,seconds,playback=False):
+    """Explicit local capture, optional playback, no audio files."""
+    from . import wake
+    was_active=wake.status()["service"]=="active"
+    if was_active:
+        stopped=wake.systemctl("stop",wake.UNIT)
+        if stopped.returncode:raise ValueError("Could not pause wake service")
+    try:
+        listener=Listener(channel)
+        print("Stay quiet for two seconds...",file=__import__("sys").stderr,flush=True)
+        quiet=listener.record(2)
+        print("Speak clearly into the selected laptop microphone now...",file=__import__("sys").stderr,flush=True)
+        speech=listener.record(seconds)
+        result={"channel":channel,"quiet":audio_levels(quiet),"speech":audio_levels(speech)}
+        result["rms_increase_db"]=round(result["speech"]["rms_dbfs"]-result["quiet"]["rms_dbfs"],1)
+        if playback:
+            print("Playing the captured audio locally. No recording is saved.",file=__import__("sys").stderr,flush=True)
+            p=subprocess.run(["paplay","--raw","--format=s16le","--rate=16000","--channels=1"],input=speech,timeout=seconds+5)
+            if p.returncode:raise ValueError("Microphone playback failed")
+        try:result["transcript"]=listener.transcribe(speech)
+        except ValueError as exc:result["transcript_error"]=str(exc)
+        return result
+    finally:
+        if was_active:wake.systemctl("start",wake.UNIT)
+
 class Listener:
-    def __init__(self):
+    def __init__(self,channel="mono"):
+        self.channel=channel
         self.lock=threading.Lock();self.cancelled=False;self.proc=None
     def cancel(self):
         with self.lock:
@@ -88,7 +132,7 @@ class Listener:
         python,model=paths()
         if not python.is_file() or not model.is_dir():raise ValueError("Offline Vosk engine/model missing; run luna stt-status")
         if not shutil.which("parec"):raise ValueError("Microphone capture requires parec")
-        args=["parec","--raw","--format=s16le","--rate=16000","--channels=1","--client-name=Luna microphone"]
+        args=capture_args(self.channel)
         proc=self.start(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
         data=bytearray();limit=seconds*RATE*2;deadline=time.monotonic()+seconds+2
         try:

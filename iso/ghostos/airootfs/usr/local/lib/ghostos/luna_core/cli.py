@@ -67,6 +67,12 @@ def parser():
     diagnose=sub.add_parser("diagnose");diagnose.add_argument("question",nargs="+");diagnose.add_argument("--model")
     sub.add_parser("stt-status")
     listen=sub.add_parser("listen");listen.add_argument("--seconds",type=int,default=5)
+    listen.add_argument("--channel",choices=("mono","left","right"),default="mono")
+    mic=sub.add_parser("mic-check",help="Measure quiet versus spoken microphone input and optionally play back locally")
+    mic.add_argument("--channel",choices=("mono","left","right"),default="left")
+    mic.add_argument("--seconds",type=int,default=5)
+    mic.add_argument("--playback",action="store_true")
+
     transcribe=sub.add_parser("transcribe");transcribe.add_argument("file")
     nav=sub.add_parser("browser-open");nav.add_argument("url")
     inspect=sub.add_parser("page-read");inspect.add_argument("file")
@@ -162,10 +168,17 @@ def main(argv=None):
             return run(wake_open=getattr(args,"wake",False))
         except (OSError,ValueError,ImportError,sqlite3.Error) as exc:
             print("Luna workspace:",str(exc),file=sys.stderr);return 1
+    if args.command=="mic-check":
+        try:
+            if not sys.stdin.isatty():raise ValueError("Microphone check requires an interactive terminal")
+            stt.validate_seconds(args.seconds)
+            print(json.dumps(stt.mic_check(args.channel,args.seconds,args.playback),indent=2));return 0
+        except (ValueError,OSError,subprocess.SubprocessError) as exc:print("Luna:",str(exc),file=sys.stderr);return 1
+        except KeyboardInterrupt:return 130
     if args.command in ("stt-status","listen","transcribe"):
         if args.command=="stt-status":
             print(json.dumps(stt.status(),indent=2));return 0
-        listener=stt.Listener()
+        listener=stt.Listener(getattr(args,"channel","mono"))
         try:
             if args.command=="listen":
                 if not sys.stdin.isatty():raise ValueError("Microphone capture requires an interactive terminal")

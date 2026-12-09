@@ -953,3 +953,19 @@ energy threshold, at most once per ten seconds. Only an exact confident
 Luna or Hey Luna result can activate. No automatic model downloads,
 no stored audio, and no cloud inference. Whisper inference adds delay;
 it cannot recover speech absent from the microphone signal.
+
+### Diagnose microphone capture before changing recognizers
+
+    luna mic-check --channel left --playback
+    luna mic-check --channel right --playback
+    luna listen --seconds 5 --channel left
+
+The interactive mic-check compares two seconds of quiet input against an
+explicit spoken sample. It reports DC-corrected RMS/peak levels, clipping,
+and transcription; optional playback is local, with no WAV file saved.
+Wake detection is temporarily stopped during capture/playback and restored
+afterward. Use headphones or a low speaker volume for playback. A small
+increase over the quiet baseline suggests the microphone may not be
+receiving speech clearly, regardless of recognition model. Single-channel
+capture avoids stereo downmixing when the device has a stereo input.
+No mixer, driver, or global input settings are changed.
