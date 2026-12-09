@@ -114,3 +114,31 @@ reports repository configuration but does not assert that it is trustworthy.
 ## Core package
 
 The update candidate also includes ghostctl 0.6.0-1, built from the same committed checkout and validated against the exact core CLI source. Ghostctl provides read-only boot, memory, storage and package diagnostics independently of the graphical desktop. The update command delegates to the existing confirmed GhostUpdate flow. See CORE.md.
+
+## Local upgrade security preflight
+
+GhostUpdate trust checks configured package-required, trusted-only
+signature policy for every enabled repository. The GhostOS channel
+additionally requires trusted database signatures. Unknown or partial
+explicit overrides are refused. Normal Arch database-optional policy
+remains supported; no signature policy is changed. Check updates and
+full upgrade refuse unsafe or unavailable policies; upgrade repeats
+the check after confirmation and configuration backup. This is a
+user-facing preflight, not a privileged enforcement boundary. Pacman
+must verify the actual package signatures during the transaction.
+It does not prove the trusted keys are legitimate or the channel is
+current or correctly hosted.
+
+GhostUpdate integrity runs pacman -Qkk on six core package selections.
+It checks file presence and metadata, not a cryptographic content
+audit. Missing packages or nonzero checks require review; expected
+administrator changes can generate warnings. The signed repository
+verifier remains the independent cryptographic staging check.
+
+New upgrades create private logs in the user's GhostOS state updates
+subdirectory (0700, logs 0600), use a cooperative directory lock and
+check both pacman and logging exit codes. Failed or interrupted updates
+need administrator inspection, not blind retry or automatic rollback.
+Older history remains visible; older log permissions are not changed.
+Backups are configuration and package inventories, not disk snapshots.
+The update panel exposes Verify trust and Package audit.

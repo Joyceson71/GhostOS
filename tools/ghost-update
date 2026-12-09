@@ -1,98 +1,148 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-test -f /etc/ghostos-release || {
-    echo "GhostUpdate requires GhostOS."
-    exit 1
+# Read-only preflight; actual package signature verification is Pacman's job.
+query_policy() { /usr/bin/pacman-conf "$@"; }
+policy_has() { grep -Fxq -- "$2" <<< "$1"; }
+policy_ok() {
+    local repo="$1" value="$2" forbidden
+    policy_has "$value" PackageRequired && policy_has "$value" PackageTrustedOnly || return 1
+    for forbidden in PackageNever PackageOptional PackageTrustAll; do
+        if policy_has "$value" "$forbidden"; then return 1; fi
+    done
+    if [[ "$repo" == ghostos ]]; then
+        policy_has "$value" DatabaseRequired && policy_has "$value" DatabaseTrustedOnly || return 1
+        for forbidden in DatabaseNever DatabaseOptional DatabaseTrustAll; do
+            if policy_has "$value" "$forbidden"; then return 1; fi
+        done
+    fi
+    return 0
 }
-
-if (( EUID == 0 )); then
-    echo "Run GhostUpdate as your normal user."
-    exit 1
-fi
-
-STATE="${XDG_STATE_HOME:-$HOME/.local/state}/ghostos"
-
-mkdir -p "$STATE"
-
-case "${1:-check}" in
-
-    gui) exec ghost-command --updates ;;
-
-    status)
-        echo "=== GhostOS package channels ==="
-        if pacman-conf --repo-list | grep -Fxq ghostos; then
-            echo "GhostOS repository configured; confirm its signatures and origin."
-            pacman-conf --repo ghostos SigLevel Server
+trust_check() {
+    local repos global repo value failed=0
+    repos=$(query_policy --repo-list) || { echo "[BLOCKED] Cannot read repository list"; return 1; }
+    global=$(query_policy SigLevel) || { echo "[BLOCKED] Cannot read global signature policy"; return 1; }
+    [[ -n "$repos" ]] || { echo "[BLOCKED] Empty repository list"; return 1; }
+    while IFS= read -r repo; do
+        [[ -n "$repo" ]] || continue
+        if ! value=$(query_policy --repo "$repo" SigLevel); then
+            printf '[BLOCKED] %s: unavailable policy\n' "$repo"; failed=1; continue
+        fi
+        [[ -n "$value" ]] || value="$global"
+        if policy_ok "$repo" "$value"; then
+            printf '[PASS] %s: required trusted package signatures\n' "$repo"
         else
-            echo "GhostOS update repository not enabled; upstream Arch updates only."
+            printf '[BLOCKED] %s: insecure or ambiguous signature policy\n' "$repo"; failed=1
         fi
-        pacman -Q ghostos-memory zram-generator 2>/dev/null || true
-        echo "=== Compressed swap ==="
-        zramctl || true
-        swapon --show || true
-        ;;
-    check)
-        echo "=== Available upstream updates ==="
-
-        status=0
-        checkupdates || status=$?
-
-        case "$status" in
-            0) ;;
-            2) echo "No updates available." ;;
-            *) exit "$status" ;;
-        esac
-        ;;
-
-    upgrade)
-        if [[ ! -f /etc/ghostos-install-state ]] ||
-           [[ -d /run/archiso/bootmnt ]]; then
-
-            echo "System updates require installed GhostOS."
-            exit 1
+    done <<< "$repos"
+    echo "GhostOS repository additionally requires trusted database signatures."
+    echo "Configuration check only; does not verify key ownership, repository origin or downloaded bytes."
+    return "$failed"
+}
+integrity_check() {
+    local failed=0 pkg
+    echo "=== Installed package metadata audit ==="
+    for pkg in linux systemd pacman sudo archlinux-keyring ghostctl; do
+        if ! /usr/bin/pacman -Q "$pkg" >/dev/null 2>&1; then
+            printf '[REVIEW] %s: not installed or metadata unavailable\n' "$pkg"; failed=1; continue
         fi
-
-        echo "================================"
-        echo " GhostOS System Update"
-        echo "================================"
-
-        echo "Review upstream maintenance notices:"
-        echo "https://archlinux.org/news/"
-        echo ""
-        echo "Third-party packages may require rebuilding."
-
-        read -rp "Continue with full upgrade? [y/N] " confirm
-
-        [[ "$confirm" =~ ^[Yy]$ ]] || exit 0
-
-        ghost-backup create
-
-        LOG="$STATE/update-$(date +%Y%m%d-%H%M%S).log"
-
-        sudo pacman -Syu 2>&1 | tee "$LOG"
-
-        echo ""
-        echo "[OK] Package transaction completed."
-        echo "Review any .pacnew configuration files."
-        echo "Log: $LOG"
-
-        echo ""
-        echo "=== Foreign packages ==="
-        pacman -Qm || true
-        ;;
-
-    history)
-        find "$STATE" -maxdepth 1 \
-            -name 'update-*.log' -print
-        ;;
-
-    packages)
-        pacman -Q
-        ;;
-
-    *)
-        echo "Usage: ghost-update gui|status|check|upgrade|history|packages"
-        exit 1
-        ;;
-esac
+        if ! /usr/bin/pacman -Qkk "$pkg"; then
+            printf '[REVIEW] %s: metadata check reported a problem\n' "$pkg"; failed=1
+        fi
+    done
+    echo "Pacman -Qkk checks installed file metadata, not cryptographic content. Local configuration changes can be legitimate."
+    return "$failed"
+}
+private_logdir() {
+    mkdir -p -m 700 -- "$1" || return 1
+    [[ -d "$1" && ! -L "$1" && -O "$1" && "$(stat -c %a -- "$1")" == 700 ]] || {
+        echo "[BLOCKED] Update log directory must be owned by you and mode 0700."
+        return 1
+    }
+}
+main() {
+    umask 077
+    test -f /etc/ghostos-release || { echo "GhostUpdate requires GhostOS."; exit 1; }
+    (( EUID != 0 )) || { echo "Run GhostUpdate as your normal user."; exit 1; }
+    local STATE="${XDG_STATE_HOME:-$HOME/.local/state}/ghostos"
+    local LOGDIR="$STATE/updates" LOG confirm status
+    local -a results
+    case "${1:-check}" in
+        gui) exec ghost-command --updates ;;
+        trust) trust_check ;;
+        integrity) integrity_check ;;
+        status)
+            echo "=== GhostOS package channels ==="
+            if /usr/bin/pacman-conf --repo-list | grep -Fxq ghostos; then
+                echo "GhostOS repository configured; confirm its signatures and origin."
+                /usr/bin/pacman-conf --repo ghostos SigLevel Server
+            else
+                echo "GhostOS update repository not enabled; upstream Arch updates only."
+            fi
+            trust_check || echo "[REVIEW] Upgrade will refuse this policy."
+            /usr/bin/pacman -Q ghostos-memory zram-generator 2>/dev/null || true
+            echo "=== Compressed swap ==="
+            zramctl || true
+            swapon --show || true
+            ;;
+        check)
+            trust_check
+            echo "=== Available upstream updates ==="
+            status=0
+            /usr/bin/checkupdates || status=$?
+            case "$status" in
+                0) ;;
+                2) echo "No updates available." ;;
+                *) return "$status" ;;
+            esac
+            ;;
+        upgrade)
+            if [[ ! -f /etc/ghostos-install-state || -d /run/archiso/bootmnt ]]; then
+                echo "System updates require installed GhostOS."
+                exit 1
+            fi
+            trust_check
+            private_logdir "$LOGDIR"
+            # Cooperating GhostUpdate instances cannot overlap.
+            exec 9< "$LOGDIR"
+            /usr/bin/flock -n 9 || { echo "[BLOCKED] Another GhostUpdate session is open."; exit 1; }
+            echo "=== GhostOS System Update ==="
+            echo "Review upstream maintenance notices: https://archlinux.org/news/"
+            echo "Third-party packages may require rebuilding."
+            read -rp "Continue with full upgrade? [y/N] " confirm
+            [[ "$confirm" =~ ^[Yy]$ ]] || exit 0
+            ghost-backup create
+            # Recheck after confirmation and backup, before requesting sudo.
+            trust_check
+            LOG=$(mktemp "$LOGDIR/update-$(date +%Y%m%d-%H%M%S)-XXXXXXXX.log")
+            echo "Log: $LOG"
+            set +e
+            /usr/bin/sudo /usr/bin/pacman -Syu 2>&1 | tee -- "$LOG"
+            results=("${PIPESTATUS[@]}")
+            set -e
+            if (( results[0] != 0 || results[1] != 0 )); then
+                printf '[REVIEW] Transaction/log exit codes: %s/%s\n' "${results[0]}" "${results[1]}"
+                echo "Inspect the log and pacman transaction state. No automatic retry or rollback."
+                exit 1
+            fi
+            echo "[OK] Package transaction completed."
+            echo "Review any .pacnew configuration files."
+            echo "Log: $LOG"
+            echo "=== Foreign packages ==="
+            /usr/bin/pacman -Qm || true
+            ;;
+        history)
+            if [[ -d "$STATE" ]]; then
+                find "$STATE" -maxdepth 1 -type f -name 'update-*.log' -print
+            fi
+            if [[ -d "$LOGDIR" && ! -L "$LOGDIR" ]]; then
+                find "$LOGDIR" -maxdepth 1 -type f -name 'update-*.log' -print
+            fi
+            ;;
+        packages) /usr/bin/pacman -Q ;;
+        *) echo "Usage: ghost-update gui|status|check|trust|integrity|upgrade|history|packages"; exit 1 ;;
+    esac
+}
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi
