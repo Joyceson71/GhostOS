@@ -148,6 +148,17 @@ def main():
             reminders.remove(db,reminder["id"]);app.show_reminders();wait(app)
             assert "Review fixture reminder" not in app.text(app.home)
             print("Local reminder dashboard and management passed (no notifications sent)",flush=True)
+            from luna_core import health_monitor
+            app.stack.set_visible_child_name("system");app.show_health();wait(app)
+            assert "LOCAL HEALTH MONITOR" in app.text(app.system_view)
+            assert "fresh_snapshot" in app.text(app.system_view)
+            assert not health_monitor.enabled(db)
+            app.change_health(True);wait(app)
+            assert health_monitor.enabled(db)
+            app.change_health(False);wait(app)
+            assert not health_monitor.enabled(db)
+            print("Health dashboard and explicit opt-in controls passed (no notifications sent)",flush=True)
+
 
 
 

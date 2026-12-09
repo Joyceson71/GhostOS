@@ -1363,6 +1363,62 @@ class Tests(unittest.TestCase):
             self.assertEqual(len(db.history(ident)),2)
         cancel=Cancellation();cancel.cancel()
         with self.assertRaises(Cancelled):list(Ollama(Connection).stream(Settings(),"hello",cancel=cancel))
+    def test_health_monitor_opt_in_and_cooldowns(self):
+        from luna_core import health_monitor as h
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Memory(Path(tmp)/"memory.sqlite3")
+            data={"cpu_pressure":25.,"memory_pressure":None,"available_mib":400,
+                  "root_used_percent":50.,"batteries":[{"percent":10,"discharging":False}],
+                  "failed_system":0,"failed_user":None}
+            collect=Mock(return_value=data);send=Mock(return_value=True)
+            unlocked=lambda:("2","active");locked=lambda:(None,"locked")
+            monitor=h.Monitor(db)
+            self.assertEqual(monitor.poll(100,collect,unlocked,send),0)
+            collect.assert_not_called()
+            h.mode(db,True)
+            with patch.object(h.time,"time",return_value=10000):
+                self.assertEqual(monitor.poll(100,collect,unlocked,send),0)
+                self.assertEqual(monitor.poll(101,collect,unlocked,send),0)
+                self.assertEqual(collect.call_count,1)
+                self.assertEqual(monitor.poll(220,collect,locked,send),0)
+                send.assert_not_called()
+                self.assertEqual(monitor.poll(340,collect,unlocked,send),2)
+                send.assert_called_once_with(2)
+                self.assertEqual(monitor.poll(460,collect,unlocked,send),0)
+                self.assertEqual(h.status(db)["latest"]["notification"],"cooldown")
+                self.assertIsNone(h.assess(data)["memory_pressure"])
+                self.assertFalse(h.assess(data)["low_battery"])
+                # Restart does not bypass persistent notification cooldown.
+                other=h.Monitor(db);other.poll(500,collect,unlocked,send)
+                self.assertEqual(other.poll(620,collect,unlocked,send),0)
+                send.assert_called_once_with(2)
+                # Unknown samples clear the corresponding consecutive streak.
+                data["cpu_pressure"]=None;data["available_mib"]=1000
+                monitor.poll(580,collect,unlocked,send)
+                self.assertEqual(h.status(db)["latest"]["confirmed"],[])
+                h.mode(db,False);monitor.poll(700,collect,unlocked,send)
+                self.assertFalse(h.status(db)["enabled"])
+            self.assertTrue(h.status(db)["latest"]["stale"])
+            self.assertEqual(parser().parse_args(["health-monitor","on"]).mode,"on")
+    def test_health_snapshot_fixture(self):
+        from luna_core import health_monitor as h
+        from collections import namedtuple
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp);proc=base/"proc";sysroot=base/"sys"
+            (proc/"pressure").mkdir(parents=True)
+            (proc/"pressure/cpu").write_text("some avg10=22.10 avg60=0 total=1")
+            (proc/"pressure/memory").write_text("full avg10=101.0 avg60=0 total=1")
+            (proc/"meminfo").write_text("MemTotal: 8000000 kB"+chr(10)+"MemAvailable: 409600 kB")
+            supply=sysroot/"class/power_supply/BAT0";supply.mkdir(parents=True)
+            for name,value in (("type","Battery"),("status","Discharging"),("capacity","15")):(supply/name).write_text(value)
+            Disk=namedtuple("Disk","total used free")
+            data=h.sample(proc,sysroot,run=lambda args:None,disk=lambda _:Disk(100,95,5))
+            states=h.assess(data)
+            self.assertEqual(data["cpu_pressure"],22.1)
+            self.assertIsNone(data["memory_pressure"])
+            self.assertTrue(states["low_disk"]);self.assertTrue(states["low_memory"]);self.assertTrue(states["low_battery"])
+            self.assertIsNone(states["failed_system"])
     def test_reminder_schema4_migration(self):
         from luna_core import recovery,reminders
         with tempfile.TemporaryDirectory() as tmp:

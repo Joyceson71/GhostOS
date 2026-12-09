@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent,orchestrator,learning,performance,reminders
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent,orchestrator,learning,performance,reminders,health_monitor
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -155,6 +155,9 @@ def parser():
     resume=sub.add_parser("continue");resume.add_argument("name",nargs="?")
     remind=sub.add_parser("remind",help="Schedule a local one-shot notification")
     remind.add_argument("title");remind.add_argument("--in-minutes",type=int,required=True);remind.add_argument("--task")
+    health=sub.add_parser("health-monitor",help="Inspect or explicitly enable/disable background health alerts")
+    health.add_argument("mode",nargs="?",choices=("on","off"))
+    sub.add_parser("health-snapshot",help="Read a fresh lightweight health snapshot without notifications")
     sub.add_parser("reminders",help="List local reminders and notification outcomes")
     for command in ("reminder-cancel","reminder-remove"):
         reminder=sub.add_parser(command);reminder.add_argument("id")
@@ -277,6 +280,12 @@ def main(argv=None):
         memory=Memory()
         backend=Ollama()
         cmd=args.command
+        if cmd=="health-monitor":
+            if args.mode:health_monitor.mode(memory,args.mode=="on")
+            print(json.dumps(health_monitor.status(memory),indent=2));return 0
+        if cmd=="health-snapshot":
+            data=health_monitor.sample()
+            print(json.dumps({"measurements":data,"conditions":health_monitor.assess(data),"note":"Single observation; no alerts sent."},indent=2));return 0
         if cmd in ("remind","reminders","reminder-cancel","reminder-remove"):
             if cmd=="remind":result=reminders.schedule(memory,args.title,args.in_minutes,args.task)
             elif cmd=="reminders":result=reminders.listing(memory)

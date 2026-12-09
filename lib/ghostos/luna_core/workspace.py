@@ -8,7 +8,7 @@ import threading
 import time
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation,orchestrator,learning,voice_loop,conversation,reminders
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation,orchestrator,learning,voice_loop,conversation,reminders,health_monitor
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -492,8 +492,19 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             p=self.page("system","System","Read-only measurements and deterministic recommendations. No automatic repairs.")
             row=self.row(p);self.button(row,"Run diagnostics",self.check_system)
             self.button(row,"Check voice engines",self.check_voice)
+            row=self.row(p);self.button(row,"Health monitor",self.show_health)
+            self.button(row,"Enable health alerts",lambda *_:self.change_health(True))
+            self.button(row,"Disable health alerts",lambda *_:self.change_health(False))
             self.system_view=self.output(p)
             self.set_text(self.system_view,"Run diagnostics to collect a fresh snapshot. No background monitoring.")
+        def show_health(self,*_):
+            def run():
+                result=health_monitor.status(self.memory)
+                data=health_monitor.sample()
+                return {**result,"fresh_snapshot":data,"fresh_conditions":health_monitor.assess(data)}
+            self.work(run,lambda r,e:self.set_text(self.system_view,"LOCAL HEALTH MONITOR\n\n"+formatted(r) if not e else e),"Reading local health observations…")
+        def change_health(self,on):
+            self.work(lambda:health_monitor.mode(self.memory,on),lambda r,e:self.show_health() if not e else None,"Updating health alerts…")
         def check_system(self,*_):
             self.work(troubleshoot.collect,lambda r,e:self.set_text(self.system_view,system_summary(r)) if not e else None,
                       "Sampling system resources…")

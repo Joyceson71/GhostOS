@@ -11,7 +11,7 @@ import time
 import sqlite3
 
 from .memory import Memory
-from . import reminders
+from . import reminders,health_monitor
 from .provider import Ollama,BackendError
 
 UNIT="ghostos-luna.service"
@@ -66,7 +66,7 @@ def startup(operation):
 
 class Controller:
     def __init__(self):
-        self.memory=Memory();self.child=None
+        self.memory=Memory();self.child=None;self.health=health_monitor.Monitor(self.memory)
     def status(self):
         return {"service":"ready","memory":"ready","backend_managed":bool(self.child and self.child.poll() is None)}
     def dispatch(self,command):
@@ -119,6 +119,9 @@ def serve():
                     try:reminders.poll(controller.memory)
                     except (OSError,ValueError,sqlite3.Error,subprocess.SubprocessError):
                         pass  # Retain pending/unconfirmed state; never kill the control socket.
+                    try:controller.health.poll()
+                    except (OSError,ValueError,sqlite3.Error,subprocess.SubprocessError):
+                        pass
                     next_poll=time.monotonic()+reminders.POLL_SECONDS
                 listener.settimeout(max(.1,next_poll-time.monotonic()))
                 try:client,_=listener.accept()

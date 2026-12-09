@@ -1179,3 +1179,27 @@ success is recorded as notified, not proof of receipt. A failed or
 interrupted delivery is not replayed automatically; schedule a new
 reminder after reviewing it. The service marks interrupted claims as\nunconfirmed on restart. Schema 5 adds a reminders table, and older
 snapshots remain readable. Keep the pre-migration backup private.
+
+## Proactive health monitor v1
+
+    luna health-snapshot
+    luna health-monitor
+    luna health-monitor on
+    luna health-monitor off
+
+Disabled by default. Enable explicitly in the System page or CLI.
+The existing login service samples at two-minute intervals while enabled
+(service work can delay sampling). Two consecutive abnormal samples are
+required: CPU PSI some avg10 >=20%, memory PSI full avg10 >=5%, available
+RAM <512 MiB, root filesystem usage >=90%, discharging battery <=15%,
+or at least one failed system/user unit. PSI describes stalled work, not
+CPU utilization. Unknown metrics do not trigger alerts; missing or
+widely separated samples reset confirmation. A single generic
+notification summarizes the number of confirmed conditions, no private
+process details. Requires an active unlocked local session. A global
+30-minute attempt cooldown survives service restarts; no immediate
+retry when notification delivery fails. Only the latest sample,
+threshold result and cooldown time are retained in SQLite preferences.
+The System page shows the last monitored sample and fresh read-only
+observations. No automatic process killing, cleanup, tuning or AI calls.
+This is not a hardware fault detector or a guaranteed emergency alert.
