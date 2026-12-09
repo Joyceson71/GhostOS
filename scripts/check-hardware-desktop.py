@@ -9,7 +9,7 @@ profile=root/"iso/ghostos"
 a=profile/"airootfs"
 packages=set((profile/"packages.x86_64").read_text().splitlines())
 required={"network-manager-applet","nm-connection-editor","bluez","bluez-utils","blueman",
-          "upower","power-profiles-daemon","pipewire-alsa","wpa_supplicant","linux-firmware",
+          "upower","power-profiles-daemon","pipewire-alsa","rtkit","wpa_supplicant","linux-firmware",
           "quickshell","gtk-layer-shell","lua","imagemagick","qt6ct","uwsm"}
 assert required<=packages, required-packages
 cfg=configparser.ConfigParser()

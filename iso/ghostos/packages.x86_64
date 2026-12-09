@@ -138,6 +138,7 @@ dunst
 dolphin
 pipewire
 pipewire-pulse
+rtkit
 wireplumber
 networkmanager
 xdg-desktop-portal-hyprland

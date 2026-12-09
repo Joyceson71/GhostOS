@@ -208,6 +208,7 @@ PY
 
 check "Live-boot regression checks" python scripts/check-live-regressions.py
 check "Theme configuration regressions" python scripts/check-themes.py
+check "Shared dialog layout and safe power actions" python scripts/check-dialog-ui.py
 check "GhostPresence shell and telemetry" python scripts/check-presence.py
 check "Shared desktop action fixtures" python scripts/check-desktop-actions.py
 check "GhostEye network monitoring fixtures" python scripts/check-ghost-eye.py
