@@ -30,3 +30,18 @@ Complete these tests on the exact built ISO before publication. The candidate-bo
 - [ ] ISO signature verification
 - [ ] License compliance
 - [ ] Recovery documentation
+
+## Luna runtime acceptance (0.5.2-alpha)
+
+- [ ] Fresh login, nine-page desktop navigation, idle backend and explicit Start / refresh AI without losing the draft.
+- [ ] Real local model reply with streaming and cancellation, private memory save/resume/delete.
+- [ ] Upgrade a disposable schema-4 database to schema 5 and restore a verified backup; test explicit learning revision, removal and project isolation.
+- [ ] Review a multi-file edit in a disposable repository, decline it, approve an exact diff, separately approve a sandboxed test, and recover a partially applied bundle.
+- [ ] Install the temporary Firefox add-on in a disposable profile; inspect/find/scroll and confirm same-origin navigation, reject stale previews and exclude private form input. Record that temporary installation is not a signed persistent add-on.
+- [ ] Test actual offline speech playback and supported microphone capture, wake handoff, editable transcript, explicit Send, cancellation, focus-loss stop and idle expiry. Use a known-good microphone; document missing optional engines separately.
+- [ ] Deliver an explicitly scheduled test reminder, verify locked-session deferral and finished-task suppression; verify health-monitor opt-in, generic notification and cooldown. Do not mark simulated alerts as live delivery.
+- [ ] Dashboard readings and focus-based refresh, project/reminder details retained, no background model startup or inference.
+
+Use scripts/release-evidence.py template for the authoritative gate
+inventory bound to the exact ISO hash and source commit. These checks
+are not a replacement for the installer and boot/recovery gates.

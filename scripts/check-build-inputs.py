@@ -18,6 +18,8 @@ for path in [root/"packages"/(name+".txt") for name in ("desktop","development",
     assert not missing, f"{path.name}: missing from profile: {sorted(missing)}"
 assert {"calamares","ghostctl","ghostos-memory","zram-generator","linux","grub","sudo","mkinitcpio","e2fsprogs","dosfstools"} <= set(packages)
 assert "virtualbox-guest-utils-nox" not in packages
+assert {"bubblewrap","espeak-ng","libpulse"} <= set(packages), "Missing Luna sandbox or basic offline audio provider"
+assert "ollama" not in packages, "Ollama and model provisioning remain explicit optional setup"
 optional=names(root/"packages/security-extra.txt")
 assert len(optional)==len(set(optional)) and not (set(optional)&set(packages)), "Optional security tools must remain opt-in"
 assert all(re.fullmatch(r"[a-zA-Z0-9@._+-]+",p) for p in optional)

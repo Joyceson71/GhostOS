@@ -1237,3 +1237,12 @@ Before claiming a stable release, verify source checks, the installed
 desktop, a real local model reply, signed release inputs and fresh
 live/install guest tests. Microphone hardware and the system-wide low
 CPU frequency remain unresolved on the Acer development laptop.
+
+### Candidate dependency policy
+
+The 0.5.2-alpha ISO explicitly requests Bubblewrap, eSpeak NG and
+libpulse (sandboxed Python tests and basic offline audio tools).
+Ollama and neural speech/model assets are optional explicit setup;
+they are not included or downloaded on login. The separate desktop
+update package keeps these providers optional. Missing sandbox support
+must refuse test execution, never fall back to an unsandboxed run.

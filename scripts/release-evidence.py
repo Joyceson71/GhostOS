@@ -22,6 +22,10 @@ GATES=(
     "window_management","developer_workflow","luna_local_memory",
     "luna_action_permissions","luna_workspace_and_startup","optional_developer_integrations",
     "animated_cursor_roles","installed_storage_maintenance",
+    "luna_memory_upgrade_and_learning","luna_reviewed_agent_recovery",
+    "luna_browser_review","luna_voice_handoff","luna_reminders_and_health",
+    "luna_dashboard_idle_backend",
+
 
 )
 def identity(iso):

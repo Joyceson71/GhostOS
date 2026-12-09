@@ -120,7 +120,7 @@ after checking filesystem/device suitability.
 | developer_workflow | Project picker discovery, launch in editor/terminal/files, shortcut reference and missing-provider behavior. |
 | luna_local_memory | Local model streaming, opt-in persistence, resume/delete, private permissions, unavailable-model and cancellation behavior. |
 | luna_action_permissions | Preview and decline/approve flows in CLI and GUI, backup verification, sandbox isolation and failure/timeout handling. |
-| luna_workspace_and_startup | Six pages, fresh login startup, on-demand backend, shutdown ownership, notifications and no unwanted model preload. |
+| luna_workspace_and_startup | Nine pages, fresh login startup, on-demand backend, shutdown ownership, notifications and no unwanted model preload. |
 | optional_developer_integrations | Missing dependencies degrade safely; on a supported test setup exercise offline voice playback and editor color/icon synchronization. |
 
 These gates are required in addition to the existing candidate-bound
@@ -143,3 +143,55 @@ The current build host's three unsigned package files passed the source
 consistency check. The required release key is unavailable, and signed
 database/package inputs and a fresh candidate are absent. This is not
 runtime acceptance evidence and must not be copied into a passing report.
+
+## Release candidate preparation (2026-12-09)
+
+Source commit c8392d9 passed source CI. The development machine has
+203 GiB free at audit, native Arch build tools, KVM access and OVMF
+files. All three unsigned ISO inputs match the existing consistency
+checks. All 246 non-local requested package names in that source
+profile were present in the host's cached core/extra metadata. This
+does not establish current mirror availability or a complete transaction.
+
+The Calamares package build metadata lists Qt 6.12.1-1, kcoreaddons
+6.32.0-1 and kpmcore 26.08.3-1, which match the cached repository
+versions at audit. These version matches are not proof of ABI
+compatibility or a functioning installer. Quickshell and fresh
+guest runtime remain to be exercised.
+
+The candidate adds explicit Bubblewrap, eSpeak NG and libpulse
+dependencies to the ISO profile so the sandbox and basic local speech
+tools are provisioned without depending on incidental transitive
+packages. Ollama, model weights and neural speech environments remain
+optional, explicitly provisioned; no model preload or download at boot.
+The separately distributed desktop update package retains its optional
+provider policy. No existing installed package or keyring was changed.
+
+### New required candidate-bound gates
+
+| Gate | Required evidence |
+| --- | --- |
+| luna_memory_upgrade_and_learning | Disposable older memory migration, backup/restore, explicit learning revisions/removal and scope isolation. |
+| luna_reviewed_agent_recovery | Exact multi-file approval, separate isolated test, partial failure recovery and no unapproved action. |
+| luna_browser_review | Actual temporary add-on in disposable Firefox profile, selected content, find/scroll, navigation confirmation, stale and private input rejection. No persistent signing claim. |
+| luna_voice_handoff | Supported real microphone and playback, wake-to-UI handoff, review before Send, cancellation/focus loss/idle timeout. |
+| luna_reminders_and_health | Actual test notification, locked-session deferral, completed-task suppression, opt-in health alerts and cooldown. |
+| luna_dashboard_idle_backend | Nine pages, fresh readings, focused refresh, preserved details/draft and no unintended inference. |
+
+The authorized release secret key is unavailable on this host, the
+three package signatures and signed repository database are missing,
+and no new ISO exists. The release stays 0.5.2-alpha. Do not stage,
+publish, tag, or claim guest acceptance until the existing signing,
+build and candidate-bound test procedures are completed. The Acer
+CPU frequency restriction and physical microphone fault are separate
+development-host limitations, not proof of a general GhostOS defect.
+
+After the three explicit Luna provider additions, the profile requests
+252 packages (249 external and three local). Pacman print-only resolution
+using an empty temporary installed-package database and the host's cached
+core/extra metadata completed successfully with 944 external packages
+in the proposed transaction. The targets included the declared
+dependencies of the three local package artifacts. This was not a
+transaction containing the signed local packages; it did not download,
+verify or install packages, and does not establish current mirror or
+runtime compatibility. The signed-input gate remains mandatory.

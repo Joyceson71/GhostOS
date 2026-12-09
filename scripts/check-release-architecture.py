@@ -17,6 +17,10 @@ assert {"six_theme_profiles","native_hover_sidebar","ghostcenter_controls","ghos
         "focus_and_snapshot_recovery","zram_and_performance","boot_artwork_and_qt"} <= set(gates.GATES)
 assert {"window_management","developer_workflow","luna_local_memory","luna_action_permissions",
         "luna_workspace_and_startup","optional_developer_integrations"} <= set(gates.GATES)
+luna_gates={"luna_memory_upgrade_and_learning","luna_reviewed_agent_recovery",
+    "luna_browser_review","luna_voice_handoff","luna_reminders_and_health","luna_dashboard_idle_backend"}
+assert luna_gates <= set(gates.GATES)
+assert len(gates.GATES)==len(set(gates.GATES))
 sync=load("sync-profile")
 for script in ("sign-packages.sh","sign-update-repo.sh"):
     signing=(root/"scripts"/script).read_text()
@@ -78,6 +82,14 @@ with tempfile.TemporaryDirectory() as tmp:
     data["tests"]["luna_action_permissions"]=None
     save();reject()
     data["tests"]["luna_action_permissions"]={"status":"pass","evidence":"synthetic regression fixture"}
+    save();gates.validate(iso,report)
+
+    for gate in sorted(luna_gates):
+        original=data["tests"].pop(gate)
+        save();reject()
+        data["tests"][gate]={"status":"pending","evidence":""}
+        save();reject()
+        data["tests"][gate]=original
     save();gates.validate(iso,report)
 
     data["sha256"]="c"*64

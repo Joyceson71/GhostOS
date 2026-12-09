@@ -74,3 +74,6 @@ qt6ct
 cantarell-fonts
 adwaita-icon-theme
 hicolor-icon-theme
+bubblewrap
+espeak-ng
+libpulse

@@ -251,3 +251,6 @@ socat
 gobuster
 sqlmap
 nikto
+bubblewrap
+espeak-ng
+libpulse
