@@ -1203,3 +1203,24 @@ threshold result and cooldown time are retained in SQLite preferences.
 The System page shows the last monitored sample and fresh read-only
 observations. No automatic process killing, cleanup, tuning or AI calls.
 This is not a hardware fault detector or a guaranteed emergency alert.
+
+## Unified desktop dashboard v1
+
+The Home page presents six themed measurement cards (CPU utilization
+and reported clock, available memory, root storage, battery and failed
+units, local model availability, wake service) plus selected-project
+task counts, pending/due reminders, threshold observations and recent
+journal outcomes. Refresh dashboard updates the overview on demand;
+visible, focused Home refreshes at most every 30 seconds, without
+blocking normal UI operations. The detailed reminder/project views are
+not overwritten by periodic refresh. No inference, git operations or
+automatic actions are invoked by the snapshot. The model check uses
+only loopback model listing; ordinary opening of Home no longer starts
+Ollama automatically. Wake-open behavior and explicit Settings backend
+startup remain unchanged. CPU frequency is an instantaneous reported
+reading, not a load test; service and speech file presence do not
+establish functioning hardware. The same read-only snapshot is available:
+
+    luna dashboard --project GhostOS
+
+No schema change or additional background service.

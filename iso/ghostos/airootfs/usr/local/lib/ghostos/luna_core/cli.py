@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent,orchestrator,learning,performance,reminders,health_monitor
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction,agent,repair,tool_router,wake,consolidation,multi_agent,orchestrator,learning,performance,reminders,health_monitor,dashboard
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -155,6 +155,8 @@ def parser():
     resume=sub.add_parser("continue");resume.add_argument("name",nargs="?")
     remind=sub.add_parser("remind",help="Schedule a local one-shot notification")
     remind.add_argument("title");remind.add_argument("--in-minutes",type=int,required=True);remind.add_argument("--task")
+    dash=sub.add_parser("dashboard",help="Collect a read-only local command-center snapshot")
+    dash.add_argument("--project")
     health=sub.add_parser("health-monitor",help="Inspect or explicitly enable/disable background health alerts")
     health.add_argument("mode",nargs="?",choices=("on","off"))
     sub.add_parser("health-snapshot",help="Read a fresh lightweight health snapshot without notifications")
@@ -280,6 +282,9 @@ def main(argv=None):
         memory=Memory()
         backend=Ollama()
         cmd=args.command
+        if cmd=="dashboard":
+            if args.project:projects.project(memory,args.project)
+            print(json.dumps(dashboard.collect(memory,backend,args.project),ensure_ascii=False,indent=2));return 0
         if cmd=="health-monitor":
             if args.mode:health_monitor.mode(memory,args.mode=="on")
             print(json.dumps(health_monitor.status(memory),indent=2));return 0

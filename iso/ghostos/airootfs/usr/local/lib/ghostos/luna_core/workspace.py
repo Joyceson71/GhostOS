@@ -8,7 +8,7 @@ import threading
 import time
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation,orchestrator,learning,voice_loop,conversation,reminders,health_monitor
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction,tool_router,wake,hud,consolidation,orchestrator,learning,voice_loop,conversation,reminders,health_monitor,dashboard
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -101,6 +101,10 @@ label {{color:{fg};}}
 .luna-title {{font-size:26px;font-weight:700;color:{fg};}}
 .luna-heading {{font-size:15px;font-weight:700;color:{accent};}}
 .luna-hint {{font-size:12px;color:{fg};}}
+.luna-card {{background:{surface};border:1px solid alpha({accent},.23);border-radius:9px;padding:9px;}}
+.luna-card-label {{font-size:10px;font-weight:700;color:{accent};}}
+.luna-card-value {{font-size:20px;font-weight:700;color:{fg};}}
+.luna-card-detail {{font-size:11px;color:{fg};}}
 .luna-navigation {{background:{surface};border-radius:10px;padding:8px;}}
 .luna-navigation row:selected {{background:alpha({accent},.18);}}
 .luna-navigation row:selected label {{color:{accent};}}
@@ -117,6 +121,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.memory=memory or Memory();self.backend=backend or Ollama()
             self.win=None;self.busy=False;self.cancel=None;self.session=None
             self.voice_loop=voice_loop.Loop();self.voice_conversation=None;self.voice_stop_reason=None
+            self.dashboard_pending=False;self.dashboard_generation=0;self.dashboard_last=0.;self.dashboard_detail="overview"
             self.hud_state="idle";self.hud_cpu=None;self.hud_ram=None;self.hud_prev=None;self.hud_phase=0.;self.hud_last=0.
             self.voice_turn=False;self.chat_history=[];self.chat_project=None;self.last_answer='';self.report=None;self.report_project=None;self.controls=[];self.pending_plan=None;self.page_export=None
         def label(self,text="",cls=None):
@@ -178,11 +183,12 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.win.show_all();self.stack.set_visible_child_name("chat" if wake_open else "home")
             if wake_open:self.prompt.grab_focus()
             self.update_enabled()
-            self.refresh_backend()
+            self.refresh_backend(start=wake_open)
             self.refresh_wake()
             GLib.timeout_add_seconds(5,self.refresh_wake)
             GLib.timeout_add(125,self.tick_hud)
             GLib.timeout_add(250,self.voice_loop_tick)
+            GLib.timeout_add_seconds(5,self.dashboard_tick)
             if wake_open:GLib.timeout_add(300,self.wake_arrived)
         def set_busy_marker(self,value):
             # Only the real app coordinates with the microphone worker, never test instances.
@@ -275,9 +281,37 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             if not hasattr(self,"home"):return
             self.report=None;self.report_project=None;self.invalidate_plan();self.home_summary()
         def home_summary(self):
-            rows=projects.projects(self.memory)
-            self.set_text(self.home,"Registered projects: "+str(len(rows))+"\nSaved conversations: "+str(len(self.memory.sessions()))+
-                "\nCurrent project: "+str(self.project.get_active_id() or "None")+"\n\nSelect Inspect project to check the real Git state and unfinished tasks.\nNo commands run automatically.")
+            self.dashboard_generation+=1;self.dashboard_last=0.;self.dashboard_detail="overview"
+            if hasattr(self,"dashboard_stamp"):self.dashboard_stamp.set_text("Snapshot not refreshed")
+            self.set_text(self.home,"Select Refresh dashboard for current local observations.")
+        def dashboard_tick(self):
+            if not self.win:return False
+            if self.stack.get_visible_child_name()=="home" and self.win.get_mapped() and self.win.is_active() and not self.busy and not self.voice_loop.active and time.monotonic()-self.dashboard_last>=30:
+                self.refresh_dashboard()
+            return True
+        def refresh_dashboard(self,*_,force=False):
+            if self.busy or self.voice_loop.active:return
+            if force:self.dashboard_detail="overview"
+            if self.dashboard_pending:return
+            self.dashboard_pending=True;self.dashboard_last=time.monotonic()
+            token=self.dashboard_generation;project=self.project.get_active_id() or None;model=self.model.get_active_id()
+            self.dashboard_stamp.set_text("Refreshing local observations…")
+            def worker():
+                try:result=dashboard.collect(self.memory,self.backend,project,model);error=None
+                except Exception as exc:result=None;error=str(exc)
+                def done():
+                    self.dashboard_pending=False
+                    if token!=self.dashboard_generation or project!=(self.project.get_active_id() or None):
+                        self.dashboard_last=0.;return False
+                    if error:
+                        self.dashboard_stamp.set_text("Snapshot failed: "+dashboard.clean(error,100));return False
+                    for (_,value,note),(label,measurement,detail) in zip(self.dashboard_cards,dashboard.cards(result)):
+                        value.set_text(measurement);note.set_text(detail)
+                    self.dashboard_stamp.set_text("Observed "+result["observed_utc"][:19].replace("T"," ")+" UTC · "+str(result["sample_seconds"])+"s")
+                    if self.dashboard_detail=="overview":self.set_text(self.home,dashboard.summary(result))
+                    return False
+                GLib.idle_add(done)
+            threading.Thread(target=worker,daemon=True).start()
         def update_enabled(self):
             for w in self.controls:w.set_sensitive(not self.busy)
             self.cancel_button.set_sensitive(self.busy and self.cancel is not None)
@@ -311,8 +345,17 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 GLib.timeout_add(300,self.wake_arrived)
             return False
         def build_home(self):
-            p=self.page("home","Home","Verified project context, not invented activity.")
-            self.backend_label=self.label("Ollama status not checked","luna-heading");p.pack_start(self.backend_label,False,False,0)
+            p=self.page("home","Home","LOCAL COMMAND CENTER  /  measured system and project activity")
+            row=self.row(p);self.backend_label=self.label("Ollama status not checked","luna-hint");row.pack_start(self.backend_label,True,True,0)
+            self.button(row,"Refresh dashboard",lambda *_:self.refresh_dashboard(force=True))
+            grid=Gtk.Grid(column_spacing=8,row_spacing=8,column_homogeneous=True)
+            p.pack_start(grid,False,False,0);self.dashboard_cards=[]
+            for i,title in enumerate(("CPU","MEMORY","STORAGE","BATTERY","LOCAL AI","VOICE")):
+                card=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3);card.get_style_context().add_class("luna-card")
+                label=self.label(title,"luna-card-label");value=self.label("—","luna-card-value");note=self.label("Not sampled","luna-card-detail")
+                for widget in (label,value,note):card.pack_start(widget,False,False,0)
+                grid.attach(card,i%3,i//3,1,1);self.dashboard_cards.append((label,value,note))
+            self.dashboard_stamp=self.label("Snapshot not refreshed","luna-hint");p.pack_start(self.dashboard_stamp,False,False,0)
             row=self.row(p);self.button(row,"Inspect project",self.inspect)
             self.button(row,"Use report in chat",self.use_report)
             row=self.row(p)
@@ -324,6 +367,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.button(row,"Cancel / remove reminder",self.manage_reminder)
             self.home=self.output(p)
         def show_reminders(self,*_):
+            self.dashboard_detail="reminders"
             self.work(lambda:reminders.listing(self.memory),lambda r,e:self.set_text(self.home,
                 "LOCAL REMINDERS\n\n"+formatted(r)+"\n\nNotified means the notification command succeeded, not that you saw it. Notifying means in progress; unconfirmed means interrupted. Login service required." if not e else e),"Reading reminders…")
         def schedule_reminder(self,*_):
@@ -351,7 +395,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             try:name=self.project_name()
             except ValueError as exc:self.status.set_text(str(exc));return
             def done(result,error):
-                if not error:self.report=result;self.report_project=name;self.set_text(self.home,report_text(result))
+                if not error:self.dashboard_detail="project";self.report=result;self.report_project=name;self.set_text(self.home,report_text(result))
             self.work(lambda:projects.continuation(self.memory,name),done,"Inspecting Git and saved tasks…")
         def use_report(self,*_):
             if not self.report or self.report_project!=self.project.get_active_id():
@@ -1000,7 +1044,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 if result.get("error"):self.status.set_text(result["error"]);return
                 self.refresh_backend()
             self.work(lambda:service.request("start-backend"),done,"Starting local Ollama on demand…")
-        def refresh_backend(self):
+        def refresh_backend(self,start=True):
             def done(rows,error):
                 old=self.model.get_active_id() or self.memory.get("model","")
                 self.model.remove_all()
@@ -1008,7 +1052,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 if not old or not self.model.set_active_id(old):self.model.set_active(0)
                 self.backend_label.set_text("Ollama unavailable — start the local server" if error else f"Ollama connected · {len(rows)} eligible models")
                 self.update_enabled()
-            self.work(lambda:service.ensure_backend(self.backend),done,"Connecting to local backend…")
+            self.work(lambda:service.ensure_backend(self.backend) if start else self.backend.models(),done,"Connecting to local backend…")
         def save_settings(self,*_):
             model=self.model.get_active_id()
             if model:self.memory.set("model",model)

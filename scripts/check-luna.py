@@ -1363,6 +1363,45 @@ class Tests(unittest.TestCase):
             self.assertEqual(len(db.history(ident)),2)
         cancel=Cancellation();cancel.cancel()
         with self.assertRaises(Cancelled):list(Ollama(Connection).stream(Settings(),"hello",cancel=cancel))
+    def test_dashboard_scoped_counts_and_readonly_backend(self):
+        from luna_core import dashboard,reminders,consolidation,learning
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            pid=projects.project(db,"Fixture")["id"]
+            first=projects.add_task(db,"Fixture","First task")
+            projects.change_task(db,first,"in_progress");projects.change_task(db,first,"completed")
+            projects.add_task(db,"Fixture","Second task")
+            sid=db.new_session("qwen3:1.7b",pid);db.save_turn(sid,"Private prompt fixture","Private response fixture")
+            consolidation.add(db,"fact","editor","vim",pid);learning.teach(db,"correction","editor","vim",pid)
+            reminders.schedule(db,"Upcoming fixture",5,now=100)
+            reminders.schedule(db,"Due fixture",1,now=100)
+            ident=actions.begin(db,projects.project(db,"Fixture"),"edit",{"private":"DO_NOT_INCLUDE"})
+            actions.finish(db,ident,"completed",{"private":"DO_NOT_INCLUDE"})
+            view=dashboard.overview(db,"Fixture",now=200)
+            self.assertEqual(view["selected_project"]["completed"],1)
+            self.assertEqual(view["selected_project"]["unfinished"],1)
+            self.assertEqual(view["saved_chats"],1)
+            self.assertEqual(view["pending_reminders"],2)
+            self.assertEqual(view["due_reminders"],1)
+            self.assertEqual(view["upcoming"][0]["title"],"Due fixture")
+            self.assertNotIn("DO_NOT_INCLUDE",json.dumps(view))
+            self.assertNotIn("Private prompt fixture",json.dumps(view))
+            self.assertEqual(dashboard.overview(db,None)["project_activity"],[])
+            backend=Mock();backend.models.side_effect=BackendError("offline")
+            health={"cpu_pressure":None,"memory_pressure":0.,"available_mib":1000,"root_used_percent":20.,"batteries":[],"failed_system":None,"failed_user":0}
+            data=dashboard.collect(db,backend,"Fixture",proc=Path(tmp),pause=lambda _:None,
+                health=lambda:health,clocks=lambda:[],wake_status=lambda:{"service":"inactive","microphone":"off"},
+                speech_status=lambda:{},voice_status=lambda:{},run=lambda _:None)
+            self.assertFalse(data["backend"]["reachable"])
+            self.assertIsNone(data["cpu_busy_percent"])
+            self.assertEqual(data["service"],"unavailable")
+            self.assertEqual(len(dashboard.cards(data)),6)
+            self.assertIn("Unavailable",dashboard.cards(data)[0][1])
+            self.assertIn("1/2 tasks completed",dashboard.summary(data))
+            self.assertIn("condition(s) unavailable",dashboard.summary(data))
+            backend.stream.assert_not_called()
+            self.assertEqual(parser().parse_args(["dashboard","--project","Fixture"]).project,"Fixture")
     def test_health_monitor_opt_in_and_cooldowns(self):
         from luna_core import health_monitor as h
         from unittest.mock import Mock

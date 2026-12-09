@@ -158,6 +158,21 @@ def main():
             app.change_health(False);wait(app)
             assert not health_monitor.enabled(db)
             print("Health dashboard and explicit opt-in controls passed (no notifications sent)",flush=True)
+            app.stack.set_visible_child_name("home")
+            app.refresh_dashboard(force=True)
+            until(lambda:not app.dashboard_pending)
+            assert len(app.dashboard_cards)==6
+            assert app.dashboard_cards[4][1].get_text()=="Online"
+            assert "REMINDERS" in app.text(app.home)
+            assert "Observed" in app.dashboard_stamp.get_text()
+            app.show_reminders();wait(app)
+            text=app.text(app.home)
+            app.refresh_dashboard();until(lambda:not app.dashboard_pending)
+            assert app.text(app.home)==text
+            app.refresh_dashboard(force=True);until(lambda:not app.dashboard_pending)
+            assert "RECENT ACTIVITY" in app.text(app.home)
+            print("Dashboard cards, refresh and detail-view preservation passed",flush=True)
+
 
 
 
