@@ -177,3 +177,26 @@ is not an independent kernel-version comparison. An LTS kernel comparison
 would require a separate reviewed administrator installation.
 
 No trial boot or persistent driver selection was performed by this audit.
+
+## Desktop efficiency follow-up (2026-12-09)
+
+The development host reached graphical.target in 2.802 seconds of
+userspace, 17.683 seconds total firmware-to-target timing. man-db.service
+reported 17.875 seconds in blame, but was inactive and not in the
+graphical target critical chain; no maintenance timer was disabled.
+ZRAM was active with no allocated swap usage at sampling. No system
+or user units had failed and Hyprland reported no config errors.
+
+GhostEye now samples only while its window is mapped and focused.
+When focus is lost the current data is marked stale, in-flight results
+are ignored, and the next focused observation starts a new rate
+baseline instead of averaging across the inactive period. No traffic
+or interface settings are changed. GhostFetch bypasses wallpaper
+resolution, image caching and terminal size probing for piped output,
+SSH and non-Kitty terminals; local graphical fetch remains unchanged.
+The CPU-frequency and microphone hardware trials remain pending.
+
+Five paired piped-output wrapper measurements with a no-op Fastfetch
+stub gave median 128.69 ms before and 22.59 ms after (roughly 82%
+less wrapper overhead). This excludes real Fastfetch execution and is
+not a terminal startup or whole-system speedup claim.

@@ -56,6 +56,14 @@ with tempfile.TemporaryDirectory(prefix="ghost-fetch-") as tmp:
     tput.write_text(original)
     assert run(TEST_COLS="50",GHOST_FETCH_STARTUP="1")==[]
 
+    # Text-only output must not query terminal size.
+    tput.write_text('#!/bin/bash\ntouch "$TEST_COUNTER"\necho 120\n')
+    counter.unlink(missing_ok=True)
+    assert run(tty=False,TEST_COUNTER=str(counter)) == []
+    assert run(SSH_CONNECTION="fixture",TEST_COUNTER=str(counter)) == []
+    assert run(TERM="xterm-256color",TEST_COUNTER=str(counter)) == []
+    assert not counter.exists()
+    tput.write_text(original)
     assert run(tty=False) == []
     assert run(SSH_CONNECTION="fixture") == []
     assert run(TERM="xterm-256color") == []

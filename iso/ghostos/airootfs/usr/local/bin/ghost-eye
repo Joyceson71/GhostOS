@@ -81,6 +81,9 @@ def owner_counts(rows):
             result["Unknown / not permitted"]+=1
     return result
 
+def foreground(window):
+    return bool(window and window.get_mapped() and window.is_active())
+
 def gui():
     import gi
     gi.require_version("Gtk","3.0")
@@ -98,6 +101,8 @@ def gui():
             self.selected=None
             self.updating_combo=False
             self.timer=0
+            self.generation=0
+            self.paused=True
 
         def do_activate(self):
             if self.win:
@@ -123,6 +128,9 @@ def gui():
             self.win=Gtk.ApplicationWindow(application=self,title="GhostEye")
             self.win.set_default_size(940,630)
             self.win.connect("destroy",self.closed)
+            self.win.connect("notify::is-active",self.visibility_changed)
+            self.win.connect("unmap",self.visibility_changed)
+            self.win.connect("map",self.visibility_changed)
             root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12)
             root.set_border_width(16); self.win.add(root)
             header=Gtk.Box(spacing=12); root.pack_start(header,False,False,0)
@@ -223,27 +231,44 @@ def gui():
             self.win=None
             if self.timer: GLib.source_remove(self.timer); self.timer=0
 
+        def visibility_changed(self,*_):
+            if not hasattr(self,"status"):return
+            if not foreground(self.win):
+                if not self.paused:
+                    self.paused=True;self.generation+=1
+                    self.last=None;self.history.clear()
+                    self.status.set_text("Paused · focus GhostEye to refresh. Displayed snapshot is stale.")
+            elif self.paused:
+                self.paused=False;self.status.set_text("Refreshing local counters…")
+                self.tick()
+
         def tick(self):
             if not self.win: return False
+            if not foreground(self.win):
+                self.visibility_changed()
+                return True
+            if self.paused:
+                self.paused=False;self.last=None;self.history.clear()
             if not self.busy:
                 self.busy=True
-                threading.Thread(target=self.collect,daemon=True).start()
+                threading.Thread(target=self.collect,args=(self.generation,),daemon=True).start()
             return True
 
-        def collect(self):
+        def collect(self,generation):
             try: data=snapshot()
             except Exception:
                 data=None
-            GLib.idle_add(self.update,data)
+            GLib.idle_add(self.update,data,generation)
 
         def choose(self,*_):
             if self.updating_combo: return
             self.selected=self.combo.get_active_id()
             self.refresh_overview()
 
-        def update(self,data):
+        def update(self,data,generation):
             self.busy=False
             if not self.win: return False
+            if generation!=self.generation or not foreground(self.win):return False
             if data is None:
                 self.status.set_text("Network snapshot unavailable; retrying.")
                 return False
@@ -271,7 +296,7 @@ def gui():
                 rx,tx=data["counters"][name]
                 self.if_model.append([name,info["state"],", ".join(info["addresses"]) or "—",size(rx),size(tx)])
             self.dns.set_text("Configured resolvers (may be local stubs): "+(", ".join(data["dns"]) or "unavailable"))
-            self.status.set_text("Local snapshot refreshed · every 2s while open"+(" · "+"; ".join(data["errors"]) if data["errors"] else ""))
+            self.status.set_text("Local snapshot refreshed · every 2s while focused"+(" · "+"; ".join(data["errors"]) if data["errors"] else ""))
             return False
 
         def refresh_overview(self):

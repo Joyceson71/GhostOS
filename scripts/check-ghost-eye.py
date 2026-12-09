@@ -42,3 +42,16 @@ assert entry["Desktop Entry"]["Exec"]=="ghost-eye"
 packages=(root/"iso/ghostos/packages.x86_64").read_text().splitlines()
 assert all(p in packages for p in ("gtk3","python-gobject","python-cairo","iproute2"))
 print("GhostEye fixtures passed: IPv4/IPv6 sockets, ownership, UDP classification, counter rates/reset, unavailable sources and integration.")
+
+from unittest.mock import Mock
+window=Mock()
+window.get_mapped.return_value=True
+window.is_active.return_value=True
+assert m["foreground"](window)
+window.is_active.return_value=False
+assert not m["foreground"](window)
+window.is_active.return_value=True
+window.get_mapped.return_value=False
+assert not m["foreground"](window)
+assert not m["foreground"](None)
+print("GhostEye focus and mapped-window guards passed.")

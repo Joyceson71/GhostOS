@@ -2,6 +2,10 @@
 # Show the selected wallpaper using Kitty's native graphics protocol.
 set -euo pipefail
 if (( $# )); then exec fastfetch "$@"; fi
+# No artwork lookup, thumbnail work or terminal-size probe for text-only output.
+if [[ ! -t 1 || "${TERM:-}" != xterm-kitty || -z "${KITTY_WINDOW_ID:-}" || -n "${SSH_CONNECTION:-}" ]]; then
+    exec fastfetch
+fi
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
 wall=$("$helper/ghost-wallpaper" resolve 2>/dev/null) || wall=""
