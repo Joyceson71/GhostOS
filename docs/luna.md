@@ -1246,3 +1246,30 @@ Ollama and neural speech/model assets are optional explicit setup;
 they are not included or downloaded on login. The separate desktop
 update package keeps these providers optional. Missing sandbox support
 must refuse test execution, never fall back to an unsandboxed run.
+
+## Security and privacy follow-up
+
+Memory and recovery check the private database and any SQLite journal,
+WAL or shared-memory sidecars before opening a connection. Unsafe
+owners, permissions, symlinks and hardlinks are refused; trusted schema
+is disabled on regular memory connections as well as recovery reads.
+No database migration or encryption change. These checks do not defend
+against malicious code with the same user's filesystem privileges or
+guarantee secure erasure from backups.
+
+The Linux local control protocol checks Unix peer UID at both ends,
+rejects unsafe socket files, creates a private socket from the outset,
+and accepts only exact newline-terminated status/start-backend commands.
+A two-second total read deadline limits slow or incomplete requests.
+This is same-account access control, not authorization between apps
+running as that account. Ollama itself remains an unauthenticated local
+HTTP service; loopback binding and no-cloud settings for the managed
+child do not authenticate an independently running backend.
+
+The browser bridge still has no host-wide permissions or model tool
+execution. Model text and retrieved content are untrusted; prompt
+instructions alone are not a security boundary. Review before applying
+code or browser actions remains mandatory.
+
+Malformed deeply nested browser messages and responses exceeding the
+native encoded frame size now return a bounded error frame.

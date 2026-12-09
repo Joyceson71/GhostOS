@@ -9,7 +9,7 @@ import stat
 import tempfile
 import time
 import uuid
-from .memory import SCHEMA,private_dir
+from .memory import SCHEMA,private_dir,private_database
 
 LIMIT=64*1024*1024
 TABLES={"sessions","messages","preferences","audit","projects","tasks","project_checks","actions"}
@@ -19,7 +19,7 @@ def data_root():
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")/"ghostos/luna"
 
 def checked_file(path):
-    path=Path(path)
+    path=private_database(path)
     st=path.lstat()
     parent=path.parent.lstat()
     if not stat.S_ISDIR(parent.st_mode) or parent.st_uid!=os.getuid() or parent.st_mode&0o077:

@@ -20,6 +20,26 @@ def private_dir(path):
         raise ValueError("Luna data directory must be owned by you and mode 0700: "+str(path))
     return path
 
+def private_database(path):
+    """Check the database and any SQLite sidecars before each connection.
+
+    This guards accidental unsafe permissions and link substitution, not
+    a malicious process running as the same user racing path operations.
+    """
+    path=Path(path)
+    parent=path.parent.lstat()
+    if not stat.S_ISDIR(parent.st_mode) or parent.st_uid!=os.getuid() or parent.st_mode&0o077:
+        raise ValueError("Luna database directory must be private")
+    for suffix in ("","-journal","-wal","-shm"):
+        candidate=Path(str(path)+suffix)
+        try:st=candidate.lstat()
+        except FileNotFoundError:
+            if suffix:continue
+            raise
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1:
+            raise ValueError("Refusing unsafe Luna database or SQLite sidecar: "+candidate.name)
+    return path
+
 class Memory:
     def __init__(self,path=None):
         root=Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")/"ghostos/luna"
@@ -71,9 +91,11 @@ class Memory:
 
     @contextmanager
     def connect(self):
+        private_database(self.path)
         db=sqlite3.connect(self.path,timeout=5)
         db.row_factory=sqlite3.Row
         try:
+            db.execute("PRAGMA trusted_schema=OFF")
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA secure_delete=ON")
             with db:yield db

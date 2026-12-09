@@ -65,7 +65,9 @@ def main(stdin=None,stdout=None,handle=answer):
     stdout=stdout if stdout is not None else sys.stdout.buffer
     try:
         result=handle(read_message(stdin))
-    except (ValueError,UnicodeError,BackendError,OSError):
+    except (ValueError,UnicodeError,BackendError,OSError,RecursionError):
         result={"status":"error","error":"Request refused or local model unavailable. Check the excerpt and Luna service."}
-    write_message(stdout,result)
+    try:write_message(stdout,result)
+    except (ValueError,RecursionError):
+        write_message(stdout,{"status":"error","error":"Native response exceeds safe encoding limits."})
     return 0

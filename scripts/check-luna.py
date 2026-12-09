@@ -81,6 +81,53 @@ class Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"link";p.symlink_to("/etc/passwd")
             with self.assertRaises(ValueError):Memory(p)
+    def test_memory_rechecks_permissions_and_sidecars(self):
+        from luna_core import recovery
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"memory.sqlite3"
+            memory=Memory(path)
+            with memory.connect() as db:
+                self.assertEqual(db.execute("PRAGMA trusted_schema").fetchone()[0],0)
+            path.chmod(0o644)
+            with self.assertRaises(ValueError):memory.get("model")
+            path.chmod(0o600)
+            for suffix in ("-journal","-wal","-shm"):
+                side=Path(str(path)+suffix)
+                side.symlink_to("/dev/null")
+                with self.assertRaises(ValueError):memory.get("model")
+                with self.assertRaises(ValueError):recovery.verify(path)
+                side.unlink()
+                side.touch(mode=0o644)
+                side.chmod(0o644)
+                with self.assertRaises(ValueError):memory.get("model")
+                side.unlink()
+            alias=Path(tmp)/"hardlink"
+            os.link(path,alias)
+            with self.assertRaises(ValueError):memory.get("model")
+            alias.unlink()
+            self.assertIsNone(memory.get("model"))
+
+    def test_control_socket_strict_protocol(self):
+        import socket,struct
+        from unittest.mock import Mock
+        from luna_core import service
+        for raw,expected in ((b"status\n","status"),(b"start-backend\n","start-backend"),
+                (b" status\n",""),(b"status\r\n",""),(b"status\nextra",""),
+                (b"status",""),(b"x"*65,"")):
+            left,right=socket.socketpair()
+            with left,right:
+                self.assertTrue(service.same_user(left))
+                right.sendall(raw);right.shutdown(socket.SHUT_WR)
+                self.assertEqual(service.read_command(left),expected)
+        fake=Mock()
+        fake.getsockopt.return_value=struct.pack("3i",1,os.getuid()+1,0)
+        self.assertFalse(service.same_user(fake))
+        fake.getsockopt.side_effect=OSError
+        self.assertFalse(service.same_user(fake))
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"control.sock"
+            path.symlink_to("/dev/null")
+            with self.assertRaises(ValueError):service.checked_socket(path)
     def test_models_and_stream(self):
         client=Ollama(Connection)
         self.assertEqual(client.models(),[("qwen3:1.7b",123)])
@@ -1010,6 +1057,14 @@ class Tests(unittest.TestCase):
         response=browser_host.answer(request,Backend(),lambda _: [("qwen3:1.7b",123)])
         self.assertEqual(response["answer"],"8421")
         output=io.BytesIO();browser_host.main(io.BytesIO(b""),output)
+        output.seek(0);self.assertEqual(browser_host.read_message(output)["status"],"error")
+        # Deeply nested input and oversized encoded Unicode responses fail
+        # closed with a valid native error frame rather than a host traceback.
+        nested=b"["*2000+b"0"+b"]"*2000
+        output=io.BytesIO();browser_host.main(io.BytesIO(struct.pack("=I",len(nested))+nested),output)
+        output.seek(0);self.assertEqual(browser_host.read_message(output)["status"],"error")
+        request_frame=io.BytesIO();browser_host.write_message(request_frame,request);request_frame.seek(0)
+        output=io.BytesIO();browser_host.main(request_frame,output,lambda _:{"status":"ok","answer":"😀"*12000})
         output.seek(0);self.assertEqual(browser_host.read_message(output)["status"],"error")
         manifest=json.loads((root/"config/ghostos/luna-browser/manifest.json").read_text())
         self.assertEqual(set(manifest["permissions"]),{"activeTab","scripting","nativeMessaging"})

@@ -6,6 +6,7 @@ import shutil
 import signal
 import socket
 import stat
+import struct
 import subprocess
 import time
 import sqlite3
@@ -25,6 +26,37 @@ def socket_path():
         raise ValueError("Luna runtime directory is not private")
     return base/"control.sock"
 
+def same_user(sock):
+    """Linux Unix socket peer credentials, independent of supplied input."""
+    try:
+        _,uid,_=struct.unpack("3i",sock.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,struct.calcsize("3i")))
+        return uid==os.getuid()
+    except (OSError,AttributeError,struct.error):return False
+
+def checked_socket(path):
+    st=path.lstat()
+    if not stat.S_ISSOCK(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077:
+        raise ValueError("Unsafe Luna control socket")
+    return path
+
+def read_command(client):
+    # A single bounded ASCII command ending in a newline, with a total
+    # deadline rather than a fresh timeout for every received byte.
+    deadline=time.monotonic()+2
+    data=bytearray()
+    while len(data)<65:
+        remaining=deadline-time.monotonic()
+        if remaining<=0:return ""
+        client.settimeout(remaining)
+        chunk=client.recv(65-len(data))
+        if not chunk:return ""
+        data.extend(chunk)
+        if b"\n" in data:
+            if data==b"status\n":return "status"
+            if data==b"start-backend\n":return "start-backend"
+            return ""
+    return ""
+
 def backend_ready():
     try:return Ollama().models()
     except BackendError:return None
@@ -34,7 +66,8 @@ def request(command):
     try:
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
             sock.settimeout(25)
-            sock.connect(str(socket_path()))
+            sock.connect(str(checked_socket(socket_path())))
+            if not same_user(sock):raise ValueError("Unexpected Luna service peer")
             sock.sendall((command+"\n").encode())
             with sock.makefile("rb") as stream:raw=stream.readline(16385)
         if len(raw)>16384:raise ValueError("Service response exceeds limit")
@@ -94,10 +127,9 @@ class Controller:
 
 def serve():
     path=socket_path()
-    if path.exists():
+    if path.exists() or path.is_symlink():
         # RuntimeDirectory belongs to the service. Refuse non-socket entries.
-        st=path.lstat()
-        if not stat.S_ISSOCK(st.st_mode) or st.st_uid!=os.getuid():raise ValueError("Unsafe existing control socket")
+        checked_socket(path)
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as probe:
             probe.settimeout(1)
             try:probe.connect(str(path))
@@ -109,7 +141,10 @@ def serve():
     signal.signal(signal.SIGTERM,stop)
     try:
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as listener:
-            listener.bind(str(path));bound=True;path.chmod(0o600);listener.listen(4)
+            old_umask=os.umask(0o177)
+            try:listener.bind(str(path));bound=True
+            finally:os.umask(old_umask)
+            path.chmod(0o600);listener.listen(4)
             reminders.recover_interrupted(controller.memory)
             listener.settimeout(reminders.POLL_SECONDS)
             next_poll=0.
@@ -127,10 +162,10 @@ def serve():
                 try:client,_=listener.accept()
                 except socket.timeout:continue
                 with client:
-                    client.settimeout(2)
+                    if not same_user(client):continue
                     try:
-                        with client.makefile("rb") as stream:raw=stream.readline(65)
-                        command=raw.decode("ascii").strip() if len(raw)<=64 else ""
+                        command=read_command(client)
+                        client.settimeout(2)
                         result=controller.dispatch(command)
                         client.sendall((json.dumps(result)+"\n").encode())
                     except (OSError,ValueError,UnicodeError):pass
