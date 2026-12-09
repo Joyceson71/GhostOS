@@ -213,23 +213,16 @@ check "Shared dialog layout and safe power actions" python scripts/check-dialog-
 check "GhostPresence shell and telemetry" python scripts/check-presence.py
 check "Shared desktop action fixtures" python scripts/check-desktop-actions.py
 check "GhostEye network monitoring fixtures" python scripts/check-ghost-eye.py
-check "GhostShield security review fixtures" python scripts/check-ghost-shield.py
-check "GhostUpdate signature policy fixtures" bash scripts/check-ghost-update.sh
-check "Luna core fixtures" python scripts/check-luna.py
-check "Pinned web developer toolkit metadata" python scripts/check-webdev.py
+check "Security regression suite" python scripts/check-security-suite.py
 check "GhostOS VS Code theme fixtures" python scripts/check-vscode-themes.py
 check "GhostCommand search and launch fixtures" python scripts/check-ghost-palette-search.py
-check "GhostVault encryption round-trip fixtures" python scripts/check-ghost-vault.py
 check "GhostRitual profile and launch fixtures" python scripts/check-ghost-ritual.py
 check "GhostTrace timeline and navigation fixtures" python scripts/check-ghost-trace.py
 check "GhostVoid focus and restoration fixtures" python scripts/check-ghost-void.py
-check "GhostRestore snapshot and rollback fixtures" python scripts/check-ghost-restore.py
-check "Private diagnostic report fixtures" python scripts/check-ghost-report.py
 check "Performance report and shared motion policy" python scripts/check-ghost-performance.py
 
 check "ISO publication regression" bash scripts/test-publish-iso.sh
 check "Guest control regression" python scripts/check-vm-control.py
-check "Release architecture regression" python scripts/check-release-architecture.py
 check "Hardware and desktop integration" python scripts/check-hardware-desktop.py
 check "Obsidian migration rollback fixtures" python scripts/check-obsidian-migration.py
 check "GhostControl motion fixtures" python scripts/check-ghost-control.py
@@ -243,11 +236,9 @@ check "Ghostctl core diagnostics fixtures" python scripts/check-ghostctl.py
 check "GhostKernel configuration fixtures" python scripts/check-ghostkernel.py
 check "GhostInitramfs profile fixtures" python scripts/check-ghost-initramfs.py
 check "GhostFS recovery inventory fixtures" python scripts/check-ghost-fs.py
-check "GhostSecurity policy fixtures" python scripts/check-ghost-security.py
 check "GhostBoot recovery audit fixtures" python scripts/check-ghost-boot.py
 check "Visitor GRUB assets and layout" python scripts/check-grub-theme.py
 check "Ghost emblem and cursor assets" python scripts/check-ghost-brand.py
-check "Ghost privilege command fixtures" python scripts/check-ghost-command.py
 check "Brand installation rollback fixtures" python scripts/check-brand-install.py
 check "Fastboot timeout and rollback fixtures" python scripts/check-fastboot.py
 

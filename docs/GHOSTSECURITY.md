@@ -87,3 +87,31 @@ Validate actual user service startup, local backend startup, inference,
 speech, notifications, sandbox tests and cancellation on the candidate.
 The kernel defaults require boot testing and administrator review on
 existing installations. No global sysctl changes on the development host.
+
+## Automated security regression suite
+
+    python scripts/check-security-suite.py
+    python scripts/check-security-suite.py --require-sandbox
+
+The runner executes a fixed set of eleven checks under disposable HOME
+and XDG directories, with a minimal environment, no inherited API
+credentials, and per-check deadlines. It reports JSON outcomes on stdout
+and progress on stderr. The suites cover kernel policy, audit visibility,
+signature policy, vault encryption, restore tampering, diagnostic privacy,
+privilege delegation, release evidence, dependency metadata, and all
+Luna unit fixtures. The actual sandbox probe uses only generated fixture
+code and the same production Bubblewrap command as Luna. It verifies
+separate network/PID namespaces, read-only project access, absent
+external fixture data, clean environment, temporary writes and zero
+effective capabilities.
+
+A missing or unusable sandbox is explicitly skipped in portable source
+validation; --require-sandbox treats this as failure. A failed isolation
+assertion after successful startup is always a failure. Tests never
+fall back to unsandboxed execution. Source validation and GitHub CI invoke
+the suite automatically. A report is not a signed runtime attestation,
+a complete network-isolated test environment, a CVE audit, or evidence
+that an installed ISO satisfies the release gates. No dependency names
+are submitted to a vulnerability service by this runner. Review scripts
+before running them on an untrusted checkout. Individual failing scripts
+can be rerun directly to inspect fixture diagnostics.

@@ -162,6 +162,32 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["vulnerability_scan"],"not_performed")
             self.assertEqual(parser().parse_args(["dev-audit",tmp]).path,tmp)
 
+    def test_adversarial_model_response_boundaries(self):
+        # Model output is data, not permission to call a tool.
+        class Hostile(Connection):
+            body=b""
+            def getresponse(self):
+                return super().getresponse() if self.path=="/api/tags" else Response(self.body)
+        for raw in (
+            b'{"message":{"tool_calls":[{"function":{"name":"exec","arguments":{}}}]},"done":true}'+bytes([10]),
+            b'{"message":{"content":123},"done":true}'+bytes([10]),
+            b'{"message":[],"done":true}'+bytes([10]),
+            b'{"error":"fixture"}'+bytes([10]),
+            b'{"message":{"content":"'+b"x"*65536+b'"},"done":true}'+bytes([10]),
+        ):
+            Hostile.body=raw
+            with self.assertRaises(BackendError):
+                list(Ollama(Hostile).stream(Settings(),"Review fixture"))
+    def test_control_socket_total_deadline(self):
+        from luna_core import service
+        from unittest.mock import Mock
+        client=Mock()
+        client.recv.return_value=b"s"
+        with patch.object(service.time,"monotonic",side_effect=[0.,.1,1.9,2.01]):
+            self.assertEqual(service.read_command(client),"")
+        self.assertEqual(client.recv.call_count,2)
+        timeouts=[args[0] for args,kwargs in client.settimeout.call_args_list]
+        self.assertGreater(timeouts[0],timeouts[1])
     def test_models_and_stream(self):
         client=Ollama(Connection)
         self.assertEqual(client.models(),[("qwen3:1.7b",123)])
