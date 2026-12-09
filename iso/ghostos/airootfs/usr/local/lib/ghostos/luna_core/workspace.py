@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -64,8 +64,10 @@ def system_summary(report):
 
 def workflow_summary(result):
     rows=["WORKFLOW  /  "+result["workflow"],"Outcome: "+result["status"],""]
+    if result.get("run_id"):rows.extend(["Run ID: "+result["run_id"],""])
     for step in result["steps"]:
         rows.append(str(step["step"])+". "+step["operation"]+"  •  "+step["status"])
+        if step.get("verification"):rows.append("Verification: "+step["verification"])
         if "error" in step:rows.append(step["error"])
         else:rows.append(formatted(step["result"]))
         rows.append("")
@@ -333,7 +335,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                       lambda r,e:self.set_text(self.system_view,formatted(r)) if not e else None,"Checking local voice dependencies…")
         def build_actions(self):
             p=self.page("actions","Actions","Prepare an exact workflow first. Launches require separate approval; chat never executes actions.")
-            row=self.row(p);self.action_request=self.entry(row,"Try: Continue GhostOS, Check my system, Open VS Code")
+            row=self.row(p);self.action_request=self.entry(row,"Try: Continue GhostOS then check my system")
             self.action_request.set_max_length(300);self.action_request.connect("changed",self.invalidate_plan)
             self.button(row,"Preview",self.preview_request)
             row=self.row(p);self.action_app=Gtk.ComboBoxText()
@@ -344,8 +346,11 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             row=self.row(p)
             self.button(row,"Apps",lambda *_:self.desktop_read(desktop.apps))
             self.button(row,"Windows",lambda *_:self.desktop_read(desktop.windows))
+            self.button(row,"Run history",lambda *_:self.desktop_read(lambda:taskplan.listing(self.memory)))
             self.run_workflow_button=self.button(row,"Run preview",self.run_workflow,False)
             self.run_workflow_button.get_style_context().add_class("suggested-action")
+            row=self.row(p);self.run_id=self.entry(row,"Paste run ID to review remaining steps")
+            self.button(row,"Inspect run",lambda *_:self.inspect_run())
             self.action_view=self.output(p)
             self.set_text(self.action_view,"Enter an action request or choose an approved application. A preview never launches software.")
         def invalidate_plan(self,*_):
@@ -363,14 +368,17 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.work(fn,done,"Preparing workflow preview…")
         def preview_request(self,*_):
             request=self.action_request.get_text()
-            self.prepare_workflow(lambda:intent.select(self.memory,request))
+            self.prepare_workflow(lambda:taskplan.compile_request(self.memory,request))
         def preview_launch(self,*_):
             app=self.action_app.get_active_id()
-            self.prepare_workflow(lambda:workflow.build(self.memory,"desktop-start",app=app))
+            self.prepare_workflow(lambda:taskplan.Sequence((workflow.build(self.memory,"desktop-start",app=app),)))
         def desktop_read(self,fn):
             if self.busy:return
             self.invalidate_plan()
             self.work(fn,lambda r,e:self.set_text(self.action_view,formatted(r)) if not e else None,"Reading desktop state…")
+        def inspect_run(self):
+            ident=self.run_id.get_text().strip()
+            self.desktop_read(lambda:taskplan.inspect(self.memory,ident))
         def run_workflow(self,*_):
             if self.busy or self.pending_plan is None:return
             plan=self.pending_plan;self.invalidate_plan()
@@ -379,7 +387,9 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 else:
                     self.set_text(self.action_view,workflow_summary(result))
                     self.status.set_text("Workflow: "+result["status"])
-            self.work(lambda:workflow.execute(self.memory,plan,confirm=self.approval),done,"Executing reviewed workflow…")
+            def emit(row):
+                GLib.idle_add(self.status.set_text,f'Step {row["step"]}: {row["operation"]} — {row["status"]}')
+            self.work(lambda:taskplan.execute(self.memory,plan,confirm=self.approval,emit=emit),done,"Executing reviewed workflow…")
         def build_browser(self):
             p=self.page("browser","Browser","Read a selected export locally. For live selected text, use the optional Firefox Luna extension.")
             row=self.row(p);self.page_file=Gtk.FileChooserButton(title="Select a page export",action=Gtk.FileChooserAction.OPEN)

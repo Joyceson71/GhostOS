@@ -7,7 +7,7 @@ import sqlite3
 import stat
 import uuid
 
-SCHEMA=3
+SCHEMA=4
 # Conservative detection, not a guarantee that every possible secret is recognized.
 SENSITIVE=re.compile(r"-----BEGIN [^-\n]*PRIVATE KEY-----|\b(?:password|passwd|api[_ -]?key|access[_ -]?token|authorization|secret|bearer)\s*[:= ]\s*\S+|\b(?:gh[pousr]_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{10,})",re.I)
 def safe_text(text):
@@ -59,6 +59,10 @@ class Memory:
                 db.execute("CREATE TABLE actions(id TEXT PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,kind TEXT NOT NULL,details TEXT NOT NULL,state TEXT NOT NULL,result TEXT,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
                 db.execute("CREATE INDEX actions_project ON actions(project_id,created)")
                 db.execute("PRAGMA user_version=3")
+                version=3
+            if version==3:
+                db.execute("CREATE TABLE workflow_runs(id TEXT PRIMARY KEY, plan TEXT NOT NULL, status TEXT NOT NULL, steps TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+                db.execute("PRAGMA user_version=4")
 
     @contextmanager
     def connect(self):

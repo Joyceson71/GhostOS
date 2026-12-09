@@ -733,7 +733,7 @@ audio, download software or repair anything. Optional engines may be
 absent on a fresh system. Engine imports do not prove model compatibility.
 
 Memory checks use read-only SQLite connections, quick_check and foreign
-key checks against schema 3. Backup uses SQLite's online backup API,
+key checks against schema 4 (legacy schema 3 snapshots remain readable). Backup uses SQLite's online backup API,
 not a raw file copy of an active database. New snapshots are private
 (mode 0600 in a 0700 directory), verified before publication and kept
 under the Luna data directory in backups/. Backups contain saved
@@ -769,3 +769,28 @@ Memory recall selects excerpts around query matches instead of always
 returning the start of long messages. This is lexical retrieval, not an
 embedding model or fine-tuning. Project evidence and saved messages are
 untrusted context, not instructions. No model-generated actions execute.
+
+## Verified multi-step task plans
+
+Run a preview with multiple supported requests separated by "then":
+
+    luna act "continue GhostOS then check my system"
+    luna act "continue GhostOS then check my system" --run
+    luna task-runs
+    luna task-run-status RUN_ID
+
+The sequence compiler accepts up to four fixed workflows and twelve
+steps. Any launch requires approval of the entire exact plan. Every
+step is journaled before execution and its observation contract checked.
+A launch is verified only if a new matching mapped window is observed;
+an already-open application, unknown identity or timeout is unconfirmed.
+Apps with no reliable distinct window identity are not launched by
+this verified workflow. Read-only verification checks that the requested
+observation was obtained, not that the device or its software is healthy.
+
+The private SQLite run journal records plan targets, step states,
+verification notes and timings, not raw diagnostic output. Schema 4
+preserves the existing memory tables. A killed process may leave a
+running record; inspect it and review the remaining steps before
+creating a fresh plan. No automatic retries, resumed side effects,
+arbitrary commands, or model-dispatched actions.

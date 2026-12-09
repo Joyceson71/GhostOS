@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -36,6 +36,10 @@ def parser():
     evaluate=sub.add_parser("evaluate");evaluate.add_argument("--model");evaluate.add_argument("--reason",action="store_true")
     act=sub.add_parser("act",help="Translate a supported natural-language request into a workflow preview")
     act.add_argument("request",nargs="+");act.add_argument("--run",action="store_true")
+    sub.add_parser("task-runs",help="List saved workflow runs")
+    journal=sub.add_parser("task-run-status",help="Inspect a saved run and remaining steps")
+    journal.add_argument("id")
+
     flow=sub.add_parser("workflow",help="Preview or explicitly run a fixed local workflow")
     flow.add_argument("name",choices=workflow.NAMES);flow.add_argument("--project")
     flow.add_argument("--app",choices=tuple(desktop.APPS));flow.add_argument("--run",action="store_true")
@@ -198,11 +202,14 @@ def main(argv=None):
             result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
             print(json.dumps(result,indent=2))
             return 1 if result.get("error") else 0
+        if cmd in ("task-runs","task-run-status"):
+            result=taskplan.listing(memory) if cmd=="task-runs" else taskplan.inspect(memory,args.id)
+            print(json.dumps(result,indent=2,ensure_ascii=False));return 0
         if cmd in ("workflow","act"):
-            plan=intent.select(memory," ".join(args.request)) if cmd=="act" else workflow.build(memory,args.name,args.project,args.app)
+            plan=taskplan.compile_request(memory," ".join(args.request)) if cmd=="act" else taskplan.Sequence((workflow.build(memory,args.name,args.project,args.app),))
             print(json.dumps({"id":plan.ident,**plan.preview()},indent=2),flush=True)
             if not args.run:return 0
-            result=workflow.execute(memory,plan,confirm=confirm_action,
+            result=taskplan.execute(memory,plan,confirm=confirm_action,
                 emit=lambda row:print(json.dumps(row,indent=2,ensure_ascii=False),flush=True))
             print(json.dumps({k:v for k,v in result.items() if k!="steps"},indent=2))
             return 0 if result["status"]=="completed" else 1

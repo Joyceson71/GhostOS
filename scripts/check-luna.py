@@ -71,7 +71,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(db.sessions()[0]["messages"],2)
             self.assertEqual(path.stat().st_mode&0o777,0o600)
             with db.connect() as conn:
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],3)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],4)
                 self.assertEqual(conn.execute("SELECT outcome FROM audit").fetchone()[0],"completed")
             db.delete(ident);self.assertEqual(db.sessions(),[])
             with db.connect() as conn:self.assertEqual(conn.execute("SELECT count(*) FROM messages").fetchone()[0],0)
@@ -308,6 +308,59 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):workflow.execute(db,workflow.Plan("health",(workflow.Step("launch","code"),)),run=run)
             with self.assertRaises(ValueError):workflow.build(db,"desktop-start",app="shell")
             self.assertFalse(parser().parse_args(["workflow","health"]).run)
+    def test_task_sequences_and_durable_journal(self):
+        from luna_core import taskplan,workflow
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            plan=taskplan.compile_request(db,"Continue Fixture then check my system")
+            self.assertEqual(len(plan.plans),2)
+            self.assertEqual(len(plan.preview()["steps"]),4)
+            self.assertFalse(plan.mutating)
+            self.assertEqual(taskplan.listing(db),[])
+            result=taskplan.execute(db,plan)
+            self.assertEqual(result["status"],"completed")
+            self.assertEqual(result["not_run"],0)
+            saved=taskplan.inspect(Memory(db.path),result["run_id"])
+            self.assertEqual([s["status"] for s in saved["steps"]],["completed"]*4)
+            self.assertNotIn("process_memory",json.dumps(saved))
+            run=Mock(return_value={})
+            fail=taskplan.execute(db,plan,run=run)
+            self.assertEqual(fail["status"],"unconfirmed")
+            self.assertEqual(fail["not_run"],3)
+            self.assertEqual(run.call_count,1)
+            self.assertEqual(taskplan.inspect(db,fail["run_id"])["steps"][1]["status"],"pending")
+            launch=taskplan.compile_request(db,"Continue Fixture then open VS Code")
+            run.reset_mock()
+            self.assertEqual(taskplan.execute(db,launch,confirm=lambda *_:False,run=run)["status"],"declined")
+            run.assert_not_called()
+            with self.assertRaises(KeyboardInterrupt):
+                taskplan.execute(db,plan,run=Mock(side_effect=KeyboardInterrupt))
+            interrupted=taskplan.inspect(db,taskplan.listing(db)[0]["id"])
+            self.assertEqual(interrupted["status"],"interrupted")
+            self.assertEqual(interrupted["steps"][0]["status"],"interrupted")
+            self.assertEqual(interrupted["steps"][1]["status"],"pending")
+            for request in ("check my system then run rm -rf /","open Firefox and terminal","check my system then then inspect Fixture"):
+                with self.assertRaises(ValueError):taskplan.compile_request(db,request)
+            forged=taskplan.Sequence((workflow.Plan("health",(workflow.Step("launch","code"),)),))
+            with self.assertRaises(ValueError):taskplan.execute(db,forged)
+            self.assertEqual(parser().parse_args(["task-run-status",result["run_id"]]).id,result["run_id"])
+    def test_new_window_verification(self):
+        from luna_core import taskplan
+        from unittest.mock import Mock
+        old={"address":"0x1","application":"code","minimized":False}
+        new={"address":"0x2","application":"code","minimized":False}
+        launch=Mock(return_value={"status":"launch_requested"})
+        result=taskplan.launch_verified("code",launch=launch,windows=Mock(side_effect=[[old],[old,new]]),pause=lambda _:None)
+        self.assertEqual(result["status"],"verified")
+        result=taskplan.launch_verified("code",launch=launch,windows=lambda:[old],pause=lambda _:None)
+        self.assertEqual(result["status"],"unconfirmed")
+        launch.reset_mock()
+        self.assertEqual(taskplan.launch_verified("monitor",launch=launch)["status"],"unconfirmed")
+        launch.assert_not_called()
+        with self.assertRaises(ValueError):
+            taskplan.launch_verified("code",launch=launch,windows=Mock(side_effect=ValueError("Unavailable")))
+        launch.assert_not_called()
     def test_desktop_app_allowlist_and_window_focus(self):
         from luna_core import desktop
         from unittest.mock import Mock
