@@ -345,6 +345,45 @@ class Tests(unittest.TestCase):
             forged=taskplan.Sequence((workflow.Plan("health",(workflow.Step("launch","code"),)),))
             with self.assertRaises(ValueError):taskplan.execute(db,forged)
             self.assertEqual(parser().parse_args(["task-run-status",result["run_id"]]).id,result["run_id"])
+    def test_self_correction_no_replay(self):
+        from luna_core import taskplan,correction
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            db,repo=self.action_fixture(tmp)
+            seq=taskplan.compile_request(db,"continue Fixture then check my system")
+            fail=taskplan.execute(db,seq,run=Mock(side_effect=ValueError("fixture")))
+            ident=fail["run_id"]
+            old=taskplan.inspect(db,ident)
+            report=correction.review(db,ident)
+            self.assertEqual(report["classification"],"read_only_failure")
+            self.assertEqual(report["reason_code"],"operation_error")
+            self.assertEqual(report["pending_steps"],[2,3,4])
+            self.assertEqual(report["root_cause"],"not established")
+            run=Mock(return_value={"project":"Fixture","tasks":[],"unfinished_count":0})
+            report=correction.check(db,ident,run=run)
+            self.assertEqual(report["check_status"],"recheck_passed")
+            self.assertEqual(report["observation"]["unfinished_count"],0)
+            run.assert_called_once()
+            self.assertEqual(taskplan.inspect(db,ident),old)
+            self.assertEqual(correction.check(db,ident,run=Mock(return_value={}))["check_status"],"still_unconfirmed")
+            # A launch may have happened even if its window wasn't observed.
+            plan=taskplan.compile_request(db,"open VS Code")
+            run=Mock(side_effect=[{"observations":{"memory":{"available_mib":1000}}},{"id":"code","installed":True}])
+            fail=taskplan.execute(db,plan,confirm=lambda *_:True,run=run,
+                                 launch=lambda _:{"status":"unconfirmed","reason_code":"window_not_observed"})
+            ident=fail["run_id"];old=taskplan.inspect(db,ident)
+            forbidden=Mock(side_effect=AssertionError("Must not execute launch"))
+            result=correction.check(db,ident,run=forbidden,
+                                    apps=lambda:[{"id":"code","installed":True}],
+                                    windows=lambda:[{"application":"code","minimized":False}])
+            forbidden.assert_not_called()
+            self.assertEqual(result["classification"],"side_effect_uncertain")
+            self.assertEqual(result["current_evidence"]["matching_windows_now"],1)
+            self.assertEqual(taskplan.inspect(db,ident),old)
+            with db.connect() as conn:
+                conn.execute("UPDATE workflow_runs SET status='running' WHERE id=?",(ident,))
+            self.assertEqual(correction.check(db,ident,run=forbidden)["classification"],"active_or_interrupted")
+            self.assertEqual(parser().parse_args(["task-recover",ident,"--check"]).check,True)
     def test_new_window_verification(self):
         from luna_core import taskplan
         from unittest.mock import Mock

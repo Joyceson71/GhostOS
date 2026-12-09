@@ -8,7 +8,7 @@ import sys
 from dataclasses import replace
 from .memory import Memory
 from .provider import Ollama,Settings,BackendError,default_retention
-from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan
+from . import projects,actions,recall,coding,repo_search,quality,calculator,routing,system_info,browser,stt,conversation,desktop,workflow,intent,troubleshoot,recovery,readiness,taskplan,correction
 
 def parser():
     p=argparse.ArgumentParser(prog="luna",description="GhostOS local development assistant")
@@ -39,6 +39,8 @@ def parser():
     sub.add_parser("task-runs",help="List saved workflow runs")
     journal=sub.add_parser("task-run-status",help="Inspect a saved run and remaining steps")
     journal.add_argument("id")
+    fix=sub.add_parser("task-recover",help="Analyze a saved run; optionally recheck one safe observation")
+    fix.add_argument("id");fix.add_argument("--check",action="store_true")
 
     flow=sub.add_parser("workflow",help="Preview or explicitly run a fixed local workflow")
     flow.add_argument("name",choices=workflow.NAMES);flow.add_argument("--project")
@@ -202,6 +204,9 @@ def main(argv=None):
             result=service.startup(args.operation) if cmd=="startup" else service.request("status" if cmd=="service-status" else "start-backend")
             print(json.dumps(result,indent=2))
             return 1 if result.get("error") else 0
+        if cmd=="task-recover":
+            result=correction.check(memory,args.id) if args.check else correction.review(memory,args.id)
+            print(json.dumps(result,indent=2,ensure_ascii=False));return 0
         if cmd in ("task-runs","task-run-status"):
             result=taskplan.listing(memory) if cmd=="task-runs" else taskplan.inspect(memory,args.id)
             print(json.dumps(result,indent=2,ensure_ascii=False));return 0
@@ -211,6 +216,7 @@ def main(argv=None):
             if not args.run:return 0
             result=taskplan.execute(memory,plan,confirm=confirm_action,
                 emit=lambda row:print(json.dumps(row,indent=2,ensure_ascii=False),flush=True))
+            if result.get("run_id") and result["status"]!="completed":result["recovery"]=correction.review(memory,result["run_id"])
             print(json.dumps({k:v for k,v in result.items() if k!="steps"},indent=2))
             return 0 if result["status"]=="completed" else 1
         if cmd=="talk":

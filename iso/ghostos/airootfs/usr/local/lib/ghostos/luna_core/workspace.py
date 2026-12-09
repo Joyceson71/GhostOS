@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import subprocess
 
-from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan
+from . import actions,projects,service,voice,recall,routing,stt,desktop,workflow,intent,troubleshoot,browser,taskplan,correction
 from .memory import Memory
 from .provider import Ollama,Settings,Cancellation,Cancelled,default_retention
 
@@ -351,6 +351,8 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.run_workflow_button.get_style_context().add_class("suggested-action")
             row=self.row(p);self.run_id=self.entry(row,"Paste run ID to review remaining steps")
             self.button(row,"Inspect run",lambda *_:self.inspect_run())
+            self.button(row,"Analyze failure",lambda *_:self.recover_run(False))
+            self.button(row,"Recheck",lambda *_:self.recover_run(True))
             self.action_view=self.output(p)
             self.set_text(self.action_view,"Enter an action request or choose an approved application. A preview never launches software.")
         def invalidate_plan(self,*_):
@@ -379,6 +381,9 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
         def inspect_run(self):
             ident=self.run_id.get_text().strip()
             self.desktop_read(lambda:taskplan.inspect(self.memory,ident))
+        def recover_run(self,check):
+            ident=self.run_id.get_text().strip()
+            self.desktop_read(lambda:correction.check(self.memory,ident) if check else correction.review(self.memory,ident))
         def run_workflow(self,*_):
             if self.busy or self.pending_plan is None:return
             plan=self.pending_plan;self.invalidate_plan()
@@ -386,10 +391,16 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 if error:self.set_text(self.action_view,"Workflow failed: "+error)
                 else:
                     self.set_text(self.action_view,workflow_summary(result))
+                    if result.get("run_id"):self.run_id.set_text(result["run_id"])
+                    if result.get("recovery"):self.append(self.action_view,"\nRECOVERY\n"+formatted(result["recovery"]))
                     self.status.set_text("Workflow: "+result["status"])
             def emit(row):
                 GLib.idle_add(self.status.set_text,f'Step {row["step"]}: {row["operation"]} — {row["status"]}')
-            self.work(lambda:taskplan.execute(self.memory,plan,confirm=self.approval,emit=emit),done,"Executing reviewed workflow…")
+            def execute():
+                result=taskplan.execute(self.memory,plan,confirm=self.approval,emit=emit)
+                if result.get("run_id") and result["status"]!="completed":result["recovery"]=correction.review(self.memory,result["run_id"])
+                return result
+            self.work(execute,done,"Executing reviewed workflow…")
         def build_browser(self):
             p=self.page("browser","Browser","Read a selected export locally. For live selected text, use the optional Firefox Luna extension.")
             row=self.row(p);self.page_file=Gtk.FileChooserButton(title="Select a page export",action=Gtk.FileChooserAction.OPEN)

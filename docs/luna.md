@@ -794,3 +794,20 @@ preserves the existing memory tables. A killed process may leave a
 running record; inspect it and review the remaining steps before
 creating a fresh plan. No automatic retries, resumed side effects,
 arbitrary commands, or model-dispatched actions.
+
+## Self-correction and recovery
+
+    luna task-recover RUN_ID
+    luna task-recover RUN_ID --check
+
+Failed runs show a bounded recovery recommendation automatically.
+The first command analyzes the durable journal; the second explicitly
+rechecks only the failed read-only observation, or inspects current app
+availability and matching window counts after an uncertain launch.
+A new observation never rewrites the original result or proves the
+previous side effect occurred. Running records cannot be rechecked
+because the original process may still be active. Changed project
+registration blocks recovery. Raw error text is not retained in the
+journal, and failure codes do not claim a root cause. The Actions page
+provides Analyze failure and Recheck controls. No automatic repair,
+relaunch, or replay is performed.

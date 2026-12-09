@@ -88,11 +88,11 @@ def observed(step,result):
 def launch_verified(key,launch=desktop.launch,windows=desktop.windows,pause=time.sleep):
     # Without a baseline, do not launch. Never confuse an old window with a new one.
     if key not in desktop.APPS:raise ValueError("Unknown application")
-    if key not in CLASSES:return {"status":"unconfirmed","app":key,"note":"No reliable window identity for this app; launch not attempted"}
+    if key not in CLASSES:return {"status":"unconfirmed","app":key,"reason_code":"unsupported_window_identity","note":"No reliable window identity for this app; launch not attempted"}
     before={row["address"] for row in windows()}
     response=launch(key)
     if response.get("status")!="launch_requested":
-        return {"status":"unconfirmed","app":key,"note":"Launch request not confirmed"}
+        return {"status":"unconfirmed","app":key,"reason_code":"launch_request_unknown","note":"Launch request not confirmed"}
     deadline=time.monotonic()+6
     for _ in range(15):
         try:rows=windows()
@@ -101,7 +101,7 @@ def launch_verified(key,launch=desktop.launch,windows=desktop.windows,pause=time
             return {"status":"verified","app":key,"note":"New matching mapped window observed; application internals not tested"}
         if time.monotonic()>=deadline:break
         pause(.4)
-    return {"status":"unconfirmed","app":key,"note":"Launch requested, but no new matching window observed. Existing-window reuse is possible."}
+    return {"status":"unconfirmed","app":key,"reason_code":"window_not_observed","note":"Launch requested, but no new matching window observed. Existing-window reuse is possible."}
 
 def persist(memory,ident,status,rows):
     # Store only step outcomes and fixed evidence notes, never raw logs or window titles.
@@ -140,6 +140,7 @@ def execute(memory,seq,confirm=None,emit=lambda row:None,run=workflow.dispatch,l
             entry=journal[index];entry["status"]="running"
             persist(memory,ident,"running",journal)
             start=time.monotonic()
+            reason_code=None
             try:
                 # Recheck registration before every stage's operations.
                 validate(memory,seq)
@@ -147,21 +148,25 @@ def execute(memory,seq,confirm=None,emit=lambda row:None,run=workflow.dispatch,l
                     result=launch(step.target)
                     outcome="completed" if result.get("status")=="verified" else "unconfirmed"
                     evidence=result.get("note","Window observation unavailable")
+                    if outcome!="completed":reason_code=result.get("reason_code","launch_unconfirmed")
                 else:
                     result=run(memory,plan,step)
                     outcome,evidence=observed(step,result)
+                    if outcome!="completed":reason_code="observation_incomplete"
                 row={"step":index+1,"operation":step.operation,"status":outcome,"result":result,"verification":evidence}
             except KeyboardInterrupt:
-                entry.update(status="interrupted",verification="Interrupted; outcome not assumed")
+                entry.update(status="interrupted",reason_code="interrupted",verification="Interrupted; outcome not assumed")
                 persist(memory,ident,"interrupted",journal)
                 raise
             except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
                 outcome="unconfirmed" if step.operation=="launch" else "failed"
                 evidence="Operation failed or outcome could not be established"
+                reason_code="operation_timeout" if isinstance(exc,subprocess.TimeoutExpired) else "operation_error"
                 row={"step":index+1,"operation":step.operation,"status":outcome,"error":str(exc)[:240],"verification":evidence}
             elapsed=round(time.monotonic()-start,3)
             row["seconds"]=elapsed
             entry.update(status=outcome,verification=evidence,seconds=elapsed)
+            if reason_code:entry["reason_code"]=reason_code;row["reason_code"]=reason_code
             results.append(row);index+=1
             status=outcome
             persist(memory,ident,"running" if outcome=="completed" and index<len(journal) else outcome,journal)
