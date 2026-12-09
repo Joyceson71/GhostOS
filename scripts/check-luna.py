@@ -120,6 +120,54 @@ class Tests(unittest.TestCase):
         with patch.object(service,"request") as request:
             self.assertEqual(service.ensure_backend(backend),[])
             request.assert_not_called()
+    def test_semantic_recall_scope_fallback_and_delete(self):
+        from luna_core import recall,semantic,provider
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Memory(Path(tmp)/"memory.sqlite3")
+            with db.connect() as conn:
+                conn.execute("INSERT INTO projects(id,name,path,snapshot) VALUES(1,'one','/one','{}'),(2,'two','/two','{}')")
+            one=db.new_session("qwen3:1.7b",1);two=db.new_session("qwen3:1.7b",2)
+            personal=db.new_session("qwen3:1.7b")
+            db.save_turn(one,"The program takes twenty seconds before answering.","Noted")
+            db.save_turn(two,"Private other project.","Noted")
+            db.save_turn(personal,"Unscoped content.","Noted")
+            query="Slow reply latency"
+            def encoder(texts):
+                self.assertEqual(len(texts),2)
+                self.assertEqual(texts[0],query)
+                self.assertEqual(texts[1],"The program takes twenty seconds before answering.")
+                return [[1.,0.],[.9,.43589]]
+            hits=semantic.search(db,query,1,encoder=encoder)
+            self.assertEqual(hits[0]["session"],one)
+            self.assertEqual(hits[0]["method"],"semantic")
+            self.assertEqual(recall.search(db,query,1,mode="lexical"),[])
+            with patch.object(semantic,"search",return_value=hits):
+                db.set("recall_mode","hybrid")
+                self.assertEqual(recall.search(db,query,1)[0]["session"],one)
+            with patch.object(semantic,"search",side_effect=provider.BackendError("offline")):
+                self.assertEqual(recall.search(db,"program",1)[0]["session"],one)
+            self.assertEqual(semantic.search(db,query,1,one,encoder=encoder),[])
+            db.delete(one)
+            self.assertEqual(semantic.search(db,query,1,encoder=encoder),[])
+            self.assertTrue(all(len(x)<=300 for x in semantic.chunks("a"*2000)))
+            self.assertEqual(parser().parse_args(["recall-mode","hybrid"]).mode,"hybrid")
+            self.assertEqual(provider.eligible({"models":[{"name":"all-minilm:22m","size":46000000}]}),[])
+    def test_semantic_embedding_response_validation(self):
+        from luna_core import semantic,provider
+        from unittest.mock import Mock
+        v=[1.]+[0.]*383
+        for vectors in ([v],[v[:-1]],[[0.]*384],[[float("nan")]+v[1:]]):
+            conn=Mock();response=Mock()
+            response.read.return_value=json.dumps({"embeddings":vectors}).encode()
+            backend=Mock();backend._request.return_value=(conn,response)
+            if vectors==[v]:
+                self.assertEqual(semantic.embed(["fixture"],backend),[v])
+                self.assertEqual(backend._request.call_args.args[1],"/api/embed")
+                self.assertEqual(backend._request.call_args.args[2]["model"],semantic.MODEL)
+            else:
+                with self.assertRaises(provider.BackendError):semantic.embed(["fixture"],backend)
+            conn.close.assert_called_once()
     def test_scoped_recall(self):
         from luna_core import recall
         with tempfile.TemporaryDirectory() as tmp:

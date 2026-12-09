@@ -35,7 +35,7 @@ def excerpt(text,query,limit=300):
     if end<len(text):end-=1
     return left+text[start:end]+("…" if end<len(text) else "")
 
-def search(memory,query,project_id=None,exclude_session=None):
+def lexical_search(memory,query,project_id=None,exclude_session=None):
     if not isinstance(query,str) or not query.strip() or len(query)>4000:
         raise ValueError("Recall query must be 1–4000 characters")
     terms=words(query)
@@ -63,7 +63,7 @@ def search(memory,query,project_id=None,exclude_session=None):
                 for ident,rank in index.execute("SELECT rowid,bm25(snippets) FROM snippets WHERE snippets MATCH ? ORDER BY rank,rowid DESC LIMIT 30",(match,)):
                     row=by_id[ident];text=row["content"]
                     exact=len(terms & words(text))
-                    ranked.append((exact, -rank, ident, {"session":row["session_id"],"excerpt":excerpt(text,query),"matched_terms":exact}))
+                    ranked.append((exact, -rank, ident, {"message_id":ident,"session":row["session_id"],"excerpt":excerpt(text,query),"matched_terms":exact,"method":"lexical"}))
         ranked.sort(key=lambda item:(item[0],item[1],item[2]),reverse=True)
         result=[];seen=set()
         for _,_,_,row in ranked:
@@ -80,13 +80,30 @@ def search(memory,query,project_id=None,exclude_session=None):
         if len(text)>16000 or not safe_text(text):continue
         matches=terms & words(text)
         if not matches:continue
-        ranked.append((len(matches),row["id"],{"session":row["session_id"],"excerpt":excerpt(text,query),"matched_terms":len(matches)}))
+        ranked.append((len(matches),row["id"],{"message_id":row["id"],"session":row["session_id"],"excerpt":excerpt(text,query),"matched_terms":len(matches),"method":"lexical"}))
     ranked.sort(key=lambda item:(item[0],item[1]),reverse=True)
     result=[];seen=set()
     for _,_,row in ranked:
         if row["excerpt"] in seen:continue
         seen.add(row["excerpt"]);result.append(row)
         if len(result)==3:break
+    return result
+
+def search(memory,query,project_id=None,exclude_session=None,mode=None):
+    from . import semantic
+    from .provider import BackendError
+    mode=mode or memory.get("recall_mode","lexical")
+    if mode not in ("lexical","hybrid"):raise ValueError("Unknown recall mode")
+    lexical=lexical_search(memory,query,project_id,exclude_session)
+    if mode=="lexical" or not words(query) or not safe_text(query):return lexical
+    try:neural=semantic.search(memory,query,project_id,exclude_session)
+    except (BackendError,OSError,ValueError):return lexical
+    # Keep precise multi-term matches, then meaning-based matches, then other keyword hits.
+    result=[];seen=set()
+    for row in [r for r in lexical if r["matched_terms"]>=2]+neural+lexical:
+        if row["message_id"] in seen:continue
+        seen.add(row["message_id"]);result.append(row)
+        if len(result)>=3:break
     return result
 
 def context(rows):

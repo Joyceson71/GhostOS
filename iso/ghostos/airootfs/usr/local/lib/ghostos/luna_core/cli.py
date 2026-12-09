@@ -74,6 +74,10 @@ def parser():
     chat.add_argument("--project",help="Attach remembered conversation to a registered project")
     chat.add_argument("--session",help="Resume a saved chat (implies --remember)")
     find=sub.add_parser("recall");find.add_argument("query",nargs="+");find.add_argument("--project")
+    find.add_argument("--mode",choices=("lexical","hybrid"))
+    recall_mode=sub.add_parser("recall-mode",help="Inspect or change retrieval preference for opted-in recall")
+    recall_mode.add_argument("mode",nargs="?",choices=("lexical","hybrid"))
+
     for name in ("find-code","ask-code"):
         find_code=sub.add_parser(name)
         find_code.add_argument("project");find_code.add_argument("query",nargs="+")
@@ -298,9 +302,12 @@ def main(argv=None):
             with actions.parent_fd(root,args.path) as (fd,leaf):data,_=actions.read_at(fd,leaf)
             print(json.dumps(quality.verify(args.path,data),indent=2))
             return 0
+        if cmd=="recall-mode":
+            if args.mode:memory.set("recall_mode",args.mode)
+            print(json.dumps({"mode":memory.get("recall_mode","lexical"),"note":"Hybrid uses local all-minilm:22m; keyword fallback on unavailable embeddings. Recall remains opt-in."},indent=2));return 0
         if cmd=="recall":
             pid=projects.project(memory,args.project)["id"] if args.project else None
-            rows=recall.search(memory," ".join(args.query),pid)
+            rows=recall.search(memory," ".join(args.query),pid,mode=args.mode)
             if not rows:print("No matching saved user messages in this scope. Save a chat with --remember first.",file=sys.stderr)
             print(json.dumps(rows,indent=2,ensure_ascii=False))
             return 0

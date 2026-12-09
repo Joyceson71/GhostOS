@@ -68,6 +68,7 @@ def eligible(data):
         size=row.get("size")
         if (isinstance(name,str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,150}",name)
             and not name.lower().endswith(("-cloud",":cloud"))
+            and not name.lower().startswith("all-minilm:") and name.lower()!="all-minilm"
             and not row.get("remote_host") and not row.get("remote_model")
             and type(size) is int and 0<size<=4*1024**3):
             models.append((name,size))

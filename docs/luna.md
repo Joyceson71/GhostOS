@@ -859,3 +859,26 @@ Use code-rollback with the last edit ID to review and restore the previous
 version. No automatic rollback or commit. This is not full repository
 isolation or proof of functional correctness; work in a trusted repository
 and review every patch.
+
+## Semantic memory (hybrid retrieval)
+
+Install the optional small embedding model in the local Ollama service:
+
+    ollama pull all-minilm:22m
+    luna recall-mode hybrid
+    luna recall --project GhostOS --mode hybrid "What is making replies slow?"
+    luna recall-mode lexical
+
+Hybrid is opt-in on new installations; the preference applies to already
+opted-in recall in CLI, desktop and voice conversations. It uses local
+384-dimensional MiniLM embeddings over at most 48 small chunks from the
+32 most recent in-scope user messages, with cosine similarity threshold
+0.43. Exact multi-term lexical matches take priority; other results are
+merged with semantic hits and limited to three. Lexical retrieval still
+covers up to 500 messages. No embeddings or separate index are persisted;
+deleted messages are not retained in a vector database. The fixed local
+model is excluded from chat model selection. It unloads after the embedding
+request and no automatic model download occurs in Luna. Unavailable
+embeddings fall back to keyword search. This is English-oriented bounded
+retrieval, not comprehensive understanding of every memory; scores are
+similarities, not confidence probabilities. No cloud or background indexing.
