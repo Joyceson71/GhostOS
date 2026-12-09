@@ -1,6 +1,7 @@
 """Offline wake-word worker; microphone frames and recognition results stay in RAM."""
 import json
 import array
+from collections import deque
 import math
 import re
 import os
@@ -44,7 +45,7 @@ class Endpoint:
     def feed(self,db,seconds):
         seconds=max(0.,min(.2,seconds))
         if self.floor is None:self.floor=min(db,-40.)
-        threshold=max(-57.,min(-24.,self.floor+8.))
+        threshold=max(-57.,min(-24.,self.floor+5.))
         if db>=threshold:
             self.voiced+=seconds;self.quiet=0.
         else:
@@ -54,6 +55,25 @@ class Endpoint:
         return self.voiced>=.18 and self.quiet>=.65 or self.duration>=4.
     def reset(self):
         self.voiced=0.;self.quiet=0.;self.duration=0.
+
+def whisper_phrase(data):
+    if not isinstance(data,dict) or data.get("confidence_ok") is not True:return False
+    text=data.get("text")
+    if not isinstance(text,str):return False
+    return text.casefold().strip().strip(".,!?").strip() in ("luna","hey luna")
+
+def whisper_check(pcm,model_path):
+    # Only a bounded, energy-gated utterance, not a continuous second listener.
+    base=Path(model_path).parent
+    python=base/"whisper-venv/bin/python";model=base/"whisper-base.en"
+    if not python.is_file() or not all((model/name).is_file() for name in ("model.bin","config.json","tokenizer.json")):return None
+    if not 16000<=len(pcm)<=160000:return False
+    worker=Path(__file__).with_name("whisper_worker.py")
+    try:
+        result=subprocess.run([str(python),"-I",str(worker),str(model)],input=pcm,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
+        if result.returncode or len(result.stdout)>16384:return None
+        return whisper_phrase(json.loads(result.stdout))
+    except (OSError,ValueError,subprocess.SubprocessError):return None
 
 def ui_owner():
     return command("gdbus","call","--session","--dest","org.freedesktop.DBus","--object-path","/org/freedesktop/DBus","--method","org.freedesktop.DBus.NameHasOwner",APP)
@@ -150,7 +170,7 @@ def main():
     def terminate(*_):raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,terminate)
     proc=None;source=None;rec=None;last_state=None;next_check=0.;cooldown=0.;reset_at=0.
-    endpoint=Endpoint();diagnostics={"frames":0,"utterances":0,"detections":0,"activation_requests":0,"last_event":"starting","input_dbfs":None,"peak_dbfs":None};last_write=0.
+    endpoint=Endpoint();audio_window=deque(maxlen=50);next_whisper=0.;diagnostics={"whisper_checks":0,"frames":0,"utterances":0,"detections":0,"activation_requests":0,"last_event":"starting","input_dbfs":None,"peak_dbfs":None};last_write=0.
     def state(value):
         nonlocal last_state,last_write
         now=time.monotonic()
@@ -167,7 +187,7 @@ def main():
                 if selected is None:
                     state("paused: "+reason);time.sleep(1);continue
                 if proc is None:
-                    rec=recognizer();endpoint=Endpoint();reset_at=time.monotonic()+30
+                    rec=recognizer();endpoint=Endpoint();audio_window.clear();reset_at=time.monotonic()+30
                     proc=subprocess.Popen(["parec","--device="+selected,"--raw","--format=s16le","--rate=16000","--channels=1","--client-name=Luna wake word","--latency-msec=100"],
                                           stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
                     source=selected
@@ -179,6 +199,7 @@ def main():
                 chunk=os.read(proc.stdout.fileno(),3200)
             if not chunk:
                 stop_capture(proc);proc=None;source=None;state("microphone unavailable");time.sleep(2);continue
+            audio_window.append(chunk)
             db=level_db(chunk)
             diagnostics["frames"]+=1;diagnostics["input_dbfs"]=db
             diagnostics["peak_dbfs"]=max(db,diagnostics["peak_dbfs"] if diagnostics["peak_dbfs"] is not None else -96.)
@@ -190,18 +211,32 @@ def main():
             full_result=json.loads(full.Result()) if full_done else {}
             narrow_result=json.loads(narrow.Result()) if narrow_done else {}
             detected=confirmed(full_result,narrow_result)
+            checked=None;whisper_attempted=False
             if endpoint.feed(db,len(chunk)/32000):
                 # Vosk's own endpoint can be delayed by background noise. Force
                 # final decoding after a real utterance followed by quiet.
                 if not full_done:full_result=json.loads(full.FinalResult())
                 if not narrow_done:narrow_result=json.loads(narrow.FinalResult())
                 detected=detected or confirmed(full_result,narrow_result)
+                # Whisper fallback only after at least 250ms of above-floor audio,
+                # with a 10s cooldown. No recognition text is persisted.
+                if not detected and endpoint.voiced>=.25 and time.monotonic()>=next_whisper:
+                    selected,_=eligible_source()
+                    if selected==source:
+                        next_whisper=time.monotonic()+10
+                        diagnostics["whisper_checks"]+=1;whisper_attempted=True
+                        state("verifying speech locally")
+                        stop_capture(proc);proc=None
+                        checked=whisper_check(b"".join(audio_window)[-160000:],sys.argv[1])
+                        detected=checked is True
+                        diagnostics["last_event"]="whisper confirmed" if detected else "whisper rejected" if checked is False else "whisper unavailable"
+                audio_window.clear()
                 full_done=narrow_done=True
                 rec=recognizer();endpoint.reset();reset_at=time.monotonic()+30
             if full_done or narrow_done:
                 if full_result.get("text") or narrow_result.get("text"):
                     diagnostics["utterances"]+=1
-                    diagnostics["last_event"]="wake recognized" if detected else "speech rejected"
+                    if not whisper_attempted:diagnostics["last_event"]="wake recognized" if detected else "speech rejected"
             if detected:
                 diagnostics["detections"]+=1
                 # Recheck session, mute, and UI before opening anything.

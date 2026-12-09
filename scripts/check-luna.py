@@ -467,6 +467,13 @@ class Tests(unittest.TestCase):
             ctl.assert_called_once_with("disable","--now",wake.UNIT)
         self.assertEqual(parser().parse_args(["wake","enable"]).operation,"enable")
         self.assertTrue(parser().parse_args(["ui","--wake"]).wake)
+    def test_whisper_wake_gate(self):
+        from luna_core import wake_worker as w
+        self.assertTrue(w.whisper_phrase({"text":"Hey Luna!","confidence_ok":True}))
+        self.assertTrue(w.whisper_phrase({"text":"Luna.","confidence_ok":True}))
+        for result in ({"text":"Luna","confidence_ok":False},{"text":"blue moon","confidence_ok":True},
+                       {"text":"Luna open Firefox","confidence_ok":True},{"text":"Luna"},{"text":None,"confidence_ok":True}):
+            self.assertFalse(w.whisper_phrase(result))
     def test_wake_signal_and_endpoint(self):
         from luna_core import wake_worker as w
         import struct

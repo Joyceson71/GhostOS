@@ -940,3 +940,16 @@ No recognized words or microphone recordings are retained. The adaptive
 endpoint finalizes short speech after quiet even if Vosk's normal endpoint
 does not fire; constrained recognition confirms common spelling variants.
 A healthy capture signal does not establish correct recognition of an accent.
+
+### Optional Whisper recognition
+
+If present in the private STT directory, the CPU int8 faster-whisper
+base.en model is used for explicit microphone transcription instead of
+Vosk. It uses an independent whisper-venv and whisper-base.en directory,
+local_files_only, bounded normalization, and speech filtering. Vosk
+remains the default if those files are absent. The wake detector uses
+Whisper only to check a bounded rejected utterance above its adaptive
+energy threshold, at most once per ten seconds. Only an exact confident
+Luna or Hey Luna result can activate. No automatic model downloads,
+no stored audio, and no cloud inference. Whisper inference adds delay;
+it cannot recover speech absent from the microphone signal.

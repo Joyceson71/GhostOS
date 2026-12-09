@@ -20,11 +20,20 @@ def paths():
     base=Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")/"ghostos/luna/stt"
     return base/"venv/bin/python",base/MODEL
 
+def whisper_paths():
+    base=paths()[1].parent
+    return base/"whisper-venv/bin/python",base/"whisper-base.en"
+
+def whisper_available():
+    python,model=whisper_paths()
+    return python.is_file() and all((model/name).is_file() for name in ("model.bin","config.json","tokenizer.json"))
+
 def status():
     python,model=paths()
     return {"engine_present":python.is_file(),"model_present":model.is_dir(),
             "capture_tool":bool(shutil.which("parec")),
-            "language":"English (US)","max_seconds":MAX_SECONDS,
+            "language":"English","max_seconds":MAX_SECONDS,"whisper_present":whisper_available(),
+            "transcription_engine":"whisper-base.en" if whisper_available() else "vosk",
             "note":"Presence check only; no microphone accessed."}
 
 def validate_seconds(seconds):
@@ -104,6 +113,9 @@ class Listener:
         python,model=paths()
         if not python.is_file() or not model.is_dir():raise ValueError("Offline Vosk engine/model missing; run luna stt-status")
         worker=Path(__file__).with_name("stt_worker.py")
+        if whisper_available():
+            python,model=whisper_paths()
+            worker=Path(__file__).with_name("whisper_worker.py")
         proc=self.start([str(python),"-I",str(worker),str(model)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
         try:
             output,_=proc.communicate(audio,timeout=30)
