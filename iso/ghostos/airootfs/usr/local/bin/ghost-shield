@@ -83,12 +83,16 @@ def journal():
     rows=parse_auth(out)
     return rows,"Visible journal only; up to 250 matching source records in the past 24h. Access may be incomplete."
 
-def service_info(report):
+def service_info(report,managed=None):
     rows=[]
     for name in ("nftables.service","firewalld.service","ufw.service","sshd.service"):
         item=(report or {}).get("services",{}).get(name,{})
         pairs=dict(line.split("=",1) for line in item.get("output","").splitlines() if "=" in line)
         rows.append((name,pairs.get("LoadState","unknown"),pairs.get("ActiveState","unknown"),pairs.get("UnitFileState","unknown")))
+    if managed is not None:
+        code,out,_=managed
+        pairs=dict(line.split("=",1) for line in out.splitlines() if "=" in line) if code==0 else {}
+        rows.append(("ghostos-firewall.service",pairs.get("LoadState","unknown"),pairs.get("ActiveState","unknown"),pairs.get("UnitFileState","unknown")))
     return rows
 
 def nft_summary():
@@ -97,7 +101,10 @@ def nft_summary():
     try:
         records=json.loads(out)["nftables"]
         chains=[r["chain"] for r in records if "chain" in r and r["chain"].get("hook")=="input"]
-        return "INFO",f"{len(chains)} nftables input-hook chains visible. Policy effectiveness is not evaluated."
+        own=[c for c in chains if c.get("family")=="inet" and c.get("table")=="ghostos_host" and c.get("name")=="input"]
+        detail=f"{len(chains)} nftables input-hook chains visible."
+        if own:detail+=" GhostOS input policy: "+str(own[0].get("policy","unknown"))+"."
+        return "INFO",detail+" Policy effectiveness is not evaluated."
     except (ValueError,KeyError,TypeError):
         return "UNKNOWN","Could not interpret the nftables response."
 
@@ -132,7 +139,7 @@ def snapshot():
     code,out,_=run(["ss","-H","-lntu","-p"])
     listeners=parse_listeners(out) if code==0 else None
     events,note=journal()
-    return dict(checks=checks(report)+[resolver_check()],audit_available=report is not None,services=service_info(report),firewall=nft_summary(),
+    return dict(checks=checks(report)+[resolver_check()],audit_available=report is not None,services=service_info(report,run(["systemctl","show","ghostos-firewall.service","-p","LoadState","-p","ActiveState","-p","UnitFileState"])),firewall=nft_summary(),
                 listeners=listeners,events=events,journal_note=note,
                 time=datetime.now().strftime("%H:%M:%S"))
 

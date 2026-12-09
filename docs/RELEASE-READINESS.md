@@ -216,3 +216,21 @@ approved test sandbox and desktop actions. Verify later administrator
 overrides and confirm that ordinary DNS, developer namespaces and
 debugging remain available. Do not claim a full security sandbox
 or use source checks as evidence of runtime enforcement.
+
+### Security candidate firewall gate
+
+Fresh installed guests must pass installed_firewall_policy: confirm
+the dedicated firewall service and rules, actual IPv4/IPv6 DHCP and
+DNS, outbound traffic, established replies, permitted discovery and
+ICMP, blocked unsolicited TCP/UDP, reload and stop preserving unrelated
+tables, and administrator override. The live installer does not enable
+the firewall. Namespace rule loading is source-stage evidence only.
+No fresh ISO or signed repository may be claimed until the authorized
+signer and all candidate-bound guest checks are available.
+
+The development host passed the two-namespace veth test for unsolicited
+IPv4/IPv6 TCP and UDP denial and outbound TCP echo replies. Rule
+reload and removal preserved an unrelated test table. No running host
+firewall was changed. DHCP/DNS, mDNS, PMTU and full installed-guest
+verification remain required. The security suite includes 12 groups
+and the new installed firewall gate is mandatory for release evidence.

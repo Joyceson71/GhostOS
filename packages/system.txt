@@ -41,3 +41,4 @@ xorg-xauth
 openssl
 zram-generator
 ghostos-memory
+nftables

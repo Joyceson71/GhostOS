@@ -17,7 +17,7 @@ jobs:
       - name: Install static validation tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y lua5.4 jq python3-yaml python3-pil python-is-python3 grub-common gnupg bubblewrap
+          sudo apt-get install -y lua5.4 jq python3-yaml python3-pil python-is-python3 grub-common gnupg bubblewrap nftables
       - name: Validate source and security regressions without private build inputs
         run: PATH=/usr/bin:$PATH bash scripts/validate-release.sh --source-only
       - name: Verify checkout was not modified

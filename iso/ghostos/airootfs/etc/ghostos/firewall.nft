@@ -1,0 +1,22 @@
+# Workstation defaults; own table only, atomic replacement.
+destroy table inet ghostos_host
+table inet ghostos_host {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iifname "lo" accept
+        ct state established,related accept
+        meta nfproto ipv4 udp sport 67 udp dport 68 accept
+        ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+        ct state invalid drop
+        meta l4proto { icmp, ipv6-icmp } accept
+        ip daddr 224.0.0.251 ip ttl 255 udp dport 5353 accept
+        ip6 daddr ff02::fb ip6 hoplimit 255 udp dport 5353 accept
+        counter drop
+    }
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+    }
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}

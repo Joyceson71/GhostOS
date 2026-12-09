@@ -153,6 +153,11 @@ mkinitcpio -P
 # Enable installed system services.
 
 systemctl --root=/ disable iwd.service
+# Enable at installed boot only. Do not load rules in the installer chroot,
+# which shares the live host network namespace.
+test -s /etc/ghostos/firewall.nft
+test -x /usr/bin/nft
+systemctl --root=/ enable ghostos-firewall.service
 systemctl --root=/ enable NetworkManager.service systemd-resolved.service bluetooth.service
 systemctl --root=/ enable sddm.service
 # The distribution-provided weekly trim service skips unsupported filesystems.

@@ -93,7 +93,7 @@ existing installations. No global sysctl changes on the development host.
     python scripts/check-security-suite.py
     python scripts/check-security-suite.py --require-sandbox
 
-The runner executes a fixed set of eleven checks under disposable HOME
+The runner executes a fixed set of twelve checks under disposable HOME
 and XDG directories, with a minimal environment, no inherited API
 credentials, and per-check deadlines. It reports JSON outcomes on stdout
 and progress on stderr. The suites cover kernel policy, audit visibility,
@@ -115,3 +115,25 @@ that an installed ISO satisfies the release gates. No dependency names
 are submitted to a vulnerability service by this runner. Review scripts
 before running them on an untrusted checkout. Individual failing scripts
 can be rerun directly to inspect fixture diagnostics.
+
+## Installed workstation firewall
+
+The candidate includes nftables and enables ghostos-firewall.service
+in the installation target, not in the live installer. Default input
+and forwarding drop; output allowed. Loopback, tracked replies, DHCP
+client replies, ICMP/ICMPv6 and link-local multicast DNS are allowed.
+No inbound TCP service ports are opened. Reload replaces only the
+dedicated inet ghostos_host table; stopping the service removes only
+that table. Other firewall tables remain untouched.
+
+Container networking, VM forwarding, hotspots and inbound remote
+administration require explicit administrator policy review. Existing
+installations are not automatically enrolled. The security runner
+checks syntax and actual policy loading/reloading/removal in a
+disposable user/network namespace. --require-sandbox now requires
+both runtime isolation checks. Two isolated namespaces connected by a veth pair also verify actual
+IPv4 and IPv6 TCP/UDP inbound denial and outbound TCP with tracked
+replies. This does not test DHCP, DNS, discovery or installed-guest
+firewall behavior.
+GhostShield lists the managed service without treating its active
+state as proof of firewall effectiveness.

@@ -1,0 +1,15 @@
+[Unit]
+Description=GhostOS workstation inbound firewall
+Wants=network-pre.target
+Before=network-pre.target
+Documentation=man:nft(8)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/nft -f /etc/ghostos/firewall.nft
+ExecReload=/usr/bin/nft -f /etc/ghostos/firewall.nft
+ExecStop=/usr/bin/nft destroy table inet ghostos_host
+
+[Install]
+WantedBy=multi-user.target

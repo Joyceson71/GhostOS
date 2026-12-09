@@ -24,6 +24,7 @@ CHECKS=(
     ("dependency_metadata","check-webdev.py"),
     ("luna_core","check-luna.py"),
     ("sandbox_runtime","check-security-sandbox.py"),
+    ("firewall_runtime","check-security-firewall.py"),
 )
 
 def run_check(name,script,base,required=False):
@@ -41,7 +42,7 @@ def run_check(name,script,base,required=False):
         env[key]=str(home/directory)
     argv=["/bin/bash"] if script.endswith(".sh") else [sys.executable,"-B"]
     argv.append(str(ROOT/"scripts"/script))
-    if name=="sandbox_runtime" and required:argv.append("--require")
+    if name in ("sandbox_runtime","firewall_runtime") and required:argv.append("--require")
     start=time.monotonic();code=None
     # Test output contains only fixture data but is not included in reports.
     # A fixed command list avoids executing supplied project code.
@@ -53,12 +54,12 @@ def run_check(name,script,base,required=False):
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid,signal.SIGKILL);proc.wait()
     except OSError:pass
-    status="pass" if code==0 else "skip" if code==77 and name=="sandbox_runtime" and not required else "fail"
+    status="pass" if code==0 else "skip" if code==77 and name in ("sandbox_runtime","firewall_runtime") and not required else "fail"
     return {"name":name,"script":script,"status":status,"exit_code":code,"seconds":round(time.monotonic()-start,3)}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--require-sandbox",action="store_true",help="Fail if real sandbox execution is unavailable")
+    parser.add_argument("--require-sandbox",action="store_true",help="Require real sandbox and isolated firewall execution")
     args=parser.parse_args()
     if os.geteuid()==0:parser.error("Run as an unprivileged user")
     start=time.monotonic()
@@ -72,6 +73,6 @@ def main():
     print(json.dumps({"schema":1,"observed_utc":datetime.now(timezone.utc).isoformat(),
         "status":"failed" if counts["fail"] else "passed_with_skips" if counts["skip"] else "passed",
         "counts":counts,"seconds":round(time.monotonic()-start,3),"checks":results,
-        "scope":"Source fixtures and optional real disposable sandbox; not ISO attestation or CVE scan"},indent=2))
+        "scope":"Source fixtures and optional real disposable sandbox and firewall; not ISO attestation or CVE scan"},indent=2))
     return 1 if counts["fail"] else 0
 if __name__=="__main__":raise SystemExit(main())

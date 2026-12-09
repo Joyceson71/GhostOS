@@ -128,3 +128,10 @@ assert hardening=={"kernel.kptr_restrict":"1","kernel.dmesg_restrict":"1",
     "kernel.randomize_va_space":"2","fs.protected_hardlinks":"1","fs.protected_symlinks":"1",
     "fs.protected_fifos":"1","fs.protected_regular":"1"}
 print("Live-boot regression checks passed (static only).")
+
+same(root/"security/ghostos-firewall.nft",a/"etc/ghostos/firewall.nft")
+same(root/"installer/systemd/ghostos-firewall.service",a/"usr/lib/systemd/system/ghostos-firewall.service")
+assert "nftables" in packages
+assert "systemctl --root=/ enable ghostos-firewall.service" in finalizer
+assert "start ghostos-firewall.service" not in finalizer
+assert not (a/"etc/systemd/system/multi-user.target.wants/ghostos-firewall.service").exists()

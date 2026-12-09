@@ -47,3 +47,7 @@ bar=json.loads((root/"config/waybar/config.jsonc").read_text())
 assert bar["custom/shield"]["on-click"]=="ghost-shield"
 assert "custom/shield" in bar["group/presence"]["modules"]
 print("GhostShield fixtures passed: IPv4/IPv6 bind scope, failure redaction, incomplete evidence, integration.")
+
+assert m["service_info"](None,(0,"LoadState=loaded\nActiveState=active\nUnitFileState=enabled",""))[-1]==("ghostos-firewall.service","loaded","active","enabled")
+with patch.dict(m["nft_summary"].__globals__,{"run":lambda args:(0,json.dumps({"nftables":[{"chain":{"family":"inet","table":"ghostos_host","name":"input","hook":"input","policy":"drop"}}]}),"")}):
+    assert "GhostOS input policy: drop" in m["nft_summary"]()[1]
