@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Luna — Selected Page",
-  "version": "0.1.0",
-  "description": "Ask your local Luna model about explicitly selected page text.",
+  "name": "Luna — Browser Command Center",
+  "version": "0.2.0",
+  "description": "Inspect, find, scroll, review links and ask your local Luna model.",
   "permissions": ["activeTab", "scripting", "nativeMessaging"],
-  "action": {"default_title": "Ask Luna about selected text", "default_popup": "popup.html"},
+  "action": {"default_title": "Luna browser command center", "default_popup": "popup.html"},
   "browser_specific_settings": {"gecko": {"id": "luna-browser@ghostos.local", "strict_min_version": "128.0"}}
 }

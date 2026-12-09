@@ -827,6 +827,11 @@ class Tests(unittest.TestCase):
         self.assertEqual(set(manifest["permissions"]),{"activeTab","scripting","nativeMessaging"})
         self.assertNotIn("host_permissions",manifest)
         self.assertNotIn("background",manifest)
+        extension=root/"config/ghostos/luna-browser"
+        self.assertTrue((extension/"page-tools.js").is_file())
+        self.assertIn('src="page-tools.js"',(extension/"popup.html").read_text())
+        self.assertNotIn("content_scripts",manifest)
+        self.assertNotIn("optional_host_permissions",manifest)
     def test_explicit_browser_and_offline_exports(self):
         from luna_core import browser
         from unittest.mock import Mock

@@ -519,7 +519,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                 return result
             self.work(execute,done,"Executing reviewed workflow…")
         def build_browser(self):
-            p=self.page("browser","Browser","Read a selected export locally. For live selected text, use the optional Firefox Luna extension.")
+            p=self.page("browser","Browser","Inspect, find, scroll and follow reviewed links with the optional Firefox Luna extension; offline exports remain available.")
             row=self.row(p);self.page_file=Gtk.FileChooserButton(title="Select a page export",action=Gtk.FileChooserAction.OPEN)
             f=Gtk.FileFilter();f.set_name("HTML and text exports")
             for pattern in ("*.html","*.htm","*.txt"):f.add_pattern(pattern)
@@ -533,7 +533,7 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             self.ask_page_button=self.button(row,"Ask Luna",self.ask_page,False)
             self.page_cancel=self.button(row,"Cancel",lambda *_:self.cancel.cancel() if self.cancel else None,False)
             self.page_answer=self.output(p,False,100)
-            self.set_text(self.page_answer,"For live pages: load the Luna extension via Firefox about:debugging, then select and review text there.")
+            self.set_text(self.page_answer,"For live pages: load the Luna extension via Firefox about:debugging. Inspect pages, find text, scroll, and review links before navigating.")
         def invalidate_page(self,*_):
             self.page_export=None
             if hasattr(self,"ask_page_button"):self.ask_page_button.set_sensitive(False)

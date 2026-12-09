@@ -1,8 +1,17 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Luna — Selected Page</title><link rel="stylesheet" href="popup.css"></head>
+<html lang="en"><head><meta charset="utf-8"><title>Luna — Browser Command Center</title><link rel="stylesheet" href="popup.css"></head>
 <body>
-<h1>Luna <span>LOCAL / PAGE</span></h1>
-<p>Select ordinary text on a webpage first. Capture it, review it, then ask. Do not share credentials or private page content.</p>
+<h1>Luna <span>LOCAL / BROWSER</span></h1>
+<section class="tools"><h2>Browser command center</h2>
+<button id="inspect">Inspect current page</button>
+<p id="page" role="status">No page inspected.</p>
+<div class="row"><button id="top">Top</button><button id="up">Up</button><button id="down">Down</button><button id="bottom">Bottom</button></div>
+<div class="row"><input id="find-query" maxlength="120" placeholder="Find visible text"><button id="find">Find</button></div>
+<label for="links">Reviewed same-origin links (up to 30)</label><select id="links"></select>
+<button id="follow">Review &amp; follow link</button>
+<div id="review" hidden><pre id="destination"></pre><div class="row"><button id="approve">Confirm navigation</button><button id="decline">Cancel</button></div></div>
+<p id="tool-status" role="status"></p></section>
+<p>Inspect the page or select ordinary text first. Review the excerpt, then ask. Do not share credentials or private page content.</p>
 <button id="capture">Capture selected text</button>
 <label for="excerpt">Review excerpt (maximum 2,500 characters)</label>
 <textarea id="excerpt" maxlength="2500" rows="6" spellcheck="false"></textarea>
@@ -11,6 +20,6 @@
 <button id="ask" disabled>Ask local Luna</button>
 <p id="status" role="status">No page text captured.</p>
 <pre id="answer" aria-live="polite"></pre>
-<p class="foot">No whole-page access, cookies, history or automatic actions. Answers may be inaccurate. Closing this popup may interrupt the request.</p>
-<script src="popup.js"></script>
+<p class="foot">Inspection is bounded and explicit. No cookies, saved credentials, form filling, or automatic model actions. Answers may be inaccurate. Closing this popup may interrupt the request.</p>
+<script src="page-tools.js"></script><script src="popup.js"></script>
 </body></html>

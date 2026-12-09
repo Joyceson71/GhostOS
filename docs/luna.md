@@ -1014,3 +1014,22 @@ and mode, refuses unrelated edits, and previews restoration as a bundle.
 Each file replacement is atomic; the bundle is not a filesystem transaction.
 An interruption can leave partial changes. The durable bundle ID supports
 explicit recovery; there is no automatic replay, rollback, commit or push.
+
+## Advanced browser command center
+
+The optional Firefox add-on version 0.2.0 adds an explicit inspection of
+rendered visible text (2,500 characters, 2,500 text nodes), up to 30
+eligible same-origin links, search-to-scroll and top/up/down/bottom
+scrolling. It excludes detected forms, editable and hidden content.
+Link navigation requires a separate review and confirmation; the current
+tab, URL and exact link are rechecked. Query/fragment URLs, obvious
+action links, downloads and external origins are excluded by heuristics.
+Sites can still redirect or perform actions on GET; review destinations.
+No arbitrary clicks, typing, form submission, account operations,
+background scripts, cookies, history access or additional permissions.
+Page text and model output are untrusted. Only the reviewed excerpt
+and question go to the existing local inference host, never commands.
+Temporary add-on activation remains manual via Firefox about:debugging;
+select config/ghostos/luna-browser/manifest.json. Test the DOM operations
+with python3 -B scripts/check-luna-browser.py (requires Firefox).
+This is a user-guided browser tool, not unattended agent automation.
