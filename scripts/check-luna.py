@@ -467,6 +467,22 @@ class Tests(unittest.TestCase):
             ctl.assert_called_once_with("disable","--now",wake.UNIT)
         self.assertEqual(parser().parse_args(["wake","enable"]).operation,"enable")
         self.assertTrue(parser().parse_args(["ui","--wake"]).wake)
+    def test_wake_signal_and_endpoint(self):
+        from luna_core import wake_worker as w
+        import struct
+        self.assertEqual(w.level_db(bytes(3200)),-96.)
+        self.assertAlmostEqual(w.level_db(struct.pack("<1600h",*([3277]*1600))),-20.,places=1)
+        e=w.Endpoint()
+        for _ in range(15):self.assertFalse(e.feed(-45.,.1))
+        for _ in range(5):self.assertFalse(e.feed(-20.,.1))
+        for _ in range(6):self.assertFalse(e.feed(-45.,.1))
+        self.assertTrue(e.feed(-45.,.1))
+        e.reset()
+        self.assertFalse(e.feed(-45.,.1))
+        narrow={"text":"luna","result":[{"word":"luna","conf":.95}]}
+        full={"text":"lunar","result":[{"word":"lunar","conf":.65}]}
+        self.assertTrue(w.confirmed(full,narrow))
+        self.assertFalse(w.confirmed({"text":"blue moon"},narrow))
     def test_wake_background_activation_and_dual_detector(self):
         from luna_core import wake_worker as w
         from unittest.mock import Mock

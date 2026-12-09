@@ -932,3 +932,11 @@ not stored, and no cloud service is contacted. A small constrained speech
 model can misrecognize names; synthetic recognition is not a substitute
 for testing the user's microphone and accent. The wake service is not
 enabled by default on new installs.
+
+Wake troubleshooting: run luna wake status after speaking the wake phrase.
+The runtime-only diagnostics show PCM frame count, last input/peak level
+(dBFS), recognized speech result count, detections and activation requests.
+No recognized words or microphone recordings are retained. The adaptive
+endpoint finalizes short speech after quiet even if Vosk's normal endpoint
+does not fire; constrained recognition confirms common spelling variants.
+A healthy capture signal does not establish correct recognition of an accent.

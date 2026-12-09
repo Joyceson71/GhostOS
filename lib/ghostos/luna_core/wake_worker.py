@@ -1,5 +1,7 @@
 """Offline wake-word worker; microphone frames and recognition results stay in RAM."""
 import json
+import array
+import math
 import re
 import os
 from pathlib import Path
@@ -13,19 +15,45 @@ APP="org.ghostos.LunaWorkspace"
 UI="ghostos-luna-ui.service"
 MIN_CONFIDENCE=.78
 
-def accepted(data):
-    if not isinstance(data,dict) or data.get("text") not in ("luna","hey luna"):return False
+def accepted(data,minimum=MIN_CONFIDENCE,phrases=("luna","hey luna")):
+    if not isinstance(data,dict) or data.get("text") not in phrases:return False
     words=data.get("result")
     phrase=data["text"].split()
     return (isinstance(words,list) and len(words)==len(phrase)
             and all(isinstance(w,dict) and w.get("word")==word
-                    and type(w.get("conf")) in (float,int) and MIN_CONFIDENCE<=w["conf"]<=1
+                    and type(w.get("conf")) in (float,int) and minimum<=w["conf"]<=1
                     for w,word in zip(words,phrase)))
 
 def confirmed(full,narrow):
-    # Full vocabulary is needed for the standalone word: constrained recognition
-    # alone can turn unrelated phrases (e.g. blue moon) into "luna".
-    return accepted(full) or (accepted(narrow) and narrow["text"]=="hey luna")
+    # Agree on the phrase when possible; permit common full-vocabulary
+    # spelling variants only with a matching constrained result.
+    if accepted(full) or (accepted(narrow) and narrow["text"]=="hey luna"):return True
+    if not accepted(narrow,.78,("luna",)):return False
+    return accepted(full,.40,("luna","lunar","loona","louna"))
+
+def level_db(pcm):
+    samples=array.array("h");samples.frombytes(pcm[:len(pcm)//2*2])
+    if not samples:return -96.
+    rms=math.sqrt(sum(v*v for v in samples)/len(samples))
+    return round(max(-96.,20*math.log10(max(.5,rms)/32768)),1)
+
+class Endpoint:
+    """Adaptive, bounded utterance endpoint. Do not persist PCM or transcripts."""
+    def __init__(self):
+        self.floor=None;self.voiced=0.;self.quiet=0.;self.duration=0.
+    def feed(self,db,seconds):
+        seconds=max(0.,min(.2,seconds))
+        if self.floor is None:self.floor=min(db,-40.)
+        threshold=max(-57.,min(-24.,self.floor+8.))
+        if db>=threshold:
+            self.voiced+=seconds;self.quiet=0.
+        else:
+            self.quiet+=seconds
+            if self.voiced==0.:self.floor=.95*self.floor+.05*db
+        if self.voiced>0.:self.duration+=seconds
+        return self.voiced>=.18 and self.quiet>=.65 or self.duration>=4.
+    def reset(self):
+        self.voiced=0.;self.quiet=0.;self.duration=0.
 
 def ui_owner():
     return command("gdbus","call","--session","--dest","org.freedesktop.DBus","--object-path","/org/freedesktop/DBus","--method","org.freedesktop.DBus.NameHasOwner",APP)
@@ -95,10 +123,10 @@ def eligible_source():
     if command("pactl","get-source-mute",source)!="Mute: no":return None,"microphone muted or unavailable"
     return source,"listening"
 
-def write_state(state):
+def write_state(state,diagnostics=None):
     base=Path(os.environ["XDG_RUNTIME_DIR"])/"ghostos-luna-wake"
     temp=base/"status.tmp"
-    temp.write_text(json.dumps({"state":state}))
+    temp.write_text(json.dumps({"state":state,**(diagnostics or {})}))
     temp.chmod(0o600);temp.replace(base/"status.json")
 
 def stop_capture(proc):
@@ -122,9 +150,12 @@ def main():
     def terminate(*_):raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,terminate)
     proc=None;source=None;rec=None;last_state=None;next_check=0.;cooldown=0.;reset_at=0.
+    endpoint=Endpoint();diagnostics={"frames":0,"utterances":0,"detections":0,"activation_requests":0,"last_event":"starting","input_dbfs":None,"peak_dbfs":None};last_write=0.
     def state(value):
-        nonlocal last_state
-        if value!=last_state:write_state(value);last_state=value
+        nonlocal last_state,last_write
+        now=time.monotonic()
+        if value!=last_state or now-last_write>=1:
+            write_state(value,diagnostics);last_state=value;last_write=now
     try:
         while True:
             now=time.monotonic()
@@ -136,7 +167,7 @@ def main():
                 if selected is None:
                     state("paused: "+reason);time.sleep(1);continue
                 if proc is None:
-                    rec=recognizer();reset_at=time.monotonic()+30
+                    rec=recognizer();endpoint=Endpoint();reset_at=time.monotonic()+30
                     proc=subprocess.Popen(["parec","--device="+selected,"--raw","--format=s16le","--rate=16000","--channels=1","--client-name=Luna wake word","--latency-msec=100"],
                                           stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
                     source=selected
@@ -148,13 +179,31 @@ def main():
                 chunk=os.read(proc.stdout.fileno(),3200)
             if not chunk:
                 stop_capture(proc);proc=None;source=None;state("microphone unavailable");time.sleep(2);continue
+            db=level_db(chunk)
+            diagnostics["frames"]+=1;diagnostics["input_dbfs"]=db
+            diagnostics["peak_dbfs"]=max(db,diagnostics["peak_dbfs"] if diagnostics["peak_dbfs"] is not None else -96.)
             state("listening")
             if time.monotonic()>=reset_at:
-                rec=recognizer();reset_at=time.monotonic()+30
+                rec=recognizer();endpoint.reset();reset_at=time.monotonic()+30
             full,narrow=rec
-            full_result=json.loads(full.Result()) if full.AcceptWaveform(chunk) else {}
-            narrow_result=json.loads(narrow.Result()) if narrow.AcceptWaveform(chunk) else {}
-            if confirmed(full_result,narrow_result):
+            full_done=full.AcceptWaveform(chunk);narrow_done=narrow.AcceptWaveform(chunk)
+            full_result=json.loads(full.Result()) if full_done else {}
+            narrow_result=json.loads(narrow.Result()) if narrow_done else {}
+            detected=confirmed(full_result,narrow_result)
+            if endpoint.feed(db,len(chunk)/32000):
+                # Vosk's own endpoint can be delayed by background noise. Force
+                # final decoding after a real utterance followed by quiet.
+                if not full_done:full_result=json.loads(full.FinalResult())
+                if not narrow_done:narrow_result=json.loads(narrow.FinalResult())
+                detected=detected or confirmed(full_result,narrow_result)
+                full_done=narrow_done=True
+                rec=recognizer();endpoint.reset();reset_at=time.monotonic()+30
+            if full_done or narrow_done:
+                if full_result.get("text") or narrow_result.get("text"):
+                    diagnostics["utterances"]+=1
+                    diagnostics["last_event"]="wake recognized" if detected else "speech rejected"
+            if detected:
+                diagnostics["detections"]+=1
                 # Recheck session, mute, and UI before opening anything.
                 source_at_detection=source
                 selected,_=eligible_source()
@@ -162,7 +211,9 @@ def main():
                 cooldown=time.monotonic()+8
                 if selected and selected==source_at_detection:
                     state("opening Luna")
-                    if not activate_ui():state("activation failed")
+                    if activate_ui():
+                        diagnostics["activation_requests"]+=1;diagnostics["last_event"]="activation requested"
+                    else:diagnostics["last_event"]="activation failed";state("activation failed")
     except KeyboardInterrupt:return 0
     finally:
         stop_capture(proc)

@@ -17,13 +17,16 @@ def status():
         active=systemctl("is-active",UNIT).stdout.strip()
     except (OSError,subprocess.SubprocessError):enabled=active="unavailable"
     state="off" if active!="active" else "starting"
+    diagnostics={}
     runtime=os.environ.get("XDG_RUNTIME_DIR")
     if active=="active" and runtime:
         try:
             raw=(Path(runtime)/"ghostos-luna-wake/status.json").read_text()
-            if len(raw)<512:state=json.loads(raw)["state"]
+            if len(raw)<2048:
+                data=json.loads(raw);state=data["state"]
+                diagnostics={k:data[k] for k in ("frames","utterances","detections","activation_requests","last_event","input_dbfs","peak_dbfs") if k in data}
         except (OSError,ValueError,KeyError,TypeError):pass
-    return {"enabled":enabled=="enabled","service":active,"microphone":state,"word":"Luna",
+    return {"enabled":enabled=="enabled","service":active,"microphone":state,"word":"Luna / Hey Luna","diagnostics":diagnostics,
             "note":"Local recognition only; opens or focuses the workspace. Pauses while workspace is focused or busy, or session locked."}
 
 def control(operation):

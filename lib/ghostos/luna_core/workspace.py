@@ -226,7 +226,15 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
                     self.wake_polling=False
                     state=result["microphone"]
                     self.wake_label.set_text("Wake: "+("paused" if state.startswith("paused:") else state))
-                    self.wake_label.set_tooltip_text(state+" · "+("login enabled" if result["enabled"] else "login disabled"))
+                    diag=result.get("diagnostics",{})
+                    level=diag.get("input_dbfs")
+                    self.wake_label.set_tooltip_text(state+" · "+("login enabled" if result["enabled"] else "login disabled")+
+                        (" · Last input: "+str(level)+" dBFS" if level is not None else "")+
+                        (" · "+diag.get("last_event","") if diag else ""))
+                    if hasattr(self,"wake_diagnostics"):
+                        self.wake_diagnostics.set_text("Wake microphone: "+state+" | "+("last input "+str(level)+" dBFS" if level is not None else "no level yet")+
+                            " | Speech results: "+str(diag.get("utterances",0))+" | Detections: "+str(diag.get("detections",0))+
+                            " | "+diag.get("last_event",""))
                     self.wake_off.set_sensitive(result["enabled"] or result.get("service")=="active")
                     return False
                 GLib.idle_add(done)
@@ -695,6 +703,9 @@ def make_app(Gtk,Gdk,Gio,GLib,memory=None,backend=None,application_id="org.ghost
             row=self.row(p);self.button(row,"Enable wake word",lambda *_:self.change_wake("enable"))
             self.button(row,"Disable wake word",lambda *_:self.change_wake("disable"))
             self.button(row,"Refresh wake status",lambda *_:self.refresh_wake())
+            self.wake_diagnostics=self.label("Wake microphone diagnostics not checked","luna-hint")
+            p.pack_start(self.wake_diagnostics,False,False,0)
+
             self.wake_followup=Gtk.CheckButton(label="Record a 5-second command after wake (review before Send)")
             self.wake_followup.set_active(self.memory.get("wake_followup","0")=="1")
             self.wake_followup.connect("toggled",lambda w:self.memory.set("wake_followup","1" if w.get_active() else "0"))
