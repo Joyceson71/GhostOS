@@ -23,6 +23,11 @@ fi
 
 echo "Finalizing installed GhostOS"
 
+# Calamares has already selected and generated the installed locale.
+if [[ -f /etc/locale.conf ]]; then
+    /usr/local/lib/ghostos/normalize-locale /etc/locale.conf
+fi
+
 # Remove live startup behavior.
 
 systemctl --root=/ disable ghostos-init.service

@@ -38,6 +38,7 @@ FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
     (ROOT / "branding/identity/logo.svg", OVERLAY / "usr/share/pixmaps/ghostos.svg", False),
     (ROOT / "config/fastfetch/ghostos.txt", OVERLAY / "usr/share/ghostos/branding/logo.txt", False),
     (ROOT / "tools/ghost-install-finalize", OVERLAY / "usr/local/lib/ghostos/install-finalize", True),
+    (ROOT / "tools/ghost-normalize-locale", OVERLAY / "usr/local/lib/ghostos/normalize-locale", True),
     (ROOT / "installer/desktop/ghostos-installer.desktop", OVERLAY / "usr/share/applications/ghostos-installer.desktop", False),
     (ROOT / "installer/desktop/ghostos-control.desktop", OVERLAY / "usr/share/applications/ghostos-control.desktop", False),
     (ROOT / "installer/desktop/ghostos-notifications.desktop", OVERLAY / "usr/share/applications/ghostos-notifications.desktop", False),

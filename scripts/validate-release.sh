@@ -207,6 +207,7 @@ print("Required installation jobs present")
 PY
 
 check "Live-boot regression checks" python scripts/check-live-regressions.py
+check "Installed locale compatibility" python scripts/check-locale.py
 check "Theme configuration regressions" python scripts/check-themes.py
 check "Shared dialog layout and safe power actions" python scripts/check-dialog-ui.py
 check "GhostPresence shell and telemetry" python scripts/check-presence.py

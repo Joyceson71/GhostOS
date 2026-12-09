@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Preserve the selected language and regional formats; fix the X11 en_IN alias.
+set -euo pipefail
+file="${1:?Pass a locale.conf path}"
+[[ -f "$file" && ! -L "$file" ]] || exit 1
+# Calamares may write an unqualified Indian locale or a quoted value.
+# The X11 alias for en_IN is ISO8859-1, while en_IN.UTF-8 maps to a valid Compose table.
+sed -i -E 's/^((LANG|LC_[A-Z_]+)=)en_IN$/\1en_IN.UTF-8/; s/^((LANG|LC_[A-Z_]+)=)"en_IN"$/\1"en_IN.UTF-8"/' "$file"
