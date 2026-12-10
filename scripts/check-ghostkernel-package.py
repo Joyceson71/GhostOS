@@ -68,3 +68,22 @@ with tempfile.TemporaryDirectory() as tmp:
     except ValueError:pass
     else:raise AssertionError("Invalid signature accepted")
 print("Signature trailer and project signature rejection fixtures passed.")
+
+# Pin the version/release and recipe digest together; never cross-accept
+# an earlier package as the new source-patched candidate.
+v1="7.3.7.arch1-1.1";v2="7.3.7.arch1-1.2"
+r1,h1=mod.CANDIDATES[v1];r2,h2=mod.CANDIDATES[v2]
+assert h1!=h2 and len(h1)==len(h2)==64
+assert mod.candidate_recipe(v1,r1)==h1
+assert mod.candidate_recipe(v2,r2)==h2
+for version,release,hashes in (
+    (v1,r2,[h1]),(v2,r1,[h2]),("unknown",r2,[h2]),
+    (v1,r1,[h2]),(v2,r2,[h1]),(v2,r2,[h2,h2]),
+    (v2,r2,[]),
+):
+    try:mod.verify_candidate_recipe({"pkgbuild_sha256sum":hashes},version,release)
+    except ValueError:pass
+    else:raise AssertionError("Mismatched build identity accepted")
+mod.verify_candidate_recipe({"pkgbuild_sha256sum":[h1]},v1,r1)
+mod.verify_candidate_recipe({"pkgbuild_sha256sum":[h2]},v2,r2)
+print("Version-bound recipe fixtures passed: two valid identities, seven invalid combinations.")

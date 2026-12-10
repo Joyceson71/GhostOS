@@ -772,3 +772,28 @@ is denied. The previous 1.1 image is a negative control using
 --old-control. It must lack the new attribute. Both use diskless KVM
 guests with BIOS and UEFI firmware configurations. Full package,
 module, hardware and installed-system tests remain separate.
+
+## Patched package acceptance (1.2)
+
+The 1.2 build stage prepare-patched.EkacgKf0 was prepared at source
+commit af3dc3505b6dd9387e36561eaf5267d3b082a7aa. Its reviewed recipe
+SHA-256 is 3cf43b611ef1d8a23da956693aa126cea067b388d7cb124fb3d7c2b926144c02.
+Source GPG, SHA-256 and BLAKE2 verification passed before compilation;
+the resolved config SHA-256 matches the previous 250 Hz candidate
+(929fe7f6edf916f00b55f8cbe1fafc4ce1c9820919162b48308ee99e4f955035).
+The running build log confirms the patch applied and kernel/ksysfs.o
+compiled. Do not modify or restart this active stage.
+
+After makepkg exits successfully and the complete package exists:
+
+    python3 -B scripts/ghostkernel-verify-boot.py --patched /path/to/linux-ghostos-7.3.7.arch1-1.2-x86_64.pkg.tar.zst
+
+The verifier checks the exact 1.2 metadata, pinned recipe, complete
+module inventory, archive scope, vermagic and signed/unsigned module
+controls, then invokes the new tick ABI BIOS/UEFI smoke test on the
+same extracted image. The package hash is checked before and after
+guest tests. The default verifier still targets 1.1; cross-version
+recipe hashes are rejected. The active ISO repository retains its
+exact 1.1 digest pin. No new release eligibility is implied by this
+development verifier. The full patched package and positive ABI
+tests were not yet available at the time of this update.

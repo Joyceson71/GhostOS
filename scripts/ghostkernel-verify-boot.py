@@ -59,6 +59,23 @@ int main(void) {
 """
 MODULE_SUFFIXES=(".ko",".ko.zst",".ko.xz",".ko.gz")
 CANDIDATE_RECIPE_SHA256="8e2aff7f9961c46216c59613ac2470eb617d75badde4bfea8949f243617a4bbe"
+# Bind each development release to its independently reviewed build recipe.
+# This does not change the release repository's exact 1.1 package pin.
+PATCHED_RECIPE_SHA256="3cf43b611ef1d8a23da956693aa126cea067b388d7cb124fb3d7c2b926144c02"
+CANDIDATES={
+    "7.3.7.arch1-1.1":("7.3.7-arch1-1.1-ghostos",CANDIDATE_RECIPE_SHA256),
+    "7.3.7.arch1-1.2":("7.3.7-arch1-1.2-ghostos",PATCHED_RECIPE_SHA256),
+}
+def candidate_recipe(version,release):
+    expected=CANDIDATES.get(version)
+    if expected is None or expected[0]!=release:
+        raise ValueError("Unreviewed GhostKernel version/release combination")
+    return expected[1]
+
+def verify_candidate_recipe(buildinfo,version,release):
+    if buildinfo.get("pkgbuild_sha256sum")!=[candidate_recipe(version,release)]:
+        raise ValueError("Build recipe hash mismatch")
+
 MODULE_METADATA={"modules.builtin","modules.builtin.modinfo","modules.order","pkgbase","vmlinuz"}
 
 def boot(image,release,work):
@@ -134,6 +151,7 @@ def verify_project_signature(package):
 
 def verify(package,base,version,release,require_signature=False):
     if not package.is_file() or package.is_symlink():raise ValueError("Regular finished package required")
+    if base=="linux-ghostos":candidate_recipe(version,release)
     before=digest(package)
     if require_signature:verify_project_signature(package)
     prefix="usr/lib/modules/"+release+"/"
@@ -201,8 +219,7 @@ def verify(package,base,version,release,require_signature=False):
                 k,v=line.split(" = ",1);buildinfo.setdefault(k,[]).append(v)
         for key,value in {"pkgname":base,"pkgbase":base,"pkgver":version,"pkgarch":"x86_64"}.items():
             if buildinfo.get(key)!=[value]:raise ValueError("Build metadata mismatch: "+key)
-        if base=="linux-ghostos" and buildinfo.get("pkgbuild_sha256sum")!=[CANDIDATE_RECIPE_SHA256]:
-            raise ValueError("Build recipe hash mismatch")
+        if base=="linux-ghostos":verify_candidate_recipe(buildinfo,version,release)
         print("Full module inventory matches modules.order; build metadata consistent.",flush=True)
         vermagic=subprocess.check_output(["/usr/bin/modinfo","-F","vermagic",str(sample)],text=True,timeout=10).strip()
         if not vermagic.startswith(release+" "):raise ValueError("Sample module vermagic mismatch")
@@ -226,11 +243,17 @@ def verify(package,base,version,release,require_signature=False):
         print("Kernel image SHA-256:",digest(image),flush=True)
         print("Development smoke test only; not installed-system validation." if require_signature else "Development smoke test only: no release signature verification.",flush=True)
         boot(image,release,work)
+        if base=="linux-ghostos" and version=="7.3.7.arch1-1.2":
+            subprocess.run([sys.executable,"-B",str(Path(__file__).with_name("ghostkernel-tick-abi-smoke.py")),str(image)],
+                           check=True,timeout=130)
+        if digest(package)!=before:raise ValueError("Package changed during guest verification")
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package",type=Path)
-    parser.add_argument("--stock-control",action="store_true",help="Verify pinned Arch 7.3.7 control instead")
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument("--stock-control",action="store_true",help="Verify pinned Arch 7.3.7 control instead")
+    modes.add_argument("--patched",action="store_true",help="Verify separately versioned 1.2 candidate, including tick ABI")
     parser.add_argument("--require-project-signature",action="store_true",help="Require authorized detached candidate package signature before boot")
     args=parser.parse_args()
     if args.stock_control and args.require_project_signature:parser.error("Project signature is only for GhostKernel")
@@ -251,7 +274,9 @@ def main():
     if args.stock_control:
         verify(package,"linux","7.3.7.arch1-1","7.3.7-arch1-1")
     else:
-        verify(package,"linux-ghostos","7.3.7.arch1-1.1","7.3.7-arch1-1.1-ghostos",args.require_project_signature)
+        version="7.3.7.arch1-1.2" if args.patched else "7.3.7.arch1-1.1"
+        release=CANDIDATES[version][0]
+        verify(package,"linux-ghostos",version,release,args.require_project_signature)
 if __name__=="__main__":
     try:main()
     except (ValueError,OSError,tarfile.TarError,subprocess.SubprocessError) as exc:
