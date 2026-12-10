@@ -668,3 +668,45 @@ comparison remains pending a signed, recoverable deployment. Do not
 switch to passive mode, override frequency limits, disable thermal
 controls or force a new kernel configuration based solely on the earlier
 low-frequency incident. No live policy or boot changes were made.
+
+## NVMe I/O scheduler comparison (2026-12-10)
+
+The physical host currently uses the none scheduler, with mq-deadline,
+kyber and bfq available; read-ahead is 128 KiB, nr_requests is 1023,
+and the device is nonrotational. The candidate preserves all four
+schedulers, NVMe, ext4 and writeback throttling from the pinned stock
+configuration. No host settings were changed.
+
+Eight direct KVM boots (four paired rounds, balanced scheduler order)
+used exact pinned stock/candidate images, separate initramfs containing
+their four NVMe modules, active module signature enforcement, one vCPU,
+512 MiB RAM, no network and disposable 128 MiB ext4 raw disk files
+attached through emulated NVMe with cache=none. Each scheduler was
+selected and checked in the guest, then a single process wrote 8 MiB
+using 4 KiB O_DIRECT writes followed by fsync, and read every block
+in a deterministic permuted order. Block indices and final bytes
+were checked. The file was removed and the directory synced before
+the next workload. This measures queue-depth-one workload timing,
+not throughput under concurrent load or physical SSD performance.
+
+Median milliseconds (lower is better):
+
+| Scheduler | Stock write+fsync | Candidate write+fsync | Stock read | Candidate read |
+| --- | ---: | ---: | ---: | ---: |
+| none | 142.951 | 141.309 | 104.511 | 97.746 |
+| mq-deadline | 146.881 | 144.300 | 105.980 | 106.027 |
+| kyber | 142.648 | 141.169 | 107.325 | 104.395 |
+| bfq | 173.020 | 165.504 | 109.050 | 105.724 |
+
+All 32 scheduler workloads passed. Both early failed attempts were
+fixture errors (copied init lacked execute permission, and mkdir
+rejected an existing initramfs directory). They are excluded from the
+successful dataset. The script corrects both issues.
+
+Raw per-run results and image/module hashes are recorded in
+testing/ghostkernel/7.3.7.arch1-1.1-storage.json. Retain the existing
+none policy pending signed physical deployment and broader workload
+tests; the small observed differences do not justify an I/O policy
+change or prove a general performance improvement. No new kernel
+binary or physical storage benchmark was performed. Release signing
+remains blocked.

@@ -241,6 +241,7 @@ check "GhostKernel dual-kernel transition fixtures" python scripts/check-ghostke
 check "GhostKernel benchmark fixtures" python scripts/check-ghostkernel-benchmark.py
 check "GhostKernel workload benchmark fixtures" python scripts/check-ghostkernel-workload.py
 check "GhostKernel P-State comparison fixtures" python scripts/check-ghostkernel-pstate.py
+check "GhostKernel storage benchmark fixtures" python scripts/check-ghostkernel-storage.py
 check "GhostInitramfs profile fixtures" python scripts/check-ghost-initramfs.py
 check "GhostFS recovery inventory fixtures" python scripts/check-ghost-fs.py
 check "GhostBoot recovery audit fixtures" python scripts/check-ghost-boot.py

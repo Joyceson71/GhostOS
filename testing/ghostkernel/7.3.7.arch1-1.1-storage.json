@@ -1,0 +1,308 @@
+{
+  "scope": "Single-process queue-depth-one O_DIRECT ext4 workload on emulated NVMe, host file backed; not physical SSD performance or concurrent I/O.",
+  "images": {
+    "stock": [
+      "7.3.7-arch1-1",
+      "5ea29028e71e13730053292d57e482d02512ef942f6504fc5db9ab89629f13f2"
+    ],
+    "ghost": [
+      "7.3.7-arch1-1.1-ghostos",
+      "6d13cfe619398beaa74831d136cc57f4db51235d597d977f342c1e5ed3d18b5f"
+    ]
+  },
+  "settings": {
+    "rounds": 4,
+    "vcpus": 1,
+    "ram_mib": 512,
+    "disk_mib": 128,
+    "block_bytes": 4096,
+    "blocks": 2048,
+    "write_fsync": true,
+    "host_cache": "none",
+    "scheduler_order": "cyclic balanced",
+    "network": false
+  },
+  "evidence": {
+    "stock": {
+      "initramfs_sha256": "a0ed4bb4bfd542a0692f0edaf0ad23bb3cd503411c480b8e00ab7975f2666436",
+      "compressed_module_sha256": {
+        "nvme-auth": "b3a95e5be7f6c62612f35e05d6883f67ca9970738304b324305698a4013425a4",
+        "nvme-keyring": "72137158d10c0a6177b3af879bdcc24b7219b3f69f91eb215e09af891c54871f",
+        "nvme-core": "b2062155851229de88208038cfaa88d882d11e2d941fd13f2f0f19bd976edba3",
+        "nvme": "1f5c21f910f8b485ca2cfdbddb053b9e8355a5cdb40826b54c65d7532219b655"
+      }
+    },
+    "ghost": {
+      "initramfs_sha256": "1933330b329de0f85267899456a6e539842209caa960b7da0d50b0e013f13f0e",
+      "compressed_module_sha256": {
+        "nvme-auth": "6b035b109f560b7dd9b187b3de3c6b0b9a5cd3653cfa66e5ad20ffbe70deb3ef",
+        "nvme-keyring": "9bc6e5db6770fcfa4351296f1529acb51ec233d0d3d9ce6d252eaafbbdaac728",
+        "nvme-core": "e9239355e8d4b3be6665f022c8cccf11bb63f4f3b42be972036c93692c2214f3",
+        "nvme": "be79656971438d48ee3a56bf80cfc8bc7d4aa65040ac3b6c4235dd73945da76d"
+      }
+    }
+  },
+  "template_sha256": "8faa7804b7a26d67e4e4ba471ab19ff4d02657918cd078160398684009e80c63",
+  "qemu": "QEMU emulator version 11.1.4",
+  "runs": {
+    "stock": [
+      {
+        "round": 1,
+        "scheduler_order": [
+          "none",
+          "mq-deadline",
+          "kyber",
+          "bfq"
+        ],
+        "results": {
+          "none": {
+            "write_fsync_ms": 135.501,
+            "read_ms": 101.777
+          },
+          "mq-deadline": {
+            "write_fsync_ms": 151.822,
+            "read_ms": 106.912
+          },
+          "kyber": {
+            "write_fsync_ms": 143.548,
+            "read_ms": 101.32
+          },
+          "bfq": {
+            "write_fsync_ms": 165.764,
+            "read_ms": 107.96
+          }
+        }
+      },
+      {
+        "round": 2,
+        "scheduler_order": [
+          "mq-deadline",
+          "kyber",
+          "bfq",
+          "none"
+        ],
+        "results": {
+          "mq-deadline": {
+            "write_fsync_ms": 132.793,
+            "read_ms": 105.047
+          },
+          "kyber": {
+            "write_fsync_ms": 141.747,
+            "read_ms": 113.33
+          },
+          "bfq": {
+            "write_fsync_ms": 179.602,
+            "read_ms": 116.227
+          },
+          "none": {
+            "write_fsync_ms": 149.268,
+            "read_ms": 107.914
+          }
+        }
+      },
+      {
+        "round": 3,
+        "scheduler_order": [
+          "kyber",
+          "bfq",
+          "none",
+          "mq-deadline"
+        ],
+        "results": {
+          "kyber": {
+            "write_fsync_ms": 135.649,
+            "read_ms": 100.102
+          },
+          "bfq": {
+            "write_fsync_ms": 167.256,
+            "read_ms": 109.838
+          },
+          "none": {
+            "write_fsync_ms": 136.633,
+            "read_ms": 98.2
+          },
+          "mq-deadline": {
+            "write_fsync_ms": 141.94,
+            "read_ms": 102.292
+          }
+        }
+      },
+      {
+        "round": 4,
+        "scheduler_order": [
+          "bfq",
+          "none",
+          "mq-deadline",
+          "kyber"
+        ],
+        "results": {
+          "bfq": {
+            "write_fsync_ms": 178.784,
+            "read_ms": 108.263
+          },
+          "none": {
+            "write_fsync_ms": 153.404,
+            "read_ms": 107.245
+          },
+          "mq-deadline": {
+            "write_fsync_ms": 156.752,
+            "read_ms": 114.672
+          },
+          "kyber": {
+            "write_fsync_ms": 159.429,
+            "read_ms": 115.386
+          }
+        }
+      }
+    ],
+    "ghost": [
+      {
+        "round": 1,
+        "scheduler_order": [
+          "none",
+          "mq-deadline",
+          "kyber",
+          "bfq"
+        ],
+        "results": {
+          "none": {
+            "write_fsync_ms": 142.454,
+            "read_ms": 96.53
+          },
+          "mq-deadline": {
+            "write_fsync_ms": 144.281,
+            "read_ms": 110.11
+          },
+          "kyber": {
+            "write_fsync_ms": 136.939,
+            "read_ms": 100.155
+          },
+          "bfq": {
+            "write_fsync_ms": 162.385,
+            "read_ms": 104.952
+          }
+        }
+      },
+      {
+        "round": 2,
+        "scheduler_order": [
+          "mq-deadline",
+          "kyber",
+          "bfq",
+          "none"
+        ],
+        "results": {
+          "mq-deadline": {
+            "write_fsync_ms": 134.217,
+            "read_ms": 101.405
+          },
+          "kyber": {
+            "write_fsync_ms": 142.048,
+            "read_ms": 106.309
+          },
+          "bfq": {
+            "write_fsync_ms": 162.196,
+            "read_ms": 106.496
+          },
+          "none": {
+            "write_fsync_ms": 132.029,
+            "read_ms": 96.628
+          }
+        }
+      },
+      {
+        "round": 3,
+        "scheduler_order": [
+          "kyber",
+          "bfq",
+          "none",
+          "mq-deadline"
+        ],
+        "results": {
+          "kyber": {
+            "write_fsync_ms": 140.29,
+            "read_ms": 102.481
+          },
+          "bfq": {
+            "write_fsync_ms": 170.396,
+            "read_ms": 111.678
+          },
+          "none": {
+            "write_fsync_ms": 140.164,
+            "read_ms": 98.864
+          },
+          "mq-deadline": {
+            "write_fsync_ms": 144.319,
+            "read_ms": 106.367
+          }
+        }
+      },
+      {
+        "round": 4,
+        "scheduler_order": [
+          "bfq",
+          "none",
+          "mq-deadline",
+          "kyber"
+        ],
+        "results": {
+          "bfq": {
+            "write_fsync_ms": 168.622,
+            "read_ms": 104.34
+          },
+          "none": {
+            "write_fsync_ms": 145.137,
+            "read_ms": 108.602
+          },
+          "mq-deadline": {
+            "write_fsync_ms": 151.297,
+            "read_ms": 105.687
+          },
+          "kyber": {
+            "write_fsync_ms": 148.08,
+            "read_ms": 109.603
+          }
+        }
+      }
+    ]
+  },
+  "median": {
+    "stock": {
+      "none": {
+        "write_fsync_ms": 142.951,
+        "read_ms": 104.511
+      },
+      "mq-deadline": {
+        "write_fsync_ms": 146.881,
+        "read_ms": 105.98
+      },
+      "kyber": {
+        "write_fsync_ms": 142.648,
+        "read_ms": 107.325
+      },
+      "bfq": {
+        "write_fsync_ms": 173.02,
+        "read_ms": 109.05
+      }
+    },
+    "ghost": {
+      "none": {
+        "write_fsync_ms": 141.309,
+        "read_ms": 97.746
+      },
+      "mq-deadline": {
+        "write_fsync_ms": 144.3,
+        "read_ms": 106.027
+      },
+      "kyber": {
+        "write_fsync_ms": 141.169,
+        "read_ms": 104.395
+      },
+      "bfq": {
+        "write_fsync_ms": 165.504,
+        "read_ms": 105.724
+      }
+    }
+  },
+  "date": "2026-12-10"
+}
