@@ -140,3 +140,19 @@ try:mod.check_signed_candidate_identity(Path("linux-ghostos-7.3.7.arch1-1.3-x86_
 except ValueError:pass
 else:raise AssertionError("Unqualified signed 1.3 accepted")
 print("Signed candidate identity fixtures passed: two accepted, five rejected.")
+
+# Reject false success evidence before normalizing the boot transcript.
+markers=[b"GHOSTKERNEL_UNSIGNED_MODULE_REJECTED name=loop",
+         b"GHOSTKERNEL_SIGNED_MODULE_OK name=loop",
+         ("GHOSTKERNEL_BOOT_OK release="+release).encode()]
+good=b"\r\n".join(markers)+b"\r\n"
+assert mod.validate_boot_result(0,good,release)==markers
+bad=[(1,good),(0,b""),(0,good+good),(0,b"\n".join(reversed(markers))),
+     (0,good+b"GHOSTKERNEL_BOOT_OK release=wrong\n"),(0,good+b"Kernel panic - not syncing\n"),
+     (0,good+b"x"*1048576)]
+bad.extend((0,good.replace(marker,b"")) for marker in markers)
+for code,output in bad:
+    try:mod.validate_boot_result(code,output,release)
+    except ValueError:pass
+    else:raise AssertionError("False boot success accepted")
+print("Guest boot transcript fixtures passed: one valid and ten rejected.")

@@ -100,6 +100,16 @@ def paired_build_context(info):
 
 MODULE_METADATA={"modules.builtin","modules.builtin.modinfo","modules.order","pkgbase","vmlinuz"}
 
+def validate_boot_result(code,output,release):
+    expected=[b"GHOSTKERNEL_UNSIGNED_MODULE_REJECTED name=loop",
+              b"GHOSTKERNEL_SIGNED_MODULE_OK name=loop",
+              ("GHOSTKERNEL_BOOT_OK release="+release).encode()]
+    if code or len(output)>1024*1024 or b"Kernel panic" in output:
+        raise ValueError("QEMU guest exit, panic or output limit failure")
+    if [line for line in output.splitlines() if line.startswith(b"GHOSTKERNEL_")]!=expected:
+        raise ValueError("Missing, duplicate, unexpected or reordered boot evidence")
+    return expected
+
 def boot(image,release,work):
     source=work/"init.c"
     source.write_text(INIT_SOURCE)
@@ -120,13 +130,8 @@ def boot(image,release,work):
     with log.open("rb") as stream:
         output=stream.read(1024*1024+1)
     if len(output)>1024*1024:raise ValueError("Guest output limit exceeded")
-    marker=("GHOSTKERNEL_BOOT_OK release="+release).encode()
-    required={marker,b"GHOSTKERNEL_SIGNED_MODULE_OK name=loop",b"GHOSTKERNEL_UNSIGNED_MODULE_REJECTED name=loop"}
-    if result.returncode or not required.issubset(output.splitlines()):
-        raise ValueError("QEMU boot smoke test failed: exit "+str(result.returncode))
-    print("GHOSTKERNEL_UNSIGNED_MODULE_REJECTED name=loop",flush=True)
-    print("GHOSTKERNEL_SIGNED_MODULE_OK name=loop",flush=True)
-    print(marker.decode(),flush=True)
+    for line in validate_boot_result(result.returncode,output,release):
+        print(line.decode(),flush=True)
     print("Minimal guest userspace reached; no disks or networking attached.",flush=True)
 
 def digest(path):

@@ -1505,3 +1505,20 @@ not a cross-process lock or cryptographic provenance verification.
 Authorized signatures, trusted external module loading, DKMS,
 installed-system and physical hardware testing, and ISO validation
 remain separate release requirements.
+
+### Acceptance evidence hardening
+
+The package boot verifier now requires exact ordered guest markers,
+rejects duplicate/unexpected markers and kernel panic text, and only
+then prints normalized success evidence. The paired acceptance
+collector rejects contradictory release or package markers even if
+all expected markers also appear, and requires the tick ABI image
+digest to match the package verifier's extracted image digest.
+The new boot transcript fixtures passed one valid and ten rejected
+cases; paired acceptance fixtures passed two valid and 23 rejected
+cases. The exact 1.2 package was independently retested: all 6575
+module inventory entries matched, the unsigned loop module was
+rejected, the trusted signed module loaded, and BIOS/UEFI tick ABI
+checks passed. The 1.3 package pair remains under compilation;
+its actual acceptance and external module build are still pending.
+No release authorization or installed-system change was performed.

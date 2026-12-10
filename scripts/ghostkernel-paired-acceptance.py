@@ -43,11 +43,14 @@ def validate(kind,code,output,pins):
     if code or len(output)>2*1024*1024:raise ValueError("Failed or oversized "+kind+" log")
     lines=output.decode("utf-8").splitlines()
     expected=expected_markers(kind,pins)
-    if [line for line in lines if line in expected]!=expected:
+    prefixes=("Headers archive passed:","Package SHA-256:","GHOSTKERNEL_","BIOS: GHOST_TICK_ABI","UEFI: GHOST_TICK_ABI") if kind=="pair" else ("Headers archive SHA-256:","Full unsigned external module compiled;","Local unsigned probe compilation only;")
+    if [line for line in lines if line.startswith(prefixes)]!=expected:
         raise ValueError("Missing, duplicate or out-of-order "+kind+" evidence")
     if kind=="pair":
         image=[line.split(": ",1)[1] for line in lines if line.startswith("Kernel image SHA-256: ")]
         if len(image)!=1 or not re.fullmatch("[0-9a-f]{64}",image[0]):raise ValueError("Missing image identity")
+        abi=[line.split(": ",1)[1] for line in lines if line.startswith("Image SHA-256: ")]
+        if abi!=image:raise ValueError("Tick ABI image identity mismatch")
         return image[0]
     return None
 def collect(stage):
