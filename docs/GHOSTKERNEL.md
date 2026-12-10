@@ -1456,3 +1456,27 @@ peaks, and must not be used to set hard memory or CPU quotas.
 Parser, restart/counter and budget fixtures passed; release source
 validation now includes the profiler fixture. The local sample report
 is retained in the ignored work directory.
+
+### Build-aware Luna workload profiling
+
+The new workload wrapper provides a fixed status-protocol smoke test
+with service resource snapshots and an explicit inference/synthetic
+voice audit mode. The inference mode checks for active makepkg before,
+during and after the audit and stops its audit child if compilation
+starts. This is a best-effort contention guard, not an exclusive host
+reservation. It never kills the kernel build or other user workloads.
+The existing explicit inference audit can start Ollama and change its
+temporary model residency.
+
+    python3 -B scripts/luna-workload-profile.py
+    python3 -B scripts/luna-workload-profile.py --inference
+
+The live status-only check passed five readiness requests, with
+exploratory request times of 0.300–2.019 ms and sampled core memory
+of approximately 14.6 MiB with one task. No inference was launched;
+the explicit inference mode correctly refused the active 1.3 build.
+Installed task budgets remain unchanged. Neither mode alone qualifies
+real-world service performance; an external backend's resource use
+may not be attributed to the Luna service. Offline protocol, readiness
+and active-build rejection fixtures passed and are included in
+source-only validation. No service or kernel settings were changed.
