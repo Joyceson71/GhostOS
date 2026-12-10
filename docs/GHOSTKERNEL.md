@@ -1480,3 +1480,28 @@ real-world service performance; an external backend's resource use
 may not be attributed to the Luna service. Offline protocol, readiness
 and active-build rejection fixtures passed and are included in
 source-only validation. No service or kernel settings were changed.
+
+### GhostKernel 1.3 paired development acceptance
+
+The new acceptance collector requires a completed private 1.3 staging
+directory with the reviewed build-source commit and recipe hash. It
+refuses active makepkg, missing packages and a dirty checkout. It
+records both package hashes, runs the paired archive and boot verifier
+(including signed/unsigned module controls and BIOS/UEFI tick ABI),
+then runs the isolated full unsigned external module compilation.
+Each phase requires successful exit and exact ordered evidence markers.
+Artifacts and test checkout are rechecked before writing a private
+report with log hashes, kernel image hash, and release_ready=false.
+
+    python3 -B scripts/ghostkernel-paired-acceptance.py work/ghostkernel/prepare-headers.0jWtU8Fr
+
+The observed build remains active, with no finished packages yet.
+The reviewed recipe and staged profile hashes matched their recorded
+inputs. The collector correctly refused execution during compilation.
+Two accepted and 19 rejected synthetic evidence fixtures passed.
+Real paired package acceptance remains untested until the build
+finishes. The collector is a best-effort local development guard,
+not a cross-process lock or cryptographic provenance verification.
+Authorized signatures, trusted external module loading, DKMS,
+installed-system and physical hardware testing, and ISO validation
+remain separate release requirements.

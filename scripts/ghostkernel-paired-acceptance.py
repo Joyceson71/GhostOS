@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Collect development evidence for finished, matched GhostKernel 1.3 artifacts."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT=Path(__file__).resolve().parents[1]
+VERSION="7.3.7.arch1-1.3"
+RELEASE="7.3.7-arch1-1.3-ghostos"
+RECIPE="e9a6923bb95ea604f6fe4915feb2aff8a6912072643e6756a2a40498c7336fad"
+BUILD_COMMIT="1e3d6b44234a221ea2437587419ec207987f67a8"
+def sha(path):
+    if not path.is_file() or path.is_symlink():raise ValueError("Regular artifact required")
+    with path.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+def idle():
+    if subprocess.run(["/usr/bin/pgrep","-x","makepkg"],capture_output=True,timeout=5).returncode!=1:
+        raise ValueError("Require completed build and no active makepkg")
+def checkout():
+    def git(*args):
+        return subprocess.check_output(["/usr/bin/git","-C",str(ROOT),*args],text=True,timeout=10).strip()
+    if git("status","--porcelain"):raise ValueError("Require clean reviewed checkout")
+    return git("rev-parse","HEAD")
+def expected_markers(kind,pins):
+    if kind=="pair":
+        return ["Headers archive passed: "+pins["headers"],
+                "Package SHA-256: "+pins["kernel"],
+                "GHOSTKERNEL_UNSIGNED_MODULE_REJECTED name=loop",
+                "GHOSTKERNEL_SIGNED_MODULE_OK name=loop",
+                "GHOSTKERNEL_BOOT_OK release="+RELEASE,
+                *[mode+": GHOST_TICK_ABI release="+RELEASE+" value=250 mode=0444 write_denied=yes" for mode in ("BIOS","UEFI")]]
+    if kind=="module":
+        return ["Headers archive SHA-256: "+pins["headers"],
+                "Full unsigned external module compiled; not loaded or authorized for installation.",
+                "Local unsigned probe compilation only; no kernel installation, loading, DKMS enrollment or release approval."]
+    raise ValueError("Unknown acceptance stage")
+def validate(kind,code,output,pins):
+    if code or len(output)>2*1024*1024:raise ValueError("Failed or oversized "+kind+" log")
+    lines=output.decode("utf-8").splitlines()
+    expected=expected_markers(kind,pins)
+    if [line for line in lines if line in expected]!=expected:
+        raise ValueError("Missing, duplicate or out-of-order "+kind+" evidence")
+    if kind=="pair":
+        image=[line.split(": ",1)[1] for line in lines if line.startswith("Kernel image SHA-256: ")]
+        if len(image)!=1 or not re.fullmatch("[0-9a-f]{64}",image[0]):raise ValueError("Missing image identity")
+        return image[0]
+    return None
+def collect(stage):
+    idle()
+    commit=checkout()
+    if stage.is_symlink():raise ValueError("Regular staging directory required")
+    stage=stage.resolve(strict=True)
+    if stage.parent!=ROOT/"work/ghostkernel" or not stage.name.startswith("prepare-headers."):
+        raise ValueError("Expected private headers stage")
+    if (stage/"SOURCE-COMMIT").read_text().strip()!=BUILD_COMMIT or sha(stage/"PKGBUILD")!=RECIPE:
+        raise ValueError("Unreviewed stage identity")
+    packages={k:stage/"packages"/f"{base}-{VERSION}-x86_64.pkg.tar.zst" for k,base in (("kernel","linux-ghostos"),("headers","linux-ghostos-headers"))}
+    if (stage/"packages").is_symlink():raise ValueError("Regular package directory required")
+    pins={k:sha(p) for k,p in packages.items()}
+    lab=Path(tempfile.mkdtemp(prefix="paired-acceptance.",dir=ROOT/"work/ghostkernel"))
+    print("Private evidence:",lab,flush=True)
+    commands={"pair":[sys.executable,"-B","scripts/ghostkernel-verify-boot.py","--paired-headers",str(packages["headers"]),str(packages["kernel"])],
+              "module":[sys.executable,"-B","scripts/ghostkernel-headers-module-lab.py",str(packages["headers"])]}
+    results={};image=None
+    for name,cmd in commands.items():
+        idle()
+        if {k:sha(p) for k,p in packages.items()}!=pins:raise ValueError("Artifacts changed")
+        log=lab/(name+".log")
+        with log.open("xb") as f:
+            proc=subprocess.run(cmd,cwd=ROOT,stdout=f,stderr=subprocess.STDOUT,timeout=300)
+        if log.stat().st_size>2*1024*1024:raise ValueError("Oversized "+name+" log")
+        value=validate(name,proc.returncode,log.read_bytes(),pins)
+        if value:image=value
+        results[name]={"status":"pass","log_sha256":sha(log)}
+        print(name+": PASS",flush=True)
+    idle()
+    if checkout()!=commit or {k:sha(p) for k,p in packages.items()}!=pins:raise ValueError("Checkout or artifacts changed")
+    report={"release":RELEASE,"build_source_commit":BUILD_COMMIT,"test_source_commit":commit,
+            "recipe_sha256":RECIPE,"artifact_sha256":dict(pins,image=image),"checks":results,
+            "release_ready":False,"pending":["authorized_signatures","trusted_external_module_load","dkms_runtime","installed_system","physical_hardware","iso_validation"],
+            "scope":"Local unsigned development evidence; recorded context is not cryptographic same-build provenance."}
+    with (lab/"report.json").open("x") as f:json.dump(report,f,indent=2);f.write("\n")
+    print("Development acceptance passed; release readiness remains false.")
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("stage",type=Path);a=p.parse_args()
+    if os.geteuid()==0:p.error("Run as ordinary user")
+    os.umask(0o077)
+    try:collect(a.stage)
+    except (OSError,ValueError,subprocess.SubprocessError) as exc:p.exit(1,"BLOCKED: "+str(exc)+"\n")
+if __name__=="__main__":main()

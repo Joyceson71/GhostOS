@@ -49,3 +49,5 @@ jobs:
         run: python -B scripts/check-ghostkernel-security-config.py
       - name: Run kernel runtime policy transcript fixtures
         run: python -B scripts/check-ghostkernel-runtime-policy.py
+      - name: Run paired kernel acceptance evidence fixtures
+        run: python -B scripts/check-ghostkernel-paired-acceptance.py
