@@ -19,3 +19,14 @@ for data,wanted,hard in (
     except ValueError:pass
     else:raise AssertionError("Invalid workload evidence accepted")
 print("Workload parser fixtures passed: two valid and six rejected cases.")
+
+pins=m.image_pins(True)
+assert pins["ghost"]==("7.3.7-arch1-1.2-ghostos","8605a05fd3a2ff85f9c2a16f8d0943aa0d1b8715e49d87e93e23cb70a7b5557b")
+assert pins["stock"]==m.PIN["stock"]
+assert m.image_pins()==m.PIN
+patched=marker.replace(release.encode(),pins["ghost"][0].encode())
+assert m.parse(log+patched,pins["ghost"][0],True)==(60000,123000)
+try:m.parse(patched,release)
+except ValueError:pass
+else:raise AssertionError("Cross-version result accepted")
+print("Pinned 1.2 workload benchmark identity fixtures passed.")

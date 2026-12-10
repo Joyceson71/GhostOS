@@ -1102,3 +1102,23 @@ tree, not cryptographic verification of each module, device-specific
 firmware selection or actual operation. The microphone issue, suspend,
 graphics, connectivity, physical NVMe and installed-system testing
 remain unverified. No host modules were inserted or removed.
+
+### GhostKernel 1.2 performance comparison preparation
+
+The syscall and scheduler/memory benchmark helpers now support --patched
+with the exact verified 1.2 release and image SHA-256, alongside the
+original 1.1 mode. Both pin the stock control. The syscall helper also
+rejects a non-exploratory run if makepkg is active at completion.
+
+After the active 1.3 compilation has finished and the host is idle:
+
+    python3 -B scripts/ghostkernel-benchmark.py --patched --stock /path/to/stock/vmlinuz --ghost /path/to/1.2/bzImage --rounds 6
+    python3 -B scripts/ghostkernel-workload-benchmark.py --patched --stock /path/to/stock/vmlinuz --ghost /path/to/1.2/bzImage --rounds 6
+
+The existing balanced workload compares stock, default GhostKernel and
+optional hardened GhostKernel. It measures IPC, memory lifecycle and
+VM wall time; the syscall helper measures getpid overhead and VM wall
+time. These are guest microbenchmarks, not desktop or battery tests.
+The new version identity and parser fixtures passed. Both actual image
+hashes matched and both normal benchmark invocations refused the active
+makepkg build. No 1.2 timing results or speedup claims are made yet.

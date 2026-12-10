@@ -13,3 +13,15 @@ for bad in (b"",good+good,good.replace(b"20000000",b"0"),good.replace(b"20000000
     except ValueError:pass
     else:raise AssertionError("Invalid benchmark marker accepted")
 print("Benchmark parser fixtures passed: valid result and five rejected cases.")
+
+releases,hashes=m.image_pins(True)
+assert releases["ghost"]=="7.3.7-arch1-1.2-ghostos"
+assert hashes["ghost"]=="8605a05fd3a2ff85f9c2a16f8d0943aa0d1b8715e49d87e93e23cb70a7b5557b"
+assert hashes["stock"]==m.HASHES["stock"]
+assert m.image_pins()==(m.EXPECTED,m.HASHES)
+patched=good.replace(release.encode(),releases["ghost"].encode())
+assert m.parse(patched,releases["ghost"])==20000000
+try:m.parse(patched,release)
+except ValueError:pass
+else:raise AssertionError("Cross-version result accepted")
+print("Pinned 1.2 syscall benchmark identity fixtures passed.")
