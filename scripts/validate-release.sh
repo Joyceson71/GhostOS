@@ -32,6 +32,7 @@ echo "=================================="
 
 check "Managed profile consistency" python scripts/sync-profile.py
 check "Build inputs" python scripts/check-build-inputs.py
+check "Distribution inventory fixtures" python -B scripts/check-ghostos-distribution-audit.py
 
 # 1. SYSTEM IDENTITY
 
