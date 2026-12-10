@@ -569,3 +569,35 @@ This strengthens the build policy without altering the existing package
 or introducing an untested new kernel binary. It does not establish
 hardware runtime compatibility or a performance gain. The candidate
 remains unsigned; no host kernel or boot configuration was changed.
+
+## Optional hardened runtime profile (2026-12-10)
+
+Tested the existing exact GhostKernel image (SHA-256
+6d13cfe619398beaa74831d136cc57f4db51235d597d977f342c1e5ed3d18b5f)
+with the following opt-in kernel command-line settings:
+
+    lockdown=integrity module.sig_enforce=1 init_on_alloc=1 init_on_free=1
+
+Both BIOS and OVMF UEFI direct boots passed in isolated KVM guests
+(one vCPU, 512 MiB, no disk or network). Static init checked the
+running kernel release, firmware mode, active integrity lockdown,
+module signature enforcement (Y), and unprivileged_bpf_disabled=2.
+The serial log confirmed stack zero initialization, heap initialization
+on allocation and free, and the kernel's W+X mapping check passed.
+The test observed the existing BPF default, rather than changing it.
+BPF value 2 disables unprivileged BPF but permits an administrator to
+change the setting. The W+X check is not proof of all runtime mappings
+remaining safe under arbitrary workloads.
+
+Reproduce with the exact tested image:
+
+    bash scripts/ghostkernel-hardening-smoke.sh /path/to/bzImage
+
+This is an optional experimental runtime profile, not a new kernel
+binary or deployed boot configuration. Integrity lockdown can restrict
+debugging, tracing and other privileged interfaces; memory clearing on
+free can increase CPU and memory-bandwidth costs. Measure these costs
+and test device drivers, suspend, hibernation, desktop and recovery
+before recommending the profile as default. Secure Boot and full
+installed-system security are not validated by this test. No changes
+were made to the host kernel, bootloader or package trust policy.
