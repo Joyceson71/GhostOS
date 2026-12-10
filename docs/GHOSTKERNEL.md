@@ -1213,3 +1213,25 @@ and its three imports were parsed against a synthetic export table.
 This is not a test of the actual 1.3 export table or final linked module.
 Those remain pending the active build. The check does not authorize
 external module loading, signing, DKMS or deployment.
+
+### GhostKernel 1.2 independent module signer trust controls
+
+The module trust lab now supports --patched, binding the package, image
+and guest release to the verified 1.2 candidate. The original 1.1 mode
+remains available. The patched candidate pin and cross-release result
+fixtures passed.
+
+    python3 -B scripts/ghostkernel-module-trust-lab.py --patched /path/to/linux-ghostos-7.3.7.arch1-1.2-x86_64.pkg.tar.zst /path/to/trusted/local/sign-file
+
+The actual 1.2 diskless BIOS guest rejected the unsigned loop fixture
+and the independently signed loop fixture, then accepted the original
+module signed by the kernel build identity. OpenSSL CMS verified the
+independent signature against the unchanged payload before boot;
+the disposable private key was removed and never enrolled.
+All three trust controls passed with module.sig_enforce=1.
+
+This establishes negative signer trust controls for the exact 1.2
+candidate, not successful DKMS enrollment or acceptance of a separately
+authorized external module signer. No host trust, boot or module state
+was modified. The actual 1.3 headers and authorized signing path remain
+pending.

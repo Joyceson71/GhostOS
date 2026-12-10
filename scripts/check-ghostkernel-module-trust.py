@@ -36,3 +36,14 @@ for rc,output in invalid:
         continue
     raise AssertionError("Invalid trust result accepted")
 print(f"Trust result fixtures passed: two valid and {len(invalid)} rejected cases.")
+
+release,package,image=mod.candidate(True)
+assert release=="7.3.7-arch1-1.2-ghostos"
+assert package=="a192526ddfd7d26a203b535185a68adf300ab8123a14088ca7dd9477c840a83f"
+assert image=="8605a05fd3a2ff85f9c2a16f8d0943aa0d1b8715e49d87e93e23cb70a7b5557b"
+patched=valid.replace(b"1.1-ghostos",b"1.2-ghostos")
+assert mod.verify_guest_result(0,patched,release)[-1]==b"GHOST_TRUST_OK release="+release.encode()
+try:mod.verify_guest_result(0,valid,release)
+except ValueError:pass
+else:raise AssertionError("Old trust transcript accepted for patched candidate")
+print("Patched candidate pins and cross-release trust controls passed.")
