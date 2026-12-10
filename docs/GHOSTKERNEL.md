@@ -1284,3 +1284,30 @@ All 72 missing/changed security-setting mutations were rejected by
 the new CI fixtures. The real reviewed configuration passed.
 This is static configuration evidence, not proof of runtime
 enforcement, vulnerability absence or physical hardware compatibility.
+
+### GhostKernel 1.2 guest runtime privilege boundary
+
+The pinned 1.2 kernel passed a new diskless, networkless BIOS and OVMF
+UEFI runtime policy fixture. The guest explicitly sets kptr_restrict=2,
+dmesg_restrict=1 and yama.ptrace_scope=1, reads those settings back and
+checks unprivileged_bpf_disabled=2 and module signature enforcement.
+A child drops supplementary groups, UID and GID to 65534, then verifies
+that writes to the four tested sysctl interfaces are denied, BPF map
+creation and kernel log reads return EPERM, and the first kallsyms
+address is masked. A no-new-privileges seccomp filter blocks getppid
+while allowing the getpid control syscall. All five markers passed
+under both firmware modes.
+
+    python3 -B scripts/ghostkernel-runtime-policy.py /path/to/verified/1.2/bzImage
+
+The initial UEFI run produced the expected guest markers but its
+firmware terminal escape sequences caused a parser rejection. The
+parser now removes only leading CSI sequences and still requires exact
+ordered markers, correct release and firmware mode, successful exit,
+and bounded output. Both guests passed on rerun. Four accepted and
+fourteen rejected transcript fixtures passed.
+
+These are guest-only opt-in restrictions, not default installed
+sysctls, a full ptrace enforcement test, proof of every symbol address
+being masked, or a comprehensive security assessment. No host sysctl,
+kernel, module or bootloader changes were made.

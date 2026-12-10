@@ -47,3 +47,5 @@ jobs:
         run: python -B scripts/check-ghostkernel-dkms-preflight.py
       - name: Run kernel security configuration fixtures
         run: python -B scripts/check-ghostkernel-security-config.py
+      - name: Run kernel runtime policy transcript fixtures
+        run: python -B scripts/check-ghostkernel-runtime-policy.py
