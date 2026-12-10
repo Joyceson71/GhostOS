@@ -1,0 +1,162 @@
+{
+  "scope": "Single-vCPU KVM microbenchmarks; not desktop scheduling, real power, storage or application performance.",
+  "settings": {
+    "rounds": 6,
+    "vcpus": 1,
+    "ram_mib": 512,
+    "pipe_roundtrips": 20000,
+    "maps": 32,
+    "map_mib": 16,
+    "touch_stride_bytes": 4096,
+    "transparent_hugepages_disabled_for_mapping": true,
+    "order": "cyclic balanced",
+    "hardened_cmdline": "lockdown=integrity module.sig_enforce=1 init_on_alloc=1 init_on_free=1",
+    "no_disk_or_network": true
+  },
+  "images": {
+    "stock": {
+      "release": "7.3.7-arch1-1",
+      "sha256": "5ea29028e71e13730053292d57e482d02512ef942f6504fc5db9ab89629f13f2"
+    },
+    "ghost": {
+      "release": "7.3.7-arch1-1.1-ghostos",
+      "sha256": "6d13cfe619398beaa74831d136cc57f4db51235d597d977f342c1e5ed3d18b5f"
+    }
+  },
+  "initramfs_sha256": "539e6796ab1c860e489895e626170689c3b1659e61be28360d66b00ae3848999",
+  "qemu": "QEMU emulator version 11.1.4",
+  "runs": {
+    "stock": [
+      {
+        "round": 1,
+        "pipe_roundtrip_us": 3.046,
+        "map_touch_unmap_ms": 140.449,
+        "vm_wall_ms": 1578.429
+      },
+      {
+        "round": 2,
+        "pipe_roundtrip_us": 3.026,
+        "map_touch_unmap_ms": 139.098,
+        "vm_wall_ms": 1568.145
+      },
+      {
+        "round": 3,
+        "pipe_roundtrip_us": 3.098,
+        "map_touch_unmap_ms": 137.088,
+        "vm_wall_ms": 1610.053
+      },
+      {
+        "round": 4,
+        "pipe_roundtrip_us": 2.99,
+        "map_touch_unmap_ms": 137.999,
+        "vm_wall_ms": 1583.686
+      },
+      {
+        "round": 5,
+        "pipe_roundtrip_us": 3.018,
+        "map_touch_unmap_ms": 137.867,
+        "vm_wall_ms": 1559.98
+      },
+      {
+        "round": 6,
+        "pipe_roundtrip_us": 3.074,
+        "map_touch_unmap_ms": 138.815,
+        "vm_wall_ms": 1571.581
+      }
+    ],
+    "ghost": [
+      {
+        "round": 1,
+        "pipe_roundtrip_us": 3.144,
+        "map_touch_unmap_ms": 136.191,
+        "vm_wall_ms": 1578.696
+      },
+      {
+        "round": 2,
+        "pipe_roundtrip_us": 3.132,
+        "map_touch_unmap_ms": 136.11,
+        "vm_wall_ms": 1540.831
+      },
+      {
+        "round": 3,
+        "pipe_roundtrip_us": 3.157,
+        "map_touch_unmap_ms": 137.203,
+        "vm_wall_ms": 1565.29
+      },
+      {
+        "round": 4,
+        "pipe_roundtrip_us": 3.058,
+        "map_touch_unmap_ms": 137.401,
+        "vm_wall_ms": 1554.215
+      },
+      {
+        "round": 5,
+        "pipe_roundtrip_us": 3.108,
+        "map_touch_unmap_ms": 137.259,
+        "vm_wall_ms": 1597.165
+      },
+      {
+        "round": 6,
+        "pipe_roundtrip_us": 3.076,
+        "map_touch_unmap_ms": 138.847,
+        "vm_wall_ms": 1560.935
+      }
+    ],
+    "hardened": [
+      {
+        "round": 1,
+        "pipe_roundtrip_us": 3.163,
+        "map_touch_unmap_ms": 166.517,
+        "vm_wall_ms": 1688.075
+      },
+      {
+        "round": 2,
+        "pipe_roundtrip_us": 3.134,
+        "map_touch_unmap_ms": 167.007,
+        "vm_wall_ms": 1678.747
+      },
+      {
+        "round": 3,
+        "pipe_roundtrip_us": 3.146,
+        "map_touch_unmap_ms": 165.957,
+        "vm_wall_ms": 1722.928
+      },
+      {
+        "round": 4,
+        "pipe_roundtrip_us": 3.1,
+        "map_touch_unmap_ms": 165.704,
+        "vm_wall_ms": 1647.187
+      },
+      {
+        "round": 5,
+        "pipe_roundtrip_us": 3.102,
+        "map_touch_unmap_ms": 167.814,
+        "vm_wall_ms": 1690.783
+      },
+      {
+        "round": 6,
+        "pipe_roundtrip_us": 3.098,
+        "map_touch_unmap_ms": 169.016,
+        "vm_wall_ms": 1653.22
+      }
+    ]
+  },
+  "median": {
+    "stock": {
+      "pipe_roundtrip_us": 3.036,
+      "map_touch_unmap_ms": 138.407,
+      "vm_wall_ms": 1575.005
+    },
+    "ghost": {
+      "pipe_roundtrip_us": 3.12,
+      "map_touch_unmap_ms": 137.231,
+      "vm_wall_ms": 1563.112
+    },
+    "hardened": {
+      "pipe_roundtrip_us": 3.118,
+      "map_touch_unmap_ms": 166.762,
+      "vm_wall_ms": 1683.411
+    }
+  },
+  "date": "2026-12-10"
+}

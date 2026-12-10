@@ -601,3 +601,36 @@ and test device drivers, suspend, hibernation, desktop and recovery
 before recommending the profile as default. Secure Boot and full
 installed-system security are not validated by this test. No changes
 were made to the host kernel, bootloader or package trust policy.
+
+## Scheduler and memory microbenchmark (2026-12-10)
+
+The exact previously verified stock and candidate images were compared
+against the optional hardened candidate profile in 18 diskless,
+networkless KVM runs (six rounds, cyclic balanced order, one vCPU,
+512 MiB RAM, no active makepkg). The workload measures 20,000 pipe
+round trips between two processes, then 32 anonymous 16 MiB mappings,
+with one volatile write per 4 KiB page, MADV_NOHUGEPAGE, and unmapping.
+It is a scheduler/IPC and memory lifecycle microbenchmark, not a
+standalone scheduler latency measurement or a desktop workload.
+
+Median measurements:
+
+| Metric | Stock | GhostKernel | Hardened GhostKernel |
+| --- | ---: | ---: | ---: |
+| Pipe round trip (us) | 3.036 | 3.120 | 3.118 |
+| Map/touch/unmap workload (ms) | 138.407 | 137.231 | 166.762 |
+| VM process wall time (ms) | 1575.005 | 1563.112 | 1683.411 |
+
+The default profiles are close in these tests; the hardened profile's
+memory workload was approximately 21.5% slower than the default candidate.
+The combined profile was tested, so that cost cannot be attributed
+exclusively to init_on_free. The hardened boot log confirms heap
+initialization on allocation and free. All per-run data and pinned
+image identities are retained in
+testing/ghostkernel/7.3.7.arch1-1.1-workload.json.
+
+Keep the hardened profile optional pending broader measurements. Do not
+claim a general speedup or tune the default scheduler based on this
+small single-vCPU test. No new kernel binary, host boot changes, real
+hardware or power measurements were made. Release signing remains
+a separate prerequisite.
