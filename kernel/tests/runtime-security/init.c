@@ -12,6 +12,9 @@
 #include <sched.h>
 #include <signal.h>
 #include <sys/ptrace.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mount.h>
@@ -126,6 +129,70 @@ static int uts_test(void) {
         WEXITSTATUS(status)==0 && uname(&after)==0 &&
         strcmp(before.nodename,after.nodename)==0;
 }
+static int child_ok(pid_t pid) {
+    int status=0;
+    return pid>0 && waitpid(pid,&status,0)==pid && WIFEXITED(status) && WEXITSTATUS(status)==0;
+}
+static int pid_namespace_test(void) {
+    pid_t outer=fork();
+    if(outer<0)return 0;
+    if(outer==0){
+        if(unshare(CLONE_NEWPID))_exit(1);
+        pid_t inner=fork();
+        if(inner<0)_exit(2);
+        if(inner==0){
+            if(getpid()!=1||getppid()!=0)_exit(3);
+            _exit(0);
+        }
+        _exit(child_ok(inner)?0:4);
+    }
+    return child_ok(outer);
+}
+static int mount_namespace_test(void) {
+    const char *dir="/policy-mount",*file="/policy-mount/original";
+    if(!fixture(dir,file))return 0;
+    pid_t pid=fork();
+    if(pid<0)return 0;
+    if(pid==0){
+        if(unshare(CLONE_NEWNS)||mount(NULL,"/",NULL,MS_REC|MS_PRIVATE,NULL)||
+           mount("tmpfs",dir,"tmpfs",0,"size=1m"))_exit(1);
+        errno=0;
+        if(access(file,F_OK)!=-1||errno!=ENOENT)_exit(2);
+        if(!fixture("/policy-mount/new","/policy-mount/new/file"))_exit(3);
+        _exit(0);
+    }
+    if(!child_ok(pid)||access(file,F_OK))return 0;
+    errno=0;
+    return access("/policy-mount/new",F_OK)==-1 && errno==ENOENT;
+}
+/* Identical local TCP bind is rejected in the original namespace but
+ * succeeds in a separate network namespace. No packets are transmitted. */
+static int network_namespace_test(void) {
+    int fd=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
+    if(fd<0)return 0;
+    struct sockaddr_in addr={.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_ANY)};
+    socklen_t len=sizeof(addr);
+    if(bind(fd,(struct sockaddr *)&addr,sizeof(addr))||getsockname(fd,(struct sockaddr *)&addr,&len)||
+       !addr.sin_port||listen(fd,1)){close(fd);return 0;}
+    pid_t pid=fork();
+    if(pid<0){close(fd);return 0;}
+    if(pid==0){
+        close(fd);
+        int probe=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
+        if(probe<0)_exit(1);
+        errno=0;
+        if(bind(probe,(struct sockaddr *)&addr,sizeof(addr))!=-1||errno!=EADDRINUSE)_exit(2);
+        close(probe);
+        if(unshare(CLONE_NEWNET))_exit(3);
+        probe=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
+        if(probe<0||bind(probe,(struct sockaddr *)&addr,sizeof(addr))||listen(probe,1))_exit(4);
+        close(probe);
+        _exit(0);
+    }
+    int ok=child_ok(pid);
+    close(fd);
+    return ok;
+}
 static int child_test(pid_t target) {
     if(setgroups(0,NULL)||setgid(65534)||setuid(65534)||
        getuid()!=65534||geteuid()!=65534||getgid()!=65534)return 10;
@@ -194,6 +261,12 @@ int main(void) {
        !fixture("/policy-outside","/policy-outside/file"))return 6;
     if(!uts_test())return 7;
     puts("GHOST_POLICY_UTS_ISOLATED");fflush(stdout);
+    if(!pid_namespace_test())return 25;
+    puts("GHOST_POLICY_PID_ISOLATED");fflush(stdout);
+    if(!mount_namespace_test())return 26;
+    puts("GHOST_POLICY_MOUNT_ISOLATED");fflush(stdout);
+    if(!network_namespace_test())return 27;
+    puts("GHOST_POLICY_NET_ISOLATED");fflush(stdout);
     int ready[2];
     if(pipe(ready))return 8;
     pid_t target=fork();

@@ -1349,3 +1349,21 @@ cross-UID access and direct UTS namespace creation, not same-UID ptrace
 policy, user namespace creation, PID/network/mount namespace isolation
 or full installed service confinement. No host namespaces, processes,
 permissions or boot configuration were modified by the guest.
+
+### PID, mount and network namespace isolation
+
+The exact 1.2 runtime policy guest now tests three additional
+namespace boundaries. A child in a new PID namespace observes PID 1
+and parent PID 0. A private mount namespace overlays a disposable
+directory with tmpfs; the original namespace retains its original file
+and cannot see the newly created directory. A TCP listener reserves a
+local port, a second bind in the original network namespace returns
+EADDRINUSE, and the same bind/listen succeeds in a newly created
+network namespace. No network packets are transmitted.
+
+Both diskless BIOS and OVMF UEFI KVM guests passed all 13 ordered
+control markers, with four accepted and 42 rejected transcript
+fixtures. These are targeted privileged guest namespace controls,
+not complete container confinement, user namespace authorization,
+network routing or firewall verification. No host namespaces,
+mounts, network settings or boot configuration were modified.
