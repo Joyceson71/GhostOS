@@ -49,6 +49,66 @@ with tempfile.TemporaryDirectory() as tmp:
     reject_inputs()
 
 
+# Exercise the new four-package inventory and exact GhostKernel candidate pin.
+# All package metadata/payloads in this fixture are synthetic, not release artifacts.
+with tempfile.TemporaryDirectory() as tmp:
+    fixture=Path(tmp)
+    directory=fixture/"packages"
+    directory.mkdir()
+    versions={"calamares":"3.4.2-2","ghostctl":"0.6.0-1",
+              "ghostos-memory":"0.1.0-1","linux-ghostos":"7.3.7.arch1-1.1"}
+    arches={"calamares":"x86_64","ghostctl":"any","ghostos-memory":"any","linux-ghostos":"x86_64"}
+    kernel_digest="86258e4680666bd06c4a5d9554f660ce16047b48e3225fb21a3e57e31047cac8"
+    paths={}
+    metadata={}
+    for name,version in versions.items():
+        file=directory/f"{name}-{version}-{arches[name]}.pkg.tar.zst"
+        file.write_bytes(b"synthetic package")
+        paths[name]=file
+        metadata[file.name]={"pkgname":[name],"pkgver":[version],"arch":[arches[name]]}
+        if name!="linux-ghostos":
+            recipe=fixture/"pkgbuilds"/name/"PKGBUILD"
+            recipe.parent.mkdir(parents=True)
+            ver,rel=version.rsplit("-",1)
+            recipe.write_text(f"pkgver={ver}\npkgrel={rel}\n")
+    for name in ("ghostctl","ghost-fs","ghost-security","ghost-boot","ghost"):
+        tool=fixture/"tools"/name
+        tool.parent.mkdir(exist_ok=True)
+        tool.write_bytes(b"fixture payload")
+    memory=fixture/"pkgbuilds/ghostos-memory/50-ghostos.conf"
+    memory.write_bytes(b"fixture payload")
+    recipe_digest="a"*64
+    def fixture_fields(file,member):
+        return metadata[file.name] if member==".PKGINFO" else {"pkgbuild_sha256sum":[recipe_digest]}
+    def fixture_digest(file):
+        return kernel_digest if file==paths["linux-ghostos"] and file.read_bytes()==b"synthetic package" else recipe_digest
+    with patch.object(unsigned,"ROOT",fixture), patch.object(unsigned,"fields",side_effect=fixture_fields), patch.object(unsigned,"extract",return_value=b"fixture payload"), patch.object(unsigned,"digest",side_effect=fixture_digest):
+        assert set(unsigned.verify(directory))==set(versions)
+        kernel=paths["linux-ghostos"]
+        def reject_candidate(reason):
+            try:unsigned.verify(directory)
+            except ValueError:return
+            raise AssertionError("Accepted invalid GhostKernel candidate: "+reason)
+        kernel.unlink()
+        reject_candidate("missing package")
+        kernel.write_bytes(b"tampered package")
+        reject_candidate("changed digest")
+        kernel.write_bytes(b"synthetic package")
+        metadata[kernel.name]["pkgver"]=["7.3.7.arch1-1.2"]
+        reject_candidate("wrong version")
+        metadata[kernel.name]["pkgver"]=[versions["linux-ghostos"]]
+        metadata[kernel.name]["arch"]=["any"]
+        reject_candidate("wrong architecture")
+        metadata[kernel.name]["arch"]=["x86_64"]
+        kernel.unlink()
+        kernel.symlink_to(paths["calamares"])
+        reject_candidate("symlink")
+        kernel.unlink()
+        kernel.write_bytes(b"synthetic package")
+        assert set(unsigned.verify(directory))==set(versions)
+print("Four-package ISO inventory and pinned GhostKernel rejection fixtures passed.")
+
+
 
 with tempfile.TemporaryDirectory() as tmp:
     p=Path(tmp)
