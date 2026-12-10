@@ -8,6 +8,10 @@ RuntimeDirectory=ghostos-luna
 RuntimeDirectoryMode=0700
 UMask=0077
 NoNewPrivileges=true
+# Account for descendants without imposing an unmeasured model memory/CPU quota.
+MemoryAccounting=yes
+TasksAccounting=yes
+TasksMax=512
 LockPersonality=true
 RestrictRealtime=true
 Restart=on-failure

@@ -217,6 +217,7 @@ check "GhostPresence shell and telemetry" python scripts/check-presence.py
 check "Shared desktop action fixtures" python scripts/check-desktop-actions.py
 check "GhostEye network monitoring fixtures" python scripts/check-ghost-eye.py
 check "Security regression suite" python scripts/check-security-suite.py
+check "Luna service resource policy" python scripts/check-luna-resource-policy.py
 check "GhostOS VS Code theme fixtures" python scripts/check-vscode-themes.py
 check "GhostCommand search and launch fixtures" python scripts/check-ghost-palette-search.py
 check "GhostRitual profile and launch fixtures" python scripts/check-ghost-ritual.py

@@ -1407,3 +1407,27 @@ Existing Luna service units have no explicit TasksMax, MemoryMax,
 CPUQuota or IOWeight settings. Service-specific resource limits
 remain a separate deployment decision requiring workload measurements
 and installed-system validation. No service or host settings changed.
+
+### Luna service resource policy integration
+
+The three source and ISO user-service units now specify task budgets
+of 512 for the core assistant, 256 for the workspace UI and 128 for
+the wake listener, with explicit memory and task accounting. TasksMax
+counts threads as well as processes. These are conservative initial
+budgets, not measured peak workload guarantees. The host's active
+core service showed approximately 14 MiB current memory and one task;
+the wake service showed approximately 96 MiB current memory and two
+tasks, with a historical peak of approximately 745 MiB. The core can
+spawn an Ollama backend, so no hard memory or CPU quota was imposed.
+The host user application slice did not expose the io controller;
+no I/O quota or weight is imposed either.
+
+The installed systemd verifier reported that CPUAccounting= is
+obsolete and ignored, so that directive was removed; the current
+systemd tracks CPU usage without it. The revised units passed native
+user-unit verification, synchronized ISO checks and 21 negative
+resource-policy fixtures. Source-only release validation now includes
+the resource policy fixtures. Installed service units were not
+reloaded or restarted. Real model inference, coding jobs, UI/voice
+latency and task peaks must be measured before adopting stricter
+budgets or claiming installed-service resource enforcement.
