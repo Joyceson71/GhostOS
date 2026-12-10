@@ -77,3 +77,23 @@ Before publishing, download the draft assets to an empty directory using
 DOWNLOAD-INSTRUCTIONS.txt to authenticate all three manifests, verify each part
 and reconstruct the ISO. Publish the draft after completing the candidate's
 runtime checks.
+
+### Offline signing handoff inventory
+
+From the clean reviewed build checkout, export the four-package inventory
+to a private directory outside the tracked source tree:
+
+    python3 -B scripts/ghostos-signing-handoff.py > /path/to/handoff.json
+
+Transfer the four packages and manifest to the authorized signing machine
+over a trusted channel. Check out the exact reviewed source commit from
+the manifest, put the four packages in repo/x86_64, and run:
+
+    python3 -B scripts/ghostos-signing-handoff.py --verify /path/to/handoff.json
+
+The manifest binds the exact package filenames, byte lengths, SHA-256
+digests, source commit and current authorized key fingerprint. It is
+unsigned and is not an authenticity claim; independently authenticate
+the reviewed commit and expected digests before signing. This check
+does not replace the project signature or signed repository checks.
+Never transfer private signing keys or bypass the trust policy.
