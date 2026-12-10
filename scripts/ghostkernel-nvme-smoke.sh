@@ -2,8 +2,19 @@
 # Local candidate-only NVMe initramfs smoke test. No host block devices.
 set -euo pipefail
 umask 077
+release=7.3.7-arch1-1.1-ghostos
+image_hash=6d13cfe619398beaa74831d136cc57f4db51235d597d977f342c1e5ed3d18b5f
+normal_hash=8863b8fddd81f8b097b6ef125c39f4874a4838b3a31578ca0a0e0063d13216ec
+recovery_hash=29001042234133231bfcac6d92e8ff95404e47e976e56b2e79d9275291e46094
+if [[ ${1:-} == --patched ]]; then
+    shift
+    release=7.3.7-arch1-1.2-ghostos
+    image_hash=8605a05fd3a2ff85f9c2a16f8d0943aa0d1b8715e49d87e93e23cb70a7b5557b
+    normal_hash=82f6e907650bfe038be99fbcf81aab053d6af3f6477905b51429cd0b7639839c
+    recovery_hash=195bd533569be938b86af21435c45737ff16117b532a0af437c32a17e793c944
+fi
 [[ $# == 3 && $EUID != 0 ]] || {
-    echo "Usage (normal user): $0 bzImage default-initramfs ext4-recovery-initramfs" >&2
+    echo "Usage (normal user): $0 [--patched] bzImage default-initramfs ext4-recovery-initramfs" >&2
     exit 2
 }
 for path in "$@"; do
@@ -22,9 +33,9 @@ d=$(mktemp -d /tmp/ghostkernel-nvme.XXXXXXXX)
 trap 'rm -rf -- "$d"' EXIT
 # These are trusted local development images, pinned to observed test artifacts.
 printf '%s  %s\n' \
-    6d13cfe619398beaa74831d136cc57f4db51235d597d977f342c1e5ed3d18b5f "$image" \
-    8863b8fddd81f8b097b6ef125c39f4874a4838b3a31578ca0a0e0063d13216ec "$normal" \
-    29001042234133231bfcac6d92e8ff95404e47e976e56b2e79d9275291e46094 "$recovery" > "$d/inputs.sha256"
+    "$image_hash" "$image" \
+    "$normal_hash" "$normal" \
+    "$recovery_hash" "$recovery" > "$d/inputs.sha256"
 sha256sum -c "$d/inputs.sha256"
 mkdir -p "$d/root"/{sys,dev,proc,run}
 cat > "$d/init.c" <<'EOF'
@@ -86,7 +97,7 @@ for profile in default recovery; do
             -device nvme,drive=rootdisk,serial=ghostfixture \
             -append "root=/dev/nvme0n1 rw rootwait init=/init console=ttyS0 panic=1 plymouth.enable=0 module.sig_enforce=1" \
             > "$d/boot.log" 2>&1 || { tail -25 "$d/boot.log" >&2; exit 1; }
-        expected="GHOST_NVME_OK release=7.3.7-arch1-1.1-ghostos mode=$mode fs=ext4 sig_enforce=Y"
+        expected="GHOST_NVME_OK release=$release mode=$mode fs=ext4 sig_enforce=Y"
         [[ $(tr -d '\r' < "$d/boot.log" | grep -aFc "$expected") == 1 ]] || { tail -25 "$d/boot.log" >&2; exit 1; }
         echo "$profile: $expected"
     done

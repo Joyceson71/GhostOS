@@ -1044,3 +1044,34 @@ remained unchanged. The stock control image digest was
 This is synthetic GRUB/recovery qualification, not testing of the
 installed bootloader, physical storage, Secure Boot or a complete
 GhostOS installation. No host disk or boot configuration was changed.
+
+### GhostKernel 1.2 NVMe and initramfs runtime qualification
+
+The verified 1.2 package was extracted into a private module root at
+work/ghostkernel/initramfs-patched.QR3WMIA7. depmod and mkinitcpio
+(--nopost -n, private root, explicit release) generated the tracked
+stock and local-ext4 recovery profiles. Both completed successfully;
+archive inventories confirmed the correct release, init, busybox,
+fsck.ext4 and NVMe module.
+
+Default image: 52840587 bytes
+SHA-256: 82f6e907650bfe038be99fbcf81aab053d6af3f6477905b51429cd0b7639839c
+
+Recovery image: 56330738 bytes
+SHA-256: 195bd533569be938b86af21435c45737ff16117b532a0af437c32a17e793c944
+
+The NVMe smoke helper now accepts --patched, with all three artifact
+hashes pinned independently of 1.1. Swapping the two initramfs files
+was rejected before guest boot. All four default/recovery BIOS/UEFI
+KVM guests passed NVMe root discovery, ext4 switch_root and module
+signature enforcement. Input and original virtual disk hashes were
+unchanged. Reproduce using the exact tested images:
+
+    bash scripts/ghostkernel-nvme-smoke.sh --patched /path/to/1.2/bzImage /path/to/default.img /path/to/recovery.img
+
+The default build retained the DRM privacy-screen and console font
+warnings. The recovery profile retained possible missing firmware
+warnings for xhci_pci_renesas, wd719x, bfa, qla1280, aic94xx, qed and
+qla2xxx. No physical storage, generic fallback, full installed-system
+or Secure Boot qualification is claimed. No host boot files or module
+directories were modified. The separate 1.3 build remains independent.
