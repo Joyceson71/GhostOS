@@ -1003,3 +1003,24 @@ This remains an unsigned development package, not an installed-system
 or Secure Boot qualification. The pinned 1.1 ISO repository and host
 Arch kernel remain untouched. The next experiment is a freshly prepared
 1.3 split kernel/headers build.
+
+### GhostKernel 1.2 optional runtime hardening
+
+The hardening smoke helper now supports an explicit --patched mode,
+pinned to the independently verified 1.2 image SHA-256. Its original
+1.1 mode retains its earlier hash and release. Both cross-version
+image rejection controls passed before guest execution.
+
+    bash scripts/ghostkernel-hardening-smoke.sh --patched /path/to/verified/1.2/bzImage
+
+The exact 1.2 image extracted from the verified package passed diskless
+BIOS and UEFI KVM tests with lockdown=integrity, module.sig_enforce=1,
+init_on_alloc=1 and init_on_free=1. Guest evidence confirmed integrity
+lockdown, module signature enforcement, unprivileged BPF disabled=2,
+stack/heap initialization and the kernel W+X mapping check.
+
+These are explicit optional boot settings in isolated guests, not
+proof that they are enabled on the installed host or by default.
+Secure Boot, physical hardware, full installed-system qualification and
+authorized distribution signing remain outstanding. The active 1.3
+build and pinned ISO repository were not modified.
