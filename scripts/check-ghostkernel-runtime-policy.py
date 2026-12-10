@@ -13,4 +13,8 @@ for mode in ("BIOS","UEFI"):
         try:m["validate"](rc,output,mode)
         except ValueError:pass
         else:raise AssertionError("Invalid runtime evidence accepted")
-print("Runtime policy fixtures passed: four valid and fourteen rejected transcripts.")
+    for marker in markers:
+        try:m["validate"](0,good.replace(marker+b"\r\n",b"",1),mode)
+        except ValueError:pass
+        else:raise AssertionError("Missing individual control accepted")
+print("Runtime policy fixtures passed: four valid and thirty rejected transcripts.")

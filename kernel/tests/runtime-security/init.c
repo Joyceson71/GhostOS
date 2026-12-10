@@ -4,6 +4,8 @@
 #include <fcntl.h>
 #include <linux/audit.h>
 #include <linux/bpf.h>
+#include <linux/capability.h>
+#include <linux/landlock.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <stddef.h>
@@ -39,9 +41,62 @@ static int value_is(const char *path,const char *expected) {
     fclose(f);
     return ok;
 }
+static int capability_test(void) {
+    struct __user_cap_header_struct header={.version=_LINUX_CAPABILITY_VERSION_3,.pid=0};
+    struct __user_cap_data_struct caps[2]={{0}};
+    if(syscall(SYS_capget,&header,caps))return 0;
+    for(size_t i=0;i<2;i++)
+        if(caps[i].effective||caps[i].permitted||caps[i].inheritable)return 0;
+    errno=0;
+    if(setuid(0)!=-1||errno!=EPERM||geteuid()!=65534)return 0;
+    return 1;
+}
+static int file_access(const char *path) {
+    char c=0;
+    int fd=open(path,O_RDWR|O_CLOEXEC);
+    if(fd<0)return 0;
+    int ok=read(fd,&c,1)==1 && c=='x' && lseek(fd,0,SEEK_SET)==0 && write(fd,"x",1)==1;
+    close(fd);
+    return ok;
+}
+static int landlock_test(void) {
+    const char *allowed="/policy-allowed/file",*outside="/policy-outside/file";
+    if(!file_access(allowed)||!file_access(outside))return 0;
+    if(syscall(SYS_landlock_create_ruleset,NULL,0,LANDLOCK_CREATE_RULESET_VERSION)<1)return 0;
+    struct landlock_ruleset_attr rules={.handled_access_fs=LANDLOCK_ACCESS_FS_READ_FILE|LANDLOCK_ACCESS_FS_WRITE_FILE};
+    int rs=(int)syscall(SYS_landlock_create_ruleset,&rules,sizeof(rules),0);
+    if(rs<0)return 0;
+    int dir=open("/policy-allowed",O_PATH|O_CLOEXEC);
+    if(dir<0){close(rs);return 0;}
+    struct landlock_path_beneath_attr rule={.allowed_access=rules.handled_access_fs,.parent_fd=dir};
+    int rc=(int)syscall(SYS_landlock_add_rule,rs,LANDLOCK_RULE_PATH_BENEATH,&rule,0);
+    close(dir);
+    if(rc||prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0)||syscall(SYS_landlock_restrict_self,rs,0)){
+        close(rs);return 0;
+    }
+    close(rs);
+    if(!file_access(allowed))return 0;
+    for(int i=0;i<2;i++){
+        errno=0;
+        int fd=open(outside,(i?O_WRONLY:O_RDONLY)|O_CLOEXEC);
+        if(fd>=0){close(fd);return 0;}
+        if(errno!=EACCES)return 0;
+    }
+    return 1;
+}
+static int fixture(const char *dir,const char *path) {
+    if(mkdir(dir,0755))return 0;
+    int fd=open(path,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0666);
+    if(fd<0)return 0;
+    int ok=write(fd,"x",1)==1 && fchmod(fd,0666)==0;
+    close(fd);
+    return ok;
+}
 static int child_test(void) {
     if(setgroups(0,NULL)||setgid(65534)||setuid(65534)||
        getuid()!=65534||geteuid()!=65534||getgid()!=65534)return 10;
+    if(!capability_test())return 18;
+    puts("GHOST_POLICY_CAPS_DROPPED");fflush(stdout);
     if(!denied_write("/proc/sys/kernel/kptr_restrict")||
        !denied_write("/proc/sys/kernel/dmesg_restrict")||
        !denied_write("/proc/sys/kernel/yama/ptrace_scope")||
@@ -62,6 +117,8 @@ static int child_test(void) {
     if(!f||fscanf(f,"%llx",&addr)!=1||addr!=0)return 15;
     fclose(f);
     puts("GHOST_POLICY_KPTR_MASKED");fflush(stdout);
+    if(!landlock_test())return 19;
+    puts("GHOST_POLICY_LANDLOCK_ISOLATED");fflush(stdout);
     struct sock_filter filter[]={
         BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,arch)),
         BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,AUDIT_ARCH_X86_64,1,0),
@@ -94,6 +151,8 @@ int main(void) {
        !value_is("/proc/sys/kernel/yama/ptrace_scope","1\n")||
        !value_is("/proc/sys/kernel/unprivileged_bpf_disabled","2\n")||
        !value_is("/sys/module/module/parameters/sig_enforce","Y\n"))return 2;
+    if(!fixture("/policy-allowed","/policy-allowed/file")||
+       !fixture("/policy-outside","/policy-outside/file"))return 6;
     pid_t pid=fork();int status=0;
     if(pid<0)return 3;
     if(pid==0)_exit(child_test());

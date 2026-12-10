@@ -1311,3 +1311,22 @@ These are guest-only opt-in restrictions, not default installed
 sysctls, a full ptrace enforcement test, proof of every symbol address
 being masked, or a comprehensive security assessment. No host sysctl,
 kernel, module or bootloader changes were made.
+
+### Capability drop and Landlock filesystem isolation
+
+The 1.2 runtime policy guest now checks that a child running as UID/GID
+65534 has zero effective, permitted and inheritable capabilities and
+cannot regain UID 0. The child also applies a Landlock ruleset for file
+read/write access after setting no_new_privs. Two disposable guest files
+are initially readable and writable by that child; after applying the
+ruleset, reading and writing the permitted file still succeeds while
+opening the outside file for either operation returns EACCES. The
+existing seccomp and sysctl controls also passed.
+
+Both BIOS and UEFI KVM guests passed all seven ordered control markers.
+The transcript regression suite now rejects omission of each individual
+marker in addition to the earlier negative controls. This is a minimal
+process-scoped filesystem test, not a full filesystem sandbox policy:
+existing open descriptors, additional access rights, namespace
+isolation, real service confinement and installed-system defaults are
+not established. No host permissions or kernel settings were changed.
