@@ -107,3 +107,23 @@ import runpy
 headers=runpy.run_path(str(Path(__file__).with_name("ghostkernel-headers-audit.py")))
 assert (headers["VERSION"],headers["RELEASE"],headers["RECIPE"])==(v3,r3,h3)
 print("Kernel and headers inspectors agree on the 1.3 identity.")
+
+# Split-package build metadata: compare shared fields, not package names/options.
+context={"format":["2"],"builddate":["1796883288"],"builddir":["/build"],
+         "startdir":["/source"],"buildtool":["makepkg"],"buildtoolver":["7.1.0"],
+         "packager":["Fixture"],"buildenv":["check","!sign"],"installed":["a-1-1-any","b-2-1-x86_64"]}
+expected=mod.paired_build_context(context)
+assert mod.paired_build_context(dict(context,pkgname=["linux-ghostos-headers"],options=["strip"],installed=list(reversed(context["installed"]))))==expected
+for key,value in (("builddate",["1796883289"]),("builddir",["/other"]),
+                  ("startdir",["/other"]),("buildtool",["other"]),
+                  ("buildtoolver",["7.2.0"]),("packager",["Other"]),
+                  ("buildenv",["!check","!sign"]),("installed",["a-1-1-any"])):
+    assert mod.paired_build_context(dict(context,**{key:value}))!=expected
+for invalid in (dict(context,format=["1"]),dict(context,builddate=["unknown"]),
+                dict(context,builddate=["1","2"]),dict(context,installed=[]),
+                dict(context,installed=["a","a"]),dict(context,buildenv=[""]),
+                {k:v for k,v in context.items() if k!="startdir"}):
+    try:mod.paired_build_context(invalid)
+    except ValueError:pass
+    else:raise AssertionError("Invalid split build context accepted")
+print("Split build context fixtures passed: matching pair, eight mismatches and seven invalid contexts.")

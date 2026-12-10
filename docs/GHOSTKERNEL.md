@@ -956,3 +956,20 @@ have a reviewed verification policy. Real 1.3 archives, positive ABI
 boot results, external module linking/loading and physical validation
 are still outstanding. The active 1.2 build and pinned ISO repository
 remain unchanged.
+
+### Split-package build context consistency
+
+The 1.3 paired verifier now also compares the recorded makepkg format,
+build timestamp, build/source directories, build tool/version, packager,
+build environment and installed dependency inventory before guest boot.
+Package-specific names and packaging options are not compared in this
+step. Missing, ambiguous or mismatched shared fields fail acceptance.
+Dependency ordering is normalized; duplicates are rejected. Raw build
+metadata is supplied internally to the paired verifier, not added to
+the standalone headers audit JSON.
+
+Synthetic regressions cover eight mismatched and seven malformed
+contexts, and the parser also accepted the real 1.1 package metadata.
+This is a consistency check, not a cryptographic build attestation;
+matching records could be reproduced or fabricated. Actual paired
+1.3 packages and external module runtime validation remain outstanding.

@@ -78,6 +78,26 @@ def verify_candidate_recipe(buildinfo,version,release):
     if buildinfo.get("pkgbuild_sha256sum")!=[candidate_recipe(version,release)]:
         raise ValueError("Build recipe hash mismatch")
 
+# makepkg format 2 records these fields for each member of a split build.
+# Package-specific name and options may differ; metadata is not attestation.
+def paired_build_context(info):
+    single=("format","builddate","builddir","startdir","buildtool","buildtoolver","packager")
+    multiple=("buildenv","installed")
+    result={}
+    for key in single:
+        values=info.get(key,[])
+        if len(values)!=1 or not values[0].strip():
+            raise ValueError("Missing or ambiguous build context: "+key)
+        result[key]=tuple(values)
+    if result["format"]!=("2",) or not result["builddate"][0].isascii() or not result["builddate"][0].isdigit():
+        raise ValueError("Invalid build context format or timestamp")
+    for key in multiple:
+        values=info.get(key,[])
+        if not values or any(not x.strip() for x in values) or len(set(values))!=len(values):
+            raise ValueError("Missing or duplicate build context: "+key)
+        result[key]=tuple(sorted(values))
+    return result
+
 MODULE_METADATA={"modules.builtin","modules.builtin.modinfo","modules.order","pkgbase","vmlinuz"}
 
 def boot(image,release,work):
@@ -151,7 +171,7 @@ def verify_project_signature(package):
             raise ValueError("Package not signed by authorized GhostOS release key")
     print("GhostOS project package signature verified.",flush=True)
 
-def verify(package,base,version,release,require_signature=False):
+def verify(package,base,version,release,require_signature=False,paired_context=None):
     if not package.is_file() or package.is_symlink():raise ValueError("Regular finished package required")
     if base=="linux-ghostos":candidate_recipe(version,release)
     before=digest(package)
@@ -222,6 +242,8 @@ def verify(package,base,version,release,require_signature=False):
         for key,value in {"pkgname":base,"pkgbase":base,"pkgver":version,"pkgarch":"x86_64"}.items():
             if buildinfo.get(key)!=[value]:raise ValueError("Build metadata mismatch: "+key)
         if base=="linux-ghostos":verify_candidate_recipe(buildinfo,version,release)
+        if paired_context is not None and paired_build_context(buildinfo)!=paired_context:
+            raise ValueError("Kernel and headers build context mismatch")
         print("Full module inventory matches modules.order; build metadata consistent.",flush=True)
         vermagic=subprocess.check_output(["/usr/bin/modinfo","-F","vermagic",str(sample)],text=True,timeout=10).strip()
         if not vermagic.startswith(release+" "):raise ValueError("Sample module vermagic mismatch")
@@ -289,12 +311,13 @@ def main():
         header_path=args.paired_headers.absolute()
         if header_path.resolve()==package.resolve():raise ValueError("Distinct kernel and headers required")
         if header_path.parent!=package.parent:raise ValueError("Use finished sibling packages from the same staging directory")
-        result=headers["audit"](header_path)
+        result=headers["audit"](header_path,include_buildinfo=True)
+        context=paired_build_context(result["buildinfo"])
         before=digest(package)
         print("Headers archive passed:",result["sha256"],flush=True)
-        verify(package,"linux-ghostos",version,release)
+        verify(package,"linux-ghostos",version,release,paired_context=context)
         if digest(header_path)!=result["sha256"] or digest(package)!=before:raise ValueError("Paired artifacts changed")
-        print("Matching version and recipe checks passed; same-build provenance and external module compatibility remain unverified.")
+        print("Matching version, recipe and recorded build context passed; cryptographic same-build provenance and external module compatibility remain unverified.")
     else:
         version="7.3.7.arch1-1.2" if args.patched else "7.3.7.arch1-1.1"
         release=CANDIDATES[version][0]

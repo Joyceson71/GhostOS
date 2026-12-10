@@ -31,7 +31,10 @@ def write(path,rows):
 with tempfile.TemporaryDirectory() as tmp,patch.object(m,"CONFIG_SHA",hashlib.sha256(config).hexdigest()):
     path=Path(tmp)/"fixture.pkg.tar.zst"
     write(path,entries)
-    assert m.audit(path)["archive_checks"]=="pass"
+    public=m.audit(path)
+    assert public["archive_checks"]=="pass" and "buildinfo" not in public
+    internal=m.audit(path,include_buildinfo=True)
+    assert internal["buildinfo"]==m.fields(build) and internal["sha256"]==public["sha256"]
     invalid=(
         entries+[reg("../escape")],
         entries+[reg(prefix+"certs/signing_key.pem")],

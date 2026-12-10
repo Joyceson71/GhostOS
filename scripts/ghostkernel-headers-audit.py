@@ -51,7 +51,7 @@ def private_name(name):
     leaf=PurePosixPath(name).name.lower()
     return leaf.endswith((".pem",".key",".p12",".pfx")) or leaf in {"signing_key","id_rsa","id_ed25519"}
 
-def audit(path):
+def audit(path,include_buildinfo=False):
     if path.is_symlink() or not path.is_file():raise ValueError("Expected regular finished headers archive")
     before=digest(path)
     seen={};payload={};links={}
@@ -116,9 +116,12 @@ def audit(path):
     if hashlib.sha256(config).hexdigest()!=CONFIG_SHA:
         raise ValueError("Unexpected resolved kernel configuration")
     if digest(path)!=before:raise ValueError("Headers package changed")
-    return {"package":"linux-ghostos-headers","version":VERSION,"release":RELEASE,"sha256":before,
+    result={"package":"linux-ghostos-headers","version":VERSION,"release":RELEASE,"sha256":before,
             "members":len(seen),"expanded_bytes":total,"archive_checks":"pass",
             "note":"Static archive inspection and heuristic private-key checks only; not signature verification, proof of no secrets, matched build provenance or external-module compatibility."}
+
+    if include_buildinfo:result["buildinfo"]=build
+    return result
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("package",type=Path);a=p.parse_args()
