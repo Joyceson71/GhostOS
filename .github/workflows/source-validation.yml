@@ -37,3 +37,5 @@ jobs:
         run: python -B scripts/check-ghostkernel-headers.py
       - name: Run module trust result fixtures
         run: python -B scripts/check-ghostkernel-module-trust.py
+      - name: Run kernel hardware firmware lookup fixtures
+        run: python -B scripts/check-ghostkernel-hardware-audit.py

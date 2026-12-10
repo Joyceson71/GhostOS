@@ -1075,3 +1075,30 @@ warnings for xhci_pci_renesas, wd719x, bfa, qla1280, aic94xx, qed and
 qla2xxx. No physical storage, generic fallback, full installed-system
 or Secure Boot qualification is claimed. No host boot files or module
 directories were modified. The separate 1.3 build remains independent.
+
+### GhostKernel 1.2 host module and firmware metadata audit
+
+The private 1.2 module tree was inspected with the new read-only helper:
+
+    python3 -B scripts/ghostkernel-hardware-audit.py work/ghostkernel/initramfs-patched.QR3WMIA7/root
+
+All 132 module names loaded on the stock host at the time of the audit
+resolved in the 1.2 tree, with matching vermagic, nonempty signer
+metadata and dry-run dependency resolution restricted to the private
+module tree. The audit included AMD graphics, Realtek RTL8821CE Wi-Fi,
+NVMe, HDA and AMD ACP audio, USB and touch input. The report is local
+to the private lab; only aggregate results are recorded here.
+
+The host firmware inventory was checked against all declared firmware
+names, including compressed files and wildcard declarations. AMDGPU
+had 38 missing declarations out of 725, btmtk 1 out of 8 and btrtl 8
+out of 50. All 47 missing declarations were already declared by the
+corresponding stock modules; none was newly introduced by the candidate.
+Declarations may refer to hardware variants not present on this host.
+The firmware lookup fixtures are now included in CI.
+
+This is a static compatibility check on a locally trusted extracted
+tree, not cryptographic verification of each module, device-specific
+firmware selection or actual operation. The microphone issue, suspend,
+graphics, connectivity, physical NVMe and installed-system testing
+remain unverified. No host modules were inserted or removed.
