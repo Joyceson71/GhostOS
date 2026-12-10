@@ -1,0 +1,44 @@
+diff --git a/kernel/ksysfs.c b/kernel/ksysfs.c
+--- a/kernel/ksysfs.c
++++ b/kernel/ksysfs.c
+@@ -59,6 +59,17 @@
+ 	return sysfs_emit(buf, "%zu\n", sizeof(void *) * 8 /* CHAR_BIT */);
+ }
+ KERNEL_ATTR_RO(address_bits);
++
++/*
++ * Expose the configured kernel tick frequency, not userspace USER_HZ.
++ * This is a build-time property; tickless operation is unaffected.
++ */
++static ssize_t ghostos_tick_hz_show(struct kobject *kobj,
++				    struct kobj_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%u\n", (unsigned int)CONFIG_HZ);
++}
++KERNEL_ATTR_RO(ghostos_tick_hz);
+ 
+ #ifdef CONFIG_UEVENT_HELPER
+ /* uevent helper program, used during early boot */
+@@ -194,6 +205,7 @@
+ 	&uevent_seqnum_attr.attr,
+ 	&cpu_byteorder_attr.attr,
+ 	&address_bits_attr.attr,
++	&ghostos_tick_hz_attr.attr,
+ #ifdef CONFIG_UEVENT_HELPER
+ 	&uevent_helper_attr.attr,
+ #endif
+diff --git a/Documentation/ABI/testing/sysfs-kernel-ghostos b/Documentation/ABI/testing/sysfs-kernel-ghostos
+new file mode 100644
+--- /dev/null
++++ b/Documentation/ABI/testing/sysfs-kernel-ghostos
+@@ -0,0 +1,10 @@
++What:		/sys/kernel/ghostos_tick_hz
++Date:		December 2026
++Contact:	GhostOS Project
++Description:
++		Read-only configured kernel timer tick frequency (CONFIG_HZ),
++		in Hz, as a decimal integer followed by a newline.
++
++		This is not the userspace clock tick rate (USER_HZ), an
++		instantaneous interrupt rate, or evidence that tickless
++		operation is disabled.

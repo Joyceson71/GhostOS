@@ -710,3 +710,38 @@ tests; the small observed differences do not justify an I/O policy
 change or prove a general performance improvement. No new kernel
 binary or physical storage benchmark was performed. Release signing
 remains blocked.
+
+## Experimental source patch 0001 (2026-12-10)
+
+The first GhostOS-maintained source patch adds the read-only
+/sys/kernel/ghostos_tick_hz ABI to kernel/ksysfs.c. It reports the actual
+compiled CONFIG_HZ as a decimal integer, not userspace USER_HZ or
+observed interrupt frequency. The patch also documents the ABI in
+Documentation/ABI/testing/sysfs-kernel-ghostos. It introduces no writable
+interface, scheduler change, hardware access or security-policy override.
+
+Patch: kernel/patches/0001-ghostos-expose-configured-tick-hz.patch
+SHA-256: 015c49595602fb2bf8e398272e102e7791f2c3fb1ddad326f74a084618d11d16
+
+A private lab verified the exact previously authenticated Linux 7.3.7
+archive, Arch patch and upstream config hashes, applied the Arch patch
+then the GhostOS patch without fuzz, ran olddefconfig and verified the
+entire 10,698-symbol reviewed configuration. Native Kbuild compiled
+kernel/ksysfs.o successfully with the 250 Hz configuration. The object
+contains both ghostos_tick_hz_show and ghostos_tick_hz_attr symbols.
+Object SHA-256 (this build only):
+2d1d9629f85d54e765038092cd11a661b51c5bc8d419b4e9f472081f88e21a72
+
+Reproduce against the previously authenticated local stage:
+
+    bash scripts/ghostkernel-patch-lab.sh work/ghostkernel/prepare.NfrsR69P
+
+The lab preserves its scratch source and build log. Offline validation
+pins the patch digest, checks the two-file scope and rejects modifications.
+This patch queue is intentionally separate from the existing 1.1 candidate
+recipe and package; a new uniquely versioned patched kernel must be
+linked, booted, tested for the exact 250 newline sysfs value and 0444
+permissions, and separately signed before ISO inclusion. Object
+compilation does not prove the sysfs ABI works at runtime. No new
+bootable image or package was generated, and no host kernel, bootloader
+or trust changes were made.

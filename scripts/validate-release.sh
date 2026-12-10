@@ -242,6 +242,7 @@ check "GhostKernel benchmark fixtures" python scripts/check-ghostkernel-benchmar
 check "GhostKernel workload benchmark fixtures" python scripts/check-ghostkernel-workload.py
 check "GhostKernel P-State comparison fixtures" python scripts/check-ghostkernel-pstate.py
 check "GhostKernel storage benchmark fixtures" python scripts/check-ghostkernel-storage.py
+check "GhostKernel experimental source patch integrity" python scripts/check-ghostkernel-patch-lab.py
 check "GhostInitramfs profile fixtures" python scripts/check-ghost-initramfs.py
 check "GhostFS recovery inventory fixtures" python scripts/check-ghost-fs.py
 check "GhostBoot recovery audit fixtures" python scripts/check-ghost-boot.py
