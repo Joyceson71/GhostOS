@@ -36,5 +36,8 @@ with tempfile.TemporaryDirectory() as tmp:
     reject(mod.transform,"pkgbase=linux\n")
     (base/"PKGBUILD").write_text("unreviewed")
     reject(mod.verify_inputs,base)
-    assert len(mod.UPSTREAM_COMMIT)==40 and all(len(v)==64 for v in mod.INPUTS.values())
+    assert len(mod.UPSTREAM_COMMIT)==40 and len(mod.UPSTREAM_TAG_OBJECT)==40 and len(mod.UPSTREAM_SIGNER)==40 and all(len(v)==64 for v in mod.INPUTS.values())
+    shell=(root/"scripts/ghostkernel.sh").read_text()
+    assert "tag="+mod.UPSTREAM_TAG in shell and "commit="+mod.UPSTREAM_COMMIT in shell
+    assert shell.count('verify-tag "$stage/fetch"')==2
 print("GhostKernel profile fixtures passed; protected features, invalid HZ and modified inputs rejected.")

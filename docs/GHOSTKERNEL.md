@@ -7,7 +7,7 @@ to use the distribution-supported Arch kernel by default.
 ## Design
 
 The first candidate is based on the exact Arch Linux package revision
-7.3.6.arch1-2, commit 20c6d386a067862dd293062ac4d7086fe2310969, which matches
+7.3.7.arch1-1, commit 6e2a8d17ec6ea57eee1e0e8b239b9a49d5d0da38, which matches
 the development machine's running kernel. This is an experimental baseline,
 not a claim that this is the latest security release. Rebase to a supported
 patched release before distribution. Upstream recipe and configuration
@@ -15,7 +15,7 @@ SHA-256 digests are pinned in scripts/ghostkernel-profile.py. The original
 upstream kernel and patch source checksums and valid PGP fingerprints remain
 in the generated recipe.
 
-The derived package is linux-ghostos 7.3.6.arch1-2.1. Its kernel release must
+The derived package is linux-ghostos 7.3.7.arch1-1.1. Its kernel release must
 end in -ghostos and its package must not replace the upstream linux package.
 The only intended kernel configuration change is HZ_250 (250 Hz). Dynamic
 preemption, tickless operation, high-resolution timers, BTF, Rust support,
@@ -36,9 +36,11 @@ Run as a regular user on an Arch x86_64 build host:
     bash scripts/ghostkernel.sh preflight
     bash scripts/ghostkernel.sh prepare
 
-Preparation fetches the exact upstream packaging tag, verifies the commit
-and pinned input digests, transforms the recipe, and generates .SRCINFO.
-No kernel source is compiled or installed by preparation. The printed
+Preparation fetches the exact upstream packaging tag, verifies the annotated tag object and maintainer signature using the
+installed Arch public keyring, the commit and pinned input digests, transforms the recipe, and generates .SRCINFO.
+No kernel source is compiled or installed by preparation. Tag verification
+is distinct from source tarball/patch signature verification, which is
+still required before building. The printed
 staging directory is under work/ghostkernel and ignored by Git.
 
 Review the generated recipe, original configuration and upstream signing
@@ -46,8 +48,11 @@ fingerprints. Independently authenticate the public keys before importing
 them into the build user's GnuPG keyring. The kernel.org tarball and Arch
 patch must pass source authentication using makepkg. Never skip signature
 or checksum checks. Build on a disposable or dedicated machine with
-adequate RAM, disk and swap. The current development laptop lacks pahole,
-rust, rust-bindgen, rust-src and QEMU, and has no active swap.
+adequate RAM, disk and swap. As observed on 2026-12-10, the development laptop lacks pahole,
+rust, rust-bindgen and rust-src. QEMU is installed, 3.5 GiB swap is
+available and roughly 202 GiB disk space is free. Install missing
+packages through a reviewed full Arch upgrade locally, then rerun
+preflight. Remote administrative commands are blocked.
 
 ## Build (only after prerequisites and source trust are established)
 

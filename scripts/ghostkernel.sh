@@ -5,8 +5,8 @@ set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 url=https://gitlab.archlinux.org/archlinux/packaging/packages/linux.git
-tag=7.3.6.arch1-2
-commit=20c6d386a067862dd293062ac4d7086fe2310969
+tag=7.3.7.arch1-1
+commit=6e2a8d17ec6ea57eee1e0e8b239b9a49d5d0da38
 deps=(base-devel bc binutils cpio gettext glibc libelf libgcc openssl pahole perl python rust rust-bindgen rust-src tar xxhash xz zlib zstd)
 preflight() {
     local failed=0
@@ -35,6 +35,7 @@ case "${1:-preflight}" in
         git -C "$stage/fetch" init -q
         git -C "$stage/fetch" fetch --depth=1 --no-tags "$url" "refs/tags/$tag"
         [[ "$(git -C "$stage/fetch" rev-parse 'FETCH_HEAD^{commit}')" == "$commit" ]] || { echo "Upstream commit mismatch" >&2; exit 1; }
+        python scripts/ghostkernel-profile.py verify-tag "$stage/fetch"
         for name in PKGBUILD config.x86_64; do
             git -C "$stage/fetch" show "$commit:$name" > "$stage/upstream/$name"
         done
@@ -57,6 +58,7 @@ case "${1:-preflight}" in
         [[ "$stage" == "$ROOT"/work/ghostkernel/prepare.* && -f "$stage/SOURCE-COMMIT" ]] || exit 1
         [[ "$(cat "$stage/SOURCE-COMMIT")" == "$(git rev-parse HEAD)" && -z "$(git status --porcelain)" ]] || { echo "Source checkout differs from prepared stage" >&2; exit 1; }
         preflight
+        python scripts/ghostkernel-profile.py verify-tag "$stage/fetch"
         cmp scripts/ghostkernel-profile.py "$stage/ghostkernel-profile.py"
         python scripts/ghostkernel-profile.py check "$stage"
         # No --skippgpcheck, --skipchecksums, --install or dependency auto-install.
