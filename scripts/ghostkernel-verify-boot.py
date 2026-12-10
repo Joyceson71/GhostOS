@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Local development package smoke check. No installation or signature attestation."""
+import argparse
+import hashlib
+import gzip
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+INIT_SOURCE = r"""
+#include <stdio.h>
+#include <sys/utsname.h>
+#include <sys/reboot.h>
+#include <unistd.h>
+int main(void) {
+    struct utsname u;
+    if (uname(&u) != 0) return 1;
+    printf("GHOSTKERNEL_BOOT_OK release=%s\n", u.release);
+    fflush(stdout);
+    sync();
+    reboot(RB_POWER_OFF);
+    return 1;
+}
+"""
+MODULE_SUFFIXES=(".ko",".ko.zst",".ko.xz",".ko.gz")
+MODULE_METADATA={"modules.builtin","modules.builtin.modinfo","modules.order","pkgbase","vmlinuz"}
+
+def boot(image,release,work):
+    source=work/"init.c"
+    source.write_text(INIT_SOURCE)
+    init=work/"init"
+    subprocess.run(["/usr/bin/gcc","-static","-O2","-Wall","-Wextra","-o",str(init),str(source)],check=True,timeout=30)
+    archive=subprocess.run(["/usr/bin/cpio","--null","-o","-H","newc","--quiet"],input=b"init\0",cwd=work,check=True,capture_output=True,timeout=15).stdout
+    ramfs=work/"initramfs.cpio.gz"
+    ramfs.write_bytes(gzip.compress(archive,mtime=0))
+    if not os.access("/dev/kvm",os.R_OK|os.W_OK):
+        raise ValueError("KVM access required; no automatic fallback")
+    log=work/"boot.log"
+    with log.open("wb") as stream:
+        result=subprocess.run(["/usr/bin/timeout","--kill-after=5s","45s","/usr/bin/nice","-n","10",
+            "/usr/bin/qemu-system-x86_64","-accel","kvm","-cpu","host","-smp","1","-m","512",
+            "-nodefaults","-display","none","-serial","stdio","-monitor","none","-nic","none",
+            "-no-reboot","-kernel",str(image),"-initrd",str(ramfs),
+            "-append","console=ttyS0 rdinit=/init panic=1 quiet"],stdout=stream,stderr=subprocess.STDOUT,timeout=55)
+    with log.open("rb") as stream:
+        output=stream.read(1024*1024+1)
+    if len(output)>1024*1024:raise ValueError("Guest output limit exceeded")
+    marker=("GHOSTKERNEL_BOOT_OK release="+release).encode()
+    if result.returncode or marker not in output.splitlines():
+        raise ValueError("QEMU boot smoke test failed: exit "+str(result.returncode))
+    print(marker.decode(),flush=True)
+    print("Minimal guest userspace reached; no disks or networking attached.",flush=True)
+
+def digest(path):
+    with path.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+
+def verify(package,base,version,release):
+    if not package.is_file() or package.is_symlink():raise ValueError("Regular finished package required")
+    before=digest(package)
+    prefix="usr/lib/modules/"+release+"/"
+    allowed_dirs={"usr","usr/lib","usr/lib/modules",prefix.rstrip("/")}
+    metadata={".PKGINFO",".MTREE",".BUILDINFO"}
+    seen=set();modules=0;small={};sample=None;regular=set()
+    with tempfile.TemporaryDirectory(prefix="ghostkernel-inspect-") as tmp:
+        work=Path(tmp)
+        image=work/"vmlinuz"
+        with tarfile.open(package,"r|zst") as archive:
+            for m in archive:
+                name=m.name.rstrip("/")
+                if name.startswith("/") or any(x in ("",".","..") for x in name.split("/")) or name in seen:
+                    raise ValueError("Unsafe or repeated archive path")
+                seen.add(name)
+                if len(seen)>100000:raise ValueError("Archive inventory limit")
+                if m.isdir():
+                    if name not in allowed_dirs and not name.startswith(prefix):raise ValueError("Unexpected directory")
+                    continue
+                relative=name.removeprefix(prefix)
+                module=name.startswith(prefix+"kernel/") and name.endswith(MODULE_SUFFIXES)
+                if not m.isfile() or not (name in metadata or (name.startswith(prefix) and relative in MODULE_METADATA) or module) or m.mode&0o6000:
+                    raise ValueError("Unexpected package member")
+                regular.add(name)
+                if name in (".PKGINFO",prefix+"pkgbase"):
+                    if m.size>65536:raise ValueError("Metadata limit")
+                    small[name]=archive.extractfile(m).read()
+                elif name==prefix+"vmlinuz":
+                    if not 4096<m.size<=64*1024*1024:raise ValueError("Kernel image size")
+                    image.write_bytes(archive.extractfile(m).read())
+                elif module:
+                    modules+=1
+                    if sample is None and m.size<16*1024*1024:
+                        sample=work/Path(name).name
+                        sample.write_bytes(archive.extractfile(m).read())
+        if not metadata.issubset(regular) or not image.is_file() or not modules or sample is None:
+            raise ValueError("Incomplete package")
+        for name in ("modules.builtin","modules.builtin.modinfo","modules.order","pkgbase"):
+            if prefix+name not in regular:raise ValueError("Missing module metadata")
+        if small[prefix+"pkgbase"].decode().strip()!=base:raise ValueError("Wrong module package identity")
+        info={}
+        for line in small[".PKGINFO"].decode().splitlines():
+            if " = " in line and not line.startswith("#"):
+                k,v=line.split(" = ",1);info.setdefault(k,[]).append(v)
+        for key,value in {"pkgname":base,"pkgbase":base,"pkgver":version,"arch":"x86_64"}.items():
+            if info.get(key)!=[value]:raise ValueError("Metadata mismatch: "+key)
+        if base=="linux-ghostos" and (info.get("replaces") or info.get("conflict")):
+            raise ValueError("Unexpected replacement/conflict declaration")
+        vermagic=subprocess.check_output(["/usr/bin/modinfo","-F","vermagic",str(sample)],text=True,timeout=10).strip()
+        if not vermagic.startswith(release+" "):raise ValueError("Sample module vermagic mismatch")
+        # Test full compressed stream separately, including trailing bytes.
+        subprocess.run(["/usr/bin/zstd","-tq",str(package)],check=True,timeout=60)
+        if digest(package)!=before:raise ValueError("Package changed during verification")
+        print("Package metadata and module-tree scope passed:",base,version,flush=True)
+        print("Modules:",modules,"sample vermagic:",vermagic,flush=True)
+        print("Package SHA-256:",before,flush=True)
+        print("Kernel image SHA-256:",digest(image),flush=True)
+        print("Development smoke test only: no release signature verification.",flush=True)
+        boot(image,release,work)
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("package",type=Path)
+    parser.add_argument("--stock-control",action="store_true",help="Verify pinned Arch 7.3.7 control instead")
+    args=parser.parse_args()
+    package=args.package.absolute()
+    if os.geteuid()==0:raise ValueError("Run as a normal user")
+    if not package.is_file() or package.is_symlink():raise ValueError("Regular finished package required")
+    # Refuse a build in the package's staging directory. This is not a lock;
+    # callers must provide a finished, trusted, locally built artifact.
+    stage=package.parent.parent.resolve()
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            if proc.stat().st_uid!=os.getuid():continue
+            argv=(proc/"cmdline").read_bytes().split(b"\0")
+            if not any(Path(os.fsdecode(arg)).name=="makepkg" for arg in argv[:3]):continue
+            cwd=(proc/"cwd").resolve(strict=True)
+            if cwd==stage or stage in cwd.parents:raise ValueError("Candidate build still active")
+        except OSError:pass
+    if args.stock_control:
+        verify(package,"linux","7.3.7.arch1-1","7.3.7-arch1-1")
+    else:
+        verify(package,"linux-ghostos","7.3.7.arch1-1.1","7.3.7-arch1-1.1-ghostos")
+if __name__=="__main__":
+    try:main()
+    except (ValueError,OSError,tarfile.TarError,subprocess.SubprocessError) as exc:
+        print("FAIL:",exc,file=sys.stderr)
+        sys.exit(1)

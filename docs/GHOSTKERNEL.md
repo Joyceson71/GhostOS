@@ -102,3 +102,37 @@ the Arch patch. makepkg verified both source signatures, SHA-256 and
 BLAKE2 checksums, and the base configuration. No source compilation or
 kernel installation occurred. Kconfig resolution and package output
 remain unverified; pahole, rust, rust-bindgen and rust-src are missing.
+
+## Local package and virtual-boot smoke test (2026-12-10)
+
+After the build exits successfully, run from the repository root:
+
+    python3 -B scripts/ghostkernel-verify-boot.py /absolute/path/to/linux-ghostos-7.3.7.arch1-1.1-x86_64.pkg.tar.zst
+
+Requires Python 3.14 with zstd tar support, zstd, modinfo, GCC with static
+libc, cpio, QEMU and access to /dev/kvm. The version-pinned verifier checks
+archive paths and member types, metadata, expected module-release tree,
+one module's vermagic, compressed-stream integrity and SHA-256 stability.
+It extracts only the kernel image and one module into a private temporary
+directory. It boots that image with a minimal static initramfs and checks
+the guest's uname release marker and exit status. No host disks, network
+devices, host kernel installation or bootloader changes are involved.
+
+The cached stock Arch 7.3.7 package passed the control (6,575 modules),
+including a QEMU boot of its extracted kernel image. Reproduce with:
+
+    python3 -B scripts/ghostkernel-verify-boot.py --stock-control /var/cache/pacman/pkg/linux-7.3.7.arch1-1-x86_64.pkg.tar.zst
+    python3 -B scripts/check-ghostkernel-package.py
+
+The development build is still active, using source commit
+22f2e9058f535d6b156de7388d61c5913738e057. Its resolved config passed all 51
+protected-symbol checks; the only three changed entries were HZ, HZ_1000,
+and HZ_250. No candidate package or candidate boot result exists as of
+this check. The new verification-only commit does not modify the running
+build recipe. Do not attempt to reuse the old staging directory for a
+new build under a different checkout revision.
+
+Limitations: this is a local smoke test, not package signature verification,
+full module auditing, proof of provenance, performance validation, or
+BIOS/UEFI installed-system recovery testing. Only test trusted, finished
+development artifacts. Release gates remain mandatory.

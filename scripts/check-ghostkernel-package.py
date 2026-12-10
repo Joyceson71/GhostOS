@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Reject malformed kernel packages before invoking QEMU."""
+import importlib.util
+import io
+from pathlib import Path
+import tarfile
+import tempfile
+
+spec=importlib.util.spec_from_file_location("verifier",Path(__file__).with_name("ghostkernel-verify-boot.py"))
+mod=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+release="7.3.7-arch1-1.1-ghostos"
+prefix="usr/lib/modules/"+release+"/"
+def reject(path,entries):
+    with tarfile.open(path,"w:zst") as archive:
+        for name,kind,data in entries:
+            member=tarfile.TarInfo(name)
+            member.type=kind
+            member.size=len(data)
+            archive.addfile(member,io.BytesIO(data))
+    try:mod.verify(path,"linux-ghostos","7.3.7.arch1-1.1",release)
+    except ValueError:return
+    raise AssertionError("Malformed candidate accepted")
+with tempfile.TemporaryDirectory() as tmp:
+    path=Path(tmp)/"fixture.pkg.tar.zst"
+    for entries in (
+        [("../escape",tarfile.REGTYPE,b"x")],
+        [("/absolute",tarfile.REGTYPE,b"x")],
+        [("usr/lib/modules/stock/vmlinuz",tarfile.REGTYPE,b"x")],
+        [(prefix+"vmlinuz",tarfile.SYMTYPE,b"")],
+        [(prefix+"unexpected",tarfile.REGTYPE,b"x")],
+        [(".PKGINFO",tarfile.REGTYPE,b"x"),(".PKGINFO",tarfile.REGTYPE,b"x")],
+        [(".PKGINFO",tarfile.REGTYPE,b"x")],
+    ):
+        reject(path,entries)
+print("Seven malformed package cases rejected before boot.")
