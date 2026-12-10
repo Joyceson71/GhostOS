@@ -58,7 +58,7 @@ abi=importlib.util.module_from_spec(spec);spec.loader.exec_module(abi)
 for mode in abi.RELEASES:
     abi.validate(abi.marker(mode)+b"\r\n",mode)
     abi.validate(b"\x1b[2J\x1b[001;001H"+abi.marker(mode)+b"\r\n",mode)
-    for invalid in (b"",abi.marker(mode)+b"\n"+abi.marker(mode),abi.marker("old" if mode=="patched" else "patched")):
+    for invalid in (b"",abi.marker(mode)+b"\n"+abi.marker(mode),*(abi.marker(other) for other in abi.RELEASES if other!=mode)):
         try:abi.validate(invalid,mode)
         except ValueError:pass
         else:raise AssertionError("Invalid ABI evidence accepted")

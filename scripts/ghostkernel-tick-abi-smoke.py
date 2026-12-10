@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Diskless KVM check of the GhostKernel 1.2 tick ABI and old-image controls."""
+"""Diskless KVM check of the GhostKernel 1.2/1.3 tick ABI and old-image controls."""
 import argparse
 import gzip
 import hashlib
@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
-RELEASES={"patched":"7.3.7-arch1-1.2-ghostos","old":"7.3.7-arch1-1.1-ghostos"}
+RELEASES={"patched":"7.3.7-arch1-1.2-ghostos","old":"7.3.7-arch1-1.1-ghostos","headers":"7.3.7-arch1-1.3-ghostos"}
 OLD_SHA="6d13cfe619398beaa74831d136cc57f4db51235d597d977f342c1e5ed3d18b5f"
 INIT=r"""
 #include <errno.h>
@@ -57,9 +57,13 @@ def validate(output,mode):
     if lines!=[marker(mode)]:raise ValueError("Missing, duplicate or unexpected guest ABI evidence")
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("image",type=Path);p.add_argument("--old-control",action="store_true")
+    p.add_argument("image",type=Path)
+    modes=p.add_mutually_exclusive_group()
+    modes.add_argument("--old-control",action="store_true")
+    modes.add_argument("--headers-candidate",action="store_true")
     a=p.parse_args()
-    mode="old" if a.old_control else "patched"
+    mode="old" if a.old_control else ("headers" if a.headers_candidate else "patched")
+    guest_mode="old" if mode=="old" else "patched"
     if os.geteuid()==0 or not os.access("/dev/kvm",os.R_OK|os.W_OK):raise ValueError("Normal user and KVM required")
     if a.image.is_symlink() or not a.image.is_file() or not 4096<a.image.stat().st_size<=64*1024*1024:raise ValueError("Expected regular bounded image")
     digest=sha(a.image)
@@ -77,7 +81,7 @@ def main():
                 code=Path("/usr/share/edk2/x64/OVMF_CODE.4m.fd")
                 var=work/"vars.fd";shutil.copyfile("/usr/share/edk2/x64/OVMF_VARS.4m.fd",var)
                 extra=["-drive",f"if=pflash,format=raw,readonly=on,file={code}","-drive",f"if=pflash,format=raw,file={var}"]
-            result=subprocess.run(["/usr/bin/nice","-n","10","/usr/bin/qemu-system-x86_64","-machine","q35","-accel","kvm","-cpu","host","-smp","1","-m","512","-nodefaults","-display","none","-serial","stdio","-monitor","none","-nic","none","-no-reboot",*extra,"-kernel",str(image),"-initrd",str(ram),"-append","console=ttyS0 rdinit=/init panic=1 loglevel=0 -- "+mode],capture_output=True,timeout=45)
+            result=subprocess.run(["/usr/bin/nice","-n","10","/usr/bin/qemu-system-x86_64","-machine","q35","-accel","kvm","-cpu","host","-smp","1","-m","512","-nodefaults","-display","none","-serial","stdio","-monitor","none","-nic","none","-no-reboot",*extra,"-kernel",str(image),"-initrd",str(ram),"-append","console=ttyS0 rdinit=/init panic=1 loglevel=0 -- "+guest_mode],capture_output=True,timeout=45)
             if result.returncode or len(result.stdout)>1048576:raise ValueError("Guest failed")
             try:validate(result.stdout,mode)
             except ValueError as exc:raise ValueError(str(exc)+": "+repr(result.stdout[-3000:])) from exc

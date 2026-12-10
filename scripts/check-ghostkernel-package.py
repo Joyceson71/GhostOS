@@ -87,3 +87,23 @@ for version,release,hashes in (
 mod.verify_candidate_recipe({"pkgbuild_sha256sum":[h1]},v1,r1)
 mod.verify_candidate_recipe({"pkgbuild_sha256sum":[h2]},v2,r2)
 print("Version-bound recipe fixtures passed: two valid identities, seven invalid combinations.")
+
+# The paired 1.3 experiment must never cross-accept a 1.1 or 1.2 recipe.
+v3="7.3.7.arch1-1.3"
+r3,h3=mod.CANDIDATES[v3]
+assert h3 not in {h1,h2}
+mod.verify_candidate_recipe({"pkgbuild_sha256sum":[h3]},v3,r3)
+for version,release,hashes in (
+    (v3,r1,[h3]),(v3,r2,[h3]),(v1,r3,[h1]),(v2,r3,[h2]),
+    (v3,r3,[h1]),(v3,r3,[h2]),(v1,r1,[h3]),(v2,r2,[h3]),
+):
+    try:mod.verify_candidate_recipe({"pkgbuild_sha256sum":hashes},version,release)
+    except ValueError:pass
+    else:raise AssertionError("Cross-version paired recipe accepted")
+print("Paired kernel recipe identity: valid 1.3 and eight cross-version rejections.")
+
+# Check that the two independent inspectors agree on the paired identity.
+import runpy
+headers=runpy.run_path(str(Path(__file__).with_name("ghostkernel-headers-audit.py")))
+assert (headers["VERSION"],headers["RELEASE"],headers["RECIPE"])==(v3,r3,h3)
+print("Kernel and headers inspectors agree on the 1.3 identity.")

@@ -930,3 +930,29 @@ keys and do not replace the real guest test.
 The exact 1.1 diskless KVM trust test was repeated after this change;
 all three module trust controls passed again. No host trust or boot
 configuration was modified. The 1.2 build is not yet validated.
+
+### Paired 1.3 development acceptance path
+
+When the 1.2 build and its acceptance tests are complete, build the
+separate 1.3 recipe. Pass both finished sibling archives to:
+
+    python3 -B scripts/ghostkernel-verify-boot.py \
+      /path/to/linux-ghostos-7.3.7.arch1-1.3-x86_64.pkg.tar.zst \
+      --paired-headers /path/to/linux-ghostos-headers-7.3.7.arch1-1.3-x86_64.pkg.tar.zst
+
+The paired mode checks the headers archive first, enforces the exact
+1.3 release and pinned recipe on both inspectors, then checks the kernel
+archive, signed/unsigned module controls and the 250 Hz read-only ABI
+under BIOS and UEFI. Both archive digests must remain unchanged.
+The earlier 1.1/1.2 modes remain separate; eight new recipe rejection
+fixtures and cross-release ABI transcript tests prevent mixing versions.
+The existing 1.1 negative ABI control was repeated successfully under
+both BIOS and UEFI.
+
+Matching release and recipe do not prove that both packages originate
+from the same build. This mode is development-only and deliberately
+rejects the release-signature option until both package signatures
+have a reviewed verification policy. Real 1.3 archives, positive ABI
+boot results, external module linking/loading and physical validation
+are still outstanding. The active 1.2 build and pinned ISO repository
+remain unchanged.

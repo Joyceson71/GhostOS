@@ -62,9 +62,11 @@ CANDIDATE_RECIPE_SHA256="8e2aff7f9961c46216c59613ac2470eb617d75badde4bfea8949f24
 # Bind each development release to its independently reviewed build recipe.
 # This does not change the release repository's exact 1.1 package pin.
 PATCHED_RECIPE_SHA256="3cf43b611ef1d8a23da956693aa126cea067b388d7cb124fb3d7c2b926144c02"
+HEADERS_RECIPE_SHA256="e9a6923bb95ea604f6fe4915feb2aff8a6912072643e6756a2a40498c7336fad"
 CANDIDATES={
     "7.3.7.arch1-1.1":("7.3.7-arch1-1.1-ghostos",CANDIDATE_RECIPE_SHA256),
     "7.3.7.arch1-1.2":("7.3.7-arch1-1.2-ghostos",PATCHED_RECIPE_SHA256),
+    "7.3.7.arch1-1.3":("7.3.7-arch1-1.3-ghostos",HEADERS_RECIPE_SHA256),
 }
 def candidate_recipe(version,release):
     expected=CANDIDATES.get(version)
@@ -243,8 +245,10 @@ def verify(package,base,version,release,require_signature=False):
         print("Kernel image SHA-256:",digest(image),flush=True)
         print("Development smoke test only; not installed-system validation." if require_signature else "Development smoke test only: no release signature verification.",flush=True)
         boot(image,release,work)
-        if base=="linux-ghostos" and version=="7.3.7.arch1-1.2":
-            subprocess.run([sys.executable,"-B",str(Path(__file__).with_name("ghostkernel-tick-abi-smoke.py")),str(image)],
+        if base=="linux-ghostos" and version in {"7.3.7.arch1-1.2","7.3.7.arch1-1.3"}:
+            abi_args=[sys.executable,"-B",str(Path(__file__).with_name("ghostkernel-tick-abi-smoke.py")),str(image)]
+            if version=="7.3.7.arch1-1.3":abi_args.append("--headers-candidate")
+            subprocess.run(abi_args,
                            check=True,timeout=130)
         if digest(package)!=before:raise ValueError("Package changed during guest verification")
 
@@ -254,9 +258,11 @@ def main():
     modes=parser.add_mutually_exclusive_group()
     modes.add_argument("--stock-control",action="store_true",help="Verify pinned Arch 7.3.7 control instead")
     modes.add_argument("--patched",action="store_true",help="Verify separately versioned 1.2 candidate, including tick ABI")
+    modes.add_argument("--paired-headers",type=Path,help="Verify 1.3 kernel and inspect matching-version headers archive")
     parser.add_argument("--require-project-signature",action="store_true",help="Require authorized detached candidate package signature before boot")
     args=parser.parse_args()
     if args.stock_control and args.require_project_signature:parser.error("Project signature is only for GhostKernel")
+    if args.paired_headers and args.require_project_signature:parser.error("1.3 paired mode is development-only; headers signature policy is not implemented")
     package=args.package.absolute()
     if os.geteuid()==0:raise ValueError("Run as a normal user")
     if not package.is_file() or package.is_symlink():raise ValueError("Regular finished package required")
@@ -273,6 +279,22 @@ def main():
         except OSError:pass
     if args.stock_control:
         verify(package,"linux","7.3.7.arch1-1","7.3.7-arch1-1")
+    elif args.paired_headers:
+        import runpy
+        headers=runpy.run_path(str(Path(__file__).with_name("ghostkernel-headers-audit.py")))
+        version="7.3.7.arch1-1.3"
+        release=CANDIDATES[version][0]
+        if (headers["VERSION"],headers["RELEASE"],headers["RECIPE"])!=(version,release,candidate_recipe(version,release)):
+            raise ValueError("Kernel and headers verifier identity mismatch")
+        header_path=args.paired_headers.absolute()
+        if header_path.resolve()==package.resolve():raise ValueError("Distinct kernel and headers required")
+        if header_path.parent!=package.parent:raise ValueError("Use finished sibling packages from the same staging directory")
+        result=headers["audit"](header_path)
+        before=digest(package)
+        print("Headers archive passed:",result["sha256"],flush=True)
+        verify(package,"linux-ghostos",version,release)
+        if digest(header_path)!=result["sha256"] or digest(package)!=before:raise ValueError("Paired artifacts changed")
+        print("Matching version and recipe checks passed; same-build provenance and external module compatibility remain unverified.")
     else:
         version="7.3.7.arch1-1.2" if args.patched else "7.3.7.arch1-1.1"
         release=CANDIDATES[version][0]
