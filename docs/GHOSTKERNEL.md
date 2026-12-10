@@ -145,3 +145,17 @@ checks .BUILDINFO package identity and pins the expected GhostKernel
 PKGBUILD SHA-256 (8e2aff7f9961c46216c59613ac2470eb617d75badde4bfea8949f243617a4bbe).
 These are consistency checks, not a cryptographic package signature or
 proof that the declared build recipe was actually used.
+
+### Signed module guest test
+
+The development smoke test now extracts the signed, dependency-free
+loop block module in addition to the sample module and kernel image.
+It checks loop vermagic and signer metadata, decompresses the bounded
+module for the initramfs, boots with module.sig_enforce=1, checks the
+actual guest sysfs signature-enforcement flag, and loads loop using
+finit_module. A successful guest marker requires the module to load
+under signature enforcement. This exercises one signed module, not the
+full module set or package signature. The stock Arch package is the
+positive control; the GhostKernel candidate still requires this test.
+The malformed package and inventory fixtures also run in a separate
+Python 3.14 CI job, without KVM or privileged operations.

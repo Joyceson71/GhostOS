@@ -9,15 +9,36 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from compression import zstd
 
 INIT_SOURCE = r"""
 #include <stdio.h>
 #include <sys/utsname.h>
 #include <sys/reboot.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <sys/syscall.h>
+#include <sys/mount.h>
+#include <sys/stat.h>
 int main(void) {
     struct utsname u;
     if (uname(&u) != 0) return 1;
+    if (mkdir("/sys", 0755) != 0 || mount("sysfs", "/sys", "sysfs", 0, NULL) != 0) {
+        perror("mount sysfs"); return 4;
+    }
+    int policy = open("/sys/module/module/parameters/sig_enforce", O_RDONLY);
+    char enforced = 0;
+    if (policy < 0 || read(policy, &enforced, 1) != 1 || enforced != 'Y') {
+        fputs("Module signature enforcement not active\n", stderr); return 5;
+    }
+    close(policy);
+    int fd = open("/loop.ko", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) { perror("open loop"); return 2; }
+    if (syscall(SYS_finit_module, fd, "", 0) != 0) {
+        perror("finit_module loop"); close(fd); return 3;
+    }
+    close(fd);
+    printf("GHOSTKERNEL_SIGNED_MODULE_OK name=loop\n");
     printf("GHOSTKERNEL_BOOT_OK release=%s\n", u.release);
     fflush(stdout);
     sync();
@@ -34,7 +55,7 @@ def boot(image,release,work):
     source.write_text(INIT_SOURCE)
     init=work/"init"
     subprocess.run(["/usr/bin/gcc","-static","-O2","-Wall","-Wextra","-o",str(init),str(source)],check=True,timeout=30)
-    archive=subprocess.run(["/usr/bin/cpio","--null","-o","-H","newc","--quiet"],input=b"init\0",cwd=work,check=True,capture_output=True,timeout=15).stdout
+    archive=subprocess.run(["/usr/bin/cpio","--null","-o","-H","newc","--quiet"],input=b"init\0loop.ko\0",cwd=work,check=True,capture_output=True,timeout=15).stdout
     ramfs=work/"initramfs.cpio.gz"
     ramfs.write_bytes(gzip.compress(archive,mtime=0))
     if not os.access("/dev/kvm",os.R_OK|os.W_OK):
@@ -45,13 +66,14 @@ def boot(image,release,work):
             "/usr/bin/qemu-system-x86_64","-accel","kvm","-cpu","host","-smp","1","-m","512",
             "-nodefaults","-display","none","-serial","stdio","-monitor","none","-nic","none",
             "-no-reboot","-kernel",str(image),"-initrd",str(ramfs),
-            "-append","console=ttyS0 rdinit=/init panic=1 quiet"],stdout=stream,stderr=subprocess.STDOUT,timeout=55)
+            "-append","console=ttyS0 rdinit=/init panic=1 module.sig_enforce=1 quiet"],stdout=stream,stderr=subprocess.STDOUT,timeout=55)
     with log.open("rb") as stream:
         output=stream.read(1024*1024+1)
     if len(output)>1024*1024:raise ValueError("Guest output limit exceeded")
     marker=("GHOSTKERNEL_BOOT_OK release="+release).encode()
-    if result.returncode or marker not in output.splitlines():
+    if result.returncode or marker not in output.splitlines() or b"GHOSTKERNEL_SIGNED_MODULE_OK name=loop" not in output.splitlines():
         raise ValueError("QEMU boot smoke test failed: exit "+str(result.returncode))
+    print("GHOSTKERNEL_SIGNED_MODULE_OK name=loop",flush=True)
     print(marker.decode(),flush=True)
     print("Minimal guest userspace reached; no disks or networking attached.",flush=True)
 
@@ -72,7 +94,7 @@ def verify(package,base,version,release):
     prefix="usr/lib/modules/"+release+"/"
     allowed_dirs={"usr","usr/lib","usr/lib/modules",prefix.rstrip("/")}
     metadata={".PKGINFO",".MTREE",".BUILDINFO"}
-    seen=set();modules=0;small={};sample=None;regular=set();packed=set()
+    seen=set();modules=0;small={};sample=None;loop=None;regular=set();packed=set()
     with tempfile.TemporaryDirectory(prefix="ghostkernel-inspect-") as tmp:
         work=Path(tmp)
         image=work/"vmlinuz"
@@ -109,6 +131,11 @@ def verify(package,base,version,release):
                     if sample is None and m.size<16*1024*1024:
                         sample=work/Path(name).name
                         sample.write_bytes(archive.extractfile(m).read())
+                    if normalized=="kernel/drivers/block/loop.ko":
+                        if not name.endswith(".ko.zst") or not 0<m.size<=16*1024*1024:
+                            raise ValueError("Expected bounded zstd loop module")
+                        loop=work/"loop.ko.zst"
+                        loop.write_bytes(archive.extractfile(m).read())
         if not metadata.issubset(regular) or not image.is_file() or not modules or sample is None:
             raise ValueError("Incomplete package")
         for name in ("modules.builtin","modules.builtin.modinfo","modules.order","pkgbase"):
@@ -134,6 +161,16 @@ def verify(package,base,version,release):
         print("Full module inventory matches modules.order; build metadata consistent.",flush=True)
         vermagic=subprocess.check_output(["/usr/bin/modinfo","-F","vermagic",str(sample)],text=True,timeout=10).strip()
         if not vermagic.startswith(release+" "):raise ValueError("Sample module vermagic mismatch")
+        if loop is None:raise ValueError("Required loop module missing")
+        def module_info(field):
+            return subprocess.check_output(["/usr/bin/modinfo","-F",field,str(loop)],text=True,timeout=10).strip()
+        if not module_info("vermagic").startswith(release+" ") or module_info("depends") or not module_info("signer"):
+            raise ValueError("Loop module metadata mismatch or missing signer")
+        with zstd.open(loop,"rb") as stream:
+            raw=stream.read(32*1024*1024+1)
+        if len(raw)>32*1024*1024 or not raw.startswith(b"\x7fELF"):
+            raise ValueError("Invalid decompressed loop module")
+        (work/"loop.ko").write_bytes(raw)
         # Test full compressed stream separately, including trailing bytes.
         subprocess.run(["/usr/bin/zstd","-tq",str(package)],check=True,timeout=60)
         if digest(package)!=before:raise ValueError("Package changed during verification")

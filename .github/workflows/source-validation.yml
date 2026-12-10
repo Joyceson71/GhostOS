@@ -22,3 +22,14 @@ jobs:
         run: PATH=/usr/bin:$PATH bash scripts/validate-release.sh --source-only
       - name: Verify checkout was not modified
         run: git diff --exit-code
+  kernel-package-fixtures:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Run kernel package rejection fixtures
+        run: python -B scripts/check-ghostkernel-package.py
