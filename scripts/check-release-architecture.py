@@ -21,6 +21,7 @@ luna_gates={"luna_memory_upgrade_and_learning","luna_reviewed_agent_recovery",
     "luna_browser_review","luna_voice_handoff","luna_reminders_and_health","luna_dashboard_idle_backend","kernel_and_service_hardening","installed_firewall_policy"}
 assert luna_gates <= set(gates.GATES)
 assert len(gates.GATES)==len(set(gates.GATES))
+assert {"ghostkernel_live_bios","ghostkernel_live_uefi","ghostkernel_installed_bios","ghostkernel_installed_uefi","ghostkernel_stock_recovery"} <= set(gates.GATES)
 sync=load("sync-profile")
 for script in ("sign-packages.sh","sign-update-repo.sh"):
     signing=(root/"scripts"/script).read_text()
@@ -136,7 +137,8 @@ with tempfile.TemporaryDirectory() as tmp:
     Path(str(iso)+".sha256").write_text(digest+"  "+iso.name+"\n")
     Path(str(iso)+".commit").write_text(commit+"\n")
     record={"schema":1,"iso":iso.name,"sha256":digest,"inputs":{"commit":commit},
-        "packages":{name:"fixture" for name in ("linux","calamares","ghostctl","ghostos-memory","zram-generator","grub","hyprland")}}
+        "packages":{name:"fixture" for name in ("linux","linux-ghostos","calamares","ghostctl","ghostos-memory","zram-generator","grub","hyprland")}}
+    record["packages"]["linux-ghostos"]="7.3.7.arch1-1.1"
     Path(str(iso)+".build.json").write_text(json.dumps(record))
     target=vm.candidate(iso,testing)
     assert target==testing/"candidates"/(commit+"-"+digest) and not target.exists()

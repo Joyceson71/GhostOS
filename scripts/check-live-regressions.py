@@ -68,7 +68,8 @@ assert 'findmnt -n -o FSTYPE --target /' in init
 assert 'ConditionPathIsDirectory=/run/archiso' in read(a / "etc/systemd/system/ghostos-init.service")
 assert 'ghostos.direct=1' in init and '/home/ghost/.bash_profile' in init
 for boot in (profile / "grub/grub.cfg", profile / "grub/loopback.cfg", profile / "syslinux/archiso_sys-linux.cfg"):
-    assert read(boot).count("ghostos.direct=1") == 1
+    assert read(boot).count("ghostos.direct=1") == 2
+    assert "vmlinuz-linux-ghostos" in read(boot) and "initramfs-linux-ghostos.img" in read(boot)
     assert read(boot).count("ghostos.desktop=hyde") == 0
     assert "systemd.unit=multi-user.target ghostos.direct=1 copytoram=n" in read(boot)
 assert not (a / "etc/skel/.bash_profile").exists(), "Live startup must not leak to installed users"
@@ -79,6 +80,13 @@ finalizer = read(root / "tools/ghost-install-finalize")
 for live_only in ("90-ghostos-live", "10-ghostos-live.conf", "getty@tty1.service.d/autologin.conf"):
     assert live_only in finalizer
 assert "/usr/lib/modules/*/vmlinuz" in finalizer
+assert 'for base in linux linux-ghostos; do' in finalizer
+assert 'GRUB_TOP_LEVEL="/boot/vmlinuz-linux"' in finalizer
+assert 'fallback_config="/usr/share/ghostos/boot/ghostkernel-ext4-recovery.conf"' in finalizer
+same(root/"boot/initramfs/ghostkernel-ext4-recovery.conf",a/"usr/share/ghostos/boot/ghostkernel-ext4-recovery.conf")
+assert "linux-ghostos" in read(profile/"packages.x86_64").splitlines()
+assert "default=ghostos" in read(profile/"grub/grub.cfg")
+assert "DEFAULT arch" in read(profile/"syslinux/archiso_sys.cfg")
 assert "49-ghostos-live-installer.rules" in init and "49-ghostos-live-installer.rules" in finalizer
 assert not (a / "etc/polkit-1/rules.d/49-ghostos-live-installer.rules").exists()
 rule = read(a / "usr/share/ghostos/live-installer.rules")

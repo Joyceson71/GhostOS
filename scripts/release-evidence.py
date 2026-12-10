@@ -25,6 +25,7 @@ GATES=(
     "luna_memory_upgrade_and_learning","luna_reviewed_agent_recovery",
     "luna_browser_review","luna_voice_handoff","luna_reminders_and_health",
     "luna_dashboard_idle_backend","kernel_and_service_hardening","installed_firewall_policy",
+    "ghostkernel_live_bios","ghostkernel_live_uefi","ghostkernel_installed_bios","ghostkernel_installed_uefi","ghostkernel_stock_recovery",
 
 
 )

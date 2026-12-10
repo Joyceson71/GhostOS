@@ -49,8 +49,9 @@ def verify_inventory(repo):
             assert digest(path)==fields["SHA256SUM"][0], f"Database digest mismatch: {filename}"
             assert base64.b64decode(fields["PGPSIG"][0],validate=True)==Path(str(path)+".sig").read_bytes(), f"Database signature mismatch: {filename}"
             entries[name]=filename
-    assert set(entries)=={"calamares","ghostctl","ghostos-memory"}, "Unexpected custom package inventory"
+    assert set(entries)=={"calamares","ghostctl","ghostos-memory","linux-ghostos"}, "Unexpected custom package inventory"
     assert set(entries.values())=={p.name for p in repo.glob("*.pkg.tar.zst")}, "Local repo inventory differs from its database"
+    assert entries["linux-ghostos"]=="linux-ghostos-7.3.7.arch1-1.1-x86_64.pkg.tar.zst" and digest(repo/entries["linux-ghostos"])=="86258e4680666bd06c4a5d9554f660ce16047b48e3225fb21a3e57e31047cac8", "Unexpected GhostKernel candidate"
     binary=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostctl"]),"usr/bin/ghostctl"])
     assert binary==(root/"tools/ghostctl").read_bytes(),"Signed ghostctl package is stale; rebuild and sign it"
     fs=subprocess.check_output(["bsdtar","-xOf",str(repo/entries["ghostctl"]),"usr/bin/ghost-fs"])

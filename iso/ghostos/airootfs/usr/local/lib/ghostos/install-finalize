@@ -121,6 +121,8 @@ mkdir -p /etc/default
 
 cat > /etc/default/grub <<'GRUB'
 GRUB_DEFAULT=0
+# Keep stock Linux primary until candidate installed/hardware acceptance.
+GRUB_TOP_LEVEL="/boot/vmlinuz-linux"
 GRUB_TIMEOUT=3
 GRUB_DISTRIBUTOR="GhostOS"
 GRUB_TIMEOUT_STYLE=menu
@@ -135,20 +137,32 @@ GRUB_DISABLE_OS_PROBER=true
 GRUB_DISABLE_BOOTNEXT=true
 GRUB
 
-# Verify kernel availability.
-
-if [[ ! -s /boot/vmlinuz-linux ]]; then
+# Verify both independent packaged kernel images and generate installed presets.
+for base in linux linux-ghostos; do
+    pacman -Q "$base" >/dev/null
     kernels=()
     for kernel in /usr/lib/modules/*/vmlinuz; do
         [[ -s "$kernel" && -f "$(dirname "$kernel")/pkgbase" ]] || continue
-        if [[ "$(cat "$(dirname "$kernel")/pkgbase")" == linux ]]; then kernels+=("$kernel"); fi
+        if [[ "$(cat "$(dirname "$kernel")/pkgbase")" == "$base" ]]; then kernels+=("$kernel"); fi
     done
-    (( ${#kernels[@]} == 1 )) || { echo "Expected one packaged linux kernel"; exit 1; }
-    install -Dm644 "${kernels[0]}" /boot/vmlinuz-linux
-fi
-test -s /boot/vmlinuz-linux
-
+    (( ${#kernels[@]} == 1 )) || { echo "Expected one packaged $base kernel" >&2; exit 1; }
+    install -Dm644 "${kernels[0]}" "/boot/vmlinuz-$base"
+    cmp "${kernels[0]}" "/boot/vmlinuz-$base"
+done
+# The ext4-only recovery profile is separate from stock Linux recovery.
+test -s /usr/share/ghostos/boot/ghostkernel-ext4-recovery.conf
+mkdir -p /etc/mkinitcpio.d
+cat > /etc/mkinitcpio.d/linux-ghostos.preset <<'PRESET'
+ALL_kver="/boot/vmlinuz-linux-ghostos"
+PRESETS=('default' 'fallback')
+default_image="/boot/initramfs-linux-ghostos.img"
+fallback_config="/usr/share/ghostos/boot/ghostkernel-ext4-recovery.conf"
+fallback_image="/boot/initramfs-linux-ghostos-fallback.img"
+PRESET
 mkinitcpio -P
+for image in /boot/initramfs-linux.img /boot/initramfs-linux-ghostos.img /boot/initramfs-linux-ghostos-fallback.img; do
+    test -s "$image"
+done
 
 # Enable installed system services.
 

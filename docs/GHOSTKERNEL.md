@@ -497,3 +497,21 @@ and installed kernel policy need coordinated changes before a new
 GhostKernel ISO is built. Full signed installed-system and physical
 hardware tests must precede default-kernel selection. Retain stock
 Linux and its recovery entry. No host boot changes were performed.
+
+## Dual-kernel ISO source integration (2026-12-10)
+
+The current candidate profile now requires both linux and the exact
+validated linux-ghostos package. Both unsigned and signed local repository
+inventory checks require the fourth package and pin its digest. Current
+ISO provenance requires both kernels. Existing project trust requirements
+are unchanged. BIOS and GRUB/UEFI live media have a separate GhostKernel
+entry; stock Linux remains default, and PXE remains stock-only.
+
+The installer finalizer requires both packaged kernel images, builds a
+separate GhostKernel default and local-ext4 recovery preset, and explicitly
+keeps stock Linux as the GRUB top-level kernel until installed and hardware
+acceptance. New release evidence gates cover GhostKernel live/installed BIOS
+and UEFI boot and independent stock recovery. These are source changes,
+not completed runtime gates. A signed fourth package and signed repository
+are still required before ISO construction. No host installation or boot
+changes were performed.

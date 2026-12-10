@@ -25,7 +25,7 @@ def snapshot():
     files=[repo/"ghostos.db.tar.gz",repo/"ghostos.db.tar.gz.sig"]
     for path in sorted(repo.glob("*.pkg.tar.zst")):
         files.extend((path,Path(str(path)+".sig")))
-    if len(files)<6:
+    if len(files)!=10:
         raise ValueError("Required signed local packages are missing")
     return {
         "commit":subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip(),
@@ -48,8 +48,10 @@ def inventory(iso):
             if name in packages:
                 raise ValueError(f"Duplicate ISO package: {name}")
             packages[name]=version
-        if not {"linux","calamares","ghostctl","ghostos-memory","zram-generator","grub","hyprland"} <= packages.keys():
+        if not {"linux","linux-ghostos","calamares","ghostctl","ghostos-memory","zram-generator","grub","hyprland"} <= packages.keys():
             raise ValueError("Incomplete ISO package inventory")
+        if packages.get('linux-ghostos')!='7.3.7.arch1-1.1':
+            raise ValueError('Wrong GhostKernel package version in ISO')
         return packages
 
 def identity(iso):
@@ -73,8 +75,10 @@ def verify(iso):
     if (record["schema"]!=1 or record["iso"]!=iso.name or
         record["sha256"]!=digest or record["inputs"]["commit"]!=commit):
         raise ValueError("Build provenance is not bound to this ISO and commit")
-    if not {"linux","calamares","ghostctl","ghostos-memory","zram-generator","grub","hyprland"} <= record["packages"].keys():
+    if not {"linux","linux-ghostos","calamares","ghostctl","ghostos-memory","zram-generator","grub","hyprland"} <= record["packages"].keys():
         raise ValueError("Incomplete package inventory")
+    if record["packages"].get("linux-ghostos")!="7.3.7.arch1-1.1":
+        raise ValueError("Wrong GhostKernel package version in provenance")
     print(f"Build provenance matches {commit[:12]} ({len(record['packages'])} installed packages).")
     return record
 

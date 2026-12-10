@@ -16,7 +16,7 @@ assert all(re.fullmatch(r"[a-zA-Z0-9@._+-]+",p) for p in packages), "Invalid pac
 for path in [root/"packages"/(name+".txt") for name in ("desktop","development","system","security")]:
     missing=set(names(path))-set(packages)
     assert not missing, f"{path.name}: missing from profile: {sorted(missing)}"
-assert {"calamares","ghostctl","ghostos-memory","zram-generator","linux","grub","sudo","mkinitcpio","e2fsprogs","dosfstools"} <= set(packages)
+assert {"calamares","ghostctl","ghostos-memory","zram-generator","linux","linux-ghostos","grub","sudo","mkinitcpio","e2fsprogs","dosfstools"} <= set(packages)
 assert "virtualbox-guest-utils-nox" not in packages
 assert {"bubblewrap","espeak-ng","libpulse"} <= set(packages), "Missing Luna sandbox or basic offline audio provider"
 assert "ollama" not in packages, "Ollama and model provisioning remain explicit optional setup"

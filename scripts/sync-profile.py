@@ -41,6 +41,7 @@ FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
     (ROOT / "installer/systemd/ghostos-firewall.service", OVERLAY / "usr/lib/systemd/system/ghostos-firewall.service", False),
     (ROOT / "security/60-ghostos-hardening.conf", OVERLAY / "etc/sysctl.d/60-ghostos-hardening.conf", False),
     (ROOT / "security/70-ghostos-resolver.conf", OVERLAY / "etc/systemd/resolved.conf.d/70-ghostos-resolver.conf", False),
+    (ROOT / "boot/initramfs/ghostkernel-ext4-recovery.conf", OVERLAY / "usr/share/ghostos/boot/ghostkernel-ext4-recovery.conf", False),
     (ROOT / "tools/ghost-install-finalize", OVERLAY / "usr/local/lib/ghostos/install-finalize", True),
     (ROOT / "tools/ghost-normalize-locale", OVERLAY / "usr/local/lib/ghostos/normalize-locale", True),
     (ROOT / "installer/desktop/ghostos-installer.desktop", OVERLAY / "usr/share/applications/ghostos-installer.desktop", False),

@@ -22,10 +22,10 @@ A fresh rolling build needs its own version and tag.
 Run `scripts/check-build-host.sh` first. It verifies build tools, source-consistent packages, signatures and repository aliases without installing software or importing keys. On the authorized signing machine, run `scripts/check-build-host.sh --signer` to check key availability and unsigned input consistency. After the build, run `scripts/check-build-host.sh --runtime` to check QEMU, firmware and candidate identity. None of these checks creates signatures, launches a VM or establishes runtime acceptance.
 
 1. On a native x86_64 Arch host, initialize the pinned installer packaging with
-   `git submodule update --init pkgbuilds/calamares`. Review all three PKGBUILDs (calamares, ghostctl, ghostos-memory),
+   `git submodule update --init pkgbuilds/calamares`. Review the three existing PKGBUILDs (calamares, ghostctl, ghostos-memory),
    install their build dependencies and run `makepkg` in each package directory
-   as a regular user. Place the resulting packages in `repo/x86_64/`.
-   Run `python scripts/check-unsigned-iso-inputs.py` before signing. It checks the three package versions, architecture, Calamares recipe hash, and core/memory payload consistency. This is an unsigned consistency check, not proof of provenance or a replacement for signature verification.
+   as a regular user. Place the resulting packages in `repo/x86_64/`. Add the exact verified GhostKernel candidate described in GHOSTKERNEL.md as a fourth input; retain the stock linux package from Arch mirrors.
+   Run `python scripts/check-unsigned-iso-inputs.py` before signing. It checks the four package versions, architecture, Calamares recipe hash, core/memory payload consistency, and pinned GhostKernel digest. This is an unsigned consistency check, not proof of provenance or a replacement for signature verification.
 2. Use the project signing machine and the fingerprint in SIGNING-KEYS.md.
    Run `scripts/sign-packages.sh FINGERPRINT` on fresh package artifacts.
    Use a fresh unsigned ISO repository directory: existing signatures and

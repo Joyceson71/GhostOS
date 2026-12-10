@@ -26,6 +26,7 @@ gptfdisk
 parted
 sudo
 linux
+linux-ghostos
 linux-firmware
 mkinitcpio
 networkmanager
