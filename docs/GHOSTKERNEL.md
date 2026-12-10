@@ -263,3 +263,23 @@ package on a quiet host, using at least five paired runs:
 
 The intermediate image is not the final packaged artifact. No installation
 or host boot changes were made.
+
+### Direct BIOS and UEFI image smoke test (2026-12-10)
+
+The intermediate GhostKernel image with SHA-256
+6d13cfe619398beaa74831d136cc57f4db51235d597d977f342c1e5ed3d18b5f
+booted in QEMU q35 with KVM, one vCPU and 512 MiB under both default
+legacy BIOS and OVMF UEFI firmware. The guest mounted sysfs, verified
+the running release and checked the presence of /sys/firmware/efi:
+
+    GHOST_FIRMWARE release=7.3.7-arch1-1.1-ghostos mode=BIOS
+    GHOST_FIRMWARE release=7.3.7-arch1-1.1-ghostos mode=UEFI
+
+Repeat with a trusted candidate image:
+
+    bash scripts/ghostkernel-firmware-smoke.sh /path/to/bzImage
+
+This uses a private temporary directory and private UEFI variable store.
+No installed disk or network is attached. This is not a GRUB boot,
+Secure Boot, installed-system or recovery test. The finished package and
+authorized signing key remain pending.
