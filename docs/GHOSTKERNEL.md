@@ -845,3 +845,27 @@ with the existing Python 3.14 kernel-package job. The real 1.3 headers
 are not built or tested yet. An actual matched kernel/headers build
 and external-module compile/load test remain mandatory. The 1.2 build
 is still active; do not restart or modify its stage.
+
+## External module build fixture (2026-12-10)
+
+A harmless GPL test module (kernel/tests/external-module) logs its
+initialization and cleanup and provides no device access, hooks or
+writable interface. The fixture compiled as an external object with
+Kbuild against the separate 250 Hz patch-lab source tree. It was
+repeated with bubblewrap, unshared namespaces, no network, no
+capabilities, read-only headers and /usr, and a private writable
+module directory. Both init_module and cleanup_module symbols were
+present. The sandboxed object hash for the initial run was
+4fe6b7f56fcd973e1b82d12a8c4e6608c0d7f56298e8ad0d5e87071428dd7c2d.
+
+    bash scripts/ghostkernel-external-module.sh --object-lab work/ghostkernel/patch-lab.CqjG5Nff/linux-7.3.7
+
+The full-module mode requires the future audited 1.3 headers, already
+extracted into a private headers-lab.* tree. It requires a matching
+release, config, Module.symvers and vmlinux, and checks the linked
+module name, license, vermagic and absence of a signer. No build
+runs concurrently with makepkg in full-module mode. There is no
+unsandboxed fallback. The module is never installed, loaded or signed
+by this helper. Object compilation does not establish final linking,
+runtime compatibility, DKMS integration or acceptance under enforced
+module signatures. The current 1.2 build remains untouched.
