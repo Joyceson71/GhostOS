@@ -184,3 +184,38 @@ package integrity test, installed-system test or benchmark has yet
 passed on the GhostKernel candidate. The host still uses stock Arch
 Linux. The candidate must pass the full package and signed-module
 smoke test after successful build completion.
+
+## Transition to GhostKernel as primary kernel
+
+Do not remove the Arch kernel or replace its module files. The candidate
+package is parallel-installable; the installed mkinitcpio hook recognizes
+its pkgbase and generates separate /boot/vmlinuz-linux-ghostos and
+/boot/initramfs-linux-ghostos.img paths. The current hook template enables
+the default initramfs only; a separate fallback initramfs must be
+explicitly configured if desired. Retain the stock kernel and its
+existing fallback initramfs.
+
+The current default is GRUB_DEFAULT=0; menu ordering must not be assumed
+to select GhostKernel safely. The host GRUB generator supports
+GRUB_TOP_LEVEL, but only change the default after a signed candidate has
+passed package inspection, signed-module boot, guest installation,
+bootloader and rollback testing. First boot GhostKernel manually and
+verify the running release and actual hardware. Keep the stock entry
+available and verify that it boots. Do not remove stock Linux merely to
+change branding.
+
+Read-only readiness audit (no root required):
+
+    python3 -B scripts/ghostkernel-transition.py
+
+The report checks installed package identities, unique module-release
+directories, separate kernel image digests, literal default initramfs
+presets and image release inspection. GRUB syntax and kernel path
+references are inspected only when readable; the report deliberately
+does not attest menu entry correctness or runtime bootability. Root-only
+files can produce UNKNOWN. This is not a deployment authorization gate.
+
+The experimental image is a Linux derivative, not an independent kernel.
+Changing the default does not replace Arch userland, repositories or
+package manager. Those are separate projects. The installer and ISO
+continue to use stock Linux until the candidate is signed and tested.
