@@ -4,7 +4,14 @@ set -euo pipefail
 umask 077
 mode_partition=0
 if [[ ${1:-} == --gpt ]]; then mode_partition=1; shift; fi
-[[ $# == 2 && $EUID != 0 ]] || { echo "Usage (normal user): $0 [--gpt] /path/to/ghostkernel /path/to/stock-kernel" >&2; exit 2; }
+ghost_release=7.3.7-arch1-1.1-ghostos
+ghost_hash=6d13cfe619398beaa74831d136cc57f4db51235d597d977f342c1e5ed3d18b5f
+if [[ ${1:-} == --patched ]]; then
+    shift
+    ghost_release=7.3.7-arch1-1.2-ghostos
+    ghost_hash=8605a05fd3a2ff85f9c2a16f8d0943aa0d1b8715e49d87e93e23cb70a7b5557b
+fi
+[[ $# == 2 && $EUID != 0 ]] || { echo "Usage (normal user): $0 [--gpt] [--patched] /path/to/ghostkernel /path/to/stock-kernel" >&2; exit 2; }
 for image in "$@"; do
     [[ -f "$image" && ! -L "$image" ]] || exit 1
     size=$(stat -c %s "$image")
@@ -12,6 +19,7 @@ for image in "$@"; do
 done
 ghost=$(realpath -- "$1")
 stock=$(realpath -- "$2")
+printf '%s  %s\n' "$ghost_hash" "$ghost" | sha256sum -c -
 [[ -r /dev/kvm && -w /dev/kvm ]] || exit 1
 code=/usr/share/edk2/x64/OVMF_CODE.4m.fd
 vars=/usr/share/edk2/x64/OVMF_VARS.4m.fd
@@ -73,7 +81,7 @@ fi
 disk_hash=$(sha256sum "$disk" | cut -d ' ' -f1)
 for target in ghost stock; do
     default=0
-    release=7.3.7-arch1-1.1-ghostos
+    release=$ghost_release
     if [[ "$target" == stock ]]; then default=1; release=7.3.7-arch1-1; fi
     cat > "$d/tree/boot/grub/grub.cfg" <<EOF
 set default=$default

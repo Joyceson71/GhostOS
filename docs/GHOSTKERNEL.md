@@ -1024,3 +1024,23 @@ proof that they are enabled on the installed host or by default.
 Secure Boot, physical hardware, full installed-system qualification and
 authorized distribution signing remain outstanding. The active 1.3
 build and pinned ISO repository were not modified.
+
+### GhostKernel 1.2 GRUB and recovery qualification
+
+The optical-media GRUB and GPT root smoke helpers now accept an explicit
+--patched mode pinned to the verified 1.2 image SHA-256, while retaining
+the original 1.1 mode. A wrong-version image was rejected before boot.
+
+    bash scripts/ghostkernel-grub-smoke.sh --patched /path/to/1.2/bzImage /path/to/stock/vmlinuz
+    bash scripts/ghostkernel-root-smoke.sh --gpt --patched /path/to/1.2/bzImage /path/to/stock/vmlinuz
+
+Eight disposable KVM guest boots passed: the exact 1.2 GhostKernel and
+the stock 7.3.7-arch1-1 recovery image each booted under BIOS and UEFI
+from GRUB optical media, and each also booted a read-only ext4 root on
+a synthetic GPT disk selected by PARTUUID. The virtual root digest
+remained unchanged. The stock control image digest was
+5ea29028e71e13730053292d57e482d02512ef942f6504fc5db9ab89629f13f2.
+
+This is synthetic GRUB/recovery qualification, not testing of the
+installed bootloader, physical storage, Secure Boot or a complete
+GhostOS installation. No host disk or boot configuration was changed.
