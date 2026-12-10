@@ -1330,3 +1330,22 @@ process-scoped filesystem test, not a full filesystem sandbox policy:
 existing open descriptors, additional access rights, namespace
 isolation, real service confinement and installed-system defaults are
 not established. No host permissions or kernel settings were changed.
+
+### Process and UTS namespace isolation
+
+The pinned 1.2 guest runtime suite now verifies that a privileged
+disposable child can create a separate UTS namespace and change its
+hostname without changing the parent namespace's hostname. The
+unprivileged child is denied direct UTS namespace creation. A distinct
+live guest target running as UID/GID 65533 is synchronized before the
+UID/GID 65534 child tests signal permission (kill with signal zero) and
+ptrace attachment. Both requests return EPERM; the privileged parent
+then terminates and reaps the disposable target.
+
+All ten ordered runtime control markers passed in BIOS and UEFI guests.
+Four valid and 36 invalid transcript fixtures passed. The signal-zero
+test checks permission without sending a signal. These results cover
+cross-UID access and direct UTS namespace creation, not same-UID ptrace
+policy, user namespace creation, PID/network/mount namespace isolation
+or full installed service confinement. No host namespaces, processes,
+permissions or boot configuration were modified by the guest.

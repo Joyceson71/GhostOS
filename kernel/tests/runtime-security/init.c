@@ -9,6 +9,9 @@
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <stddef.h>
+#include <sched.h>
+#include <signal.h>
+#include <sys/ptrace.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mount.h>
@@ -92,11 +95,47 @@ static int fixture(const char *dir,const char *path) {
     close(fd);
     return ok;
 }
-static int child_test(void) {
+/* The test target is a separate disposable guest process with a different UID. */
+static int cross_uid_test(pid_t target) {
+    if(target<=1)return 0;
+    errno=0;
+    if(kill(target,0)!=-1||errno!=EPERM)return 0;
+    errno=0;
+    if(ptrace(PTRACE_ATTACH,target,NULL,NULL)!=-1||errno!=EPERM)return 0;
+    return 1;
+}
+/* A privileged child creates a private UTS namespace; the parent verifies
+ * the hostname was not propagated to the original guest namespace. */
+static int uts_child(void) {
+    struct utsname u;
+    struct stat before,after;
+    if(stat("/proc/self/ns/uts",&before)||unshare(CLONE_NEWUTS)||
+       stat("/proc/self/ns/uts",&after)||before.st_ino==after.st_ino||
+       sethostname("ghost-isolation",15)||uname(&u)||
+       strcmp(u.nodename,"ghost-isolation"))return 1;
+    return 0;
+}
+static int uts_test(void) {
+    struct utsname before,after;
+    int status=0;
+    if(uname(&before))return 0;
+    pid_t pid=fork();
+    if(pid<0)return 0;
+    if(pid==0)_exit(uts_child());
+    return waitpid(pid,&status,0)==pid && WIFEXITED(status) &&
+        WEXITSTATUS(status)==0 && uname(&after)==0 &&
+        strcmp(before.nodename,after.nodename)==0;
+}
+static int child_test(pid_t target) {
     if(setgroups(0,NULL)||setgid(65534)||setuid(65534)||
        getuid()!=65534||geteuid()!=65534||getgid()!=65534)return 10;
     if(!capability_test())return 18;
     puts("GHOST_POLICY_CAPS_DROPPED");fflush(stdout);
+    if(!cross_uid_test(target))return 20;
+    puts("GHOST_POLICY_CROSS_UID_DENIED");fflush(stdout);
+    errno=0;
+    if(unshare(CLONE_NEWUTS)!=-1||errno!=EPERM)return 21;
+    puts("GHOST_POLICY_UNPRIV_UTS_DENIED");fflush(stdout);
     if(!denied_write("/proc/sys/kernel/kptr_restrict")||
        !denied_write("/proc/sys/kernel/dmesg_restrict")||
        !denied_write("/proc/sys/kernel/yama/ptrace_scope")||
@@ -153,10 +192,29 @@ int main(void) {
        !value_is("/sys/module/module/parameters/sig_enforce","Y\n"))return 2;
     if(!fixture("/policy-allowed","/policy-allowed/file")||
        !fixture("/policy-outside","/policy-outside/file"))return 6;
+    if(!uts_test())return 7;
+    puts("GHOST_POLICY_UTS_ISOLATED");fflush(stdout);
+    int ready[2];
+    if(pipe(ready))return 8;
+    pid_t target=fork();
+    if(target<0)return 9;
+    if(target==0){
+        close(ready[0]);
+        if(setgroups(0,NULL)||setgid(65533)||setuid(65533)||
+           write(ready[1],"x",1)!=1)_exit(22);
+        close(ready[1]);
+        for(;;)pause();
+    }
+    close(ready[1]);
+    char byte=0;
+    if(read(ready[0],&byte,1)!=1||byte!='x')return 23;
+    close(ready[0]);
     pid_t pid=fork();int status=0;
     if(pid<0)return 3;
-    if(pid==0)_exit(child_test());
-    if(waitpid(pid,&status,0)!=pid||!WIFEXITED(status)||WEXITSTATUS(status)){
+    if(pid==0)_exit(child_test(target));
+    int ok=waitpid(pid,&status,0)==pid && WIFEXITED(status) && WEXITSTATUS(status)==0;
+    if(kill(target,SIGTERM)||waitpid(target,NULL,0)!=target)return 24;
+    if(!ok){
         fprintf(stderr,"Guest child failed: status=%d\n",status);return 4;
     }
     printf("GHOST_POLICY_OK release=%s mode=%s\n",u.release,
