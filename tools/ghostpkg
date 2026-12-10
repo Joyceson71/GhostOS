@@ -1,5 +1,5 @@
 #!/usr/bin/python -I
-"""GhostPkg v0.1: local package inspection and non-executing transaction plans."""
+"""GhostPkg v0.2: local package inspection and non-executing transaction plans."""
 import argparse
 import json
 import os
@@ -68,23 +68,40 @@ def preview(action,targets):
     return {"action":action,"requested":targets,"packages":result,"executed":False,
             "scope":"Cached metadata only. No refresh, downloads, signature verification of package bytes, or installation. Provider defaults and conflicts require interactive review. Not authorization for a partial upgrade."}
 
+def plan_upgrade():
+    repos=policy()
+    before=run(PACMAN,"-Q")
+    installed={x["name"]:x["version"] for x in records(before,2)}
+    # -p only; never refresh the sync database or perform a transaction.
+    result=records(run(PACMAN,"-Sup","--noconfirm","--print-format","%r %n %v"),3)
+    if len({x["name"] for x in result})!=len(result) or any(x["repository"] not in repos for x in result):
+        raise ValueError("Duplicate package or unexpected repository in upgrade plan")
+    if run(PACMAN,"-Q")!=before or policy()!=repos:
+        raise ValueError("Installed package inventory or repository policy changed during planning")
+    for item in result:
+        item["installed_version"]=installed.get(item["name"])
+    return {"action":"plan-upgrade","packages":result,"planned_count":len(result),
+            "executed":False,"scope":"Full-system preview using existing sync databases; no refresh, downloads or writes. Empty output does not establish that the host is current. Replacements, removals, provider defaults, conflicts and package signatures require separate review; not authorization to execute."}
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="action",required=True)
     sub.add_parser("status")
     sub.add_parser("list")
+    sub.add_parser("plan-upgrade")
     for action in ("info","plan-install","plan-remove"):
         cmd=sub.add_parser(action);cmd.add_argument("packages",nargs="+")
     args=parser.parse_args()
     try:
         if os.geteuid()==0:raise ValueError("Run GhostPkg as a normal user")
         if args.action=="status":
-            result={"version":"0.1.0","repositories":policy(),"installed_count":len(records(run(PACMAN,"-Q"),2)),
+            result={"version":"0.2.0","repositories":policy(),"installed_count":len(records(run(PACMAN,"-Q"),2)),
                     "executed":False,"scope":"Configured signature policy only; does not authenticate keys or artifacts."}
         elif args.action=="list":
             result={"packages":records(run(PACMAN,"-Q"),2)}
         elif args.action=="info":
             result={"packages":records(run(PACMAN,"-Q","--",*names(args.packages)),2)}
+        elif args.action=="plan-upgrade":result=plan_upgrade()
         else:result=preview(args.action,args.packages)
         print(json.dumps(result,indent=2))
     except (ValueError,OSError,subprocess.SubprocessError) as exc:
