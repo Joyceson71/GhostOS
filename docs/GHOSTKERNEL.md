@@ -515,3 +515,30 @@ and UEFI boot and independent stock recovery. These are source changes,
 not completed runtime gates. A signed fourth package and signed repository
 are still required before ISO construction. No host installation or boot
 changes were performed.
+
+## NVMe early-userspace validation (2026-12-10)
+
+The exact packaged kernel image and the previously generated default
+and ext4 recovery initramfs images passed four further QEMU/KVM boots
+with an emulated NVMe controller (BIOS and OVMF UEFI for each profile).
+Each guest used one vCPU, 768 MiB RAM, an isolated writable ext4 disk
+copy and no network. The static post-switch_root fixture checked ext4,
+sysfs, the root filesystem device number against /dev/nvme0n1, the
+loaded nvme module, the actual firmware mode and the module signature
+enforcement flag. All four reported:
+
+    GHOST_NVME_OK release=7.3.7-arch1-1.1-ghostos mode=BIOS fs=ext4 sig_enforce=Y
+    GHOST_NVME_OK release=7.3.7-arch1-1.1-ghostos mode=UEFI fs=ext4 sig_enforce=Y
+
+The script pins all three input digests, rechecks them after testing,
+and verifies the original disposable disk template remains unchanged.
+Reproduce with the exact previously tested artifacts:
+
+    bash scripts/ghostkernel-nvme-smoke.sh /path/to/bzImage /path/to/default-initramfs /path/to/ext4-recovery-initramfs
+
+This exercises the candidate NVMe module and initramfs root discovery
+rather than relying on built-in VirtIO storage. The disk is unpartitioned
+and the test uses direct QEMU kernel loading. Actual laptop storage,
+other hardware, installed-system boot and ISO integration remain
+unverified. The authorized release signing key is still unavailable.
+No host installation, reboot, trust or GRUB changes were made.
