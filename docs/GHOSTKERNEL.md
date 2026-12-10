@@ -869,3 +869,49 @@ unsandboxed fallback. The module is never installed, loaded or signed
 by this helper. Object compilation does not establish final linking,
 runtime compatibility, DKMS integration or acceptance under enforced
 module signatures. The current 1.2 build remains untouched.
+
+## External module trust boundary (2026-12-10)
+
+The exact 1.1 candidate package and image were tested again in a diskless,
+networkless BIOS KVM guest with module.sig_enforce=1. The lab derived two
+disposable copies of the packaged loop module: one unsigned and one
+signed with an independently generated one-day RSA X.509 certificate
+using the local Kbuild sign-file utility and SHA-512. OpenSSL CMS
+verified that the independent signature was mathematically valid for
+the unchanged unsigned payload, without asserting certificate trust.
+The private test key was deleted before starting the guest; it was
+never enrolled or copied into the initramfs.
+
+Observed results:
+
+    GHOST_TRUST_UNSIGNED_REJECTED
+    GHOST_TRUST_INDEPENDENT_REJECTED
+    GHOST_TRUST_BUILTIN_ACCEPTED
+    GHOST_TRUST_OK release=7.3.7-arch1-1.1-ghostos
+
+Reproduce with the exact locally verified package and trusted build tool:
+
+    python3 -B scripts/ghostkernel-module-trust-lab.py repo/x86_64/linux-ghostos-7.3.7.arch1-1.1-x86_64.pkg.tar.zst work/ghostkernel/patch-lab.CqjG5Nff/linux-7.3.7/scripts/sign-file
+
+### Proposed DKMS trust policy
+
+- Treat the kernel's module-signing X.509 trust and the repository's
+  OpenPGP package signature as distinct mechanisms.
+- Preserve the built-in module signature checks. Do not export the
+  ephemeral build signing key, include it in headers or disable signature
+  enforcement as a workaround for third-party drivers.
+- A separately managed external-module signing identity must be explicitly
+  authorized by the owner and accepted by the target kernel through a
+  reviewed trust mechanism. Do not assume a locally generated key or MOK
+  is accepted merely because it can sign a module.
+- Before enabling DKMS deployment, test an actual matched headers build,
+  unsigned and untrusted-signer rejection, authorized-signer acceptance,
+  removal and recovery, and relevant firmware/Secure Boot configurations.
+
+The current candidate has module signature support enabled but does not
+force enforcement by default; this lab explicitly requests it. This
+test establishes negative trust controls on 1.1, not an approved external
+module enrollment mechanism, actual DKMS compatibility or Secure Boot.
+The 1.2 build remains active. No host module load, trust enrollment,
+bootloader change or new package was performed. Release signing is
+still blocked independently of the successful module trust test.
