@@ -542,3 +542,30 @@ and the test uses direct QEMU kernel loading. Actual laptop storage,
 other hardware, installed-system boot and ISO integration remain
 unverified. The authorized release signing key is still unavailable.
 No host installation, reboot, trust or GRUB changes were made.
+
+## Binary configuration audit and exact profile guard (2026-12-10)
+
+The kernel's embedded configuration was independently extracted from the
+finished candidate image using scripts/extract-ikconfig from the previously
+authenticated Linux 7.3.7 source archive. The installed stock kernel's
+/proc/config.gz was also read. The stock configuration SHA-256 matches
+the pinned Arch config byte-for-byte:
+
+    53425f7810565a8795f8d0e8b2f37eb8ea0a2c4c63fa25b36c198a365f681a4f
+
+The extracted candidate configuration SHA-256 is:
+
+    929fe7f6edf916f00b55f8cbe1fafc4ce1c9820919162b48308ee99e4f955035
+
+All 10,698 resolved symbols (including 824 explicitly disabled settings)
+were compared. Exactly three changes were observed: HZ 1000 -> 250,
+HZ_1000 y -> n, HZ_250 n -> y. All other resolved settings were identical.
+The new verify-config guard now checks the entire symbol inventory and
+exact delta, not just the protected subset. Regression tests reject
+unexpected new, missing, altered, duplicate and malformed settings.
+Future kernel profiles need an explicitly reviewed delta.
+
+This strengthens the build policy without altering the existing package
+or introducing an untested new kernel binary. It does not establish
+hardware runtime compatibility or a performance gain. The candidate
+remains unsigned; no host kernel or boot configuration was changed.

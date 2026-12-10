@@ -20,10 +20,10 @@ with tempfile.TemporaryDirectory() as tmp:
     base=Path(tmp)
     stock=base/"stock"
     result=base/"result"
-    baseline="CONFIG_HZ=1000\nCONFIG_HZ_1000=y\n"
+    baseline="CONFIG_HZ=1000\nCONFIG_HZ_1000=y\n# CONFIG_HZ_250 is not set\nCONFIG_EXAMPLE_OTHER=m\n# CONFIG_EXAMPLE_DISABLED is not set\n"
     baseline+="".join(f"CONFIG_{symbol}=y\n" for symbol in sorted(mod.PROTECTED))
     stock.write_text(baseline)
-    good=baseline.replace("CONFIG_HZ=1000","CONFIG_HZ=250").replace("CONFIG_HZ_1000=y","CONFIG_HZ_250=y")
+    good=baseline.replace("CONFIG_HZ=1000","CONFIG_HZ=250").replace("CONFIG_HZ_1000=y","# CONFIG_HZ_1000 is not set").replace("# CONFIG_HZ_250 is not set","CONFIG_HZ_250=y")
     result.write_text(good)
     mod.verify_config(stock,result)
     for symbol in mod.PROTECTED:
@@ -33,6 +33,18 @@ with tempfile.TemporaryDirectory() as tmp:
     reject(mod.verify_config,stock,result)
     result.write_text(good+"CONFIG_HZ_1000=y\n")
     reject(mod.verify_config,stock,result)
+    for changed in (
+        good.replace("CONFIG_EXAMPLE_OTHER=m","CONFIG_EXAMPLE_OTHER=y"),
+        good.replace("CONFIG_EXAMPLE_OTHER=m\n",""),
+        good.replace("# CONFIG_EXAMPLE_DISABLED is not set","CONFIG_EXAMPLE_DISABLED=y"),
+        good+"# CONFIG_NEW_SYMBOL is not set\n",
+        good+"CONFIG_EXAMPLE_OTHER=m\n",
+        good+"CONFIG_EXAMPLE_OTHER=\n",
+        good+"# CONFIG_EXAMPLE_DISABLED is not set\n",
+        good.replace("# CONFIG_HZ_1000 is not set\n",""),
+    ):
+        result.write_text(changed)
+        reject(mod.verify_config,stock,result)
     reject(mod.transform,"pkgbase=linux\n")
     (base/"PKGBUILD").write_text("unreviewed")
     reject(mod.verify_inputs,base)
@@ -40,7 +52,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shell=(root/"scripts/ghostkernel.sh").read_text()
     assert "tag="+mod.UPSTREAM_TAG in shell and "commit="+mod.UPSTREAM_COMMIT in shell
     assert shell.count('verify-tag "$stage/fetch"')==2
-print("GhostKernel profile fixtures passed; protected features, invalid HZ and modified inputs rejected.")
+print("GhostKernel profile fixtures passed; exact configuration delta, protected features, duplicate/missing settings and modified inputs rejected.")
 
 assert "verify-source)" in shell
 assert "with_source_keys makepkg --verifysource --noconfirm" in shell

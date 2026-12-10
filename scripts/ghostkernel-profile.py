@@ -60,18 +60,40 @@ def transform(recipe):
     recipe=replace_once(recipe,'pkgname=(\n  "$pkgbase"\n  "$pkgbase-headers"\n  "$pkgbase-docs"\n)','pkgname=("$pkgbase")')
     return recipe
 
+# Review every resolved configuration symbol, including explicit disabled
+# settings. New experimental profiles must have their own reviewed delta.
+EXPECTED_CONFIG_DELTA = {
+    "HZ": ("1000", "250"),
+    "HZ_1000": ("y", "n"),
+    "HZ_250": ("n", "y"),
+}
+
 def config_values(path):
-    return dict(re.findall(r"^CONFIG_(\w+)=(.*)$",path.read_text(),re.M))
+    result={}
+    for line in path.read_text().splitlines():
+        enabled=re.fullmatch(r"CONFIG_(\w+)=(.+)",line)
+        disabled=re.fullmatch(r"# CONFIG_(\w+) is not set",line)
+        if enabled or disabled:
+            symbol=(enabled or disabled)[1]
+            require(symbol not in result,"Duplicate configuration symbol: "+symbol)
+            result[symbol]=enabled[2] if enabled else "n"
+        elif line.startswith(("CONFIG_","# CONFIG_")):
+            raise ValueError("Malformed kernel configuration setting: "+line[:100])
+    require(bool(result),"Empty kernel configuration")
+    return result
 
 def verify_config(base, effective):
     original=config_values(base)
     final=config_values(effective)
-    require(original.get("HZ")=="1000" and original.get("HZ_1000")=="y","Unexpected baseline tick")
-    require(final.get("HZ")=="250" and final.get("HZ_250")=="y" and final.get("HZ_1000")!="y","Experimental 250 Hz configuration not resolved")
     for symbol in sorted(PROTECTED):
         require(original.get(symbol) in ("y","m"),f"Protected baseline feature missing: {symbol}")
         require(final.get(symbol)==original[symbol],f"Protected feature changed: {symbol}")
-    print("Kernel profile verified: 250 Hz; protected compatibility/security features preserved.")
+    delta={key:(original.get(key),final.get(key))
+           for key in original.keys()|final.keys()
+           if original.get(key)!=final.get(key)}
+    require(delta==EXPECTED_CONFIG_DELTA,
+            "Unexpected resolved kernel config delta: "+repr(dict(sorted(delta.items())[:20])))
+    print(f"Kernel profile verified: {len(final)} resolved symbols; exact reviewed 250 Hz delta only.")
 
 def verify_tag(repo):
     """Authenticate the pinned annotated tag using the distribution keyring."""
