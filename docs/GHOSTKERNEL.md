@@ -456,3 +456,44 @@ established. The failed generic fallback remains invalid. This profile
 is not installed or enabled by default, and the independent stock Linux
 recovery entry must be retained. Signing and full installed-system tests
 remain blocked. No host permissions, kernel or GRUB settings were changed.
+
+## Deployment preflight and signer handoff (2026-12-10)
+
+Host preflight: ext4 root on NVMe, UEFI/vfat ESP, SecureBoot variable 0,
+stock Linux still running. All 126 module names loaded at the time of
+the audit resolved in the candidate scratch module tree. Each resolved
+module had the expected candidate vermagic, nonempty signer metadata and
+successful modprobe --show-depends resolution. This included NVMe,
+amdgpu, Realtek RTL8821CE Wi-Fi, HDA and AMD ACP audio. These are static
+compatibility checks, not cryptographic validation of every module or
+physical device operation. The existing microphone problem is not
+resolved by this result.
+
+The pinned 152 MiB candidate is ready for authorized detached signing.
+Transfer the package (not a private key) to the authorized signing
+machine via a trusted channel. Use the same reviewed checkout and run:
+
+    bash scripts/sign-ghostkernel-candidate.sh /path/to/linux-ghostos-7.3.7.arch1-1.1-x86_64.pkg.tar.zst EC8BD28334A48E3115C43FF2925C7CC07B4B013E
+
+The helper pins the verified package digest and filename, refuses root
+or existing signatures, requires the current project secret key and
+checks the resulting signature using the committed public key. Return
+the package and adjacent .sig to the development host and run:
+
+    python3 -B scripts/ghostkernel-verify-boot.py --require-project-signature /path/to/linux-ghostos-7.3.7.arch1-1.1-x86_64.pkg.tar.zst
+
+No signer is available on the current host; the helper cannot complete.
+Do not share private key material or passphrases, import an unverified
+key, or weaken package trust. A documented authorized key rotation is
+a separate decision if the key is irrecoverably lost.
+
+The ISO preflight also remains blocked by missing signatures for
+calamares, ghostctl and ghostos-memory and the signed repository DB.
+The existing three-package ISO repository validator intentionally
+rejects extra packages. Do not copy the kernel there until the ISO
+integration explicitly supports and verifies the fourth package.
+The live boot entries, archiso initramfs presets, installer finalizer
+and installed kernel policy need coordinated changes before a new
+GhostKernel ISO is built. Full signed installed-system and physical
+hardware tests must precede default-kernel selection. Retain stock
+Linux and its recovery entry. No host boot changes were performed.
