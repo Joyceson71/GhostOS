@@ -34,3 +34,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert m.preset_state("PRESETS=($(echo default))","linux-ghostos")=="REVIEW"
     assert m.preset_state(None,"linux-ghostos")=="UNKNOWN"
 print("Dual-kernel readiness fixtures passed: separate artifacts, mismatches, symlinks, ambiguous releases and unsafe presets.")
+
+def entry(kernel,ram,indent=""):
+    return indent+"menuentry 'Fixture' {\n"+indent+"  linux "+kernel+" root=/dev/vda ro\n"+indent+"  initrd "+ram+"\n"+indent+"}\n"
+stock="/boot/vmlinuz-linux"
+ghost="/boot/vmlinuz-linux-ghostos"
+normal="/boot/initramfs-linux.img"
+candidate="/boot/initramfs-linux-ghostos.img"
+fallback="/boot/initramfs-linux-ghostos-fallback.img"
+valid=entry(stock,normal)+entry(ghost,candidate)+entry(ghost,fallback,"\t")
+assert m.grub_pairs(valid)=={"stock_default":"MATCH","stock_fallback":"REVIEW","ghost_default":"MATCH","ghost_fallback":"MATCH"}
+assert m.grub_pairs(entry(stock,"/boot/amd-ucode.img "+normal))["stock_default"]=="MATCH"
+assert m.grub_pairs(entry(stock,"/boot/initramfs-linux-fallback.img"))["stock_fallback"]=="MATCH"
+assert all(v=="UNKNOWN" for v in m.grub_pairs(None).values())
+for bad in (entry(ghost,normal),entry(ghost,"$initrd"),entry(ghost,"/other/initramfs-linux-ghostos.img"),
+            entry(ghost,"/boot/unknown.img "+candidate),entry(ghost,candidate).replace("  initrd","  linux "+stock+"\n  initrd"),
+            entry(ghost,candidate).replace("  initrd","  initrd "+normal+"\n  initrd"),
+            entry(ghost,candidate).rsplit("}",1)[0],entry("/boot/../boot/vmlinuz-linux-ghostos",candidate)):
+    assert m.grub_pairs(bad)["ghost_default"]=="REVIEW",bad
+print("GRUB literal pairing fixtures passed: stock/candidate/recovery and eight unsafe or mismatched cases.")

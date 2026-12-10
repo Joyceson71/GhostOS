@@ -1122,3 +1122,26 @@ time. These are guest microbenchmarks, not desktop or battery tests.
 The new version identity and parser fixtures passed. Both actual image
 hashes matched and both normal benchmark invocations refused the active
 makepkg build. No 1.2 timing results or speedup claims are made yet.
+
+### Installed transition: literal GRUB kernel/initramfs pairing
+
+The read-only transition audit now reports distinct literal GRUB menu
+pairs for stock default/fallback and GhostKernel default/local-ext4
+fallback. It recognizes optional AMD/Intel microcode preceding the
+initramfs and rejects mismatched basenames, different parent paths,
+variable image paths, unexpected additional images, duplicate kernel or
+initrd commands and incomplete entries. Eight negative fixtures and
+the existing package/preset fixtures passed.
+
+    python3 -B scripts/ghostkernel-transition.py
+
+This deliberately conservative scanner is not a GRUB shell interpreter:
+MATCH means a literal pair was observed, not that the entry is reachable,
+selected, correct for the actual filesystem, or bootable. Unreadable
+configuration is UNKNOWN. The actual host still reports stock
+7.3.7-arch1-1, matching stock kernel images and preset, no installed
+linux-ghostos package, and unreadable GRUB/initramfs contents for the
+ordinary user. The dual-artifact readiness gate remains false.
+No privilege escalation, kernel installation, boot-default or rollback
+mutation was performed. Signing and installed/physical runtime tests
+remain required before primary kernel selection.
