@@ -1367,3 +1367,22 @@ fixtures. These are targeted privileged guest namespace controls,
 not complete container confinement, user namespace authorization,
 network routing or firewall verification. No host namespaces,
 mounts, network settings or boot configuration were modified.
+
+### Cgroups v2 resource enforcement
+
+The exact 1.2 runtime policy guest now mounts a disposable cgroup v2
+hierarchy and enables pids, cpu and memory controllers. Separate
+child cgroups test a one-process limit (fork returns EAGAIN and
+pids.events max increases), a 20 ms per 100 ms CPU bandwidth quota
+(the bounded 600 ms workload increases nr_throttled and
+throttled_usec), and a 24 MiB memory limit with zero swap (a bounded
+48 MiB anonymous allocation with page touches triggers a cgroup
+OOM kill, verified through SIGKILL and memory.events oom_kill).
+Each disposable group is removed and the hierarchy unmounted.
+
+Both BIOS and UEFI diskless KVM guests passed all 16 ordered runtime
+control markers. Four valid and 48 rejected transcript fixtures
+passed. This tests resource enforcement on the pinned development
+kernel, not installed systemd service policies, throughput guarantees,
+all memory pressure behavior or physical hardware qualification.
+No host resource limits, processes, mounts or boot settings changed.

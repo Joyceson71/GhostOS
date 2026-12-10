@@ -13,6 +13,8 @@
 #include <signal.h>
 #include <sys/ptrace.h>
 #include <sys/socket.h>
+#include <sys/mman.h>
+#include <time.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <stdio.h>
@@ -193,6 +195,82 @@ static int network_namespace_test(void) {
     close(fd);
     return ok;
 }
+/* All resource limits apply to disposable cgroups inside the guest only. */
+static int counter_positive(const char *path,const char *key) {
+    FILE *f=fopen(path,"r");
+    if(!f)return 0;
+    char name[64];
+    unsigned long long value;
+    int ok=0;
+    while(fscanf(f,"%63s %llu",name,&value)==2)
+        if(strcmp(name,key)==0){ok=value>0;break;}
+    fclose(f);
+    return ok;
+}
+static int cgroup_setup(void) {
+    return mkdir("/policy-cgroup",0755)==0 &&
+        mount("none","/policy-cgroup","cgroup2",0,NULL)==0 &&
+        set_value("/policy-cgroup/cgroup.subtree_control","+pids +cpu +memory") &&
+        mkdir("/policy-cgroup/pids",0755)==0 &&
+        mkdir("/policy-cgroup/cpu",0755)==0 &&
+        mkdir("/policy-cgroup/memory",0755)==0;
+}
+static int pids_limit_test(void) {
+    const char *group="/policy-cgroup/pids";
+    if(!set_value("/policy-cgroup/pids/pids.max","1")||
+       !value_is("/policy-cgroup/pids/pids.max","1\n"))return 0;
+    pid_t pid=fork();
+    if(pid<0)return 0;
+    if(pid==0){
+        if(!set_value("/policy-cgroup/pids/cgroup.procs","0")||
+           !value_is("/policy-cgroup/pids/pids.current","1\n"))_exit(1);
+        errno=0;
+        pid_t extra=fork();
+        if(extra==0)_exit(2);
+        if(extra>0){waitpid(extra,NULL,0);_exit(3);}
+        _exit(errno==EAGAIN?0:4);
+    }
+    return child_ok(pid) && counter_positive("/policy-cgroup/pids/pids.events","max") &&
+        value_is("/policy-cgroup/pids/pids.current","0\n") && rmdir(group)==0;
+}
+static int cpu_limit_test(void) {
+    if(!set_value("/policy-cgroup/cpu/cpu.max","20000 100000")||
+       !value_is("/policy-cgroup/cpu/cpu.max","20000 100000\n"))return 0;
+    pid_t pid=fork();
+    if(pid<0)return 0;
+    if(pid==0){
+        struct timespec start,now;
+        if(!set_value("/policy-cgroup/cpu/cgroup.procs","0")||
+           clock_gettime(CLOCK_MONOTONIC,&start))_exit(1);
+        do{
+            if(clock_gettime(CLOCK_MONOTONIC,&now))_exit(2);
+        }while((now.tv_sec-start.tv_sec)*1000000000LL+now.tv_nsec-start.tv_nsec<600000000LL);
+        _exit(0);
+    }
+    return child_ok(pid) && counter_positive("/policy-cgroup/cpu/cpu.stat","nr_throttled") &&
+        counter_positive("/policy-cgroup/cpu/cpu.stat","throttled_usec") &&
+        rmdir("/policy-cgroup/cpu")==0;
+}
+static int memory_limit_test(void) {
+    const size_t bytes=48u*1024u*1024u;
+    if(!set_value("/policy-cgroup/memory/memory.max","25165824")||
+       !value_is("/policy-cgroup/memory/memory.max","25165824\n")||
+       !set_value("/policy-cgroup/memory/memory.swap.max","0")||
+       !value_is("/policy-cgroup/memory/memory.swap.max","0\n"))return 0;
+    pid_t pid=fork();
+    if(pid<0)return 0;
+    if(pid==0){
+        if(!set_value("/policy-cgroup/memory/cgroup.procs","0"))_exit(1);
+        volatile unsigned char *data=mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+        if(data==MAP_FAILED)_exit(2);
+        for(size_t i=0;i<bytes;i+=4096)data[i]=1;
+        _exit(3);
+    }
+    int status=0;
+    return waitpid(pid,&status,0)==pid && WIFSIGNALED(status) && WTERMSIG(status)==SIGKILL &&
+        counter_positive("/policy-cgroup/memory/memory.events","oom_kill") &&
+        rmdir("/policy-cgroup/memory")==0;
+}
 static int child_test(pid_t target) {
     if(setgroups(0,NULL)||setgid(65534)||setuid(65534)||
        getuid()!=65534||geteuid()!=65534||getgid()!=65534)return 10;
@@ -267,6 +345,14 @@ int main(void) {
     puts("GHOST_POLICY_MOUNT_ISOLATED");fflush(stdout);
     if(!network_namespace_test())return 27;
     puts("GHOST_POLICY_NET_ISOLATED");fflush(stdout);
+    if(!cgroup_setup())return 28;
+    if(!pids_limit_test())return 29;
+    puts("GHOST_POLICY_CGROUP_PIDS");fflush(stdout);
+    if(!cpu_limit_test())return 30;
+    puts("GHOST_POLICY_CGROUP_CPU");fflush(stdout);
+    if(!memory_limit_test())return 31;
+    puts("GHOST_POLICY_CGROUP_MEMORY");fflush(stdout);
+    if(umount("/policy-cgroup")||rmdir("/policy-cgroup"))return 32;
     int ready[2];
     if(pipe(ready))return 8;
     pid_t target=fork();
