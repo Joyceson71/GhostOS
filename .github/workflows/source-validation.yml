@@ -35,3 +35,5 @@ jobs:
         run: python -B scripts/check-ghostkernel-package.py
       - name: Run matched headers archive fixtures
         run: python -B scripts/check-ghostkernel-headers.py
+      - name: Run module trust result fixtures
+        run: python -B scripts/check-ghostkernel-module-trust.py

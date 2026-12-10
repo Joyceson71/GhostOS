@@ -59,6 +59,16 @@ def sha(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
 def run(args,**kw):
     return subprocess.run(args,check=True,timeout=30,**kw)
+def verify_guest_result(returncode, output):
+    """Require all trust controls, in order, for the exact candidate."""
+    expected=[b"GHOST_TRUST_UNSIGNED_REJECTED",b"GHOST_TRUST_INDEPENDENT_REJECTED",
+              b"GHOST_TRUST_BUILTIN_ACCEPTED",("GHOST_TRUST_OK release="+RELEASE).encode()]
+    if returncode or len(output)>1024*1024:
+        raise ValueError("Guest exit or output limit failure")
+    if [line for line in output.splitlines() if line.startswith(b"GHOST_TRUST_")]!=expected:
+        raise ValueError("Guest trust markers missing, unexpected or out of order")
+    return expected
+
 def main():
     import argparse
     p=argparse.ArgumentParser(description=__doc__)
@@ -101,8 +111,7 @@ def main():
         archive=run(["/usr/bin/cpio","--null","-o","-H","newc","--quiet"],input=b"init\0unsigned.ko\0independent.ko\0original.ko\0",cwd=d,capture_output=True).stdout
         (d/"initramfs.gz").write_bytes(gzip.compress(archive,mtime=0))
         result=subprocess.run(["/usr/bin/nice","-n","15","/usr/bin/qemu-system-x86_64","-machine","q35","-accel","kvm","-cpu","host","-smp","1","-m","512","-nodefaults","-display","none","-serial","stdio","-monitor","none","-nic","none","-no-reboot","-kernel",str(d/"vmlinuz"),"-initrd",str(d/"initramfs.gz"),"-append","console=ttyS0 rdinit=/init panic=1 loglevel=0 module.sig_enforce=1"],capture_output=True,timeout=45)
-        expected=[b"GHOST_TRUST_UNSIGNED_REJECTED",b"GHOST_TRUST_INDEPENDENT_REJECTED",b"GHOST_TRUST_BUILTIN_ACCEPTED",("GHOST_TRUST_OK release="+RELEASE).encode()]
-        if result.returncode or [line for line in result.stdout.splitlines() if line.startswith(b"GHOST_TRUST_")]!=expected:raise ValueError("Guest trust test failed: "+repr(result.stdout[-2000:]))
+        expected=verify_guest_result(result.returncode,result.stdout)
         for line in expected:print(line.decode(),flush=True)
         if sha(a.package)!=PACKAGE_SHA:raise ValueError("Package changed")
     print("No host module loaded or key enrolled; test key and guest files discarded.")

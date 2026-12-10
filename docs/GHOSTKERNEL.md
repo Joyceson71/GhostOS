@@ -915,3 +915,18 @@ module enrollment mechanism, actual DKMS compatibility or Secure Boot.
 The 1.2 build remains active. No host module load, trust enrollment,
 bootloader change or new package was performed. Release signing is
 still blocked independently of the successful module trust test.
+
+### Trust-verifier regression coverage
+
+The module trust lab now validates a bounded guest result through a
+separately testable function. CI runs two accepted synthetic transcripts
+(including CRLF) and twelve rejected transcripts, covering missing,
+duplicate, reordered and unexpected markers, wrong release, nonzero
+exit and oversized output. These fixtures do not require KVM or signing
+keys and do not replace the real guest test.
+
+    python3 -B scripts/check-ghostkernel-module-trust.py
+
+The exact 1.1 diskless KVM trust test was repeated after this change;
+all three module trust controls passed again. No host trust or boot
+configuration was modified. The 1.2 build is not yet validated.
