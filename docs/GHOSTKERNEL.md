@@ -240,3 +240,26 @@ package or change GRUB. The unsigned development path cannot establish
 deployment readiness. Positive project-signature validation remains
 blocked until the authorized signing key is available; malformed and
 missing signatures are rejected by fixtures.
+
+## Paired QEMU benchmark (preliminary, 2026-12-10)
+
+The benchmark helper compares two known kernel images with identical KVM
+settings, a minimal static initramfs, one vCPU, 512 MiB RAM, no disk or NIC,
+and 200,000 getpid system calls in each guest. It checks the reported kernel
+release and alternates run order, preserves per-run measurements and records
+image and initramfs SHA-256 digests. It refuses a running makepkg process
+by default. The explicit --exploratory option permits noisy development
+measurements only.
+
+Three paired runs of stock 7.3.7 and the intermediate GhostKernel image
+completed during active compilation. Median QEMU process wall times:
+567.131 ms stock, 576.602 ms GhostKernel. Median guest syscall durations:
+79.665 ns stock, 79.397 ns GhostKernel. These measurements do not establish
+a performance gain or regression. Full OS boot, power, latency and real
+application performance remain untested. Repeat against the verified final
+package on a quiet host, using at least five paired runs:
+
+    python3 -B scripts/ghostkernel-benchmark.py --stock /path/to/stock/vmlinuz --ghost /path/to/verified/ghostkernel/vmlinuz --rounds 5
+
+The intermediate image is not the final packaged artifact. No installation
+or host boot changes were made.

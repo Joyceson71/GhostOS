@@ -235,6 +235,7 @@ check "Hardware and adaptive performance fixtures" python scripts/check-ghost-ha
 check "Ghostctl core diagnostics fixtures" python scripts/check-ghostctl.py
 check "GhostKernel configuration fixtures" python scripts/check-ghostkernel.py
 check "GhostKernel dual-kernel transition fixtures" python scripts/check-ghostkernel-transition.py
+check "GhostKernel benchmark fixtures" python scripts/check-ghostkernel-benchmark.py
 check "GhostInitramfs profile fixtures" python scripts/check-ghost-initramfs.py
 check "GhostFS recovery inventory fixtures" python scripts/check-ghost-fs.py
 check "GhostBoot recovery audit fixtures" python scripts/check-ghost-boot.py
