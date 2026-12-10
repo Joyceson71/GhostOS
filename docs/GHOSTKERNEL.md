@@ -1263,3 +1263,24 @@ and recovery tests, and physical acceptance are established. Offline
 configuration and Secure Boot parsing fixtures passed. The local report
 is retained under the private initramfs lab. Repository OpenPGP signing
 is independent and remains blocked. No installed host state changed.
+
+### Explicit security configuration regression audit
+
+The security configuration reporter compares the exact reviewed 1.2
+resolved configuration (previously extracted from the verified binary)
+with the authenticated stock baseline. It checks the complete 10,698
+symbol inventory, including 824 disabled settings, and permits only
+the three reviewed 250 Hz configuration changes. An explicit policy
+also verifies 30 compiled security features and six reviewed defaults.
+
+The report distinguishes build-time capability from runtime policy:
+module signature enforcement and lockdown are not forced by default;
+heap-free initialization, page table checking and MODVERSIONS are
+disabled; SELinux and AppArmor are compiled in but not selected in
+the default LSM list. No defaults were changed. The existing opt-in
+hardened guest profile remains separate.
+
+All 72 missing/changed security-setting mutations were rejected by
+the new CI fixtures. The real reviewed configuration passed.
+This is static configuration evidence, not proof of runtime
+enforcement, vulnerability absence or physical hardware compatibility.

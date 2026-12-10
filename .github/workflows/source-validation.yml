@@ -45,3 +45,5 @@ jobs:
         run: python -B scripts/check-ghostkernel-module-abi.py
       - name: Run DKMS preflight fixtures
         run: python -B scripts/check-ghostkernel-dkms-preflight.py
+      - name: Run kernel security configuration fixtures
+        run: python -B scripts/check-ghostkernel-security-config.py
