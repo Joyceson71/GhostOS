@@ -283,3 +283,26 @@ This uses a private temporary directory and private UEFI variable store.
 No installed disk or network is attached. This is not a GRUB boot,
 Secure Boot, installed-system or recovery test. The finished package and
 authorized signing key remain pending.
+
+### GRUB optical-media dual-kernel test (2026-12-10)
+
+Two disposable GRUB optical images contained both kernel entries, with
+the default set to GhostKernel in one image and stock Linux in the other.
+Each image booted under legacy BIOS and OVMF UEFI via QEMU/KVM. All four
+guests reported the expected kernel release and actual firmware mode:
+
+    GHOST_FIRMWARE release=7.3.7-arch1-1.1-ghostos mode=BIOS
+    GHOST_FIRMWARE release=7.3.7-arch1-1.1-ghostos mode=UEFI
+    GHOST_FIRMWARE release=7.3.7-arch1-1 mode=BIOS
+    GHOST_FIRMWARE release=7.3.7-arch1-1 mode=UEFI
+
+Kernel image SHA-256 digests match the earlier paired benchmark.
+Reproduce with:
+
+    bash scripts/ghostkernel-grub-smoke.sh /path/to/ghostkernel/bzImage /path/to/stock/vmlinuz
+
+The test validates the generated GRUB configuration and both menu
+defaults through actual GRUB boot, not direct QEMU kernel loading.
+It does not exercise interactive menu selection, an installed disk,
+normal mkinitcpio root discovery, Secure Boot or the final package.
+No host bootloader changes were made.
