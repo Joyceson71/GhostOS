@@ -25,6 +25,37 @@ preflight() {
     fi
     return "$failed"
 }
+check_stage() {
+    stage=$(realpath -- "${1:?Specify prepared staging directory}")
+    [[ "$stage" == "$ROOT"/work/ghostkernel/prepare.* && -f "$stage/SOURCE-COMMIT" ]] || exit 1
+    [[ "$(cat "$stage/SOURCE-COMMIT")" == "$(git rev-parse HEAD)" && -z "$(git status --porcelain)" ]] || {
+        echo "Source checkout differs from prepared stage" >&2; exit 1;
+    }
+    python scripts/ghostkernel-profile.py verify-tag "$stage/fetch"
+    cmp scripts/ghostkernel-profile.py "$stage/ghostkernel-profile.py"
+    python scripts/ghostkernel-profile.py check "$stage"
+}
+with_source_keys() (
+    cd "$stage"
+    umask 077
+    export GNUPGHOME
+    GNUPGHOME=$(mktemp -d)
+    trap 'gpgconf --homedir "$GNUPGHOME" --kill all 2>/dev/null || true; rm -rf -- "$GNUPGHOME"' EXIT
+    local name f actual
+    for name in ABAF11C65A2970B130ABE3C479BE3E4300411886 647F28654894E3BD457199BE38DBBDC86092693E 83BC8889351B5DEBBB68416EB8AC08600F108CDF; do
+        f="keys/pgp/$name.asc"
+        [[ -f "$f" && ! -L "$f" ]]
+        git -C fetch show "$commit:$f" > "$GNUPGHOME/pinned.asc"
+        cmp "$f" "$GNUPGHOME/pinned.asc"
+        actual=$(gpg --batch --with-colons --show-keys "$f" | awk -F: '$1=="pub"{n++} $1=="fpr"&&!seen++{print $10} END{if(n!=1)exit 1}')
+        [[ "$actual" == "$name" ]]
+        gpg --batch --import "$f"
+    done
+    export SRCDEST="$stage/sources"
+    mkdir -p "$SRCDEST"
+    [[ -d "$SRCDEST" && ! -L "$SRCDEST" ]]
+    "$@"
+)
 case "${1:-preflight}" in
     preflight) preflight ;;
     prepare)
@@ -53,23 +84,19 @@ case "${1:-preflight}" in
         printf 'Prepared experimental recipe: %s\n' "$stage"
         echo "Review PKGBUILD diff and upstream PGP fingerprints before building."
         ;;
+    verify-source)
+        check_stage "${2:-}"
+        with_source_keys makepkg --verifysource --noconfirm
+        echo "Kernel source and Arch patch authenticated; no compilation."
+        ;;
     build)
-        stage=$(realpath -- "${2:?Specify prepared staging directory}")
-        [[ "$stage" == "$ROOT"/work/ghostkernel/prepare.* && -f "$stage/SOURCE-COMMIT" ]] || exit 1
-        [[ "$(cat "$stage/SOURCE-COMMIT")" == "$(git rev-parse HEAD)" && -z "$(git status --porcelain)" ]] || { echo "Source checkout differs from prepared stage" >&2; exit 1; }
+        check_stage "${2:-}"
         preflight
-        python scripts/ghostkernel-profile.py verify-tag "$stage/fetch"
-        cmp scripts/ghostkernel-profile.py "$stage/ghostkernel-profile.py"
-        python scripts/ghostkernel-profile.py check "$stage"
-        # No --skippgpcheck, --skipchecksums, --install or dependency auto-install.
-        # makepkg validates upstream kernel and Arch patch signatures; configure
-        # trusted public keys independently before invoking this command.
+        # Never skip source signatures or checksums or install packages.
         mkdir -p "$stage/packages"
-        (
-            cd "$stage"
-            PKGDEST="$stage/packages" nice -n 10 makepkg --nosign --clean --noconfirm
-        )
+        export PKGDEST="$stage/packages"
+        with_source_keys nice -n 10 makepkg --nosign --clean --noconfirm
         echo "Unsigned experimental package built; verify contents and boot in a disposable VM."
         ;;
-    *) echo "Usage: ghostkernel.sh preflight|prepare|build STAGE"; exit 2 ;;
+    *) echo "Usage: ghostkernel.sh preflight|prepare|verify-source STAGE|build STAGE"; exit 2 ;;
 esac

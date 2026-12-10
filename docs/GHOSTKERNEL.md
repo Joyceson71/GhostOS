@@ -1,6 +1,6 @@
 # GhostKernel: experimental 250 Hz profile
 
-Status: recipe preparation and offline configuration checks only. Not a
+Status: authenticated recipe and upstream source verification; offline configuration checks. Not a
 compiled, signed, boot-tested or production-ready kernel. GhostOS continues
 to use the distribution-supported Arch kernel by default.
 
@@ -44,10 +44,15 @@ still required before building. The printed
 staging directory is under work/ghostkernel and ignored by Git.
 
 Review the generated recipe, original configuration and upstream signing
-fingerprints. Independently authenticate the public keys before importing
-them into the build user's GnuPG keyring. The kernel.org tarball and Arch
-patch must pass source authentication using makepkg. Never skip signature
-or checksum checks. Build on a disposable or dedicated machine with
+fingerprints. Verify the source separately, without build dependencies:
+
+    bash scripts/ghostkernel.sh verify-source /absolute/path/to/prepared/stage
+
+The helper reauthenticates the tag and checks the exact public key files
+against the authenticated commit and expected fingerprints. Both verification
+and build use stage-local sources and a temporary keyring. Source-key trust
+is delegated to the authenticated Arch packaging commit. Source signatures
+and checksums remain mandatory, including at build time. Build on a disposable or dedicated machine with
 adequate RAM, disk and swap. As observed on 2026-12-10, the development laptop lacks pahole,
 rust, rust-bindgen and rust-src. QEMU is installed, 3.5 GiB swap is
 available and roughly 202 GiB disk space is free. Install missing
@@ -89,3 +94,11 @@ requires the normal signing and runtime validation gates.
 ## Initramfs comparison
 
 Use the independent [initramfs lab](INITRAMFS.md) to compare compression profiles without replacing the installed kernel or boot images. These archive checks complement, but do not replace, the kernel boot test gates.
+
+## Source verification milestone (2026-12-10)
+
+The authenticated 7.3.7 recipe downloaded the 155 MiB Linux tarball and
+the Arch patch. makepkg verified both source signatures, SHA-256 and
+BLAKE2 checksums, and the base configuration. No source compilation or
+kernel installation occurred. Kconfig resolution and package output
+remain unverified; pahole, rust, rust-bindgen and rust-src are missing.

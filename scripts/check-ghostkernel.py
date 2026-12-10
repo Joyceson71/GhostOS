@@ -41,3 +41,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "tag="+mod.UPSTREAM_TAG in shell and "commit="+mod.UPSTREAM_COMMIT in shell
     assert shell.count('verify-tag "$stage/fetch"')==2
 print("GhostKernel profile fixtures passed; protected features, invalid HZ and modified inputs rejected.")
+
+assert "verify-source)" in shell
+assert "with_source_keys makepkg --verifysource --noconfirm" in shell
+assert "GNUPGHOME=$(mktemp -d)" in shell
+assert 'cmp "$f" "$GNUPGHOME/pinned.asc"' in shell
