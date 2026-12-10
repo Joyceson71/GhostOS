@@ -377,3 +377,50 @@ project signing key remains unavailable. Do not weaken pacman signature
 policy or install the candidate on real hardware yet. Signed package
 verification, full installed-system tests, actual hardware testing,
 recovery validation and the primary-kernel transition remain required.
+
+## Candidate mkinitcpio and switch-root validation (2026-12-10)
+
+Using the verified final unsigned package (SHA-256
+86258e4680666bd06c4a5d9554f660ce16047b48e3225fb21a3e57e31047cac8),
+the module tree was extracted into a private scratch directory. depmod
+generated dependency files for 7.3.7-arch1-1.1-ghostos in that directory.
+With the tracked GhostOS stock mkinitcpio configuration, the normal
+initramfs was generated without modifying /boot or installed modules:
+
+    depmod -b "$scratch/root" 7.3.7-arch1-1.1-ghostos
+    mkinitcpio --nopost -n -r "$scratch/root" -k 7.3.7-arch1-1.1-ghostos -c boot/initramfs/stock.conf -g "$scratch/initramfs-linux-ghostos.img"
+
+The scratch root contains usr/lib/modules from the verified package and
+a lib -> usr/lib link. mkinitcpio 42.2 produced a 51 MiB image (including
+early microcode); lsinitcpio confirmed the release, 25 included modules,
+and init, busybox, plymouthd and fsck.ext4.
+
+Default initramfs SHA-256:
+    8863b8fddd81f8b097b6ef125c39f4874a4838b3a31578ca0a0e0063d13216ec
+
+The default image booted in QEMU/KVM under BIOS and OVMF UEFI with one
+vCPU, 768 MiB RAM, no networking, and a separate writable disposable
+ext4 virtio disk for each run. The actual udev, keymap, fsck and root
+mount path ran before switch_root into static fixture init. The fixture
+verified the root marker, ext4, existing sysfs mount and firmware mode:
+
+    GHOST_INITRAMFS_OK release=7.3.7-arch1-1.1-ghostos mode=BIOS fs=ext4 sysfs=yes
+    GHOST_INITRAMFS_OK release=7.3.7-arch1-1.1-ghostos mode=UEFI fs=ext4 sysfs=yes
+
+The initial read-only virtual disk attempt failed fsck and the older
+fixture exited with code 2 after root mounting. The successful retry
+used writable disposable copies and checked sysfs instead of remounting
+it; the original virtual disk template remained unchanged. Plymouth
+display was disabled by the guest command line. No desktop or full
+installed OS was tested.
+
+Warnings in the normal build: missing drm_privacy_screen_register
+module in drivers/platform and unconfigured consolefont. The fallback
+build (-S autodetect) returned exit 1 because the normal user could not
+read the installed mount.nfs/mount.nfs4 helpers, with additional
+possible firmware warnings. The partial fallback file is NOT accepted
+or suitable for deployment. Rebuild and test it in an authorized
+installation environment; do not change host permissions to force it.
+
+Authorized release signing still blocked. No host kernel installation,
+signature-policy weakening, or GRUB changes were performed.
