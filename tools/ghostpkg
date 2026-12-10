@@ -1,0 +1,93 @@
+#!/usr/bin/python -I
+"""GhostPkg v0.1: local package inspection and non-executing transaction plans."""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+PACMAN="/usr/bin/pacman"
+CONF="/usr/bin/pacman-conf"
+PROTECTED={"base","bash","glibc","systemd","systemd-libs","pacman","linux","linux-ghostos",
+           "linux-firmware","mkinitcpio","grub","efibootmgr","sudo","archlinux-keyring","ghostctl"}
+NAME=re.compile(r"[A-Za-z0-9_@][A-Za-z0-9_@.+-]{0,127}")
+
+def names(values):
+    if not 1<=len(values)<=20 or len(set(values))!=len(values) or any(not NAME.fullmatch(x) for x in values):
+        raise ValueError("Use 1 to 20 distinct literal package names; no paths, groups of arguments or flags")
+    return values
+
+def run(*args):
+    result=subprocess.run(args,stdin=subprocess.DEVNULL,capture_output=True,text=True,
+                          timeout=45,env={"PATH":"/usr/bin","LC_ALL":"C","HOME":os.path.expanduser("~")})
+    if result.returncode:
+        # JSON encoding in the caller prevents terminal control characters from executing.
+        raise ValueError("Pacman query failed (exit "+str(result.returncode)+"): "+result.stderr[:4096])
+    return result.stdout
+
+def policy():
+    repos=run(CONF,"--repo-list").splitlines()
+    if not repos or len(set(repos))!=len(repos) or any(not NAME.fullmatch(repo) for repo in repos):
+        raise ValueError("Invalid repository inventory")
+    global_flags=run(CONF,"SigLevel").split()
+    for repo in repos:
+        flags=set(run(CONF,"--repo",repo,"SigLevel").split() or global_flags)
+        if not {"PackageRequired","PackageTrustedOnly"}<=flags or flags&{"PackageNever","PackageOptional","PackageTrustAll"}:
+            raise ValueError("Unsafe or unknown package signature policy: "+repo)
+        if repo=="ghostos" and (not {"DatabaseRequired","DatabaseTrustedOnly"}<=flags or flags&{"DatabaseNever","DatabaseOptional","DatabaseTrustAll"}):
+            raise ValueError("Unsafe or unknown GhostOS database signature policy")
+    return repos
+
+def records(text,width):
+    result=[]
+    for line in text.splitlines():
+        fields=line.split()
+        if len(fields)!=width or any(not re.fullmatch(r"[A-Za-z0-9_@.+:~-]+",f) for f in fields):
+            raise ValueError("Unexpected pacman output; cannot produce a reliable plan")
+        result.append(dict(zip(("name","version") if width==2 else ("repository","name","version"),fields)))
+    return result
+
+def preview(action,targets):
+    names(targets)
+    if action=="plan-remove" and PROTECTED.intersection(targets):
+        raise ValueError("Refusing protected package removal: "+", ".join(sorted(PROTECTED.intersection(targets))))
+    if action=="plan-install":
+        repos=policy()
+        # No -y, -w, -U, sudo, or transaction commit. Resolve using cached databases.
+        result=records(run(PACMAN,"-Sp","--noconfirm","--print-format","%r %n %v","--",*targets),3)
+        if any(x["repository"] not in repos for x in result):
+            raise ValueError("Unexpected plan repository")
+    elif action=="plan-remove":
+        result=records(run(PACMAN,"-Rp","--noconfirm","--print-format","%n %v","--",*targets),2)
+        if {x["name"] for x in result}!=set(targets):
+            raise ValueError("Removal plan differs from requested names")
+    else:raise ValueError("Unknown planning action")
+    if not result or len({x["name"] for x in result})!=len(result):
+        raise ValueError("Empty or duplicate transaction plan")
+    return {"action":action,"requested":targets,"packages":result,"executed":False,
+            "scope":"Cached metadata only. No refresh, downloads, signature verification of package bytes, or installation. Provider defaults and conflicts require interactive review. Not authorization for a partial upgrade."}
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    sub=parser.add_subparsers(dest="action",required=True)
+    sub.add_parser("status")
+    sub.add_parser("list")
+    for action in ("info","plan-install","plan-remove"):
+        cmd=sub.add_parser(action);cmd.add_argument("packages",nargs="+")
+    args=parser.parse_args()
+    try:
+        if os.geteuid()==0:raise ValueError("Run GhostPkg as a normal user")
+        if args.action=="status":
+            result={"version":"0.1.0","repositories":policy(),"installed_count":len(records(run(PACMAN,"-Q"),2)),
+                    "executed":False,"scope":"Configured signature policy only; does not authenticate keys or artifacts."}
+        elif args.action=="list":
+            result={"packages":records(run(PACMAN,"-Q"),2)}
+        elif args.action=="info":
+            result={"packages":records(run(PACMAN,"-Q","--",*names(args.packages)),2)}
+        else:result=preview(args.action,args.packages)
+        print(json.dumps(result,indent=2))
+    except (ValueError,OSError,subprocess.SubprocessError) as exc:
+        print(json.dumps({"error":str(exc),"executed":False}),file=sys.stderr);return 1
+    return 0
+if __name__=="__main__":sys.exit(main())

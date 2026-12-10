@@ -34,6 +34,7 @@ check "Managed profile consistency" python scripts/sync-profile.py
 check "Build inputs" python scripts/check-build-inputs.py
 check "Distribution inventory fixtures" python -B scripts/check-ghostos-distribution-audit.py
 check "Repository channel preview fixtures" python -B scripts/check-ghostos-channel-preview.py
+check "GhostPkg planning fixtures" python -B scripts/check-ghostpkg.py
 
 # 1. SYSTEM IDENTITY
 
