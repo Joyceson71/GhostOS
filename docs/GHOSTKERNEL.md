@@ -1145,3 +1145,28 @@ ordinary user. The dual-artifact readiness gate remains false.
 No privilege escalation, kernel installation, boot-default or rollback
 mutation was performed. Signing and installed/physical runtime tests
 remain required before primary kernel selection.
+
+### GhostKernel 1.2 authorized signing handoff
+
+The candidate signing helper now supports --patched, pinning the exact
+verified 1.2 archive name and SHA-256. The signed boot verifier also
+requires an exact accepted archive identity for 1.1 or 1.2, in addition
+to the existing authorized OpenPGP signature policy. A signed rebuild
+with a different digest is not automatically accepted.
+
+On the authorized signing machine, using this reviewed checkout:
+
+    bash scripts/sign-ghostkernel-candidate.sh --patched /path/to/linux-ghostos-7.3.7.arch1-1.2-x86_64.pkg.tar.zst EC8BD28334A48E3115C43FF2925C7CC07B4B013E
+
+Return the unchanged package and adjacent detached signature, then run:
+
+    python3 -B scripts/ghostkernel-verify-boot.py --patched --require-project-signature /path/to/linux-ghostos-7.3.7.arch1-1.2-x86_64.pkg.tar.zst
+
+The 159143304-byte local archive matched its pinned digest. The signing
+helper stopped because the authorized secret key was unavailable; the
+signed-mode verifier also rejected the unsigned package before guest
+boot. Two accepted and five rejected identity fixtures passed. No
+signature was created, no key was generated or exported, and no trust
+policy was changed. The ISO repository remains pinned to 1.1; moving to
+1.2 is a separate release decision after authorized signature and
+installed-system qualification. The 1.3 pair is not yet eligible.

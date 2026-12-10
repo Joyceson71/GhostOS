@@ -6,8 +6,13 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 KEY=EC8BD28334A48E3115C43FF2925C7CC07B4B013E
 DIGEST=86258e4680666bd06c4a5d9554f660ce16047b48e3225fb21a3e57e31047cac8
 NAME=linux-ghostos-7.3.7.arch1-1.1-x86_64.pkg.tar.zst
+if [[ ${1:-} == --patched ]]; then
+    shift
+    DIGEST=a192526ddfd7d26a203b535185a68adf300ab8123a14088ca7dd9477c840a83f
+    NAME=linux-ghostos-7.3.7.arch1-1.2-x86_64.pkg.tar.zst
+fi
 [[ $# == 2 && "$2" == "$KEY" && $EUID != 0 ]] || {
-    echo "Usage (authorized normal user): $0 /path/to/$NAME $KEY" >&2; exit 2;
+    echo "Usage (authorized normal user): $0 [--patched] /path/to/$NAME $KEY" >&2; exit 2;
 }
 [[ -f "$1" && ! -L "$1" ]] || exit 1
 package=$(realpath -- "$1")

@@ -127,3 +127,16 @@ for invalid in (dict(context,format=["1"]),dict(context,builddate=["unknown"]),
     except ValueError:pass
     else:raise AssertionError("Invalid split build context accepted")
 print("Split build context fixtures passed: matching pair, eight mismatches and seven invalid contexts.")
+
+# Distribution signatures alone cannot promote an unverified rebuild.
+for version,digest in mod.SIGNED_CANDIDATE_PINS.items():
+    p=Path("linux-ghostos-"+version+"-x86_64.pkg.tar.zst")
+    mod.check_signed_candidate_identity(p,version,digest)
+    for wrong,wrong_digest in ((p,"0"*64),(Path("renamed.pkg.tar.zst"),digest)):
+        try:mod.check_signed_candidate_identity(wrong,version,wrong_digest)
+        except ValueError:pass
+        else:raise AssertionError("Unpinned signed package accepted")
+try:mod.check_signed_candidate_identity(Path("linux-ghostos-7.3.7.arch1-1.3-x86_64.pkg.tar.zst"),"7.3.7.arch1-1.3","0"*64)
+except ValueError:pass
+else:raise AssertionError("Unqualified signed 1.3 accepted")
+print("Signed candidate identity fixtures passed: two accepted, five rejected.")

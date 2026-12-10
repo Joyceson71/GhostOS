@@ -141,6 +141,15 @@ def verify_inventory(order,packed):
         raise ValueError("Packaged module inventory differs from modules.order")
 
 PROJECT_SIGNER="EC8BD28334A48E3115C43FF2925C7CC07B4B013E"
+SIGNED_CANDIDATE_PINS={
+    "7.3.7.arch1-1.1":"86258e4680666bd06c4a5d9554f660ce16047b48e3225fb21a3e57e31047cac8",
+    "7.3.7.arch1-1.2":"a192526ddfd7d26a203b535185a68adf300ab8123a14088ca7dd9477c840a83f",
+}
+def check_signed_candidate_identity(package,version,digest):
+    expected="linux-ghostos-"+version+"-x86_64.pkg.tar.zst"
+    if package.name!=expected or SIGNED_CANDIDATE_PINS.get(version)!=digest:
+        raise ValueError("Signed candidate does not match the exact verified package")
+
 SIGNATURE_MARKER=b"~Module signature appended~\n"
 
 def unsigned_fixture(raw):
@@ -175,7 +184,9 @@ def verify(package,base,version,release,require_signature=False,paired_context=N
     if not package.is_file() or package.is_symlink():raise ValueError("Regular finished package required")
     if base=="linux-ghostos":candidate_recipe(version,release)
     before=digest(package)
-    if require_signature:verify_project_signature(package)
+    if require_signature:
+        check_signed_candidate_identity(package,version,before)
+        verify_project_signature(package)
     prefix="usr/lib/modules/"+release+"/"
     allowed_dirs={"usr","usr/lib","usr/lib/modules",prefix.rstrip("/")}
     metadata={".PKGINFO",".MTREE",".BUILDINFO"}
