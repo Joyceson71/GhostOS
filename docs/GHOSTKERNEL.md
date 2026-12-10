@@ -634,3 +634,37 @@ claim a general speedup or tune the default scheduler based on this
 small single-vCPU test. No new kernel binary, host boot changes, real
 hardware or power measurements were made. Release signing remains
 a separate prerequisite.
+
+## AMD P-State physical baseline and acceptance screen (2026-12-10)
+
+The candidate's embedded configuration retains CONFIG_X86_AMD_PSTATE=y,
+CONFIG_X86_AMD_PSTATE_DEFAULT_MODE=3, ACPI CPPC, CPU frequency governors,
+CPU idle and the AMD PMC module. These settings are unchanged from the
+authenticated stock baseline. The actual laptop is still running stock
+7.3.7-arch1-1, with AMD P-State active, amd-pstate-epp driver, performance
+governor/EPP, AC connected and 100% battery. Three guarded five-second
+single-logical-CPU probes on CPU 0 gave median average frequencies
+4091.88, 4091.89 and 4091.89 MHz, and throughput 17,114,936,
+17,226,470 and 17,183,700 iterations/second. Maximum observed CPU sensor
+temperature was 70.75 C. No persistent below-minimum-frequency condition
+was observed in any of these short runs. The earlier ~399 MHz observation
+did not recur; its cause and permanent resolution are not established.
+
+The new read-only comparison helper captures three guarded probes with
+before/after policy snapshots and validates the pinned running release,
+same logical CPU, active mode, frequency limits, AC power, governor/EPP,
+starting temperatures and complete measurements. It flags candidate
+throughput below 90% of the stock median or persistent low frequency.
+This is a provisional screening threshold, not a production acceptance
+guarantee or energy measurement.
+
+    python3 -B scripts/ghostkernel-pstate-baseline.py capture --cpu 0
+    python3 -B scripts/ghostkernel-pstate-baseline.py summary /path/to/baseline
+    python3 -B scripts/ghostkernel-pstate-baseline.py compare /path/to/stock /path/to/ghost
+
+Current stock baseline is retained locally under
+work/ghostkernel/pstate-baseline.q1XVz5JU. Actual GhostKernel physical
+comparison remains pending a signed, recoverable deployment. Do not
+switch to passive mode, override frequency limits, disable thermal
+controls or force a new kernel configuration based solely on the earlier
+low-frequency incident. No live policy or boot changes were made.
