@@ -323,3 +323,22 @@ userspace from a block device. No initramfs is used. The virtual filesystem
 is intentionally unpartitioned; GPT/PARTUUID discovery, normal mkinitcpio,
 full GhostOS installation, installed GRUB, Secure Boot and real hardware
 are not validated. No host disks were attached or modified.
+
+### GPT partition and PARTUUID root discovery (2026-12-10)
+
+The virtual root smoke test now accepts --gpt. It creates a regular scratch
+image with a GPT partition at sector 2048, copies the fixture ext4 filesystem
+into the partition, verifies the table and boots with root=PARTUUID rather
+than a device name. The virtual disk is read-only in QEMU.
+
+All four GRUB boots passed (intermediate GhostKernel and stock Linux,
+each under BIOS and UEFI). Both image hashes matched earlier evidence;
+the GPT virtual disk digest was unchanged after testing. Reproduce with:
+
+    bash scripts/ghostkernel-root-smoke.sh --gpt /path/to/ghostkernel/bzImage /path/to/stock/vmlinuz
+
+This tests GPT discovery and read-only ext4 root mounting with built-in
+drivers. It does not test an installed GRUB disk, full GhostOS userspace,
+normal mkinitcpio, Secure Boot or the final signed package. The build had
+linked 6,575 modules and was in the packaging stage. Host boot settings
+remain unchanged.

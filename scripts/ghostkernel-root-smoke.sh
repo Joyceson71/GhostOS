@@ -2,7 +2,9 @@
 # Boot a read-only ext4 virtual root disk through GRUB; no host disk changes.
 set -euo pipefail
 umask 077
-[[ $# == 2 && $EUID != 0 ]] || { echo "Usage (normal user): $0 /path/to/ghostkernel /path/to/stock-kernel" >&2; exit 2; }
+mode_partition=0
+if [[ ${1:-} == --gpt ]]; then mode_partition=1; shift; fi
+[[ $# == 2 && $EUID != 0 ]] || { echo "Usage (normal user): $0 [--gpt] /path/to/ghostkernel /path/to/stock-kernel" >&2; exit 2; }
 for image in "$@"; do
     [[ -f "$image" && ! -L "$image" ]] || exit 1
     size=$(stat -c %s "$image")
@@ -54,7 +56,21 @@ timeout 30s /usr/bin/gcc -static -O2 -Wall -Wextra -o "$d/root/init" "$d/init.c"
 printf 'ghostkernel-root-fixture\n' > "$d/root/ghost-root-marker"
 truncate -s 64M "$d/root.ext4"
 timeout 30s /usr/bin/mke2fs -q -F -t ext4 -d "$d/root" "$d/root.ext4"
-disk_hash=$(sha256sum "$d/root.ext4" | cut -d ' ' -f1)
+disk="$d/root.ext4"
+rootarg=/dev/vda
+if ((mode_partition)); then
+    disk="$d/root-gpt.img"
+    uuid=85a951c9-6988-4ec3-8e3c-d1340a3b899e
+    truncate -s 66M "$disk"
+    printf 'label: gpt\nunit: sectors\n\nstart=2048, size=131072, type=0fc63daf-8483-4772-8e79-3d69d8477de4, uuid=%s\n' "$uuid" |
+        /usr/bin/sfdisk --no-reread --no-tell-kernel "$disk" > "$d/partition.log"
+    /usr/bin/sfdisk --verify "$disk"
+    dd if="$d/root.ext4" of="$disk" bs=1M seek=1 conv=notrunc status=none
+    /usr/bin/sfdisk --verify "$disk"
+    rootarg="PARTUUID=$uuid"
+    echo "GPT virtual root: $rootarg"
+fi
+disk_hash=$(sha256sum "$disk" | cut -d ' ' -f1)
 for target in ghost stock; do
     default=0
     release=7.3.7-arch1-1.1-ghostos
@@ -66,10 +82,10 @@ serial --unit=0 --speed=115200
 terminal_input serial
 terminal_output serial
 menuentry 'GhostKernel test' {
-    linux /boot/vmlinuz-linux-ghostos root=/dev/vda ro rootwait init=/init console=ttyS0 panic=1 quiet
+    linux /boot/vmlinuz-linux-ghostos root=$rootarg ro rootwait init=/init console=ttyS0 panic=1 quiet
 }
 menuentry 'Stock Linux recovery test' {
-    linux /boot/vmlinuz-linux root=/dev/vda ro rootwait init=/init console=ttyS0 panic=1 quiet
+    linux /boot/vmlinuz-linux root=$rootarg ro rootwait init=/init console=ttyS0 panic=1 quiet
 }
 EOF
     /usr/bin/grub-script-check "$d/tree/boot/grub/grub.cfg"
@@ -84,7 +100,7 @@ EOF
             -machine q35 -accel kvm -cpu host -smp 1 -m 512 -nodefaults \
             -display none -serial stdio -monitor none -nic none -no-reboot \
             "${extra[@]}" -drive "file=$d/$target.iso,media=cdrom,format=raw,readonly=on" \
-            -drive "file=$d/root.ext4,if=virtio,format=raw,readonly=on" -boot d > "$d/boot.log" 2>&1 || { echo "$target $mode guest failed" >&2; exit 1; }
+            -drive "file=$disk,if=virtio,format=raw,readonly=on" -boot d > "$d/boot.log" 2>&1 || { echo "$target $mode guest failed" >&2; exit 1; }
         expected="GHOST_ROOT_OK release=$release mode=$mode fs=ext4 ro=yes"
         [[ $(tr -d '\r' < "$d/boot.log" | grep -aFc "$expected") == 1 ]] || exit 1
         tr -d '\r' < "$d/boot.log" | grep -aF "$expected" | grep -aq "mode=$mode fs=ext4 ro=yes$"
@@ -94,6 +110,10 @@ done
 cmp -- "$ghost" "$d/tree/boot/vmlinuz-linux-ghostos"
 cmp -- "$stock" "$d/tree/boot/vmlinuz-linux"
 sha256sum "$d/tree/boot/vmlinuz-linux-ghostos" "$d/tree/boot/vmlinuz-linux"
-[[ "$disk_hash" == "$(sha256sum "$d/root.ext4" | cut -d ' ' -f1)" ]] || exit 1
+[[ "$disk_hash" == "$(sha256sum "$disk" | cut -d ' ' -f1)" ]] || exit 1
 echo "Read-only root filesystem digest unchanged: $disk_hash"
-echo "Four GRUB/ext4 root boots passed; no partition table, installed system, or Secure Boot validation."
+if ((mode_partition)); then
+    echo "Four GRUB/GPT/PARTUUID/ext4 root boots passed; no installed system or Secure Boot validation."
+else
+    echo "Four GRUB/ext4 root boots passed; no partition table, installed system, or Secure Boot validation."
+fi
