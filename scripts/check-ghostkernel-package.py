@@ -34,3 +34,16 @@ with tempfile.TemporaryDirectory() as tmp:
     ):
         reject(path,entries)
 print("Seven malformed package cases rejected before boot.")
+
+mod.verify_inventory(b"kernel/a.ko\nkernel/b.ko\n",{"kernel/a.ko","kernel/b.ko"})
+for order,packed in (
+    (b"kernel/a.ko\n",{"kernel/a.ko","kernel/b.ko"}),
+    (b"kernel/a.ko\nkernel/b.ko\n",{"kernel/a.ko"}),
+    (b"kernel/a.ko\nkernel/a.ko\n",{"kernel/a.ko"}),
+    (b"kernel/../a.ko\n",{"kernel/../a.ko"}),
+    (b"",set()),
+):
+    try:mod.verify_inventory(order,packed)
+    except ValueError:pass
+    else:raise AssertionError("Invalid module inventory accepted")
+print("Module inventory fixtures passed: complete inventory and five rejection cases.")

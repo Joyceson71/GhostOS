@@ -136,3 +136,12 @@ Limitations: this is a local smoke test, not package signature verification,
 full module auditing, proof of provenance, performance validation, or
 BIOS/UEFI installed-system recovery testing. Only test trusted, finished
 development artifacts. Release gates remain mandatory.
+
+### Inventory and build metadata gate
+
+The verifier additionally compares every normalized packaged module path
+with the complete modules.order list, rejects duplicate module identities,
+checks .BUILDINFO package identity and pins the expected GhostKernel
+PKGBUILD SHA-256 (8e2aff7f9961c46216c59613ac2470eb617d75badde4bfea8949f243617a4bbe).
+These are consistency checks, not a cryptographic package signature or
+proof that the declared build recipe was actually used.

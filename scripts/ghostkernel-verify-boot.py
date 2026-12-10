@@ -26,6 +26,7 @@ int main(void) {
 }
 """
 MODULE_SUFFIXES=(".ko",".ko.zst",".ko.xz",".ko.gz")
+CANDIDATE_RECIPE_SHA256="8e2aff7f9961c46216c59613ac2470eb617d75badde4bfea8949f243617a4bbe"
 MODULE_METADATA={"modules.builtin","modules.builtin.modinfo","modules.order","pkgbase","vmlinuz"}
 
 def boot(image,release,work):
@@ -57,13 +58,21 @@ def boot(image,release,work):
 def digest(path):
     with path.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
 
+def verify_inventory(order,packed):
+    expected=order.decode().splitlines()
+    if not expected or any(not name.startswith("kernel/") or not name.endswith(".ko") or
+            any(part in ("",".","..") for part in name.split("/")) for name in expected):
+        raise ValueError("Invalid modules.order entry")
+    if len(expected)!=len(set(expected)) or set(expected)!=packed:
+        raise ValueError("Packaged module inventory differs from modules.order")
+
 def verify(package,base,version,release):
     if not package.is_file() or package.is_symlink():raise ValueError("Regular finished package required")
     before=digest(package)
     prefix="usr/lib/modules/"+release+"/"
     allowed_dirs={"usr","usr/lib","usr/lib/modules",prefix.rstrip("/")}
     metadata={".PKGINFO",".MTREE",".BUILDINFO"}
-    seen=set();modules=0;small={};sample=None;regular=set()
+    seen=set();modules=0;small={};sample=None;regular=set();packed=set()
     with tempfile.TemporaryDirectory(prefix="ghostkernel-inspect-") as tmp:
         work=Path(tmp)
         image=work/"vmlinuz"
@@ -82,14 +91,21 @@ def verify(package,base,version,release):
                 if not m.isfile() or not (name in metadata or (name.startswith(prefix) and relative in MODULE_METADATA) or module) or m.mode&0o6000:
                     raise ValueError("Unexpected package member")
                 regular.add(name)
-                if name in (".PKGINFO",prefix+"pkgbase"):
-                    if m.size>65536:raise ValueError("Metadata limit")
+                if name in (".PKGINFO",".BUILDINFO",prefix+"pkgbase",prefix+"modules.order"):
+                    if m.size>4*1024*1024:raise ValueError("Metadata limit")
                     small[name]=archive.extractfile(m).read()
                 elif name==prefix+"vmlinuz":
                     if not 4096<m.size<=64*1024*1024:raise ValueError("Kernel image size")
                     image.write_bytes(archive.extractfile(m).read())
                 elif module:
                     modules+=1
+                    normalized=relative
+                    for suffix in (".zst",".xz",".gz"):
+                        if normalized.endswith(suffix):
+                            normalized=normalized.removesuffix(suffix)
+                            break
+                    if normalized in packed:raise ValueError("Duplicate normalized module")
+                    packed.add(normalized)
                     if sample is None and m.size<16*1024*1024:
                         sample=work/Path(name).name
                         sample.write_bytes(archive.extractfile(m).read())
@@ -106,6 +122,16 @@ def verify(package,base,version,release):
             if info.get(key)!=[value]:raise ValueError("Metadata mismatch: "+key)
         if base=="linux-ghostos" and (info.get("replaces") or info.get("conflict")):
             raise ValueError("Unexpected replacement/conflict declaration")
+        verify_inventory(small[prefix+"modules.order"],packed)
+        buildinfo={}
+        for line in small[".BUILDINFO"].decode().splitlines():
+            if " = " in line and not line.startswith("#"):
+                k,v=line.split(" = ",1);buildinfo.setdefault(k,[]).append(v)
+        for key,value in {"pkgname":base,"pkgbase":base,"pkgver":version,"pkgarch":"x86_64"}.items():
+            if buildinfo.get(key)!=[value]:raise ValueError("Build metadata mismatch: "+key)
+        if base=="linux-ghostos" and buildinfo.get("pkgbuild_sha256sum")!=[CANDIDATE_RECIPE_SHA256]:
+            raise ValueError("Build recipe hash mismatch")
+        print("Full module inventory matches modules.order; build metadata consistent.",flush=True)
         vermagic=subprocess.check_output(["/usr/bin/modinfo","-F","vermagic",str(sample)],text=True,timeout=10).strip()
         if not vermagic.startswith(release+" "):raise ValueError("Sample module vermagic mismatch")
         # Test full compressed stream separately, including trailing bytes.
