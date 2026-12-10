@@ -745,3 +745,30 @@ permissions, and separately signed before ISO inclusion. Object
 compilation does not prove the sysfs ABI works at runtime. No new
 bootable image or package was generated, and no host kernel, bootloader
 or trust changes were made.
+
+## Separately versioned patched package path
+
+The prepare-patched command constructs a separate 1.2 build stage from
+the authenticated original stage. It re-authenticates the upstream
+signed tag, copies the exact source archives, preserves upstream PGP
+verification and adds the reviewed local patch to both checksum arrays.
+The patch is applied after the Arch patch with zero fuzz. The expected
+release is 7.3.7-arch1-1.2-ghostos; the existing 1.1 release recipe,
+package and ISO digest pins remain unchanged.
+
+    bash scripts/ghostkernel.sh prepare-patched work/ghostkernel/prepare.NfrsR69P
+    bash scripts/ghostkernel.sh verify-source /path/to/prepare-patched.STAGE
+    bash scripts/ghostkernel.sh build /path/to/prepare-patched.STAGE
+
+Do not put the resulting unsigned 1.2 package into the active ISO
+repository or install it over the 1.1 candidate. First extract its
+kernel image to a private staging directory and test:
+
+    python3 -B scripts/ghostkernel-tick-abi-smoke.py /path/to/1.2/bzImage
+
+The ABI smoke test requires the exact 1.2 running release, reads
+250 followed by a newline, checks mode 0444 and confirms write-open
+is denied. The previous 1.1 image is a negative control using
+--old-control. It must lack the new attribute. Both use diskless KVM
+guests with BIOS and UEFI firmware configurations. Full package,
+module, hardware and installed-system tests remain separate.

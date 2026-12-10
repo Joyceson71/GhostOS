@@ -60,6 +60,26 @@ def transform(recipe):
     recipe=replace_once(recipe,'pkgname=(\n  "$pkgbase"\n  "$pkgbase-headers"\n  "$pkgbase-docs"\n)','pkgname=("$pkgbase")')
     return recipe
 
+PATCH_NAME = "0001-ghostos-expose-configured-tick-hz.patch"
+PATCH_SHA256 = "015c49595602fb2bf8e398272e102e7791f2c3fb1ddad326f74a084618d11d16"
+
+def patched_recipe(recipe, patch):
+    require(hashlib.sha256(patch).hexdigest()==PATCH_SHA256,"Unreviewed GhostKernel source patch")
+    recipe=transform(recipe)
+    recipe=replace_once(recipe,"pkgrel=1.1\n","pkgrel=1.2\n")
+    recipe=replace_once(recipe,"pkgdesc='GhostOS experimental Linux (250 Hz)'",
+                        "pkgdesc='GhostOS experimental Linux (250 Hz, tick ABI)'")
+    recipe=replace_once(recipe,"  $url/releases/download/$_srctag/linux-$_srctag.patch.zst{,.sig}\n)",
+                        "  $url/releases/download/$_srctag/linux-$_srctag.patch.zst{,.sig}\n  "+PATCH_NAME+"\n)")
+    for name,digest in (("sha256sums",PATCH_SHA256),("b2sums",hashlib.blake2b(patch).hexdigest())):
+        pattern=rf"(?m)^{name}=\([^)]*\)"
+        matches=re.findall(pattern,recipe)
+        require(len(matches)==1,"Missing checksum array: "+name)
+        recipe=replace_once(recipe,matches[0],matches[0][:-1]+"\n            '"+digest+"')")
+    recipe=replace_once(recipe,'    patch -Np1 < "../$src"','    patch --batch --forward --fuzz=0 -p1 < "../$src"')
+    recipe=replace_once(recipe,'[[ $(<version) == *-ghostos ]]','[[ $(<version) == 7.3.7-arch1-1.2-ghostos ]]')
+    return recipe
+
 # Review every resolved configuration symbol, including explicit disabled
 # settings. New experimental profiles must have their own reviewed delta.
 EXPECTED_CONFIG_DELTA = {
@@ -137,6 +157,7 @@ def main():
     for command in ("stage","check"):
         q=sub.add_parser(command)
         q.add_argument("directory",type=Path)
+        q.add_argument("--patched",action="store_true")
     q=sub.add_parser("verify-tag")
     q.add_argument("repository",type=Path)
     q=sub.add_parser("verify-config")
@@ -148,7 +169,13 @@ def main():
         verify_config(args.base,args.effective); return
     d=args.directory
     verify_inputs(d/"upstream")
-    expected=transform((d/"upstream/PKGBUILD").read_text())
+    upstream=(d/"upstream/PKGBUILD").read_text()
+    if args.patched:
+        patch=d/PATCH_NAME
+        require(patch.is_file() and not patch.is_symlink(),"Missing regular reviewed patch")
+        expected=patched_recipe(upstream,patch.read_bytes())
+    else:
+        expected=transform(upstream)
     if args.command=="stage":
         (d/"PKGBUILD").write_text(expected)
         (d/"config.x86_64").write_bytes((d/"upstream/config.x86_64").read_bytes())

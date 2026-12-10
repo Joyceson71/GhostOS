@@ -27,13 +27,18 @@ preflight() {
 }
 check_stage() {
     stage=$(realpath -- "${1:?Specify prepared staging directory}")
-    [[ "$stage" == "$ROOT"/work/ghostkernel/prepare.* && -f "$stage/SOURCE-COMMIT" ]] || exit 1
+    [[ ( "$stage" == "$ROOT"/work/ghostkernel/prepare.* || "$stage" == "$ROOT"/work/ghostkernel/prepare-patched.* ) && -f "$stage/SOURCE-COMMIT" ]] || exit 1
     [[ "$(cat "$stage/SOURCE-COMMIT")" == "$(git rev-parse HEAD)" && -z "$(git status --porcelain)" ]] || {
         echo "Source checkout differs from prepared stage" >&2; exit 1;
     }
     python scripts/ghostkernel-profile.py verify-tag "$stage/fetch"
     cmp scripts/ghostkernel-profile.py "$stage/ghostkernel-profile.py"
-    python scripts/ghostkernel-profile.py check "$stage"
+    if [[ "$stage" == "$ROOT"/work/ghostkernel/prepare-patched.* ]]; then
+        cmp "$ROOT/kernel/patches/0001-ghostos-expose-configured-tick-hz.patch" "$stage/0001-ghostos-expose-configured-tick-hz.patch"
+        python scripts/ghostkernel-profile.py check "$stage" --patched
+    else
+        python scripts/ghostkernel-profile.py check "$stage"
+    fi
 }
 with_source_keys() (
     cd "$stage"
@@ -84,6 +89,33 @@ case "${1:-preflight}" in
         printf 'Prepared experimental recipe: %s\n' "$stage"
         echo "Review PKGBUILD diff and upstream PGP fingerprints before building."
         ;;
+    prepare-patched)
+        [[ -z "$(git status --porcelain)" ]] || { echo "Commit reviewed changes before preparation." >&2; exit 1; }
+        old=$(realpath -- "${2:?Specify authenticated original stage}")
+        [[ "$old" == "$ROOT"/work/ghostkernel/prepare.* && -d "$old/fetch" ]] || exit 1
+        python scripts/ghostkernel-profile.py verify-tag "$old/fetch"
+        stage=$(mktemp -d "$ROOT/work/ghostkernel/prepare-patched.XXXXXXXX")
+        mkdir "$stage/upstream" "$stage/sources"
+        cp -a -- "$old/fetch" "$stage/fetch"
+        python scripts/ghostkernel-profile.py verify-tag "$stage/fetch"
+        for name in PKGBUILD config.x86_64; do
+            git -C "$stage/fetch" show "$commit:$name" > "$stage/upstream/$name"
+        done
+        git -C "$stage/fetch" archive "$commit" keys | tar -x -C "$stage"
+        for name in linux-7.3.7.tar.xz linux-7.3.7.tar.sign linux-v7.3.7-arch1.patch.zst linux-v7.3.7-arch1.patch.zst.sig; do
+            [[ -f "$old/sources/$name" && ! -L "$old/sources/$name" ]] || exit 1
+            cp --reflink=auto -- "$old/sources/$name" "$stage/sources/$name"
+        done
+        cp -- scripts/ghostkernel-profile.py "$stage/ghostkernel-profile.py"
+        cp -- kernel/patches/0001-ghostos-expose-configured-tick-hz.patch "$stage/"
+        printf '%s\n' "$(git rev-parse HEAD)" > "$stage/SOURCE-COMMIT"
+        python scripts/ghostkernel-profile.py stage "$stage" --patched
+        (cd "$stage"; bash -n PKGBUILD; makepkg --printsrcinfo > .SRCINFO)
+        grep -Fxq $'\tpkgrel = 1.2' "$stage/.SRCINFO"
+        grep -Fxq 'pkgbase = linux-ghostos' "$stage/.SRCINFO"
+        grep -Fxq 'pkgname = linux-ghostos' "$stage/.SRCINFO"
+        printf 'Prepared separate patched recipe: %s\n' "$stage"
+        ;;
     verify-source)
         check_stage "${2:-}"
         with_source_keys makepkg --verifysource --noconfirm
@@ -98,5 +130,5 @@ case "${1:-preflight}" in
         with_source_keys nice -n 10 makepkg --nosign --clean --noconfirm
         echo "Unsigned experimental package built; verify contents and boot in a disposable VM."
         ;;
-    *) echo "Usage: ghostkernel.sh preflight|prepare|verify-source STAGE|build STAGE"; exit 2 ;;
+    *) echo "Usage: ghostkernel.sh preflight|prepare|prepare-patched OLD_STAGE|verify-source STAGE|build STAGE"; exit 2 ;;
 esac

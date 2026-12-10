@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(mod.UPSTREAM_COMMIT)==40 and len(mod.UPSTREAM_TAG_OBJECT)==40 and len(mod.UPSTREAM_SIGNER)==40 and all(len(v)==64 for v in mod.INPUTS.values())
     shell=(root/"scripts/ghostkernel.sh").read_text()
     assert "tag="+mod.UPSTREAM_TAG in shell and "commit="+mod.UPSTREAM_COMMIT in shell
-    assert shell.count('verify-tag "$stage/fetch"')==2
+    assert shell.count('verify-tag "$stage/fetch"')==3
 print("GhostKernel profile fixtures passed; exact configuration delta, protected features, duplicate/missing settings and modified inputs rejected.")
 
 assert "verify-source)" in shell
