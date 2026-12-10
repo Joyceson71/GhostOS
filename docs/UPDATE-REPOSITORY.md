@@ -142,3 +142,20 @@ need administrator inspection, not blind retry or automatic rollback.
 Older history remains visible; older log permissions are not changed.
 Backups are configuration and package inventories, not disk snapshots.
 The update panel exposes Verify trust and Package audit.
+
+## Proposed channel configuration (preview only)
+
+Once a real, independently reviewed HTTPS repository endpoint exists, render
+a proposed repository stanza without changing the machine:
+
+    python3 -B scripts/ghostos-channel-preview.py https://updates.example.invalid/ghostos
+
+The example domain is deliberately nonfunctional. The helper validates literal
+HTTPS DNS URLs and requires package and database signatures with TrustedOnly.
+It neither contacts a server nor modifies pacman.conf, keyrings or caches.
+Native pacman-conf fixtures verify the resulting signature policy and URL
+expansion where available. Pacman uses its configured trusted keyring;
+TrustedOnly does not itself pin an individual repository signing key. Verify
+the exact project signer with the independent signed-repository verifier
+before enrollment. Publication, client enrollment and rollback acceptance
+remain separate tasks. Do not enable the preview on a production host.
