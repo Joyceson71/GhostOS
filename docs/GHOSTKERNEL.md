@@ -973,3 +973,33 @@ contexts, and the parser also accepted the real 1.1 package metadata.
 This is a consistency check, not a cryptographic build attestation;
 matching records could be reproduced or fabricated. Actual paired
 1.3 packages and external module runtime validation remain outstanding.
+
+## GhostKernel 1.2 completed development candidate (2026-12-10)
+
+The separate source-patched package finished compilation and packaging.
+The full package verifier exited successfully against the local artifact:
+
+    work/ghostkernel/prepare-patched.EkacgKf0/packages/linux-ghostos-7.3.7.arch1-1.2-x86_64.pkg.tar.zst
+
+Package SHA-256:
+a192526ddfd7d26a203b535185a68adf300ab8123a14088ca7dd9477c840a83f
+
+Image SHA-256:
+8605a05fd3a2ff85f9c2a16f8d0943aa0d1b8715e49d87e93e23cb70a7b5557b
+
+The 6,575 packaged modules matched modules.order. The package recipe
+and metadata checks, compression integrity, vermagic, signed loop
+module acceptance and unsigned loop module rejection passed. The
+diskless BIOS and UEFI guests reported the exact 1.2 release and
+/sys/kernel/ghostos_tick_hz value 250, mode 0444, write denied.
+The package digest remained unchanged through verification.
+
+The build log contains a trailing directory-execution shell error
+after makepkg reported successful completion and cleanup. The
+independently successful package verifier establishes artifact
+acceptance, not a clean exit for that earlier wrapper invocation.
+
+This remains an unsigned development package, not an installed-system
+or Secure Boot qualification. The pinned 1.1 ISO repository and host
+Arch kernel remain untouched. The next experiment is a freshly prepared
+1.3 split kernel/headers build.
