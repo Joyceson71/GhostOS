@@ -1,6 +1,11 @@
 #!/usr/bin/python -I
-"""GhostPkg v0.2: local package inspection and non-executing transaction plans."""
+"""GhostPkg v0.3: local package inspection and non-executing transaction plans."""
 import argparse
+import hashlib
+from pathlib import Path
+import secrets
+import stat
+import time
 import json
 import os
 import re
@@ -83,6 +88,85 @@ def plan_upgrade():
     return {"action":"plan-upgrade","packages":result,"planned_count":len(result),
             "executed":False,"scope":"Full-system preview using existing sync databases; no refresh, downloads or writes. Empty output does not establish that the host is current. Replacements, removals, provider defaults, conflicts and package signatures require separate review; not authorization to execute."}
 
+def canonical(value):
+    return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")
+
+def fingerprint(value):
+    return hashlib.sha256(canonical(value)).hexdigest()
+
+def review_plan(action,targets):
+    # Installation review must include the full cached system upgrade.
+    if action not in ("install","remove","upgrade"):
+        raise ValueError("Unknown review action")
+    if action=="upgrade":
+        if targets:raise ValueError("Upgrade takes no package targets")
+    else:names(targets)
+    before=records(run(PACMAN,"-Q"),2)
+    repos=policy()
+    if action=="install":
+        rows=records(run(PACMAN,"-Sup","--noconfirm","--print-format","%r %n %v","--",*targets),3)
+        if any(x["repository"] not in repos for x in rows) or len({x["name"] for x in rows})!=len(rows):
+            raise ValueError("Unexpected repository or duplicate package")
+        plan={"action":"plan-install-upgrade","requested":targets,"packages":rows,"executed":False}
+    elif action=="remove":
+        plan=preview("plan-remove",targets)
+    else:plan=plan_upgrade()
+    if records(run(PACMAN,"-Q"),2)!=before or policy()!=repos:
+        raise ValueError("Inventory or repository policy changed during review")
+    # This binds the visible plan and installed inventory, not all resolver inputs.
+    body={"schema":1,"action":action,"targets":targets,"plan":plan,
+          "installed_inventory_sha256":fingerprint(before),"repositories":repos,
+          "scope":"Offline review only. No package authorization or execution; cached plans omit some replacement/conflict effects."}
+    return {"review":body,"sha256":fingerprint(body)}
+
+def read_review(path):
+    # Open once, refuse symlinks, devices and oversized inputs.
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_size>2*1024*1024:
+            raise ValueError("Expected a regular review file up to 2 MiB")
+        data=f.read(2*1024*1024+1)
+    if len(data)>2*1024*1024:raise ValueError("Review too large")
+    result=json.loads(data)
+    if not isinstance(result,dict) or set(result)!={"review","sha256"} or not isinstance(result["review"],dict):
+        raise ValueError("Invalid review envelope")
+    return result
+
+def confirm_review(envelope,expected):
+    if not isinstance(expected,str) or not re.fullmatch(r"[a-f0-9]{64}",expected):
+        raise ValueError("Provide the exact displayed SHA-256")
+    body=envelope["review"]
+    if envelope["sha256"]!=expected or fingerprint(body)!=expected:
+        raise ValueError("Review digest mismatch")
+    if not isinstance(body.get("targets"),list) or any(not isinstance(x,str) for x in body["targets"]):
+        raise ValueError("Invalid review targets")
+    if review_plan(body.get("action"),body["targets"])!=envelope:
+        raise ValueError("Review is stale; create a new plan")
+    return {"schema":1,"review_sha256":expected,"review":body,
+            "recorded_unix":int(time.time()),"status":"review-confirmed-only","executed":False}
+
+def record_receipt(directory,receipt):
+    # Explicitly supplied existing private directory; no automatic enrollment or writes elsewhere.
+    fd=os.open(directory,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        st=os.fstat(fd)
+        if st.st_uid!=os.geteuid() or stat.S_IMODE(st.st_mode)!=0o700:
+            raise ValueError("Receipt directory must belong to you and have mode 0700")
+        name="review-"+secrets.token_hex(16)+".json"
+        child=os.open(name,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=fd)
+        try:
+            with os.fdopen(child,"wb") as stream:
+                stream.write(canonical(receipt)+b"\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+        except BaseException:
+            os.unlink(name,dir_fd=fd)
+            raise
+        os.fsync(fd)
+        return str(Path(directory)/name)
+    finally:os.close(fd)
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="action",required=True)
@@ -91,17 +175,28 @@ def main():
     sub.add_parser("plan-upgrade")
     for action in ("info","plan-install","plan-remove"):
         cmd=sub.add_parser(action);cmd.add_argument("packages",nargs="+")
+    review=sub.add_parser("review")
+    review.add_argument("intent",choices=("install","remove","upgrade"))
+    review.add_argument("targets",nargs="*")
+    confirm=sub.add_parser("confirm-review")
+    confirm.add_argument("file",type=Path)
+    confirm.add_argument("sha256")
+    confirm.add_argument("--receipt-dir",type=Path)
     args=parser.parse_args()
     try:
         if os.geteuid()==0:raise ValueError("Run GhostPkg as a normal user")
         if args.action=="status":
-            result={"version":"0.2.0","repositories":policy(),"installed_count":len(records(run(PACMAN,"-Q"),2)),
+            result={"version":"0.3.0","repositories":policy(),"installed_count":len(records(run(PACMAN,"-Q"),2)),
                     "executed":False,"scope":"Configured signature policy only; does not authenticate keys or artifacts."}
         elif args.action=="list":
             result={"packages":records(run(PACMAN,"-Q"),2)}
         elif args.action=="info":
             result={"packages":records(run(PACMAN,"-Q","--",*names(args.packages)),2)}
         elif args.action=="plan-upgrade":result=plan_upgrade()
+        elif args.action=="review":result=review_plan(args.intent,args.targets)
+        elif args.action=="confirm-review":
+            result=confirm_review(read_review(args.file),args.sha256)
+            if args.receipt_dir:result["receipt_file"]=record_receipt(args.receipt_dir,result)
         else:result=preview(args.action,args.packages)
         print(json.dumps(result,indent=2))
     except (ValueError,OSError,subprocess.SubprocessError) as exc:
