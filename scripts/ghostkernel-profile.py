@@ -80,6 +80,22 @@ def patched_recipe(recipe, patch):
     recipe=replace_once(recipe,'[[ $(<version) == *-ghostos ]]','[[ $(<version) == 7.3.7-arch1-1.2-ghostos ]]')
     return recipe
 
+def headers_recipe(recipe, patch):
+    # Separate version: do not change the running 1.2 recipe or mix its
+    # modules and headers with a different kernel build.
+    recipe=patched_recipe(recipe,patch)
+    recipe=replace_once(recipe,"pkgrel=1.2\n","pkgrel=1.3\n")
+    recipe=replace_once(recipe,"7.3.7-arch1-1.2-ghostos","7.3.7-arch1-1.3-ghostos")
+    recipe=replace_once(recipe,"pkgname=(\"$pkgbase\")",'pkgname=("$pkgbase" "$pkgbase-headers")')
+    recipe=replace_once(recipe,"  make -j2 all\n",
+                        "  make -j2 all\n  make -j2 -C tools/bpf/bpftool vmlinux.h feature-clang-bpf-co-re=1\n")
+    recipe=replace_once(recipe,"  optdepends=(\n    'linux-firmware:","  optdepends=(\n    \"$pkgbase-headers: headers and scripts for building modules\"\n    'linux-firmware:")
+    # Pin the headers to the exact kernel package; do not advertise them
+    # as a replacement for every distribution's LINUX-HEADERS provider.
+    recipe=replace_once(recipe,"  provides=(LINUX-HEADERS)\n",
+                        '  depends+=("$pkgbase=$pkgver-$pkgrel")\n')
+    return recipe
+
 # Review every resolved configuration symbol, including explicit disabled
 # settings. New experimental profiles must have their own reviewed delta.
 EXPECTED_CONFIG_DELTA = {
@@ -157,7 +173,9 @@ def main():
     for command in ("stage","check"):
         q=sub.add_parser(command)
         q.add_argument("directory",type=Path)
-        q.add_argument("--patched",action="store_true")
+        variants=q.add_mutually_exclusive_group()
+        variants.add_argument("--patched",action="store_true")
+        variants.add_argument("--headers",action="store_true")
     q=sub.add_parser("verify-tag")
     q.add_argument("repository",type=Path)
     q=sub.add_parser("verify-config")
@@ -170,10 +188,10 @@ def main():
     d=args.directory
     verify_inputs(d/"upstream")
     upstream=(d/"upstream/PKGBUILD").read_text()
-    if args.patched:
+    if args.patched or args.headers:
         patch=d/PATCH_NAME
         require(patch.is_file() and not patch.is_symlink(),"Missing regular reviewed patch")
-        expected=patched_recipe(upstream,patch.read_bytes())
+        expected=(headers_recipe if args.headers else patched_recipe)(upstream,patch.read_bytes())
     else:
         expected=transform(upstream)
     if args.command=="stage":

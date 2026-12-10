@@ -797,3 +797,29 @@ recipe hashes are rejected. The active ISO repository retains its
 exact 1.1 digest pin. No new release eligibility is implied by this
 development verifier. The full patched package and positive ABI
 tests were not yet available at the time of this update.
+
+## Experimental paired kernel and headers recipe (1.3)
+
+A new opt-in prepare-headers variant retains the tick ABI patch and the
+reviewed 250 Hz configuration and restores the upstream split headers
+packaging function and BPF type-header generation. The kernel and headers
+use release 7.3.7-arch1-1.3-ghostos and an exact dependency on
+linux-ghostos=7.3.7.arch1-1.3. The headers do not advertise a generic
+LINUX-HEADERS provider. This is intentionally a separate experiment:
+headers and modules from different build revisions must not be mixed.
+
+    bash scripts/ghostkernel.sh prepare-headers work/ghostkernel/prepare.NfrsR69P
+    bash scripts/ghostkernel.sh verify-source /path/to/prepare-headers.STAGE
+
+Preparation is not compilation. Do not build 1.3 concurrently with the
+ongoing 1.2 build or publish either into the pinned 1.1 ISO repository.
+The build entry now rejects an already active makepkg process as a
+best-effort guard, not a cross-process lock. Before claiming DKMS
+support, validate both complete packages, inspect headers for correct
+version/generated config/Module.symvers, build a harmless out-of-tree
+module in an isolated environment and demonstrate expected signature
+policy in a disposable guest. The build-time module signing key must not
+be included in headers or exported. Loading third-party modules with
+enforced signatures requires an explicit, separately reviewed signing
+and trust policy; do not disable verification. This is recipe work, not
+compiled headers or verified DKMS compatibility.

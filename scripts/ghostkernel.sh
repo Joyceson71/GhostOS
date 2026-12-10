@@ -27,13 +27,16 @@ preflight() {
 }
 check_stage() {
     stage=$(realpath -- "${1:?Specify prepared staging directory}")
-    [[ ( "$stage" == "$ROOT"/work/ghostkernel/prepare.* || "$stage" == "$ROOT"/work/ghostkernel/prepare-patched.* ) && -f "$stage/SOURCE-COMMIT" ]] || exit 1
+    [[ ( "$stage" == "$ROOT"/work/ghostkernel/prepare.* || "$stage" == "$ROOT"/work/ghostkernel/prepare-patched.* || "$stage" == "$ROOT"/work/ghostkernel/prepare-headers.* ) && -f "$stage/SOURCE-COMMIT" ]] || exit 1
     [[ "$(cat "$stage/SOURCE-COMMIT")" == "$(git rev-parse HEAD)" && -z "$(git status --porcelain)" ]] || {
         echo "Source checkout differs from prepared stage" >&2; exit 1;
     }
     python scripts/ghostkernel-profile.py verify-tag "$stage/fetch"
     cmp scripts/ghostkernel-profile.py "$stage/ghostkernel-profile.py"
-    if [[ "$stage" == "$ROOT"/work/ghostkernel/prepare-patched.* ]]; then
+    if [[ "$stage" == "$ROOT"/work/ghostkernel/prepare-headers.* ]]; then
+        cmp "$ROOT/kernel/patches/0001-ghostos-expose-configured-tick-hz.patch" "$stage/0001-ghostos-expose-configured-tick-hz.patch"
+        python scripts/ghostkernel-profile.py check "$stage" --headers
+    elif [[ "$stage" == "$ROOT"/work/ghostkernel/prepare-patched.* ]]; then
         cmp "$ROOT/kernel/patches/0001-ghostos-expose-configured-tick-hz.patch" "$stage/0001-ghostos-expose-configured-tick-hz.patch"
         python scripts/ghostkernel-profile.py check "$stage" --patched
     else
@@ -89,12 +92,15 @@ case "${1:-preflight}" in
         printf 'Prepared experimental recipe: %s\n' "$stage"
         echo "Review PKGBUILD diff and upstream PGP fingerprints before building."
         ;;
-    prepare-patched)
+    prepare-patched|prepare-headers)
+        variant=patched
+        rel=1.2
+        if [[ "$1" == prepare-headers ]]; then variant=headers; rel=1.3; fi
         [[ -z "$(git status --porcelain)" ]] || { echo "Commit reviewed changes before preparation." >&2; exit 1; }
         old=$(realpath -- "${2:?Specify authenticated original stage}")
         [[ "$old" == "$ROOT"/work/ghostkernel/prepare.* && -d "$old/fetch" ]] || exit 1
         python scripts/ghostkernel-profile.py verify-tag "$old/fetch"
-        stage=$(mktemp -d "$ROOT/work/ghostkernel/prepare-patched.XXXXXXXX")
+        stage=$(mktemp -d "$ROOT/work/ghostkernel/prepare-$variant.XXXXXXXX")
         mkdir "$stage/upstream" "$stage/sources"
         cp -a -- "$old/fetch" "$stage/fetch"
         python scripts/ghostkernel-profile.py verify-tag "$stage/fetch"
@@ -109,12 +115,16 @@ case "${1:-preflight}" in
         cp -- scripts/ghostkernel-profile.py "$stage/ghostkernel-profile.py"
         cp -- kernel/patches/0001-ghostos-expose-configured-tick-hz.patch "$stage/"
         printf '%s\n' "$(git rev-parse HEAD)" > "$stage/SOURCE-COMMIT"
-        python scripts/ghostkernel-profile.py stage "$stage" --patched
+        python scripts/ghostkernel-profile.py stage "$stage" "--$variant"
         (cd "$stage"; bash -n PKGBUILD; makepkg --printsrcinfo > .SRCINFO)
-        grep -Fxq $'\tpkgrel = 1.2' "$stage/.SRCINFO"
+        grep -Fxq "$(printf '\tpkgrel = %s' "$rel")" "$stage/.SRCINFO"
         grep -Fxq 'pkgbase = linux-ghostos' "$stage/.SRCINFO"
         grep -Fxq 'pkgname = linux-ghostos' "$stage/.SRCINFO"
-        printf 'Prepared separate patched recipe: %s\n' "$stage"
+        if [[ "$variant" == headers ]]; then
+            grep -Fxq 'pkgname = linux-ghostos-headers' "$stage/.SRCINFO"
+            grep -Fxq "$(printf '\tdepends = linux-ghostos=7.3.7.arch1-%s' "$rel")" "$stage/.SRCINFO"
+        fi
+        printf 'Prepared separate %s recipe: %s\n' "$variant" "$stage"
         ;;
     verify-source)
         check_stage "${2:-}"
@@ -122,6 +132,7 @@ case "${1:-preflight}" in
         echo "Kernel source and Arch patch authenticated; no compilation."
         ;;
     build)
+        if pgrep -x makepkg >/dev/null; then echo "Another makepkg build is active; refusing concurrent build." >&2; exit 1; fi
         check_stage "${2:-}"
         preflight
         # Never skip source signatures or checksums or install packages.
@@ -130,5 +141,5 @@ case "${1:-preflight}" in
         with_source_keys nice -n 10 makepkg --nosign --clean --noconfirm
         echo "Unsigned experimental package built; verify contents and boot in a disposable VM."
         ;;
-    *) echo "Usage: ghostkernel.sh preflight|prepare|prepare-patched OLD_STAGE|verify-source STAGE|build STAGE"; exit 2 ;;
+    *) echo "Usage: ghostkernel.sh preflight|prepare|prepare-patched OLD_STAGE|prepare-headers OLD_STAGE|verify-source STAGE|build STAGE"; exit 2 ;;
 esac

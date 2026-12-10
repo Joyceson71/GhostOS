@@ -63,3 +63,28 @@ for mode in abi.RELEASES:
         except ValueError:pass
         else:raise AssertionError("Invalid ABI evidence accepted")
 print("Patched recipe and tick ABI evidence fixtures passed.")
+
+# The headers variant must keep a distinct release and exact package dependency.
+header_base="""pkgrel=1.2
+[[ $(<version) == 7.3.7-arch1-1.2-ghostos ]]
+pkgname=("$pkgbase")
+  make -j2 all
+  optdepends=(
+    'linux-firmware: firmware images'
+  )
+  provides=(LINUX-HEADERS)
+"""
+with patch.object(profile,"patched_recipe",return_value=header_base):
+    headers=profile.headers_recipe("fixture",data)
+    assert "pkgrel=1.3" in headers and "7.3.7-arch1-1.3-ghostos" in headers
+    assert 'pkgname=("$pkgbase" "$pkgbase-headers")' in headers
+    assert 'depends+=("$pkgbase=$pkgver-$pkgrel")' in headers
+    assert 'provides=(LINUX-HEADERS)' not in headers
+    assert 'make -j2 -C tools/bpf/bpftool vmlinux.h feature-clang-bpf-co-re=1' in headers
+    assert "$pkgbase-headers: headers and scripts" in headers
+    assert "7.3.7-arch1-1.2-ghostos" not in headers
+with patch.object(profile,"patched_recipe",return_value=header_base.replace("  make -j2 all\n","")):
+    try:profile.headers_recipe("fixture",data)
+    except ValueError:pass
+    else:raise AssertionError("Missing build marker accepted")
+print("Versioned headers recipe fixtures passed.")
