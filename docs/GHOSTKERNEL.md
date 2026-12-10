@@ -219,3 +219,24 @@ The experimental image is a Linux derivative, not an independent kernel.
 Changing the default does not replace Arch userland, repositories or
 package manager. Those are separate projects. The installer and ISO
 continue to use stock Linux until the candidate is signed and tested.
+
+### Mandatory signed/unsigned module distinction
+
+The QEMU smoke test now also removes the signature trailer from a disposable
+copy of the same loop module. With the actual guest signature-enforcement
+flag enabled, the guest must reject this unsigned fixture with EKEYREJECTED
+before accepting the original signed module. The stock Arch 7.3.7 control
+passed both tests. The candidate is still compiling.
+
+For a candidate that has been signed on the authorized project signing
+machine, repeat the complete smoke test with:
+
+    python3 -B scripts/ghostkernel-verify-boot.py --require-project-signature /absolute/path/to/linux-ghostos-7.3.7.arch1-1.1-x86_64.pkg.tar.zst
+
+This option requires a regular detached .sig file next to the package,
+verifies it with the pinned GhostOS public release key and requires the
+authorized primary fingerprint. It does not sign anything, install a
+package or change GRUB. The unsigned development path cannot establish
+deployment readiness. Positive project-signature validation remains
+blocked until the authorized signing key is available; malformed and
+missing signatures are rejected by fixtures.

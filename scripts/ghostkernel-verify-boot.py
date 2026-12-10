@@ -17,6 +17,7 @@ INIT_SOURCE = r"""
 #include <sys/reboot.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <errno.h>
 #include <sys/syscall.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
@@ -32,7 +33,17 @@ int main(void) {
         fputs("Module signature enforcement not active\n", stderr); return 5;
     }
     close(policy);
-    int fd = open("/loop.ko", O_RDONLY | O_CLOEXEC);
+    int fd = open("/loop-unsigned.ko", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) { perror("open unsigned fixture"); return 6; }
+    int rc = syscall(SYS_finit_module, fd, "", 0);
+    int error = errno;
+    close(fd);
+    if (rc != -1 || error != EKEYREJECTED) {
+        fprintf(stderr, "Unsigned module rejection failed: %d %d\n", rc, error);
+        return 7;
+    }
+    puts("GHOSTKERNEL_UNSIGNED_MODULE_REJECTED name=loop");
+    fd = open("/loop.ko", O_RDONLY | O_CLOEXEC);
     if (fd < 0) { perror("open loop"); return 2; }
     if (syscall(SYS_finit_module, fd, "", 0) != 0) {
         perror("finit_module loop"); close(fd); return 3;
@@ -55,7 +66,7 @@ def boot(image,release,work):
     source.write_text(INIT_SOURCE)
     init=work/"init"
     subprocess.run(["/usr/bin/gcc","-static","-O2","-Wall","-Wextra","-o",str(init),str(source)],check=True,timeout=30)
-    archive=subprocess.run(["/usr/bin/cpio","--null","-o","-H","newc","--quiet"],input=b"init\0loop.ko\0",cwd=work,check=True,capture_output=True,timeout=15).stdout
+    archive=subprocess.run(["/usr/bin/cpio","--null","-o","-H","newc","--quiet"],input=b"init\0loop.ko\0loop-unsigned.ko\0",cwd=work,check=True,capture_output=True,timeout=15).stdout
     ramfs=work/"initramfs.cpio.gz"
     ramfs.write_bytes(gzip.compress(archive,mtime=0))
     if not os.access("/dev/kvm",os.R_OK|os.W_OK):
@@ -71,8 +82,10 @@ def boot(image,release,work):
         output=stream.read(1024*1024+1)
     if len(output)>1024*1024:raise ValueError("Guest output limit exceeded")
     marker=("GHOSTKERNEL_BOOT_OK release="+release).encode()
-    if result.returncode or marker not in output.splitlines() or b"GHOSTKERNEL_SIGNED_MODULE_OK name=loop" not in output.splitlines():
+    required={marker,b"GHOSTKERNEL_SIGNED_MODULE_OK name=loop",b"GHOSTKERNEL_UNSIGNED_MODULE_REJECTED name=loop"}
+    if result.returncode or not required.issubset(output.splitlines()):
         raise ValueError("QEMU boot smoke test failed: exit "+str(result.returncode))
+    print("GHOSTKERNEL_UNSIGNED_MODULE_REJECTED name=loop",flush=True)
     print("GHOSTKERNEL_SIGNED_MODULE_OK name=loop",flush=True)
     print(marker.decode(),flush=True)
     print("Minimal guest userspace reached; no disks or networking attached.",flush=True)
@@ -88,9 +101,41 @@ def verify_inventory(order,packed):
     if len(expected)!=len(set(expected)) or set(expected)!=packed:
         raise ValueError("Packaged module inventory differs from modules.order")
 
-def verify(package,base,version,release):
+PROJECT_SIGNER="EC8BD28334A48E3115C43FF2925C7CC07B4B013E"
+SIGNATURE_MARKER=b"~Module signature appended~\n"
+
+def unsigned_fixture(raw):
+    # Linux module_signature trailer: 8 metadata bytes, big-endian u32 length,
+    # followed by the fixed marker. Remove only from the disposable guest copy.
+    if not raw.endswith(SIGNATURE_MARKER):raise ValueError("Module signature marker missing")
+    trailer=len(raw)-len(SIGNATURE_MARKER)-12
+    if trailer<4:raise ValueError("Module signature trailer truncated")
+    header=raw[trailer:trailer+12]
+    length=int.from_bytes(header[8:],"big")
+    if header[:8]!=bytes((0,0,2,0,0,0,0,0)) or not 0<length<trailer-4:
+        raise ValueError("Unexpected module signature trailer")
+    return raw[:trailer-length]
+
+def verify_project_signature(package):
+    sig=Path(str(package)+".sig")
+    if not sig.is_file() or sig.is_symlink() or not 0<sig.stat().st_size<=65536:
+        raise ValueError("Project detached package signature missing or unsafe")
+    key=Path(__file__).resolve().parents[1]/"keys/ghostos-release-v2.asc"
+    with tempfile.TemporaryDirectory(prefix="ghostkernel-signature-") as tmp:
+        ring=Path(tmp)/"release.gpg"
+        subprocess.run(["/usr/bin/gpg","--batch","--dearmor","--output",str(ring),str(key)],check=True,timeout=15)
+        result=subprocess.run(["/usr/bin/gpgv","--keyring",str(ring),"--status-fd","1",str(sig),str(package)],
+            capture_output=True,text=True,timeout=60)
+        statuses=[line.split() for line in result.stdout.splitlines() if line.startswith("[GNUPG:] ")]
+        if result.returncode or not any(len(row)>11 and row[1]=="VALIDSIG" and row[-1]==PROJECT_SIGNER for row in statuses) or any(
+            len(row)>1 and row[1] in {"REVKEYSIG","EXPKEYSIG","EXPSIG","KEYREVOKED","KEYEXPIRED","SIGEXPIRED"} for row in statuses):
+            raise ValueError("Package not signed by authorized GhostOS release key")
+    print("GhostOS project package signature verified.",flush=True)
+
+def verify(package,base,version,release,require_signature=False):
     if not package.is_file() or package.is_symlink():raise ValueError("Regular finished package required")
     before=digest(package)
+    if require_signature:verify_project_signature(package)
     prefix="usr/lib/modules/"+release+"/"
     allowed_dirs={"usr","usr/lib","usr/lib/modules",prefix.rstrip("/")}
     metadata={".PKGINFO",".MTREE",".BUILDINFO"}
@@ -171,6 +216,7 @@ def verify(package,base,version,release):
         if len(raw)>32*1024*1024 or not raw.startswith(b"\x7fELF"):
             raise ValueError("Invalid decompressed loop module")
         (work/"loop.ko").write_bytes(raw)
+        (work/"loop-unsigned.ko").write_bytes(unsigned_fixture(raw))
         # Test full compressed stream separately, including trailing bytes.
         subprocess.run(["/usr/bin/zstd","-tq",str(package)],check=True,timeout=60)
         if digest(package)!=before:raise ValueError("Package changed during verification")
@@ -178,14 +224,16 @@ def verify(package,base,version,release):
         print("Modules:",modules,"sample vermagic:",vermagic,flush=True)
         print("Package SHA-256:",before,flush=True)
         print("Kernel image SHA-256:",digest(image),flush=True)
-        print("Development smoke test only: no release signature verification.",flush=True)
+        print("Development smoke test only; not installed-system validation." if require_signature else "Development smoke test only: no release signature verification.",flush=True)
         boot(image,release,work)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package",type=Path)
     parser.add_argument("--stock-control",action="store_true",help="Verify pinned Arch 7.3.7 control instead")
+    parser.add_argument("--require-project-signature",action="store_true",help="Require authorized detached candidate package signature before boot")
     args=parser.parse_args()
+    if args.stock_control and args.require_project_signature:parser.error("Project signature is only for GhostKernel")
     package=args.package.absolute()
     if os.geteuid()==0:raise ValueError("Run as a normal user")
     if not package.is_file() or package.is_symlink():raise ValueError("Regular finished package required")
@@ -203,7 +251,7 @@ def main():
     if args.stock_control:
         verify(package,"linux","7.3.7.arch1-1","7.3.7-arch1-1")
     else:
-        verify(package,"linux-ghostos","7.3.7.arch1-1.1","7.3.7-arch1-1.1-ghostos")
+        verify(package,"linux-ghostos","7.3.7.arch1-1.1","7.3.7-arch1-1.1-ghostos",args.require_project_signature)
 if __name__=="__main__":
     try:main()
     except (ValueError,OSError,tarfile.TarError,subprocess.SubprocessError) as exc:

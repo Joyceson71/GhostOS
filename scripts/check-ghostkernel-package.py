@@ -47,3 +47,24 @@ for order,packed in (
     except ValueError:pass
     else:raise AssertionError("Invalid module inventory accepted")
 print("Module inventory fixtures passed: complete inventory and five rejection cases.")
+
+# Test the exact kernel signature trailer parser without any private keys.
+elf=b"\x7fELF"+b"fixture-module"
+signature=b"fixture-pkcs7"
+header=bytes((0,0,2,0,0,0,0,0))+len(signature).to_bytes(4,"big")
+assert mod.unsigned_fixture(elf+signature+header+mod.SIGNATURE_MARKER)==elf
+for invalid in (elf,mod.SIGNATURE_MARKER,elf+signature+bytes(12)+mod.SIGNATURE_MARKER,
+                elf+signature+header[:-4]+(99999).to_bytes(4,"big")+mod.SIGNATURE_MARKER):
+    try:mod.unsigned_fixture(invalid)
+    except ValueError:pass
+    else:raise AssertionError("Invalid signature trailer accepted")
+with tempfile.TemporaryDirectory() as tmp:
+    path=Path(tmp)/"candidate.pkg.tar.zst";path.write_bytes(b"fixture")
+    try:mod.verify_project_signature(path)
+    except ValueError:pass
+    else:raise AssertionError("Missing signature accepted")
+    Path(str(path)+".sig").write_bytes(b"not a signature")
+    try:mod.verify_project_signature(path)
+    except ValueError:pass
+    else:raise AssertionError("Invalid signature accepted")
+print("Signature trailer and project signature rejection fixtures passed.")
