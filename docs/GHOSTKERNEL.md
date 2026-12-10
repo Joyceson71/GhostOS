@@ -159,3 +159,28 @@ full module set or package signature. The stock Arch package is the
 positive control; the GhostKernel candidate still requires this test.
 The malformed package and inventory fixtures also run in a separate
 Python 3.14 CI job, without KVM or privileged operations.
+
+### First GhostKernel image boot (2026-12-10)
+
+The active build from source commit 22f2e9058f535d6b156de7388d61c5913738e057
+produced a 17 MiB x86 bzImage. Its private snapshot matched the source
+image SHA-256 before and after testing:
+
+    6d13cfe619398beaa74831d136cc57f4db51235d597d977f342c1e5ed3d18b5f
+
+Resolved configuration SHA-256:
+
+    929fe7f6edf916f00b55f8cbe1fafc4ce1c9820919162b48308ee99e4f955035
+
+The QEMU/KVM direct-kernel smoke test (one vCPU, 512 MiB, no disk or NIC,
+minimal static initramfs) reached userspace and powered down normally:
+
+    GHOSTKERNEL_BOOT_OK release=7.3.7-arch1-1.1-ghostos
+
+All 51 protected configuration checks passed. This is an intermediate
+image boot, not a completed package test: module compilation/linking
+and package creation were still active. No signed-module guest test,
+package integrity test, installed-system test or benchmark has yet
+passed on the GhostKernel candidate. The host still uses stock Arch
+Linux. The candidate must pass the full package and signed-module
+smoke test after successful build completion.
