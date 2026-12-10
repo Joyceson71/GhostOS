@@ -1,0 +1,95 @@
+{
+  "scope": "Direct kernel + minimal initramfs; not full system boot, responsiveness, power or application performance.",
+  "exploratory": false,
+  "build_active_at_start": false,
+  "build_active_at_end": false,
+  "releases": {
+    "stock": "7.3.7-arch1-1",
+    "ghost": "7.3.7-arch1-1.1-ghostos"
+  },
+  "image_sha256": {
+    "stock": "5ea29028e71e13730053292d57e482d02512ef942f6504fc5db9ab89629f13f2",
+    "ghost": "6d13cfe619398beaa74831d136cc57f4db51235d597d977f342c1e5ed3d18b5f"
+  },
+  "initramfs_sha256": "e62582760e0551e293ec3f1607d24889856472623da11b02814c3222f683bde5",
+  "qemu": "QEMU emulator version 11.1.4",
+  "settings": {
+    "accelerator": "kvm",
+    "vcpus": 1,
+    "ram_mib": 512,
+    "rounds": 5,
+    "syscalls_per_guest": 200000,
+    "alternating_order": true,
+    "no_disk_or_network": true
+  },
+  "runs": {
+    "stock": [
+      {
+        "round": 1,
+        "vm_wall_ms": 500.685,
+        "syscall_ns_per_call": 72.023
+      },
+      {
+        "round": 2,
+        "vm_wall_ms": 499.579,
+        "syscall_ns_per_call": 72.505
+      },
+      {
+        "round": 3,
+        "vm_wall_ms": 496.81,
+        "syscall_ns_per_call": 73.933
+      },
+      {
+        "round": 4,
+        "vm_wall_ms": 489.363,
+        "syscall_ns_per_call": 74.629
+      },
+      {
+        "round": 5,
+        "vm_wall_ms": 488.286,
+        "syscall_ns_per_call": 73.69
+      }
+    ],
+    "ghost": [
+      {
+        "round": 1,
+        "vm_wall_ms": 494.442,
+        "syscall_ns_per_call": 72.293
+      },
+      {
+        "round": 2,
+        "vm_wall_ms": 495.318,
+        "syscall_ns_per_call": 72.537
+      },
+      {
+        "round": 3,
+        "vm_wall_ms": 505.297,
+        "syscall_ns_per_call": 74.293
+      },
+      {
+        "round": 4,
+        "vm_wall_ms": 499.05,
+        "syscall_ns_per_call": 72.205
+      },
+      {
+        "round": 5,
+        "vm_wall_ms": 494.523,
+        "syscall_ns_per_call": 72.582
+      }
+    ]
+  },
+  "median": {
+    "stock": {
+      "vm_wall_ms": 496.81,
+      "syscall_ns_per_call": 73.69
+    },
+    "ghost": {
+      "vm_wall_ms": 495.318,
+      "syscall_ns_per_call": 72.537
+    }
+  },
+  "note": "VM wall time includes QEMU startup and shutdown. Host contention and guest scheduling affect both metrics. No performance claim from exploratory runs.",
+  "candidate_package_sha256": "86258e4680666bd06c4a5d9554f660ce16047b48e3225fb21a3e57e31047cac8",
+  "build_source_commit": "22f2e9058f535d6b156de7388d61c5913738e057",
+  "date": "2026-12-10"
+}

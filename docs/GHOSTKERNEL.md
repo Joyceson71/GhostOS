@@ -342,3 +342,38 @@ drivers. It does not test an installed GRUB disk, full GhostOS userspace,
 normal mkinitcpio, Secure Boot or the final signed package. The build had
 linked 6,575 modules and was in the packaging stage. Host boot settings
 remain unchanged.
+
+## Completed development candidate (2026-12-10)
+
+The native unsigned package completed at approximately 14:51 IST:
+linux-ghostos-7.3.7.arch1-1.1-x86_64.pkg.tar.zst (152 MiB).
+Build source commit: 22f2e9058f535d6b156de7388d61c5913738e057.
+
+Package SHA-256:
+
+    86258e4680666bd06c4a5d9554f660ce16047b48e3225fb21a3e57e31047cac8
+
+The packaged image SHA-256 matches the previously tested intermediate
+image: 6d13cfe619398beaa74831d136cc57f4db51235d597d977f342c1e5ed3d18b5f.
+Full module inventory (6,575), recipe hash, metadata, compressed stream,
+sample vermagic and package digest stability all passed. With signature
+enforcement verified active in QEMU, the guest rejected the unsigned loop
+fixture and loaded the original signed loop module, then powered down.
+
+The image extracted from the final package passed direct BIOS and UEFI
+tests and four GRUB/ext4 virtual root boots (candidate and stock recovery
+under both firmware modes). The same image hash was previously tested
+with GPT/PARTUUID; that partitioned test was not repeated in this run.
+
+Five paired benchmark rounds with no makepkg active at start or end:
+median VM wall time 496.810 ms stock vs 495.318 ms GhostKernel; median
+getpid syscall time 73.690 ns stock vs 72.537 ns GhostKernel. These
+limited measurements are broadly comparable, not proof of a general
+performance improvement. Per-run measurements are retained in the
+candidate benchmark evidence JSON.
+
+The package is unsigned, not deployed, and not a release. The authorized
+project signing key remains unavailable. Do not weaken pacman signature
+policy or install the candidate on real hardware yet. Signed package
+verification, full installed-system tests, actual hardware testing,
+recovery validation and the primary-kernel transition remain required.
