@@ -6,6 +6,7 @@ import json
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
+import shutil
 import sys
 import tarfile
 
@@ -96,7 +97,7 @@ def audit(path,include_buildinfo=False):
     for name in seen:
         parent=PurePosixPath(name).parent
         while str(parent)!=".":
-            if str(parent) in links:raise ValueError("Archive member nested beneath symlink")
+            if str(parent) in seen and seen[str(parent)]!=tarfile.DIRTYPE:raise ValueError("Archive member nested beneath non-directory")
             parent=parent.parent
     if any(seen.get(n) not in (tarfile.REGTYPE,tarfile.AREGTYPE) for n in METADATA|VDSO_FILES) or links.get(LINK)!=PREFIX:raise ValueError("Missing package metadata or source link")
     if any(seen.get(PREFIX+"/"+n) not in (tarfile.REGTYPE,tarfile.AREGTYPE) for n in REQUIRED):
@@ -122,6 +123,36 @@ def audit(path,include_buildinfo=False):
 
     if include_buildinfo:result["buildinfo"]=build
     return result
+
+def extract_build_tree(package,lab):
+    """Audit a private snapshot, then extract only the build subtree with data filtering."""
+    if package.is_symlink() or not package.is_file():
+        raise ValueError("Expected trusted local headers archive")
+    if not lab.is_dir() or lab.is_symlink() or any(lab.iterdir()):
+        raise ValueError("Expected empty private lab")
+    if not 0<package.stat().st_size<=4*1024**3:
+        raise ValueError("Compressed archive size limit")
+    original=digest(package)
+    snapshot=lab/"headers.pkg.tar.zst"
+    with package.open("rb") as src,snapshot.open("xb") as dst:
+        shutil.copyfileobj(src,dst,1024*1024)
+    if digest(snapshot)!=original or digest(package)!=original:
+        raise ValueError("Headers archive changed during snapshot")
+    result=audit(snapshot)
+    # data_filter rejects escape paths, unsafe links and special files;
+    # audit also excludes unexpected members, private key paths and hardlinks.
+    with tarfile.open(snapshot,"r|zst") as tar:
+        for member in tar:
+            name=member_path(member.name)
+            if in_tree(name):
+                tar.extract(member,path=lab,filter="data")
+    build=lab/PREFIX
+    if not build.is_dir() or build.is_symlink() or digest(build/".config")!=CONFIG_SHA:
+        raise ValueError("Extracted configuration mismatch")
+    if digest(snapshot)!=original or digest(package)!=original:
+        raise ValueError("Headers archive changed during extraction")
+    snapshot.unlink()
+    return build,result
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("package",type=Path);a=p.parse_args()

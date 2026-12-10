@@ -35,6 +35,18 @@ with tempfile.TemporaryDirectory() as tmp,patch.object(m,"CONFIG_SHA",hashlib.sh
     assert public["archive_checks"]=="pass" and "buildinfo" not in public
     internal=m.audit(path,include_buildinfo=True)
     assert internal["buildinfo"]==m.fields(build) and internal["sha256"]==public["sha256"]
+    lab=Path(tmp)/"extracted";lab.mkdir()
+    extracted,report=m.extract_build_tree(path,lab)
+    assert extracted==lab/m.PREFIX and (extracted/".config").read_bytes()==config
+    assert report["sha256"]==m.digest(path) and not (lab/"headers.pkg.tar.zst").exists()
+    assert not (lab/".PKGINFO").exists() and not (lab/m.LINK).exists()
+    badlab=Path(tmp)/"bad-extracted";badlab.mkdir()
+    write(path,entries+[reg(prefix+"collision"),reg(prefix+"collision/child")])
+    try:m.extract_build_tree(path,badlab)
+    except ValueError:pass
+    else:raise AssertionError("Non-directory parent accepted")
+    assert not (badlab/m.PREFIX).exists()
+    write(path,entries)
     invalid=(
         entries+[reg("../escape")],
         entries+[reg(prefix+"certs/signing_key.pem")],

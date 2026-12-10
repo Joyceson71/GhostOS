@@ -1170,3 +1170,26 @@ signature was created, no key was generated or exported, and no trust
 policy was changed. The ISO repository remains pinned to 1.1; moving to
 1.2 is a separate release decision after authorized signature and
 installed-system qualification. The 1.3 pair is not yet eligible.
+
+### Audited 1.3 headers extraction and external module lab
+
+The new helper joins the static headers archive audit to the existing
+isolated Kbuild probe:
+
+    python3 -B scripts/ghostkernel-headers-module-lab.py /path/to/linux-ghostos-headers-7.3.7.arch1-1.3-x86_64.pkg.tar.zst
+
+Use only a finished locally trusted package after paired kernel/headers
+acceptance. The helper refuses root and active makepkg, checks the
+versioned filename, snapshots the archive in a private directory,
+audits the snapshot and extracts only the build subtree with Python's
+tar data filter. It checks the extracted configuration and original
+archive digest, then invokes the existing read-only headers sandbox
+for the unsigned external probe. No host module is loaded or installed.
+The archive audit now also rejects members nested below regular files
+or other non-directory members.
+
+Synthetic extraction and non-directory parent rejection passed, along
+with the existing headers and package regression suites. The actual
+1.3 build remains active, so full external-module linking is untested.
+The helper does not establish cryptographic build provenance or
+authorize module signing, enrollment, DKMS deployment or release.
