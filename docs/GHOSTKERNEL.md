@@ -424,3 +424,35 @@ installation environment; do not change host permissions to force it.
 
 Authorized release signing still blocked. No host kernel installation,
 signature-policy weakening, or GRUB changes were performed.
+
+## Local ext4 recovery initramfs (2026-12-10)
+
+The independent recovery profile boot/initramfs/ghostkernel-ext4-recovery.conf
+is intentionally scoped to the currently supported ordinary local ext4
+installation. It explicitly includes ext4 and broad keyboard/storage hooks,
+without host autodetection, graphics splash or the generic filesystem hook
+that requires the restricted NFS mount helpers. This is not a universal
+fallback image or support for network roots, LUKS, LVM or RAID.
+
+Using the same verified candidate package and private module root as the
+normal initramfs test, mkinitcpio 42.2 generated the recovery image with
+exit status zero:
+
+    mkinitcpio --nopost -n -r "$scratch/root" -k 7.3.7-arch1-1.1-ghostos -c boot/initramfs/ghostkernel-ext4-recovery.conf -g "$scratch/initramfs-linux-ghostos-ext4-recovery.img"
+
+The 54 MiB image includes 888 modules and early microcode. lsinitcpio
+confirmed the release, init, busybox and fsck.ext4. SHA-256:
+
+    29001042234133231bfcac6d92e8ff95404e47e976e56b2e79d9275291e46094
+
+Both BIOS and UEFI KVM guests passed udev, fsck, real ext4 root mounting
+and switch_root with module.sig_enforce=1 on the command line. Each used
+its own disposable writable disk; the source template remained unchanged.
+The fixture reported the correct release and firmware mode in both runs.
+
+Possible missing firmware warnings remain for xhci_pci_renesas, wd719x,
+bfa, qla1280, aic94xx, qed and qla2xxx. Actual hardware coverage is not
+established. The failed generic fallback remains invalid. This profile
+is not installed or enabled by default, and the independent stock Linux
+recovery entry must be retained. Signing and full installed-system tests
+remain blocked. No host permissions, kernel or GRUB settings were changed.
