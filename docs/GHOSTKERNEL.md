@@ -306,3 +306,20 @@ defaults through actual GRUB boot, not direct QEMU kernel loading.
 It does not exercise interactive menu selection, an installed disk,
 normal mkinitcpio root discovery, Secure Boot or the final package.
 No host bootloader changes were made.
+
+### Virtual ext4 root filesystem boot (2026-12-10)
+
+The intermediate GhostKernel and stock Arch kernel both booted through
+GRUB optical media and mounted a disposable 64 MiB ext4 virtio block
+device directly as the read-only root filesystem. A static init verified
+the root marker, ext4 filesystem type, read-only mount and actual firmware
+mode, then powered off. All four boots (two kernels, BIOS and UEFI) passed.
+The virtual disk SHA-256 was unchanged. Reproduce with:
+
+    bash scripts/ghostkernel-root-smoke.sh /path/to/ghostkernel/bzImage /path/to/stock/vmlinuz
+
+This exercises the built-in virtio and ext4 drivers, root mounting and
+userspace from a block device. No initramfs is used. The virtual filesystem
+is intentionally unpartitioned; GPT/PARTUUID discovery, normal mkinitcpio,
+full GhostOS installation, installed GRUB, Secure Boot and real hardware
+are not validated. No host disks were attached or modified.
