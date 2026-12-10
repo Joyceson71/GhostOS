@@ -1431,3 +1431,28 @@ the resource policy fixtures. Installed service units were not
 reloaded or restarted. Real model inference, coding jobs, UI/voice
 latency and task peaks must be measured before adopting stricter
 budgets or claiming installed-service resource enforcement.
+
+### Passive Luna service resource profiling
+
+The read-only helper samples fixed Luna user units using systemd
+accounting and reports sampled memory/task peaks, service lifetime
+memory peaks, interval CPU utilization relative to one core, and
+installed versus proposed task budgets. Missing or inactive service
+measurements are unknown, not zero. CPU deltas are discarded across
+service invocation changes, counter resets and invalid intervals.
+
+    python3 -B scripts/luna-service-profile.py --samples 5 --interval 1
+
+Five live samples over 4.062 seconds showed the active core at
+approximately 14.1 MiB with one task and zero measured interval CPU
+consumption, and the wake service at up to 96.5 MiB, three tasks and
+2.264–4.089 percent of one CPU. The wake service lifetime memory peak
+was approximately 745 MiB. The UI was inactive. All three installed
+task limits remained 8598, rather than the proposed 512/256/128.
+No service was started, stopped, reloaded or changed. This short
+passive sample does not qualify inference, voice or coding workload
+peaks, and must not be used to set hard memory or CPU quotas.
+
+Parser, restart/counter and budget fixtures passed; release source
+validation now includes the profiler fixture. The local sample report
+is retained in the ignored work directory.
