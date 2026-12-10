@@ -1193,3 +1193,23 @@ with the existing headers and package regression suites. The actual
 1.3 build remains active, so full external-module linking is untested.
 The helper does not establish cryptographic build provenance or
 authorize module signing, enrollment, DKMS deployment or release.
+
+### External probe ELF and imported-symbol contract
+
+The 1.3 external module lab now checks the linked probe with
+ghostkernel-module-abi.py. It requires ELF64 little-endian x86-64
+relocatable format, .modinfo and .BTF sections, and resolves all
+undefined imports against the matched headers Module.symvers.
+The deliberately small GPL fixture requires built-in exports without
+namespace imports or module dependencies. It rejects unknown symbols,
+duplicate records, unexpected providers and unexpected version CRCs.
+The reviewed kernel config has CONFIG_MODVERSIONS disabled; this is
+not a symbol CRC compatibility guarantee. The probe and export table
+digests and resolved imports are recorded in the private lab ABI JSON.
+
+The offline fixtures passed one valid and twelve rejected symbol cases.
+The existing compiled probe object also passed ELF identity inspection,
+and its three imports were parsed against a synthetic export table.
+This is not a test of the actual 1.3 export table or final linked module.
+Those remain pending the active build. The check does not authorize
+external module loading, signing, DKMS or deployment.

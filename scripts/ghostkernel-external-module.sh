@@ -47,6 +47,7 @@ if [[ "$target" == modules ]]; then
     [[ "$(modinfo -F license "$file")" == GPL ]] || exit 1
     [[ "$(modinfo -F vermagic "$file")" == "$release "* ]] || exit 1
     [[ -z "$(modinfo -F signer "$file")" ]] || { echo "Unexpected external module signature" >&2; exit 1; }
+    python3 -B "$ROOT/scripts/ghostkernel-module-abi.py" "$file" "$headers" | tee "$d/abi.json"
     echo "Full unsigned external module compiled; not loaded or authorized for installation."
 else
     file="$d/ghostos_probe.o"

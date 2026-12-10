@@ -41,3 +41,5 @@ jobs:
         run: python -B scripts/check-ghostkernel-hardware-audit.py
       - name: Run kernel development evidence fixtures
         run: python -B scripts/check-ghostkernel-development-evidence.py
+      - name: Run external module ABI fixtures
+        run: python -B scripts/check-ghostkernel-module-abi.py
