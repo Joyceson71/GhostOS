@@ -1386,3 +1386,24 @@ passed. This tests resource enforcement on the pinned development
 kernel, not installed systemd service policies, throughput guarantees,
 all memory pressure behavior or physical hardware qualification.
 No host resource limits, processes, mounts or boot settings changed.
+
+### Cgroup v2 block I/O control
+
+The runtime policy lab now attaches only a newly created 16 MiB
+read-only virtio block fixture, with no guest network interface or
+host block device. The guest verifies the device size and read-only
+flag, enables the io controller, sets and reads back a 2 MiB/s
+read bandwidth limit, and performs 4 MiB of aligned direct reads.
+The test requires at least one second elapsed and at least 4 MiB
+accounted in io.stat. The parent verifies the fixture digest remained
+unchanged. This is a bounded quota/accounting smoke check, not an
+accurate throughput benchmark or a comprehensive storage QoS test.
+
+An initial guest run failed because the fixture setup assumed /dev
+did not already exist; accepting EEXIST resolved the setup error.
+Both BIOS and UEFI passed all 17 ordered runtime control markers on
+rerun. Four accepted and 50 rejected transcript fixtures passed.
+Existing Luna service units have no explicit TasksMax, MemoryMax,
+CPUQuota or IOWeight settings. Service-specific resource limits
+remain a separate deployment decision requiring workload measurements
+and installed-system validation. No service or host settings changed.

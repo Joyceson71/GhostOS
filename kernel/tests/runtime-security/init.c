@@ -14,6 +14,8 @@
 #include <sys/ptrace.h>
 #include <sys/socket.h>
 #include <sys/mman.h>
+#include <sys/sysmacros.h>
+#include <stdlib.h>
 #include <time.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -210,10 +212,11 @@ static int counter_positive(const char *path,const char *key) {
 static int cgroup_setup(void) {
     return mkdir("/policy-cgroup",0755)==0 &&
         mount("none","/policy-cgroup","cgroup2",0,NULL)==0 &&
-        set_value("/policy-cgroup/cgroup.subtree_control","+pids +cpu +memory") &&
+        set_value("/policy-cgroup/cgroup.subtree_control","+pids +cpu +memory +io") &&
         mkdir("/policy-cgroup/pids",0755)==0 &&
         mkdir("/policy-cgroup/cpu",0755)==0 &&
-        mkdir("/policy-cgroup/memory",0755)==0;
+        mkdir("/policy-cgroup/memory",0755)==0 &&
+        mkdir("/policy-cgroup/io",0755)==0;
 }
 static int pids_limit_test(void) {
     const char *group="/policy-cgroup/pids";
@@ -270,6 +273,54 @@ static int memory_limit_test(void) {
     return waitpid(pid,&status,0)==pid && WIFSIGNALED(status) && WTERMSIG(status)==SIGKILL &&
         counter_positive("/policy-cgroup/memory/memory.events","oom_kill") &&
         rmdir("/policy-cgroup/memory")==0;
+}
+/* Only the fresh, read-only virtio fixture attached by the QEMU runner. */
+static int io_limit_test(void) {
+    struct stat st;
+    char dev[64],setting[128],line[512];
+    if((mkdir("/dev",0755)&&errno!=EEXIST)||mount("devtmpfs","/dev","devtmpfs",0,NULL)||
+       stat("/dev/vda",&st)||!S_ISBLK(st.st_mode)){perror("I/O fixture device");return 0;}
+    if(!value_is("/sys/block/vda/ro","1\n")||
+       !value_is("/sys/block/vda/size","32768\n")){fputs("I/O fixture identity failed\n",stderr);return 0;}
+    snprintf(dev,sizeof(dev),"%u:%u",major(st.st_rdev),minor(st.st_rdev));
+    snprintf(setting,sizeof(setting),"%s rbps=2097152",dev);
+    if(!set_value("/policy-cgroup/io/io.max",setting)){perror("io.max");return 0;}
+    FILE *f=fopen("/policy-cgroup/io/io.max","r");
+    if(!f)return 0;
+    int configured=0;
+    while(fgets(line,sizeof(line),f))
+        if(strncmp(line,dev,strlen(dev))==0 && line[strlen(dev)]==' ' &&
+           strstr(line,"rbps=2097152 "))configured=1;
+    fclose(f);
+    if(!configured){fputs("I/O quota readback failed\n",stderr);return 0;}
+    pid_t pid=fork();
+    if(pid<0)return 0;
+    if(pid==0){
+        if(!set_value("/policy-cgroup/io/cgroup.procs","0"))_exit(1);
+        int fd=open("/dev/vda",O_RDONLY|O_DIRECT|O_CLOEXEC);
+        void *buf=NULL;
+        struct timespec start,end;
+        if(fd<0||posix_memalign(&buf,4096,131072)||clock_gettime(CLOCK_MONOTONIC,&start))_exit(2);
+        for(int i=0;i<32;i++)
+            if(read(fd,buf,131072)!=131072)_exit(3);
+        if(clock_gettime(CLOCK_MONOTONIC,&end))_exit(4);
+        close(fd);free(buf);
+        long long elapsed=(end.tv_sec-start.tv_sec)*1000000000LL+end.tv_nsec-start.tv_nsec;
+        _exit(elapsed>=1000000000LL?0:5);
+    }
+    int status=0;
+    if(waitpid(pid,&status,0)!=pid||!WIFEXITED(status)||WEXITSTATUS(status)){fprintf(stderr,"I/O child status=%d\n",status);return 0;}
+    f=fopen("/policy-cgroup/io/io.stat","r");
+    if(!f)return 0;
+    int accounted=0;
+    while(fgets(line,sizeof(line),f)){
+        if(strncmp(line,dev,strlen(dev))||line[strlen(dev)]!=' ')continue;
+        char *field=strstr(line," rbytes=");
+        unsigned long long bytes=0;
+        if(field && sscanf(field," rbytes=%llu",&bytes)==1 && bytes>=4194304)accounted=1;
+    }
+    fclose(f);
+    return accounted && rmdir("/policy-cgroup/io")==0;
 }
 static int child_test(pid_t target) {
     if(setgroups(0,NULL)||setgid(65534)||setuid(65534)||
@@ -352,6 +403,8 @@ int main(void) {
     puts("GHOST_POLICY_CGROUP_CPU");fflush(stdout);
     if(!memory_limit_test())return 31;
     puts("GHOST_POLICY_CGROUP_MEMORY");fflush(stdout);
+    if(!io_limit_test())return 33;
+    puts("GHOST_POLICY_CGROUP_IO");fflush(stdout);
     if(umount("/policy-cgroup")||rmdir("/policy-cgroup"))return 32;
     int ready[2];
     if(pipe(ready))return 8;
