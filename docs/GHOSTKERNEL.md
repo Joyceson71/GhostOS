@@ -1235,3 +1235,31 @@ candidate, not successful DKMS enrollment or acceptance of a separately
 authorized external module signer. No host trust, boot or module state
 was modified. The actual 1.3 headers and authorized signing path remain
 pending.
+
+### Read-only DKMS deployment readiness screen
+
+The new ghostkernel-dkms-preflight.py helper inspects the pinned 1.2
+kernel image and exact embedded configuration (independently extracted
+and checked against the reviewed configuration SHA-256). It separates
+candidate configuration from running-host observations and records
+explicit outstanding deployment prerequisites. It never enrolls keys,
+changes signature enforcement, installs DKMS or loads a module.
+
+The observed host still runs stock 7.3.7-arch1-1. Secure Boot is disabled,
+runtime module signature enforcement is N, DKMS and mokutil are absent,
+and no installed 1.3 headers are present. Keyctl and OpenSSL are
+available; keyring queries were unavailable to the ordinary user.
+That does not establish whether any certificate is trusted or absent.
+
+The candidate supports module signatures, SHA-512, built-in and secondary
+trust, machine/platform keyrings and UEFI key loading. MODVERSIONS and
+forced signature enforcement are disabled; the previous guest trust
+tests explicitly enabled enforcement. These configuration capabilities
+are not proof of an external certificate enrollment mechanism.
+
+The screen deliberately reports dkms_ready=false until verified 1.3
+artifacts, authorized external signer acceptance, DKMS install/removal
+and recovery tests, and physical acceptance are established. Offline
+configuration and Secure Boot parsing fixtures passed. The local report
+is retained under the private initramfs lab. Repository OpenPGP signing
+is independent and remains blocked. No installed host state changed.
