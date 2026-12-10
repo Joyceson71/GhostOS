@@ -33,3 +33,5 @@ jobs:
           python-version: '3.14'
       - name: Run kernel package rejection fixtures
         run: python -B scripts/check-ghostkernel-package.py
+      - name: Run matched headers archive fixtures
+        run: python -B scripts/check-ghostkernel-headers.py

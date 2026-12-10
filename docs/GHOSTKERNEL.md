@@ -823,3 +823,25 @@ be included in headers or exported. Loading third-party modules with
 enforced signatures requires an explicit, separately reviewed signing
 and trust policy; do not disable verification. This is recipe work, not
 compiled headers or verified DKMS compatibility.
+
+## Headers archive acceptance preparation (1.3)
+
+Before using the future headers package, inspect it with Python 3.14:
+
+    python3 -B scripts/ghostkernel-headers-audit.py /path/to/linux-ghostos-headers-7.3.7.arch1-1.3-x86_64.pkg.tar.zst
+
+The read-only inspector pins the 1.3 recipe digest
+e9a6923bb95ea604f6fe4915feb2aff8a6912072643e6756a2a40498c7336fad,
+the exact version dependency, generated release, reviewed config hash,
+required Kbuild artifacts and the upstream vDSO layout. It rejects
+unsafe archive entries, escaping/dangling symlinks, unexpected package
+scope, module binaries, likely private key filenames and PEM private-key
+markers. These key checks are heuristic, not proof that no secret exists.
+The archive is never extracted or executed by this inspector.
+
+Synthetic fixtures exercise acceptance and rejection, including wrong
+metadata, missing files, key material and unsafe paths. CI runs these
+with the existing Python 3.14 kernel-package job. The real 1.3 headers
+are not built or tested yet. An actual matched kernel/headers build
+and external-module compile/load test remain mandatory. The 1.2 build
+is still active; do not restart or modify its stage.
