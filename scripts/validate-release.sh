@@ -241,6 +241,7 @@ check "Hardware and adaptive performance fixtures" python scripts/check-ghost-ha
 check "Ghostctl core diagnostics fixtures" python scripts/check-ghostctl.py
 check "GhostKernel configuration fixtures" python scripts/check-ghostkernel.py
 check "GhostKernel build status fixtures" python -B scripts/check-ghostkernel-build-status.py
+check "GhostKernel deployment readiness fixtures" python -B scripts/check-ghostkernel-deployment-readiness.py
 check "GhostKernel dual-kernel transition fixtures" python scripts/check-ghostkernel-transition.py
 check "GhostKernel benchmark fixtures" python scripts/check-ghostkernel-benchmark.py
 check "GhostKernel workload benchmark fixtures" python scripts/check-ghostkernel-workload.py

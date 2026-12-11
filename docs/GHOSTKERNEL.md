@@ -1570,3 +1570,19 @@ recovered build was reported as active with both packages absent.
 The installed makepkg implementation records SOURCE_DATE_EPOCH
 as builddate for each split member; matching build context remains
 a metadata check, not proof of same-build cryptographic provenance.
+
+### Read-only deployment blocker inventory
+
+    python3 -B scripts/ghostkernel-deployment-readiness.py work/ghostkernel/prepare-headers.0jWtU8Fr
+
+This combines reviewed stage status, KVM access, installed stock
+kernel artifact checks, literal GRUB pairing, and an exact authorized
+signer metadata lookup. It never authorizes deployment. A matching
+key listing does not prove signing capability. The current live
+screen confirmed KVM access, the running stock kernel and matching
+stock kernel image/preset. Initramfs and GRUB pairing remain unknown
+under ordinary user access. The authorized secret key lookup did
+not succeed, and no authorized 1.3 signature policy exists yet.
+Both packages remain absent during compilation. Sixty offline
+gate combinations passed; the remaining acceptance, clean-build,
+signing, recovery and physical hardware gates are not waived.
