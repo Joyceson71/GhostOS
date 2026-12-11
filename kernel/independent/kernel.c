@@ -4,6 +4,7 @@
 #include "memory.h"
 #include "paging.h"
 #include "timer.h"
+#include "scheduler.h"
 
 static void out8(uint16_t port, uint8_t value) {
     __asm__ volatile("outb %0,%1" :: "a"(value),"Nd"(port));
@@ -33,6 +34,9 @@ static _Noreturn void stop(unsigned code) {
     (void)code;
 #endif
     for(;;)__asm__ volatile("cli; hlt");
+}
+_Noreturn void scheduler_fault(void) {
+    serial("GHOST_NATIVE_SCHEDULER_INVALID\r\n");stop(0x11);
 }
 static void hex(uint64_t value) {
     char text[17];
@@ -104,7 +108,7 @@ static int boot_info_valid(uint32_t address) {
 }
 _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial_init();
-    serial("GhostOS independent kernel 0.0.4\r\n");
+    serial("GhostOS independent kernel 0.0.5\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -136,6 +140,8 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
         serial("GHOST_NATIVE_TIMER_INVALID\r\n");stop(0x11);
     }
     serial("GHOST_NATIVE_TIMER_OK\r\n");
+    if(!scheduler_test())scheduler_fault();
+    serial("GHOST_NATIVE_SCHEDULER_OK\r\n");
 #if defined(GHOST_TEST_WRITE) || defined(GHOST_TEST_NX) || defined(GHOST_TEST_NULL) || defined(GHOST_TEST_RODATA)
     uintptr_t target;
 #if defined(GHOST_TEST_WRITE)
@@ -165,6 +171,6 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.4 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.5 arch=x86_64\r\n");
     stop(0x10);
 }

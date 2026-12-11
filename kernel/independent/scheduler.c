@@ -1,0 +1,171 @@
+#include "scheduler.h"
+
+#define WORKERS 4u
+#define SLOTS (WORKERS+1)
+#define STACK_SIZE 16384u
+#define CANARY 0x47484f535453544bULL
+enum state { EMPTY, READY, RUNNING, ZOMBIE };
+struct thread {
+    uintptr_t sp;
+    thread_fn entry;
+    void *arg;
+    unsigned id;
+    enum state state;
+};
+static struct thread threads[SLOTS];
+static uint64_t stacks[WORKERS][STACK_SIZE/sizeof(uint64_t)] __attribute__((aligned(4096)));
+static unsigned current,next_id;
+extern void context_switch(uintptr_t *old_sp,uintptr_t new_sp);
+extern int context_probe(void);
+
+static void require_irq_off(void) {
+    uintptr_t flags;
+    __asm__ volatile("pushfq; pop %0":"=r"(flags)::"memory");
+    if(flags&(1u<<9))scheduler_fault();
+}
+static uintptr_t bottom(unsigned slot) {return (uintptr_t)stacks[slot-1];}
+static uintptr_t top(unsigned slot) {return bottom(slot)+STACK_SIZE;}
+static int stack_ok(unsigned slot) {
+    return !slot||stacks[slot-1][0]==CANARY;
+}
+static void scrub(unsigned slot) {
+    for(unsigned i=0;i<STACK_SIZE/sizeof(uint64_t);i++)
+        stacks[slot-1][i]=0;
+}
+static int saved_ok(unsigned slot) {
+    uintptr_t sp=threads[slot].sp;
+    if(!slot)return sp!=0;
+    return stack_ok(slot)&&sp>=bottom(slot)+sizeof(uint64_t)&&
+        sp<=top(slot)-7*sizeof(uint64_t)&&!(sp&7);
+}
+static void schedule(void) {
+    require_irq_off();
+    unsigned old=current;
+    if(!stack_ok(old))scheduler_fault();
+    if(old){
+        uintptr_t sp;
+        __asm__ volatile("mov %%rsp,%0":"=r"(sp));
+        if(sp<bottom(old)+sizeof(uint64_t)||sp>=top(old))scheduler_fault();
+    }
+    if(threads[old].state==RUNNING)threads[old].state=READY;
+    else if(threads[old].state!=ZOMBIE)scheduler_fault();
+    unsigned next=old;
+    for(unsigned step=1;step<=SLOTS;step++){
+        unsigned candidate=(old+step)%SLOTS;
+        if(threads[candidate].state==READY){next=candidate;break;}
+    }
+    if(threads[next].state!=READY)scheduler_fault();
+    threads[next].state=RUNNING;
+    current=next;
+    if(next!=old){
+        if(!saved_ok(next))scheduler_fault();
+        context_switch(&threads[old].sp,threads[next].sp);
+    }
+    if(current!=old||threads[old].state!=RUNNING||!stack_ok(old))scheduler_fault();
+}
+static _Noreturn void thread_boot(void) {
+    require_irq_off();
+    if(!current||threads[current].state!=RUNNING||!threads[current].entry)scheduler_fault();
+    threads[current].entry(threads[current].arg);
+    thread_exit();
+}
+void scheduler_init(void) {
+    require_irq_off();
+    /* One initialization per boot; no live contexts to discard. */
+    if(next_id)scheduler_fault();
+    threads[0].state=RUNNING;
+    current=0;
+    next_id=1;
+}
+unsigned thread_create(thread_fn entry,void *arg) {
+    require_irq_off();
+    if(!entry||!next_id||next_id==UINT32_MAX)return 0;
+    for(unsigned i=1;i<SLOTS;i++){
+        if(threads[i].state!=EMPTY)continue;
+        scrub(i);stacks[i-1][0]=CANARY;
+        uint64_t *frame=(uint64_t *)top(i)-8;
+        /* Six callee-saved registers, return RIP, then zero sentinel.
+         * RET enters C with RSP mod 16 == 8 as required by SysV. */
+        frame[6]=(uintptr_t)thread_boot;
+        threads[i]=(struct thread){(uintptr_t)frame,entry,arg,next_id++,READY};
+        return threads[i].id;
+    }
+    return 0;
+}
+void thread_yield(void) {schedule();}
+_Noreturn void thread_exit(void) {
+    require_irq_off();
+    if(!current||threads[current].state!=RUNNING)scheduler_fault();
+    threads[current].state=ZOMBIE;
+    schedule();
+    scheduler_fault();
+}
+int thread_done(unsigned id) {
+    require_irq_off();
+    if(!id)return 0;
+    for(unsigned i=1;i<SLOTS;i++)
+        if(threads[i].id==id)return threads[i].state==ZOMBIE;
+    return 0;
+}
+int thread_reap(unsigned id) {
+    require_irq_off();
+    if(current||!id)return 0;
+    for(unsigned i=1;i<SLOTS;i++)
+        if(threads[i].id==id&&threads[i].state==ZOMBIE){
+            if(!stack_ok(i))scheduler_fault();
+            scrub(i);threads[i]=(struct thread){0};
+            return 1;
+        }
+    return 0;
+}
+
+/* Deterministic test: every worker must run once per round, keep its own
+ * local state and preserve the six ABI callee-saved registers. */
+static unsigned trace[WORKERS*3],length,failed,finished;
+static uintptr_t local_addresses[WORKERS];
+static void worker(void *arg) {
+    unsigned n=(unsigned)(uintptr_t)arg;
+    volatile uint64_t local=0x1234567800000000ULL+n;
+    local_addresses[n]=(uintptr_t)&local;
+    for(unsigned round=0;round<3;round++){
+        if(length>=WORKERS*3){failed=1;return;}
+        trace[length++]=n;
+        if(!context_probe()||local!=0x1234567800000000ULL+n+round)failed=1;
+        local++;
+    }
+    finished++;
+    if(n==0)thread_exit(); /* Explicit exit and implicit return both tested. */
+}
+static void reused_worker(void *arg) {
+    unsigned *value=arg;
+    *value=42;
+}
+int scheduler_test(void) {
+    scheduler_init();
+    thread_yield(); /* Only bootstrap is runnable. */
+    unsigned ids[WORKERS];
+    if(thread_create(0,0)||thread_reap(0)||thread_done(0))return 0;
+    for(unsigned i=0;i<WORKERS;i++){
+        ids[i]=thread_create(worker,(void *)(uintptr_t)i);
+        if(!ids[i]||thread_done(ids[i])||thread_reap(ids[i]))return 0;
+    }
+    if(thread_create(worker,0))return 0;
+    for(unsigned round=0;round<3;round++){
+        thread_yield();
+        if(length!=(round+1)*WORKERS||finished||failed)return 0;
+        for(unsigned j=0;j<length;j++)if(trace[j]!=j%WORKERS)return 0;
+    }
+    thread_yield();
+    if(finished!=WORKERS||failed)return 0;
+    for(unsigned i=0;i<WORKERS;i++){
+        uintptr_t a=local_addresses[i];
+        if(a<=bottom(i+1)||a>=top(i+1)||!thread_done(ids[i])||
+           !thread_reap(ids[i])||thread_done(ids[i])||thread_reap(ids[i]))return 0;
+    }
+    unsigned value=0,id=thread_create(reused_worker,&value);
+    if(!id||id==ids[0]||thread_reap(ids[0]))return 0;
+    thread_yield();
+    if(value!=42||!thread_done(id)||!thread_reap(id))return 0;
+    thread_yield();
+    return current==0&&threads[0].state==RUNNING;
+}

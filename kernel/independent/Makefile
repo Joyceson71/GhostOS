@@ -10,11 +10,15 @@ $(BUILD):
 	mkdir -p "$@"
 $(BUILD)/entry.o: entry.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
-$(BUILD)/kernel.o: kernel.c memory.h paging.h timer.h | $(BUILD)
+$(BUILD)/kernel.o: kernel.c memory.h paging.h timer.h scheduler.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/kernel-test.o: kernel.c memory.h paging.h timer.h | $(BUILD)
+$(BUILD)/kernel-test.o: kernel.c memory.h paging.h timer.h scheduler.h | $(BUILD)
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -c $< -o $@
 $(BUILD)/exceptions.o: exceptions.S | $(BUILD)
+	$(CC) -m64 -fno-pie -c $< -o $@
+$(BUILD)/scheduler.o: scheduler.c scheduler.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD)/context.o: context.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
 $(BUILD)/timer.o: timer.c timer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -24,9 +28,9 @@ $(BUILD)/paging.o: paging.c paging.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/memory.o: memory.c memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/ghost-native.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/kernel.o linker.ld
+$(BUILD)/ghost-native.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/kernel.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
-$(BUILD)/ghost-native-test.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/kernel-test.o linker.ld
+$(BUILD)/ghost-native-test.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/kernel-test.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
 check: all $(BUILD)/ghost-native-test.elf $(BUILD)/ghost-native-panic.elf $(FAULT_ELFS)
 	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native.elf
@@ -45,9 +49,9 @@ test-iso: check
 	cp grub.cfg $(BUILD)/test-iso/boot/grub/grub.cfg
 	grub-mkrescue -o $(BUILD)/ghost-native-test.iso $(BUILD)/test-iso
 
-$(BUILD)/kernel-panic.o: kernel.c memory.h paging.h timer.h | $(BUILD)
+$(BUILD)/kernel-panic.o: kernel.c memory.h paging.h timer.h scheduler.h | $(BUILD)
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -DGHOST_TEST_PANIC -c $< -o $@
-$(BUILD)/ghost-native-panic.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/kernel-panic.o linker.ld
+$(BUILD)/ghost-native-panic.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/kernel-panic.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
 panic-iso: $(BUILD)/ghost-native-panic.elf
 	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native-panic.elf
@@ -59,9 +63,9 @@ panic-iso: $(BUILD)/ghost-native-panic.elf
 # Separate destructive controls, never linked into the normal kernel.
 .PHONY: fault-isos
 fault-isos: $(addprefix $(BUILD)/ghost-native-,$(addsuffix .iso,$(FAULTS)))
-$(BUILD)/kernel-fault-%.o: kernel.c memory.h paging.h timer.h | $(BUILD)
+$(BUILD)/kernel-fault-%.o: kernel.c memory.h paging.h timer.h scheduler.h | $(BUILD)
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -DGHOST_TEST_$$(echo $* | tr a-z A-Z) -c $< -o $@
-$(BUILD)/ghost-native-%.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/kernel-fault-%.o linker.ld
+$(BUILD)/ghost-native-%.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/kernel-fault-%.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
 $(BUILD)/ghost-native-%.iso: $(BUILD)/ghost-native-%.elf grub.cfg
 	grub-file --is-x86-multiboot2 $<

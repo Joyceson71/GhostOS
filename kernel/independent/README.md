@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.4 is a freestanding x86-64 kernel, separate from the
+Version 0.0.5 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -45,6 +45,8 @@ Terminate QEMU with Ctrl+C after observing the boot message.
   writes, invalid free and double-free rejection.
 - Legacy 8259 PIC remapping and IRQ0 handler, 100 Hz nominal PIT
   channel 0, interrupt acknowledgement and timer mask/unmask self-test.
+- Cooperative round-robin scheduler, four worker threads plus bootstrap,
+  independent 16 KiB stacks, context switching and thread lifecycle.
 - Actual BIOS and UEFI test boots and separate invalid-opcode panic
   controls, with exact expected transcripts and exit codes.
 
@@ -55,7 +57,7 @@ and does not yet manage RAM above 1 GiB. Exception paths other than
 INT3, invalid opcode and the four page fault controls have not been exercised; no TSS or dedicated
 double-fault stack exists. The timer self-test temporarily enables interrupts
 and unmasks IRQ0; all PIC lines are masked and IF is cleared afterward.
-There is no APIC/IOAPIC routing, SMP, scheduler, syscalls, process isolation, filesystem, general device drivers,
+There is no APIC/IOAPIC routing, SMP, timer-driven preemption, syscalls, process isolation, filesystem, general device drivers,
 userspace, Linux ABI, or Secure Boot qualification exist yet.
 The kernel halts after initialization. Do not install it over a
 working kernel or use it for sensitive workloads.
@@ -65,7 +67,7 @@ working kernel or use it for sensitive workloads.
 1. Completed bootstrap IDT, exception diagnostics and physical page allocator.
 2. Add parser edge-case tests, robust exception stacks and full memory discovery.
 3. Completed bootstrap virtual memory permissions and W^X; add guard stacks and sparse RAM mappings.
-4. Completed legacy interrupt controller and timer; next: scheduling and kernel threads.
+4. Completed legacy interrupts, timer and cooperative kernel threads; next: timer-driven preemption.
 5. User mode, syscalls, process isolation and initial userspace.
 6. Storage, filesystems, input, display and network drivers.
 
@@ -90,3 +92,21 @@ eight more ticks. It checks final masks and IRQ0 in-service state. This is
 a functional timer test, not a precise clock calibration. All twelve BIOS/UEFI
 KVM boot and fault cases passed with the timer self-test enabled. No physical
 hardware, APIC, scheduling or timer accuracy qualification is claimed.
+
+## Version 0.0.5 validation
+
+The single-CPU scheduler uses static thread slots and 16 KiB worker stacks.
+It saves/restores the six SysV AMD64 callee-saved general-purpose registers
+and RSP, using RET to resume a suspended call or start a new thread.
+The bootstrap thread remains runnable; workers yield cooperatively.
+Threads transition through READY, RUNNING and ZOMBIE, with explicit
+bootstrap-side reaping, stack scrubbing and non-reused thread IDs.
+Interrupts must be disabled during scheduling. The kernel is compiled
+without floating-point/SIMD register use; no FPU context is saved.
+Stack bounds and a bottom canary are checked, not guard-page isolation.
+The boot self-test checks four workers over three ordered rounds,
+independent local variables, all six callee-saved registers, explicit
+and implicit exits, full capacity, invalid/live/stale handle rejection,
+and slot reuse. All twelve BIOS/UEFI boot and fault cases passed with
+the scheduler enabled. This is not preemptive multitasking or a
+production threading subsystem.
