@@ -1,21 +1,14 @@
 #include "timer.h"
+#include "hal.h"
 #define MASTER 0x20
 #define SLAVE 0xa0
 #define PIT_HZ 1193182u
 #define TICK_HZ 100u
 
 volatile uint64_t timer_ticks;
-static inline void out8(uint16_t port,uint8_t value) {
-    __asm__ volatile("outb %0,%1"::"a"(value),"Nd"(port):"memory");
-}
-static inline uint8_t in8(uint16_t port) {
-    uint8_t value;
-    __asm__ volatile("inb %1,%0":"=a"(value):"Nd"(port):"memory");
-    return value;
-}
 static void pic_write(uint16_t port,uint8_t value) {
-    out8(port,value);
-    out8(0x80,0);
+    hal_out8(port,value);
+    hal_wait();
 }
 static void pic_init(void) {
     pic_write(MASTER+1,0xff);pic_write(SLAVE+1,0xff);
@@ -26,12 +19,12 @@ static void pic_init(void) {
     pic_write(MASTER+1,0xff);pic_write(SLAVE+1,0xff);
 }
 static int masks(uint8_t master) {
-    return in8(MASTER+1)==master&&in8(SLAVE+1)==0xff;
+    return hal_in8(MASTER+1)==master&&hal_in8(SLAVE+1)==0xff;
 }
 static void pit_init(void) {
     const uint16_t divisor=(PIT_HZ+TICK_HZ/2)/TICK_HZ;
-    out8(0x43,0x34); /* Channel 0, low/high, mode 2, binary. */
-    out8(0x40,(uint8_t)divisor);out8(0x40,(uint8_t)(divisor>>8));
+    hal_out8(0x43,0x34); /* Channel 0, low/high, mode 2, binary. */
+    hal_out8(0x40,(uint8_t)divisor);hal_out8(0x40,(uint8_t)(divisor>>8));
 }
 static void wait_ticks(uint64_t count) {
     uint64_t start=timer_ticks;
@@ -42,20 +35,20 @@ static void wait_ticks(uint64_t count) {
  * for about 40ms and verify the counter remains unchanged. Bounded poll;
  * speaker output disabled, original port 0x61 control bits restored. */
 static int masked_window(void) {
-    uint8_t original=in8(0x61);
+    uint8_t original=hal_in8(0x61);
     uint8_t quiet=original&~3u;
     uint16_t divisor=(uint16_t)(PIT_HZ/25);
-    out8(0x61,quiet);
-    out8(0x43,0xb0); /* Channel 2, mode 0. */
-    out8(0x42,(uint8_t)divisor);out8(0x42,(uint8_t)(divisor>>8));
-    if(in8(0x61)&0x20){out8(0x61,original);return 0;}
-    out8(0x61,quiet|1);
+    hal_out8(0x61,quiet);
+    hal_out8(0x43,0xb0); /* Channel 2, mode 0. */
+    hal_out8(0x42,(uint8_t)divisor);hal_out8(0x42,(uint8_t)(divisor>>8));
+    if(hal_in8(0x61)&0x20){hal_out8(0x61,original);return 0;}
+    hal_out8(0x61,quiet|1);
     unsigned bound=2000000;
     uint64_t start=timer_ticks;
     __asm__ volatile("sti":::"memory");
-    while(!(in8(0x61)&0x20)&&--bound){}
+    while(!(hal_in8(0x61)&0x20)&&--bound){}
     __asm__ volatile("cli":::"memory");
-    out8(0x61,original);
+    hal_out8(0x61,original);
     return bound&&timer_ticks==start;
 }
 int timer_test(void) {
@@ -74,21 +67,29 @@ int timer_test(void) {
     wait_ticks(8);
     pic_write(MASTER+1,0xff);
     /* Read in-service register: IRQ0 must have been acknowledged. */
-    out8(MASTER,0x0b);
-    uint8_t in_service=in8(MASTER);
-    out8(MASTER,0x0a);
+    hal_out8(MASTER,0x0b);
+    uint8_t in_service=hal_in8(MASTER);
+    hal_out8(MASTER,0x0a);
     return masks(0xff)&&!(in_service&1)&&timer_ticks>=stopped+8;
 }
 
 /* Caller holds IF clear throughout the scheduler state transition. */
 int timer_schedule_enable(void) {
-    pic_write(MASTER+1,0xfe);
-    return masks(0xfe);
+    uint8_t mask=hal_in8(MASTER+1)&~1u;
+    pic_write(MASTER+1,mask);
+    return masks(mask);
 }
 int timer_schedule_disable(void) {
-    pic_write(MASTER+1,0xff);
-    out8(MASTER,0x0b);
-    uint8_t in_service=in8(MASTER);
-    out8(MASTER,0x0a);
-    return masks(0xff)&&!(in_service&1);
+    uint8_t mask=hal_in8(MASTER+1)|1u;
+    pic_write(MASTER+1,mask);
+    hal_out8(MASTER,0x0b);
+    uint8_t in_service=hal_in8(MASTER);
+    hal_out8(MASTER,0x0a);
+    return masks(mask)&&!(in_service&1);
+}
+
+int pic_keyboard_enable(void){
+    uint8_t mask=hal_in8(MASTER+1)&~2u;
+    pic_write(MASTER+1,mask);
+    return masks(mask);
 }

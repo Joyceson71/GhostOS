@@ -10,6 +10,7 @@
 #include "ipc.h"
 #include "console.h"
 #include "shell.h"
+#include "keyboard.h"
 
 static _Noreturn void stop(unsigned code) {
 #ifdef GHOST_TEST_EXIT
@@ -44,6 +45,7 @@ static void idt_init(void) {
     for(unsigned i=0;i<256;i++){
         uintptr_t addr=exception_entries[i<32?i:32];
         if(i==32)addr=(uintptr_t)timer_irq_entry;
+        if(i==33)addr=(uintptr_t)keyboard_irq_entry;
         if(i==39)addr=(uintptr_t)pic_spurious7_entry;
         if(i==47)addr=(uintptr_t)pic_spurious15_entry;
         if(i==128)addr=(uintptr_t)user_syscall_entry;
@@ -96,7 +98,7 @@ static int boot_info_valid(uint32_t address) {
 }
 _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial_init();
-    serial("GhostOS independent kernel 0.0.13\r\n");
+    serial("GhostOS independent kernel 0.0.14\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -142,6 +144,8 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial("GHOST_NATIVE_IPC_OK\r\n");
     if(!vfs_test())user_test_fault();
     serial("GHOST_NATIVE_VFS_OK\r\n");
+    if(!keyboard_test())user_test_fault();
+    serial("GHOST_NATIVE_KEYBOARD_DECODER_OK\r\n");
 #if defined(GHOST_TEST_WRITE) || defined(GHOST_TEST_NX) || defined(GHOST_TEST_NULL) || defined(GHOST_TEST_RODATA)
     uintptr_t target;
 #if defined(GHOST_TEST_WRITE)
@@ -171,7 +175,7 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.13 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.14 arch=x86_64\r\n");
 #ifndef GHOST_TEST_EXIT
     if(!shell_run())user_test_fault();
 #endif

@@ -1,18 +1,19 @@
 #include "pci.h"
+#include "hal.h"
+#define DEVICES 128
+#define DRIVERS 8
+struct record {struct pci_device address;uint32_t id;uint16_t class_code;unsigned bound;};
+static struct record devices[DEVICES];
+static const struct pci_driver *drivers[DRIVERS];
+static unsigned count,driver_count,bound_count,scanned,overflow;
 static void address(struct pci_device d,unsigned off){
-    uint32_t a=0x80000000u|((uint32_t)d.bus<<16)|((uint32_t)d.slot<<11)|((uint32_t)d.fn<<8)|(off&0xfc);
-    __asm__ volatile("outl %0,%1"::"a"(a),"Nd"((uint16_t)0xcf8):"memory");
+    hal_out32(0xcf8,0x80000000u|((uint32_t)d.bus<<16)|((uint32_t)d.slot<<11)|((uint32_t)d.fn<<8)|(off&0xfc));
 }
-uint32_t pci_read(struct pci_device d,unsigned off){
-    address(d,off);uint32_t value;
-    __asm__ volatile("inl %1,%0":"=a"(value):"Nd"((uint16_t)0xcfc):"memory");return value;
-}
-void pci_command(struct pci_device d,uint16_t value){
-    address(d,4);__asm__ volatile("outw %0,%1"::"a"(value),"Nd"((uint16_t)0xcfc):"memory");
-}
-int pci_find_virtio_block(struct pci_device *out,unsigned *count){
-    unsigned matches=0;*count=0;
-    /* Scan configured bus numbers using PCI mechanism 1. */
+uint32_t pci_read(struct pci_device d,unsigned off){address(d,off);return hal_in32(0xcfc);}
+void pci_command(struct pci_device d,uint16_t value){address(d,4);hal_out16(0xcfc,value);}
+int pci_scan(void){
+    if(scanned)return !overflow;
+    scanned=1;
     for(unsigned b=0;b<256;b++)for(unsigned s=0;s<32;s++){
         struct pci_device d={(uint8_t)b,(uint8_t)s,0};
         uint32_t id=pci_read(d,0);
@@ -21,9 +22,32 @@ int pci_find_virtio_block(struct pci_device *out,unsigned *count){
         for(unsigned f=0;f<functions;f++){
             d.fn=(uint8_t)f;id=pci_read(d,0);
             if((id&0xffff)==0xffff)continue;
-            (*count)++;
-            if(id==0x10011af4u){*out=d;matches++;}
+            if(count==DEVICES){overflow=1;return 0;}
+            devices[count++]=(struct record){d,id,(uint16_t)(pci_read(d,8)>>16),0};
         }
     }
-    return matches==1?1:matches?-1:0;
+    return 1;
+}
+unsigned pci_count(void){return count;}
+unsigned pci_bound_count(void){return bound_count;}
+int pci_has_vga(void){
+    if(!pci_scan())return 0;
+    for(unsigned i=0;i<count;i++)if(devices[i].class_code==0x0300)return 1;
+    return 0;
+}
+/* Only a unique unbound match may be probed. No ambiguous device selection. */
+int pci_bind(const struct pci_driver *driver){
+    if(!driver||!driver->probe||!pci_scan()||driver_count==DRIVERS)return -1;
+    for(unsigned i=0;i<driver_count;i++)
+        if(drivers[i]->vendor==driver->vendor&&drivers[i]->device==driver->device)return -1;
+    drivers[driver_count++]=driver;
+    uint32_t id=((uint32_t)driver->device<<16)|driver->vendor;
+    unsigned match=DEVICES;
+    for(unsigned i=0;i<count;i++)if(devices[i].id==id){
+        if(match!=DEVICES||devices[i].bound)return -1;
+        match=i;
+    }
+    if(match==DEVICES)return 0;
+    if(driver->probe(devices[match].address)!=1)return -1;
+    devices[match].bound=1;bound_count++;return 1;
 }

@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.13 is a freestanding x86-64 kernel, separate from the
+Version 0.0.14 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -446,3 +446,75 @@ All tests use QEMU and private regular image files, never physical disks.
 The complete twelve-case boot/fault regression and both no-disk
 interactive shell regressions (30 commands plus halt each) also passed,
 with unchanged test-image hashes. The clean freestanding build passed.
+
+
+## Version 0.0.14: hardware abstraction and console input
+
+The x86 port-I/O helpers in hal.h provide shared 8/16/32-bit I/O,
+an I/O wait, memory barrier and a short interrupt window. PCI mechanism
+1 enumeration now builds a bounded inventory (128 functions), records
+class codes and supports a registry of eight vendor/device driver
+descriptors. Binding requires exactly one matching unbound device;
+the VirtIO block driver uses this framework. The devices command
+reports discovered functions, successful driver bindings, PS/2
+availability, keyboard interrupt/drop counts and VGA text availability.
+
+The first i8042 port is initialized with bounded controller waits,
+keyboard command acknowledgements, set-2 scan codes and controller
+translation to set 1. IRQ1 is routed to IDT vector 33. Its assembly
+entry preserves the complete general-purpose interrupt context, calls
+the decoder and acknowledges the master PIC. A 256-byte ring (255
+usable entries) buffers ASCII input; full buffers drop and count new
+characters. The decoder handles US QWERTY letters, numbers, punctuation,
+Shift, Caps Lock, Ctrl, Enter and Backspace, ignores unsupported extended
+keys and skips the Pause sequence. A deterministic boot test exercises
+decoding, modifiers, release events, queue capacity and overflow.
+Timer mask changes preserve the keyboard interrupt bit.
+
+Console output is mirrored to serial and, when available, the firmware
+configured color VGA text aperture at physical 0xb8000. The driver
+checks PCI VGA class, text-mode registers and display start address,
+writes 80x25 cells, scrolls and updates the hardware cursor. No video
+mode programming is performed. UEFI GOP graphics is not supported;
+serial remains available in graphics mode and headless guests.
+
+The shell reads the IRQ-produced keyboard queue alongside polled COM1
+input. It enables maskable interrupts only briefly while waiting for
+input (or while running a scheduled user task); the serial wait is
+still a busy poll, not an interrupt-driven UART or a sleeping console.
+The shell's existing line editor accepts both sources.
+
+### Interactive test with a VGA adapter
+
+    cd kernel/independent
+    make iso
+    qemu-system-x86_64 -machine q35 -accel kvm -m 128       -cdrom build/ghost-native.iso -boot d       -vga std -serial stdio -monitor none -nic none
+
+Type commands in the guest VGA window or the serial terminal. The
+devices command reports available hardware. This assumes a graphical
+host session and BIOS text mode. Do not attach physical disks.
+
+### Validation
+
+    make check
+    bash smoke.sh
+    python3 -B shell_smoke.py
+    python3 -B storage_smoke.py
+    python3 -B hardware_smoke.py
+
+Hardware acceptance uses QMP key injection into the emulated PS/2
+controller, not serial command injection for the keyboard path. Both
+BIOS and UEFI guests successfully executed keyboard commands, editing,
+Ctrl+C cancellation, shifted input, file operations and a Ring 3
+ELF. Each recorded 161 additional IRQ1 entries and zero drops.
+Serial input worked after foreground execution. BIOS physical VGA
+text-memory readback contained shell commands and their output. UEFI
+was in graphics mode and correctly used serial fallback. The test
+does not qualify actual display rendering, real PS/2 hardware, USB
+HID, ACPI, APIC/IOAPIC, PCI hotplug, modern PCIe enumeration, or an
+interrupt-driven serial port. No physical hardware was modified.
+
+All twelve boot/fault regressions, both serial-shell regressions and
+all twelve storage regressions passed with unchanged test-image hashes.
+Storage acceptance also checks successful registration of the VirtIO
+PCI driver. The clean freestanding build passed.

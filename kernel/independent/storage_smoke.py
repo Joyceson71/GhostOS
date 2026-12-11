@@ -46,7 +46,7 @@ def guest(mode,disk,steps,boot_marker,readonly=False):
             return result
         try:
             boot=receive(PROMPT,45)
-            assert b"GHOST_NATIVE_BOOT_OK version=0.0.13 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_BOOT_OK version=0.0.14 arch=x86_64" in boot,boot
             assert boot_marker in boot,boot
             for line,expected in steps:
                 p.stdin.write(line+b"\r")
@@ -65,6 +65,7 @@ def test(mode,root):
     create(disk)
     guest(mode,disk,[
         (b"disk",b"GhostFS generation: 0 rw\r\n"),
+        (b"devices",b"PCI drivers bound: 1\r\n"),
         (b"mkdir /tmp/persist",b"\r\nok\r\n"),
         (b"write /tmp/persist/one first-generation",b"\r\nok\r\n"),
         (b"sync",b"saved generation 1\r\n"),

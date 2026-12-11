@@ -7,6 +7,9 @@
 #include "user.h"
 #include "block.h"
 #include "diskfs.h"
+#include "keyboard.h"
+#include "vga.h"
+#include "pci.h"
 static uint8_t file_buffer[RAMFS_FILE_MAX];
 extern const uint8_t shell_elf_start[],shell_elf_end[];
 static unsigned after_cr;
@@ -70,6 +73,9 @@ static void run(const char *path,uint64_t arg){
 int shell_run(void){
     size_t n=(uintptr_t)shell_elf_end-(uintptr_t)shell_elf_start;
     static const uint8_t welcome[]="GhostOS RAM filesystem\n";
+    (void)pci_scan();
+    (void)vga_init();
+    (void)keyboard_init();
     int storage=block_init();
     int volume=storage==1?diskfs_mount():0;
     if(volume!=2&&(n>sizeof file_buffer||vfs_kmkdir("/bin")||vfs_kmkdir("/tmp")||
@@ -77,17 +83,25 @@ int shell_run(void){
        vfs_kcreate("/README",welcome,sizeof welcome-1)))return 0;
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.13\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.14\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
         char *cursor=line,*cmd=word(&cursor);
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
-        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.13 x86_64\r\n");
+        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices halt\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.14 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
+        else if(equal(cmd,"devices")&&!*path){
+            serial("PCI functions: ");console_number(pci_count());
+            serial("\r\nPCI drivers bound: ");console_number(pci_bound_count());
+            serial(keyboard_ready()?"\r\nPS/2 keyboard: IRQ1\r\n":"\r\nPS/2 keyboard: unavailable\r\n");
+            serial("keyboard IRQs: ");console_number(keyboard_irqs());
+            serial("\r\nkeyboard drops: ");console_number(keyboard_drops());
+            serial(vga_ready()?"\r\nVGA text: active\r\n":"\r\nVGA text: unavailable\r\n");
+        }
         else if(equal(cmd,"disk")&&!*path){
             serial("PCI functions: ");console_number(block_pci_count());
             serial("\r\nblock sectors: ");console_number(block_capacity());

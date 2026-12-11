@@ -1,5 +1,6 @@
 #include "block.h"
 #include "pci.h"
+#include "hal.h"
 #include <stddef.h>
 #define MAXQ 256
 struct desc {uint64_t addr;uint32_t len;uint16_t flags,next;};
@@ -14,23 +15,22 @@ static struct pci_device dev;
 static uint16_t io,qsize,avail_index,used_index,old_command;
 static volatile uint16_t *avail,*used;
 static uint64_t sectors;
-static unsigned pci_count,ready,writable;
-static void out8(unsigned off,uint8_t v){__asm__ volatile("outb %0,%1"::"a"(v),"Nd"((uint16_t)(io+off)):"memory");}
-static void out16(unsigned off,uint16_t v){__asm__ volatile("outw %0,%1"::"a"(v),"Nd"((uint16_t)(io+off)):"memory");}
-static void out32(unsigned off,uint32_t v){__asm__ volatile("outl %0,%1"::"a"(v),"Nd"((uint16_t)(io+off)):"memory");}
-static uint8_t in8(unsigned off){uint8_t v;__asm__ volatile("inb %1,%0":"=a"(v):"Nd"((uint16_t)(io+off)):"memory");return v;}
-static uint16_t in16(unsigned off){uint16_t v;__asm__ volatile("inw %1,%0":"=a"(v):"Nd"((uint16_t)(io+off)):"memory");return v;}
-static uint32_t in32(unsigned off){uint32_t v;__asm__ volatile("inl %1,%0":"=a"(v):"Nd"((uint16_t)(io+off)):"memory");return v;}
-static void barrier(void){__asm__ volatile("mfence":::"memory");}
+static unsigned ready,writable;
+static void out8(unsigned off,uint8_t v){hal_out8((uint16_t)(io+off),v);}
+static void out16(unsigned off,uint16_t v){hal_out16((uint16_t)(io+off),v);}
+static void out32(unsigned off,uint32_t v){hal_out32((uint16_t)(io+off),v);}
+static uint8_t in8(unsigned off){return hal_in8((uint16_t)(io+off));}
+static uint16_t in16(unsigned off){return hal_in16((uint16_t)(io+off));}
+static uint32_t in32(unsigned off){return hal_in32((uint16_t)(io+off));}
+static void barrier(void){hal_barrier();}
 static int fail(void){
     ready=0;writable=0;
     out8(18,0x80);
     pci_command(dev,old_command&~4u);
     return 0;
 }
-int block_init(void){
-    int found=pci_find_virtio_block(&dev,&pci_count);
-    if(found!=1)return found;
+static int probe(struct pci_device device){
+    dev=device;
     uint32_t bar=pci_read(dev,0x10);
     if(!(bar&1)||!(bar&~3u)||(bar&~3u)>0xffc0)return -1;
     io=(uint16_t)(bar&~3u);
@@ -54,7 +54,9 @@ int block_init(void){
     if((in8(18)&7)!=7||!sectors){fail();return -1;}
     ready=1;return 1;
 }
-unsigned block_pci_count(void){return pci_count;}
+static const struct pci_driver driver={0x1af4,0x1001,probe};
+int block_init(void){return pci_bind(&driver);}
+unsigned block_pci_count(void){return pci_count();}
 uint64_t block_capacity(void){return ready?sectors:0;}
 int block_writable(void){return ready&&writable;}
 static int transfer(uint32_t type,uint64_t sector,uint8_t *readbuf,const uint8_t *writebuf){
