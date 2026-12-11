@@ -1,4 +1,5 @@
 #include "user.h"
+#include "mp_sched.h"
 #include "process.h"
 #include "paging.h"
 #include "memory.h"
@@ -71,6 +72,7 @@ _Noreturn void user_timer_dispatch(uint64_t *f) {
     user_leave(2);
 }
 void user_syscall_dispatch(uint64_t *f) {
+    if(mp_syscall(f))return;
     if(!entry_frame(f,20)||f[16]!=0x23||f[19]!=0x1b)user_test_fault();
     active->syscalls++;
     uint64_t number=f[14],ptr=f[9],len=f[10];
@@ -117,6 +119,7 @@ void user_syscall_dispatch(uint64_t *f) {
     }
 }
 _Noreturn void user_fault_dispatch(uint64_t *f) {
+    mp_fault(f);
     if(!entry_frame(f,7)||f[3]!=0x23||f[6]!=0x1b)user_test_fault();
     active->fault_vector=f[0];active->fault_error=f[1];
     if(active->fault_vector==14)__asm__ volatile("mov %%cr2,%0":"=r"(active->fault_address));

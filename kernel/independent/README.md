@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.27 is a freestanding x86-64 kernel, separate from the
+Version 0.0.28 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -1617,3 +1617,86 @@ cases and 55 existing cases). Clean kernel and graphical ISO builds
 passed. An initial UEFI audio guest timed out before its kernel
 banner; a fresh run passed both firmware modes. The cause of that
 firmware-stage timeout remains unconfirmed.
+
+
+## Version 0.0.28: preemptive AP userspace scheduling
+
+The experimental multicore userspace scheduler is opt-in after SMP
+startup. It uses up to three application processors (APs) while the
+bootstrap processor (BSP) retains the original single-CPU shell,
+process scheduler and device-service paths. Four isolated tasks are
+prepared on the BSP using the existing page allocator and process
+address-space builder. Their address spaces include the supervisor-only
+APIC/MMIO aperture needed by interrupt handlers. No user permission
+is granted to this aperture.
+
+Each AP has a private GDT, 64-bit TSS, 16 KiB privilege-transition
+stack with a canary, saved kernel continuation and current-task
+pointer. The AP scheduler uses a separate bounded run queue per
+processor, protected by a shared spinlock. Local APIC one-shot
+timers deliver vector 0x52 and save the complete general-register
+and IRETQ frame on preemption. The scheduler switches CR3 before
+entering Ring 3 and returns to kernel CR3 before requeuing or
+publishing task completion. AP FPU/SIMD use is unsupported and
+traps rather than silently sharing floating-point register state.
+
+Two tasks are affinity-pinned. Flexible tasks may be stolen by an
+eligible idle processor or explicitly moved after a timer slice.
+A pending migration cannot be stolen back by its previous CPU
+before it has actually executed elsewhere. Task ownership, queue
+membership, state transitions and completion are protected by the
+scheduler lock. Task code, data and stack remain separate; completed
+tasks are reclaimed by the BSP only after all four tasks have
+returned from their user address spaces. A task spinning beyond
+20 preemption slices is terminated with status 124. A fatal
+supervisor timeout leaves the batch unavailable rather than
+reusing potentially live task memory.
+
+The AP-specific syscall path exposes only diagnostic ping, exit,
+PID, preemption count and CPU index. Other calls return -38;
+the original BSP syscall semantics are unchanged. These are
+controlled built-in workloads, not a general application ABI.
+The experimental program checks preserved register/stack values,
+private data, syscall rejection, and timer preemption. One task
+deliberately reads supervisor MMIO and must fault with vector 14,
+error 5 and the exact fault address. Another task spins to the
+slice limit and exercises migration when multiple APs participate.
+
+    smp start
+    smp user
+    smp sched
+
+The initial acceptance run passed BIOS and UEFI with one through
+four processors, but intermittently failed the eight-CPU migration
+assertion because an eligible idle CPU could steal back its former
+task before the destination ran it. The migration-pending rule
+corrects that race. The final acceptance run passed all ten cases:
+BIOS/UEFI with one, two, three and four logical CPUs, BIOS with
+eight CPUs, and BIOS with ACPI disabled. One-CPU and missing-ACPI
+guests safely reject AP userspace scheduling; multi-CPU guests run
+five repeated batches and validate affinity, preemption, task
+migration when at least two APs participate, fault isolation,
+slice-budget termination, memory reclamation and normal BSP ELF
+execution between batches. Four-CPU guests also verify reboot and
+AP restart. Eight-CPU guests still use at most three APs for the
+experimental user scheduler. The separate kernel SMP work queue
+remains available across all supported online processors.
+
+    cd kernel/independent
+    python3 -B mp_smoke.py
+
+Limitations: no arbitrary multicore ELF launch, concurrent access
+to VFS/network/GUI, FPU context switching, general SMP-safe physical
+allocation, blocking/wakeup semantics on APs, priority scheduling,
+calibrated real-time quantum, task migration involving the BSP,
+general TLB shootdown, physical hardware validation or production
+qualification. The slice budget is not a calibrated wall-clock
+deadline. The observed concurrent-context high-water mark counts
+dispatched contexts, not a measurement of hardware utilization.
+
+All 74 final VM acceptance/regression cases passed (ten AP userspace
+scheduler cases and 64 previous cases). Clean kernel and graphical ISO
+builds passed. The first storage regression encountered a host QEMU
+asynchronous I/O error before the UEFI kernel banner; a fresh run
+passed all eight storage cases. No physical hardware or installed OS
+configuration was changed.

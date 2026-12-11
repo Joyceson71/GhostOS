@@ -1,0 +1,13 @@
+#ifndef GHOST_MP_SCHED_H
+#define GHOST_MP_SCHED_H
+#include <stdint.h>
+int mp_cpu_init(unsigned cpu);
+int mp_step(unsigned cpu);
+int mp_run(void);
+void mp_status(void);
+int mp_syscall(uint64_t *frame);
+void mp_fault(uint64_t *frame);
+void mp_timer(uint64_t *frame);
+void mp_timer_entry(void);
+int mp_test(void);
+#endif

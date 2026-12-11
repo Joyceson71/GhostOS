@@ -9,4 +9,7 @@ void smp_status(void);
 int smp_test(void);
 void smp_irq_entry(void);
 void smp_interrupt(void);
+unsigned smp_cpu_index(void);
+int smp_ready(void);
+int smp_wake(unsigned i);
 #endif

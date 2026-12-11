@@ -192,3 +192,11 @@ int paging_smp_trampoline(unsigned executable){
     __asm__ volatile("invlpg (%0)"::"r"((uintptr_t)0x8000):"memory");
     return 1;
 }
+
+/* Only the isolated AP scheduler needs the supervisor LAPIC aperture
+ * during Ring 3 execution. No user permission is set on the PDPT entry. */
+int paging_mp_space(struct user_space *s){
+    if(read_cr3()!=(uintptr_t)pml4||!valid_frame(s->l3)||!pdpt[3])return 0;
+    ((uint64_t *)s->l3)[3]=pdpt[3]&~4ULL;
+    return 1;
+}

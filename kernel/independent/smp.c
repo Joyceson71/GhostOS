@@ -1,4 +1,5 @@
 #include "smp.h"
+#include "mp_sched.h"
 #include "acpi.h"
 #include "paging.h"
 #include "console.h"
@@ -76,6 +77,9 @@ static int page_available(void){
     return available;
 }
 void smp_boot_info(uint32_t info){boot_info=info;cpus[0].id=current_id();cpus[0].online=1;}
+unsigned smp_cpu_index(void){return slot(current_id());}
+int smp_ready(void){return started&&!load(&failed);}
+int smp_wake(unsigned i){return i&&i<count&&load(&cpus[i].online)&&send(cpus[i].id,0x51);}
 unsigned smp_online_count(void){
     unsigned n=1;for(unsigned i=1;i<count;i++)n+=load(&cpus[i].online)!=0;return n;
 }
@@ -119,8 +123,10 @@ _Noreturn void smp_ap_main(unsigned id){
        stacks[i-1][0]!=CANARY||ar(0x20)>>24!=id)for(;;)__asm__ volatile("cli; hlt");
     aw(0x320,0x10000);aw(0x350,0x10000);aw(0x360,0x10000);aw(0x370,0x10000);
     aw(0x80,0);aw(0xf0,0x1ff);
+    if(!mp_cpu_init(i))for(;;)__asm__ volatile("cli; hlt");
     store(&cpus[i].online,1);
     for(;;){
+        if(mp_step(i))continue;
         if(load(&active)&&execute(i))continue;
         __asm__ volatile("sti; hlt; cli":::"memory");
     }

@@ -13,6 +13,7 @@ struct user_space { uintptr_t root,l3,l2,l1; };
 int paging_space_create(struct user_space *,uintptr_t code,uintptr_t stack,uintptr_t data);
 int paging_space_shared(struct user_space *,uintptr_t frame);
 int paging_space_enter(const struct user_space *);
+int paging_mp_space(struct user_space *);
 int paging_space_destroy(struct user_space *);
 void paging_user_leave(void);
 #endif

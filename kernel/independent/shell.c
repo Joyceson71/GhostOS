@@ -20,6 +20,7 @@
 #include "storage.h"
 #include "acpi.h"
 #include "smp.h"
+#include "mp_sched.h"
 static uint8_t file_buffer[RAMFS_FILE_MAX];
 extern const uint8_t shell_elf_start[],shell_elf_end[],gui_elf_start[],gui_elf_end[];
 extern const uint8_t desktop_elf_start[],desktop_elf_end[],files_elf_start[],files_elf_end[],editor_elf_start[],editor_elf_end[];
@@ -114,7 +115,7 @@ int shell_run(void){
     }
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.27\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.28\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
@@ -122,7 +123,7 @@ int shell_run(void){
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
         if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play storage gpt sector partread acpi cpus apic smp shutdown reboot halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.27 x86_64\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.28 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
         else if(equal(cmd,"devices")&&!*path){
@@ -245,6 +246,8 @@ int shell_run(void){
             if(!*path)smp_status();
             else if(equal(path,"start"))status(smp_start());
             else if(equal(path,"run"))status(smp_run());
+            else if(equal(path,"user"))status(mp_run());
+            else if(equal(path,"sched"))mp_status();
             else error(-22);
         }
         else if(equal(cmd,"shutdown")&&equal(path,"confirm")&&!*tail)status(acpi_power(0));
