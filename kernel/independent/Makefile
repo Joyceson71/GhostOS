@@ -2,19 +2,23 @@ CC = gcc
 LD = ld
 BUILD = build
 CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-pie -fno-stack-protector -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only
-.PHONY: all check iso test-iso
+.PHONY: all check iso test-iso panic-iso
 all: $(BUILD)/ghost-native.elf
 $(BUILD):
 	mkdir -p "$@"
 $(BUILD)/entry.o: entry.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
-$(BUILD)/kernel.o: kernel.c | $(BUILD)
+$(BUILD)/kernel.o: kernel.c memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/kernel-test.o: kernel.c | $(BUILD)
+$(BUILD)/kernel-test.o: kernel.c memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -c $< -o $@
-$(BUILD)/ghost-native.elf: $(BUILD)/entry.o $(BUILD)/kernel.o linker.ld
+$(BUILD)/exceptions.o: exceptions.S | $(BUILD)
+	$(CC) -m64 -fno-pie -c $< -o $@
+$(BUILD)/memory.o: memory.c memory.h | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD)/ghost-native.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/kernel.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
-$(BUILD)/ghost-native-test.elf: $(BUILD)/entry.o $(BUILD)/kernel-test.o linker.ld
+$(BUILD)/ghost-native-test.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/kernel-test.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
 check: all $(BUILD)/ghost-native-test.elf
 	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native.elf
@@ -31,3 +35,14 @@ test-iso: check
 	cp $(BUILD)/ghost-native-test.elf $(BUILD)/test-iso/boot/kernel.elf
 	cp grub.cfg $(BUILD)/test-iso/boot/grub/grub.cfg
 	grub-mkrescue -o $(BUILD)/ghost-native-test.iso $(BUILD)/test-iso
+
+$(BUILD)/kernel-panic.o: kernel.c memory.h | $(BUILD)
+	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -DGHOST_TEST_PANIC -c $< -o $@
+$(BUILD)/ghost-native-panic.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/kernel-panic.o linker.ld
+	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
+panic-iso: $(BUILD)/ghost-native-panic.elf
+	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native-panic.elf
+	mkdir -p $(BUILD)/panic-iso/boot/grub
+	cp $(BUILD)/ghost-native-panic.elf $(BUILD)/panic-iso/boot/kernel.elf
+	cp grub.cfg $(BUILD)/panic-iso/boot/grub/grub.cfg
+	grub-mkrescue -o $(BUILD)/ghost-native-panic.iso $(BUILD)/panic-iso

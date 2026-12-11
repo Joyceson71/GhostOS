@@ -1,6 +1,7 @@
 /* Freestanding GhostOS experimental kernel. No Linux or libc dependency. */
 #include <stdint.h>
 #include <stddef.h>
+#include "memory.h"
 
 static void out8(uint16_t port, uint8_t value) {
     __asm__ volatile("outb %0,%1" :: "a"(value),"Nd"(port));
@@ -31,6 +32,48 @@ static _Noreturn void stop(unsigned code) {
 #endif
     for(;;)__asm__ volatile("cli; hlt");
 }
+static void hex(uint64_t value) {
+    char text[17];
+    for(unsigned i=0;i<16;i++)text[i]="0123456789abcdef"[(value>>(60-4*i))&15];
+    text[16]=0;serial(text);
+}
+struct __attribute__((packed)) idt_gate {
+    uint16_t low,selector;
+    uint8_t ist,attributes;
+    uint16_t middle;
+    uint32_t high,reserved;
+};
+struct __attribute__((packed)) idt_pointer {uint16_t limit;uint64_t base;};
+static struct idt_gate idt[256];
+volatile uint64_t breakpoint_count;
+extern const uintptr_t exception_entries[33];
+static void idt_init(void) {
+    for(unsigned i=0;i<256;i++){
+        uintptr_t addr=exception_entries[i<32?i:32];
+        idt[i]=(struct idt_gate){(uint16_t)addr,8,0,0x8e,
+            (uint16_t)(addr>>16),(uint32_t)(addr>>32),0};
+    }
+    struct idt_pointer ptr={sizeof idt-1,(uintptr_t)idt};
+    __asm__ volatile("lidt %0"::"m"(ptr):"memory");
+}
+_Noreturn void exception_panic(uint64_t vector,uint64_t error,uint64_t rip) {
+    serial("GHOST_NATIVE_PANIC vector=");hex(vector);
+    serial(" error=");hex(error);serial(" rip=");hex(rip);serial("\r\n");
+    stop(0x11);
+}
+static int memory_test(void) {
+    unsigned before=physical_available();
+    uintptr_t a=physical_alloc(),b=physical_alloc();
+    if(!a||!b||a==b||physical_available()!=before-2)return 0;
+    volatile uint64_t *p=(volatile uint64_t *)a,*q=(volatile uint64_t *)b;
+    if(*p||*q)return 0;
+    *p=0x47484f5354ULL;*q=0x12345678ULL;
+    if(*p!=0x47484f5354ULL||*q!=0x12345678ULL)return 0;
+    if(!physical_free(a)||physical_free(a)||physical_free(a+1)||physical_free(0x100000))return 0;
+    uintptr_t again=physical_alloc();
+    if(again!=a||*p||!physical_free(again)||!physical_free(b))return 0;
+    return physical_available()==before;
+}
 static int boot_info_valid(uint32_t address) {
     /* Never inspect beyond the identity mapping or an unbounded tag list. */
     if(address<4096 || (address&7) || address>0x40000000u-16)return 0;
@@ -50,7 +93,7 @@ static int boot_info_valid(uint32_t address) {
 }
 _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial_init();
-    serial("GhostOS independent kernel 0.0.1\r\n");
+    serial("GhostOS independent kernel 0.0.2\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -66,6 +109,18 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     }
     serial("GHOST_NATIVE_LONG_MODE_OK\r\n");
     serial("GHOST_NATIVE_MULTIBOOT2_OK\r\n");
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.1 arch=x86_64\r\n");
+    idt_init();
+    __asm__ volatile("int3":::"memory");
+    if(breakpoint_count!=1){serial("GHOST_NATIVE_IDT_INVALID\r\n");stop(0x11);}
+    serial("GHOST_NATIVE_IDT_OK\r\n");
+    if(!physical_init(info)||!memory_test()){
+        serial("GHOST_NATIVE_MEMORY_INVALID\r\n");stop(0x11);
+    }
+    serial("GHOST_NATIVE_MEMORY_OK\r\n");
+#ifdef GHOST_TEST_PANIC
+    __asm__ volatile("ud2");
+    stop(0x12);
+#endif
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.2 arch=x86_64\r\n");
     stop(0x10);
 }

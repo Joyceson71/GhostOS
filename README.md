@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.1 boots in BIOS and UEFI QEMU guests. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.2 boots in BIOS and UEFI QEMU guests, with exception handling and bootstrap physical memory allocation. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
