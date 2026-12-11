@@ -322,6 +322,49 @@ static int io_limit_test(void) {
     fclose(f);
     return accounted && rmdir("/policy-cgroup/io")==0;
 }
+/* A service cannot lift its root-owned limits or migrate out after UID drop. */
+static int cgroup_privilege_test(void) {
+    const char *group="/policy-cgroup/guard";
+    if(mkdir(group,0755)||
+       !set_value("/policy-cgroup/guard/pids.max","1")||
+       !set_value("/policy-cgroup/guard/cpu.max","20000 100000")||
+       !set_value("/policy-cgroup/guard/memory.max","25165824"))return 0;
+    pid_t pid=fork();
+    if(pid<0)return 0;
+    if(pid==0){
+        if(!set_value("/policy-cgroup/guard/cgroup.procs","0")||
+           setgroups(0,NULL)||setgid(65534)||setuid(65534)||
+           !capability_test())_exit(1);
+        if(!value_is("/proc/self/cgroup","0::/guard\n")||
+           !value_is("/policy-cgroup/guard/pids.max","1\n"))_exit(2);
+        const char *paths[]={
+            "/policy-cgroup/guard/pids.max",
+            "/policy-cgroup/guard/cpu.max",
+            "/policy-cgroup/guard/memory.max",
+            "/policy-cgroup/guard/io.max",
+            "/policy-cgroup/cgroup.procs",
+            "/policy-cgroup/guard/cgroup.procs",
+            "/policy-cgroup/cgroup.subtree_control"
+        };
+        for(size_t i=0;i<sizeof(paths)/sizeof(paths[0]);i++)
+            if(!denied_write(paths[i]))_exit(3);
+        errno=0;
+        if(mkdir("/policy-cgroup/guard/escape",0755)!=-1||
+           (errno!=EACCES&&errno!=EPERM))_exit(4);
+        errno=0;
+        pid_t extra=fork();
+        if(extra==0)_exit(5);
+        if(extra>0){waitpid(extra,NULL,0);_exit(6);}
+        _exit(errno==EAGAIN?0:7);
+    }
+    return child_ok(pid) &&
+        value_is("/policy-cgroup/guard/pids.max","1\n") &&
+        value_is("/policy-cgroup/guard/cpu.max","20000 100000\n") &&
+        value_is("/policy-cgroup/guard/memory.max","25165824\n") &&
+        counter_positive("/policy-cgroup/guard/pids.events","max") &&
+        value_is("/policy-cgroup/guard/pids.current","0\n") &&
+        rmdir(group)==0;
+}
 static int child_test(pid_t target) {
     if(setgroups(0,NULL)||setgid(65534)||setuid(65534)||
        getuid()!=65534||geteuid()!=65534||getgid()!=65534)return 10;
@@ -405,6 +448,8 @@ int main(void) {
     puts("GHOST_POLICY_CGROUP_MEMORY");fflush(stdout);
     if(!io_limit_test())return 33;
     puts("GHOST_POLICY_CGROUP_IO");fflush(stdout);
+    if(!cgroup_privilege_test())return 34;
+    puts("GHOST_POLICY_CGROUP_PRIVILEGE");fflush(stdout);
     if(umount("/policy-cgroup")||rmdir("/policy-cgroup"))return 32;
     int ready[2];
     if(pipe(ready))return 8;

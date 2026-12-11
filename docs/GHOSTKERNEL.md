@@ -1586,3 +1586,18 @@ not succeed, and no authorized 1.3 signature policy exists yet.
 Both packages remain absent during compilation. Sixty offline
 gate combinations passed; the remaining acceptance, clean-build,
 signing, recovery and physical hardware gates are not waived.
+
+### Root-owned cgroup privilege boundary
+
+The runtime guest now places a disposable worker inside a root-owned
+cgroup with process, CPU and memory limits, drops its credentials and
+capabilities, and confirms its cgroup membership. It checks that the
+worker cannot open the quota, migration and subtree-control files for
+writing, create a child cgroup, or fork beyond its one-task budget.
+The privileged guest parent checks the limits remain unchanged and
+the pids controller recorded the denied fork before removing the group.
+This is a non-delegated cgroup privilege test, not a test of every
+systemd delegation or service configuration. Both BIOS and UEFI KVM
+runs passed all 18 runtime markers on the pinned 1.2 image; four
+valid and 52 rejected transcript fixtures passed. No host cgroups or
+service policies were changed. The 1.3 build is still incomplete.
