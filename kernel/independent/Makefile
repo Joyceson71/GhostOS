@@ -1,0 +1,33 @@
+CC = gcc
+LD = ld
+BUILD = build
+CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-pie -fno-stack-protector -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only
+.PHONY: all check iso test-iso
+all: $(BUILD)/ghost-native.elf
+$(BUILD):
+	mkdir -p "$@"
+$(BUILD)/entry.o: entry.S | $(BUILD)
+	$(CC) -m64 -fno-pie -c $< -o $@
+$(BUILD)/kernel.o: kernel.c | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD)/kernel-test.o: kernel.c | $(BUILD)
+	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -c $< -o $@
+$(BUILD)/ghost-native.elf: $(BUILD)/entry.o $(BUILD)/kernel.o linker.ld
+	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
+$(BUILD)/ghost-native-test.elf: $(BUILD)/entry.o $(BUILD)/kernel-test.o linker.ld
+	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
+check: all $(BUILD)/ghost-native-test.elf
+	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native.elf
+	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native-test.elf
+	test -z "$$(nm -u $(BUILD)/ghost-native.elf)"
+	test -z "$$(nm -u $(BUILD)/ghost-native-test.elf)"
+iso: check
+	mkdir -p $(BUILD)/iso/boot/grub
+	cp $(BUILD)/ghost-native.elf $(BUILD)/iso/boot/kernel.elf
+	cp grub.cfg $(BUILD)/iso/boot/grub/grub.cfg
+	grub-mkrescue -o $(BUILD)/ghost-native.iso $(BUILD)/iso
+test-iso: check
+	mkdir -p $(BUILD)/test-iso/boot/grub
+	cp $(BUILD)/ghost-native-test.elf $(BUILD)/test-iso/boot/kernel.elf
+	cp grub.cfg $(BUILD)/test-iso/boot/grub/grub.cfg
+	grub-mkrescue -o $(BUILD)/ghost-native-test.iso $(BUILD)/test-iso

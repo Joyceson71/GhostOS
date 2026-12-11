@@ -610,3 +610,7 @@ cursor startup override must update that override as well. SDDM artwork
 and cursor remain unchanged. The extracted source sprite sheet is retained in branding/cursor-art. Rebuild the animated assets using
 `python scripts/generate-apparition-cursor.py` and synchronize the ISO
 overlay before validation.
+
+## Experimental independent kernel
+
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.1 boots in BIOS and UEFI QEMU guests. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
