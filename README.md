@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.22 adds native QEMU xHCI controller support, USB device enumeration and USB boot-HID keyboard/mouse input to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.23 adds USB mass storage over xHCI bulk endpoints, read-oriented SCSI Bulk-Only Transport, removable-media management and bounded read-only FAT32 support to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

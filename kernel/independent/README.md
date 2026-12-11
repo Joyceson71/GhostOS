@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.22 is a freestanding x86-64 kernel, separate from the
+Version 0.0.23 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -1161,3 +1161,94 @@ boot/fault cases, both serial shell, both PS/2 keyboard/VGA, twelve
 storage, two network and two graphics cases passed (34 final VM cases
 including USB). Clean freestanding builds and graphical ISO generation
 passed. No installed-system or physical hardware changes were made.
+
+
+## Version 0.0.23: USB mass storage and read-only FAT32
+
+The existing QEMU xHCI driver now accepts one directly attached
+USB mass storage device with a single SCSI-transparent (08/06/50)
+interface and two bulk endpoints. High-speed and full-speed endpoint
+sizes are validated. Separate bulk-IN/OUT transfer rings use the same
+bounded completion checks and static DMA buffer model as the HID
+driver. While awaiting bulk completion, other devices' HID events and
+port-change events are dispatched. No physical USB passthrough is
+required or recommended.
+
+The SCSI transport implements Bulk-Only Transport with 31-byte CBWs
+and 13-byte CSWs, monotonic tags, data-direction and length fields,
+signature/tag/residue/status verification, and bounded transfers.
+It issues INQUIRY, TEST UNIT READY, REQUEST SENSE, READ CAPACITY(10)
+and single-sector READ(10). Only 512-byte logical sectors and
+32-bit LBA capacity are supported. The only data-out transfer is
+the CBW command wrapper; no SCSI write command is implemented.
+Unsupported devices or unsuccessful initialization leave storage
+unavailable. Transport failure invalidates the disk; no BOT reset
+recovery, LUN discovery or media-change recovery is implemented.
+Device removal clears the capacity and invalidates the FAT mount;
+already imported RAMFS files are unaffected.
+
+The initial FAT32 driver is read-only and uses the USB sector API.
+It recognizes an unpartitioned FAT32 volume or one primary MBR
+partition of type 0b/0c. Mount validates the boot signature, BPB
+sector/cluster sizes, FAT32 version, reserved region, FAT sizes,
+volume bounds, FAT32 cluster count, active FAT index and root
+cluster. FAT entries are range checked, and file/directory traversals
+have cycle detection and bounded chain lengths. The reader supports
+nested directories and restricted ASCII 8.3 names (letters, digits,
+underscore, hyphen), case-insensitive lookup, fragmented files and
+zero-length files. Long filename records, volume labels and deleted
+entries are ignored. Paths are absolute and limited to eight
+components. File reads are limited to 16 KiB and reject a chain
+that does not end exactly after the required data. Directory scans
+are bounded to 128 clusters and 4096 records per scan; shell listings
+show at most 128 entries.
+
+The removable volume is separate from the existing RAMFS/GhostFS
+namespace. The shell commands access it directly:
+
+    media
+    mount
+    fls /
+    fls /DOCS
+    fcat /HELLO.TXT
+    import /HELLO.TXT /tmp/usbnote
+    cat /tmp/usbnote
+    umount
+
+media reports capacity and mount state. import creates a new file
+in RAMFS, without overwriting an existing file or changing the USB
+volume. The imported file can be saved to a separately prepared
+GhostFS volume using the existing sync command. There is no FAT32
+write, repair, formatting, VFS mount-point integration, GUI removable
+volume browser, GPT, exFAT, FAT12/16 or long-name support.
+
+### Removable-media acceptance
+
+    cd kernel/independent
+    python3 -B removable_smoke.py
+
+The runner creates disposable sparse 64 MiB FAT32 images in private
+temporary directories, including unpartitioned and MBR-partitioned
+volumes and a malformed BPB. It attaches them to the emulated
+USB 2 xHCI bus alongside a USB keyboard. Six cases passed, three
+per firmware mode. Valid volumes passed root and nested listings,
+fragmented-file reads, empty-file reads, missing-file rejection,
+cyclic and truncated cluster-chain rejection, oversized-file
+rejection, parent-path rejection, import and RAMFS readback,
+unmount/remount, repeated bulk ring reuse and hot removal.
+Malformed BPBs were rejected. All six cases passed USB keyboard
+input after storage removal. Disk image SHA-256 digests remained
+unchanged even though the disposable USB image was attached writable;
+the ISO hash also remained unchanged.
+
+The driver remains limited to the QEMU xHCI model, boot enumeration,
+one mass storage device, polled I/O, single-sector reads and bounded
+filesystem operations. USB hubs, SuperSpeed, UAS, asynchronous
+storage, physical device validation and production filesystem
+compatibility remain unimplemented. No physical device was used.
+
+All 40 final VM cases passed: six removable-media, twelve boot/fault,
+two serial shell, two PS/2 keyboard/VGA, twelve persistent storage,
+two network, two graphics, and two USB HID cases. Clean freestanding
+builds and graphical ISO generation passed. No installed-system or
+physical hardware changes were made.

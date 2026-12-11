@@ -14,6 +14,8 @@
 #include "mouse.h"
 #include "net.h"
 #include "usb.h"
+#include "scsi.h"
+#include "fat32.h"
 static uint8_t file_buffer[RAMFS_FILE_MAX];
 extern const uint8_t shell_elf_start[],shell_elf_end[],gui_elf_start[],gui_elf_end[];
 extern const uint8_t desktop_elf_start[],desktop_elf_end[],files_elf_start[],files_elf_end[],editor_elf_start[],editor_elf_end[];
@@ -107,15 +109,15 @@ int shell_run(void){
     }
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.22\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.23\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
         char *cursor=line,*cmd=word(&cursor);
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
-        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.22 x86_64\r\n");
+        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import halt\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.23 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
         else if(equal(cmd,"devices")&&!*path){
@@ -166,6 +168,29 @@ int shell_run(void){
             else serial("error: firewall option\r\n");
         }
         else if(equal(cmd,"usb")&&!*path)usb_status();
+        else if(equal(cmd,"media")&&!*path){
+            usb_poll();serial("USB sectors: ");console_number(scsi_capacity());
+            serial(fat_mounted()?"\r\nFAT32: mounted read-only\r\n":"\r\nFAT32: unmounted\r\n");
+        }
+        else if(equal(cmd,"mount")&&!*path){usb_poll();status(fat_mount());}
+        else if(equal(cmd,"umount")&&!*path){fat_unmount();status(0);}
+        else if(equal(cmd,"fls")&&!*tail){
+            usb_poll();unsigned pos=0;struct vfs_dirent e;int rc;
+            /* Bound shell output and repeated directory scans. */
+            while(pos<128&&(rc=fat_list(*path?path:"/",&pos,&e))==1){
+                serial(e.type==VFS_DIR?"d ":"f ");serial(e.name);serial("\r\n");
+            }
+            if(pos==128)serial("listing limit\r\n");
+            else if(rc<0)error(rc);
+        }
+        else if(equal(cmd,"fcat")&&*path&&!*tail){
+            usb_poll();int rc=fat_read(path,file_buffer,sizeof file_buffer);
+            if(rc<0)error(rc);else{console_text(file_buffer,(size_t)rc);if(!rc||file_buffer[rc-1]!='\n')serial("\r\n");}
+        }
+        else if(equal(cmd,"import")&&*path&&*tail){
+            usb_poll();int rc=fat_read(path,file_buffer,sizeof file_buffer);
+            if(rc<0)error(rc);else status(vfs_kcreate(tail,file_buffer,(unsigned)rc));
+        }
         else if(equal(cmd,"disk")&&!*path){
             serial("PCI functions: ");console_number(block_pci_count());
             serial("\r\nblock sectors: ");console_number(block_capacity());

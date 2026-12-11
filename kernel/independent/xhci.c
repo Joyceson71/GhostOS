@@ -1,4 +1,5 @@
 #include "usb.h"
+#include "scsi.h"
 #include "pci.h"
 #include "paging.h"
 #include "hal.h"
@@ -21,14 +22,19 @@ struct erst {uint64_t base;uint32_t size,reserved;};
 struct device {
     uint32_t output[32*16] __attribute__((aligned(4096)));
     uint32_t input[33*16] __attribute__((aligned(4096)));
-    struct ring ep0,in;
+    struct ring ep0,in,out;
     uint8_t data[512] __attribute__((aligned(64)));
     uint8_t report[64] __attribute__((aligned(64)));
     struct usb_hid hid;
+    struct usb_bulk_disk disk;
     unsigned slot,port,speed,live,pending;
     uint64_t transfer;
 };
 static struct device devices[SLOTS];
+static struct device *storage;
+static int fail(void);
+static void queue_report(struct device *d);
+static int dispatch(struct trb e);
 static struct ring commands;
 static struct trb events[EVENT_N] __attribute__((aligned(4096)));
 static struct erst erst __attribute__((aligned(64)));
@@ -81,7 +87,8 @@ static int await(unsigned type,uintptr_t ptr,unsigned slot,unsigned ep,struct tr
         struct trb e;
         if(!event(&e)){__asm__ volatile("pause");continue;}
         unsigned kind=(e.ctrl>>10)&63;
-        if(kind==34){port_ack((unsigned)(e.ptr>>24)&255);continue;}
+        if(kind==34){if(!dispatch(e))return 0;continue;}
+        if(kind==32&&(e.ctrl>>24)!=slot){if(!dispatch(e))return 0;continue;}
         if(kind!=type||e.ptr!=ptr||(slot&&(e.ctrl>>24)!=slot)||(ep&&((e.ctrl>>16)&31)!=ep)){
             errors++;return 0;
         }
@@ -125,7 +132,7 @@ static int control(struct device *d,unsigned bm,unsigned req,unsigned val,unsign
 static int enumerate(struct device *d,unsigned port,unsigned speed){
     d->port=port;d->speed=speed;stage=20;
     if(!cmd(9,0,0,&d->slot)||!d->slot||d->slot>slots)return -1;
-    ring_init(&d->ep0);ring_init(&d->in);
+    ring_init(&d->ep0);ring_init(&d->in);ring_init(&d->out);
     dcbaa[d->slot]=(uintptr_t)d->output;
     d->input[1]=3;slot_ctx(d,1);ep_ctx(d,1,4,speed==3?64:8,0,&d->ep0);
     stage=21;
@@ -148,6 +155,19 @@ static int enumerate(struct device *d,unsigned port,unsigned speed){
     unsigned n=d->data[2]|((unsigned)d->data[3]<<8);
     if(n<9||n>sizeof d->data)return 0;
     if(!control(d,0x80,6,0x200,0,n))return -1;
+    if(usb_bulk_parse(d->data,n,&d->disk)){
+        if(storage||speed==2)return 0;
+        if(speed==3&&(d->disk.in_packet!=512||d->disk.out_packet!=512))return 0;
+        if(speed==1&&(d->disk.in_packet>64||d->disk.out_packet>64))return 0;
+        unsigned in=d->disk.in,out=d->disk.out;
+        zero(d->input,sizeof d->input);d->input[1]=1|(1u<<in)|(1u<<out);
+        slot_ctx(d,in>out?in:out);
+        ep_ctx(d,in,6,d->disk.in_packet,0,&d->in);
+        ep_ctx(d,out,2,d->disk.out_packet,0,&d->out);
+        stage=28;if(!cmd(12,d->slot,(uintptr_t)d->input,0))return -1;
+        stage=29;if(!control(d,0,9,d->disk.configuration,0,0))return -1;
+        d->live=1;storage=d;return 1;
+    }
     if(!usb_parse(d->data,n,&d->hid))return 0;
     if((d->hid.protocol==1&&keyboard_count)||(d->hid.protocol==2&&mouse_count))return 0;
     unsigned interval=d->hid.interval;
@@ -171,7 +191,7 @@ static void queue_report(struct device *d){
     d->pending=1;wr(db+4*d->slot,d->hid.endpoint);
 }
 static int fail(void){
-    ready=0;keyboard_usb_active(0);keyboard_usb_mouse_active(0);mouse_move(0,0,0);
+    ready=0;scsi_detach();keyboard_usb_active(0);keyboard_usb_mouse_active(0);mouse_move(0,0,0);
     if(mmio&&op&&range(op,8)){
         wr(op,rd(op)&~1u);
         (void)wait_bits(op+4,1,1);
@@ -243,39 +263,57 @@ static int probe(struct pci_device d){
     }
     stage=30;ready=1;
     keyboard_usb_active(keyboard_count!=0);keyboard_usb_mouse_active(mouse_count!=0);
-    for(unsigned i=0;i<SLOTS;i++)if(devices[i].live)queue_report(&devices[i]);
+    for(unsigned i=0;i<SLOTS;i++)if(devices[i].live&&devices[i].hid.protocol)queue_report(&devices[i]);
     return 1;
 }
+static int storage_io(int in,uint8_t *data,unsigned len){
+    if(!ready||!storage||!storage->live||!len||len>512)return -1;
+    struct device *d=storage;
+    if(!in)for(unsigned i=0;i<len;i++)d->data[i]=data[i];
+    unsigned ep=in?d->disk.in:d->disk.out;
+    uintptr_t ptr=push(in?&d->in:&d->out,(uintptr_t)d->data,len,TYPE(1)|IOC|(in?4:0));
+    wr(db+4*d->slot,ep);
+    struct trb e;
+    if(!await(32,ptr,d->slot,ep,&e)||!d->live){fail();return -1;}
+    unsigned cc=e.status>>24,left=e.status&0xffffff;
+    if((cc!=1&&!(in&&cc==13))||left>len||(!in&&left)){errors++;fail();return -1;}
+    unsigned n=len-left;
+    if(in)for(unsigned i=0;i<n;i++)data[i]=d->data[i];
+    return (int)n;
+}
 static const struct pci_driver driver={0x1b36,0x000d,probe};
-int usb_init(void){return pci_bind(&driver);}
+int usb_init(void){int r=pci_bind(&driver);if(r==1&&storage)(void)scsi_attach(storage_io);return r;}
+static int dispatch(struct trb e){
+    unsigned kind=(e.ctrl>>10)&63;
+    if(kind==34){
+        unsigned port=(unsigned)(e.ptr>>24)&255;port_ack(port);
+        if(!port||port>ports)return 0;
+        for(unsigned j=0;j<SLOTS;j++)if(devices[j].live&&devices[j].port==port&&!(rd(op+0x400+16*(port-1))&1)){
+            devices[j].live=0;
+            if(&devices[j]==storage){scsi_detach();storage=0;}
+            else if(devices[j].hid.protocol==1){keyboard_count--;keyboard_usb_active(0);}
+            else{mouse_count--;keyboard_usb_mouse_active(0);mouse_move(0,0,0);}
+        }
+        return 1;
+    }
+    if(kind!=32)return 0;
+    struct device *d=0;
+    for(unsigned j=0;j<SLOTS;j++)if(devices[j].slot==(e.ctrl>>24)&&devices[j].live)d=&devices[j];
+    if(!d)return 1;
+    unsigned cc=e.status>>24,left=e.status&0xffffff;
+    if(!d->hid.protocol||!d->pending||e.ptr!=d->transfer||((e.ctrl>>16)&31)!=d->hid.endpoint||
+       left>d->hid.packet||(cc!=1&&cc!=13))return 0;
+    d->pending=0;unsigned n=d->hid.packet-left;
+    if(d->hid.protocol==1){if(n==8){keyboard_usb_report(d->report,n);key_reports++;}}
+    else if(n>=3){mouse_move((int8_t)d->report[1],(int8_t)d->report[2],d->report[0]&7);mouse_reports++;}
+    queue_report(d);return 1;
+}
 void usb_poll(void){
     if(!ready)return;
     if(rd(op+4)&((1u<<2)|(1u<<12))){errors++;fail();return;}
     for(unsigned i=0;i<32;i++){
         struct trb e;if(!event(&e))break;
-        unsigned kind=(e.ctrl>>10)&63;
-        if(kind==34){
-            unsigned port=(unsigned)(e.ptr>>24)&255;port_ack(port);
-            for(unsigned j=0;j<SLOTS;j++)if(devices[j].live&&devices[j].port==port&&!(rd(op+0x400+16*(port-1))&1)){
-                devices[j].live=0;
-                if(devices[j].hid.protocol==1){keyboard_count--;keyboard_usb_active(0);}
-                else{mouse_count--;keyboard_usb_mouse_active(0);mouse_move(0,0,0);}
-            }
-            continue;
-        }
-        if(kind!=32){errors++;continue;}
-        struct device *d=0;
-        for(unsigned j=0;j<SLOTS;j++)if(devices[j].slot==(e.ctrl>>24)&&devices[j].live)d=&devices[j];
-        if(!d)continue;
-        unsigned cc=e.status>>24,left=e.status&0xffffff;
-        if(!d->pending||e.ptr!=d->transfer||((e.ctrl>>16)&31)!=d->hid.endpoint||
-           left>d->hid.packet||(cc!=1&&cc!=13)){
-            errors++;fail();return;
-        }
-        d->pending=0;unsigned n=d->hid.packet-left;
-        if(d->hid.protocol==1){if(n==8){keyboard_usb_report(d->report,n);key_reports++;}}
-        else if(n>=3){mouse_move((int8_t)d->report[1],(int8_t)d->report[2],d->report[0]&7);mouse_reports++;}
-        queue_report(d);
+        if(!dispatch(e)){errors++;fail();return;}
     }
 }
 void usb_status(void){
