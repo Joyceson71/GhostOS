@@ -24,4 +24,8 @@ int ghost_mprotect(void *,size_t,unsigned);
 void *ghost_map_file(const char *);
 void *ghost_map_shared(size_t);
 long ghost_fork(void);
+void *ghost_map_file_lazy(const char *);
+void *ghost_named_map(const char *,size_t);
+int ghost_named_unlink(const char *);
+long ghost_memory_stat(unsigned);
 #endif

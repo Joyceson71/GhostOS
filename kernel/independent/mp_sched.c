@@ -463,6 +463,23 @@ int mp_syscall(uint64_t *f){
     if(proc_batch&&((f[14]>=12&&f[14]<=16)||f[14]==19||f[14]==20||f[14]==29||(f[14]>=68&&f[14]<=71))){
         f[14]=(uint64_t)ap_vfs_call(p,&l->current->files,f[14],f[9],f[10],f[11]);return 1;
     }
+    if(proc_batch&&f[14]>=83&&f[14]<=86){
+        struct task *t=l->current;unsigned slot=index_of(t);
+        if(f[14]==83){
+            int n=ap_vfs_image(p,&t->files,f[9],f[10],mapping_bytes[slot],sizeof mapping_bytes[slot]);
+            f[14]=n<0?(uint64_t)(int64_t)n:paging_vm_file_lazy(&p->space,mapping_bytes[slot],(unsigned)n);
+        }else if(f[14]==86){
+            f[14]=f[9]<2?physical_zone_available((unsigned)f[9]):f[9]==2?physical_pressure():(uint64_t)-22;
+        }else{
+            char name[64];int rc=f[10]>31?-22:copy_library_name(t,f[9],f[10],name);
+            if(!rc)for(unsigned i=0;name[i];i++)
+                if(!((name[i]>='a'&&name[i]<='z')||(name[i]>='A'&&name[i]<='Z')||(name[i]>='0'&&name[i]<='9')||name[i]=='_'||name[i]=='-')){rc=-22;break;}
+            if(rc)f[14]=(uint64_t)(int64_t)rc;
+            else if(f[14]==84)f[14]=paging_named_map(&p->space,name,t->files.uid,f[11]);
+            else f[14]=(uint64_t)(int64_t)paging_named_unlink(name,t->files.uid);
+        }
+        return 1;
+    }
     if(proc_batch&&f[14]>=79&&f[14]<=82){
         struct task *t=l->current;unsigned slot=index_of(t);
         if(f[14]==79)f[14]=(uint64_t)(int64_t)paging_vm_protect(&p->space,f[9],f[10],f[11]);
@@ -846,7 +863,7 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         last_peak=peak;last_steals=steals;last_moves=moves;
         last_spawned=spawned;last_execs=execs;last_reaped=reaped;last_orphans=orphans;last_signals=signals;
         last_cache_hits=paging_cache_stat(2)-cache_before;
-        unsigned ok=ap_vfs_end()&&!root_status&&!orphan_failures&&spawned==reaped&&physical_available()==before&&
+        unsigned ok=paging_named_end()&&ap_vfs_end()&&!root_status&&!orphan_failures&&spawned==reaped&&physical_available()==before&&
                     !paging_cache_stat(0)&&!paging_cache_stat(1)&&!paging_ref_stat();
         if(ok)proc_runs++;
         mp_status();return ok?0:-5;

@@ -91,3 +91,12 @@ void *ghost_map_shared(size_t pages){
     long r=result(ghost_syscall(GHOST_ABI_MAP_SHARED,pages,0,0));return r<0?0:(void *)(uintptr_t)r;
 }
 long ghost_fork(void){return result(ghost_syscall(GHOST_ABI_FORK,0,0,0));}
+
+void *ghost_map_file_lazy(const char *path){
+    long r=result(ghost_syscall(GHOST_ABI_MAP_FILE_LAZY,(uintptr_t)path,strlen(path),0));return r<0?0:(void *)(uintptr_t)r;
+}
+void *ghost_named_map(const char *name,size_t pages){
+    long r=result(ghost_syscall(GHOST_ABI_NAMED_MAP,(uintptr_t)name,strlen(name),pages));return r<0?0:(void *)(uintptr_t)r;
+}
+int ghost_named_unlink(const char *name){return (int)result(ghost_syscall(GHOST_ABI_NAMED_UNLINK,(uintptr_t)name,strlen(name),0));}
+long ghost_memory_stat(unsigned which){return result(ghost_syscall(GHOST_ABI_MEMORY_STAT,which,0,0));}

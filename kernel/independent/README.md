@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.37 is a freestanding x86-64 kernel, separate from the
+Version 0.0.38 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -2713,3 +2713,106 @@ All 119 final VM acceptance/regression cases passed (five new
 isolation cases and 114 existing cases). Clean kernel, graphical
 ISO, SDK and PIC SDK builds passed. Complete regression logs
 were recovered after a remote connection delay.
+
+
+## Version 0.0.38: demand file mappings and kernel memory services
+
+The initial file mapping API (80) remains eager for compatibility.
+Syscall 83 creates a private file snapshot with nonpresent PTEs.
+The VFS reads and validates the whole nonempty regular file (up to
+16 KiB) before creating the mapping. Each backing page is zero-padded
+and retained by the existing content-addressed immutable-page cache.
+No user mapping is present until the first access. A read fault maps
+the cached frame read-only/NX; a write fault copies its contents into
+a private writable/NX frame. Both read-first and write-first faults
+preserve the snapshot contents. Protection changes also apply to
+unpopulated mappings. Unmapping a never-accessed snapshot releases
+its cache reference, as do exit and exec. Fork retains even nonpresent
+snapshot references. Identical file pages and immutable executable
+pages may share physical backing, but file PTEs never grant execute
+permission. The existing RX cache counters now include file snapshots.
+
+This is demand mapping of immutable in-memory snapshots, not
+on-demand VFS or block-device I/O. The existing 64-frame cache has
+no independent retention reference, so its final unmap immediately
+reclaims a frame. No writeback, disk-backed eviction or swap is
+implemented. Cache exhaustion returns a bounded allocation error.
+
+Named shared anonymous memory supports eight objects per foreground
+process batch. Names contain 1 to 31 ASCII alphanumeric, underscore
+or hyphen characters. An exclusive create requests one to four pages;
+opening an existing name uses a zero page count. Each object records
+the creator's UID and holds a reference to each zero-initialized
+frame. Only equal-UID processes may attach or unlink. Independently
+spawned processes can map the same object at different virtual
+addresses; fork inherits mapped pages. Unlink releases the name's
+references immediately but does not invalidate existing mappings.
+An unlinked name can be recreated as a new independent object.
+The batch manager removes remaining names before checking physical
+page accounting. All references are reclaimed once the name and
+mappings have been released. This is a batch-local namespace, not
+persistent POSIX shm_open or a global multi-user service.
+
+The kernel now provides small-object allocation with five size
+classes (32, 64, 128, 256, 512 bytes) and up to 32 slab backing
+pages. External bitmaps track object allocation, rather than using
+untrusted object contents for free-list links. Objects are zeroed
+on allocation and release; misaligned and currently unallocated
+objects are rejected. An empty slab releases its physical page.
+A lock serializes slab operations. Named-memory metadata uses
+this allocator. The boot self-test exercises slab rollover,
+reuse, alignment, invalid frees, zeroing, every size class and
+complete page reclamation.
+
+The first-GiB physical allocator now tracks two zones:
+LOW covers eligible RAM from 16 MiB to below 64 MiB, NORMAL covers
+64 MiB to below 1 GiB. Reserved pages remain excluded. The new
+zone-specific allocation API and counters coexist with the old
+lowest-available-page allocator; existing device allocations are
+not migrated. These are allocation ranges, not DMA capability
+guarantees. Pressure telemetry returns 0 for at least 64 free
+pages, 1 for 16 to 63, and 2 for fewer than 16. Empty slabs and
+unreferenced cache pages are reclaimed immediately; no background
+reclaimer, OOM policy, swapping or emergency allocation reserve
+is present.
+
+Native AP process ABI revision 4:
+    83: demand-map private file (RDI path, RSI length)
+    84: named shared map (RDI name, RSI length, RDX create pages or 0)
+    85: named unlink (RDI name, RSI length)
+    86: memory stats (RDI selector: 0 LOW free, 1 NORMAL free, 2 pressure)
+
+The SDK supplies ghost_map_file_lazy, ghost_named_map,
+ghost_named_unlink and ghost_memory_stat. Mappings use the existing
+page-count-based unmap syscall 43. The caller tracks the mapping
+length. The legacy eager file mapping and earlier syscall numbers
+remain unchanged.
+
+    cd kernel/independent
+    python3 -B memory_next_smoke.py
+
+The acceptance fixture tests independent process attachment,
+cross-UID denial, exclusive create, invalid names and sizes,
+unlink with live mappings, name retention without mappings,
+automatic batch cleanup, cached nonresident file snapshots,
+read-first/write-first COW, fork of an unpopulated snapshot,
+protection and exact free-page restoration. It also checks
+cache hits and zero outstanding cache references at batch end.
+Boot tests exercise the slab and zone self-tests.
+
+Limits: the loader's cache is bounded and in-memory only,
+the shared namespace is limited to a foreground batch, memory
+pressure is telemetry rather than a reclaim scheduler, and
+physical memory remains limited to the first-GiB identity mapping.
+SMEP, SMAP and kernel ASLR have not been enabled; they require
+a separate audit of privileged user-memory access and boot
+relocation. No installed-system configuration or physical
+hardware validation is involved.
+
+All 124 final VM acceptance/regression cases passed (five new
+memory-service cases and 119 existing cases). Clean kernel,
+graphical ISO, SDK and PIC SDK builds passed. An initial UEFI
+process-manager guest stopped before the kernel banner; a fresh
+run passed all five process-manager cases. The firmware-stage
+timeout remains unexplained. No installed-system configuration
+was changed.

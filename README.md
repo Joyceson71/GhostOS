@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.37 adds native PIE loading, bounded executable/heap/stack ASLR, guarded stack growth, fork-style COW, private file snapshots, shared anonymous mappings and memory protection to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.38 adds demand-mapped immutable file snapshots, UID-scoped named shared memory, a kernel slab allocator, physical memory zones and pressure telemetry to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

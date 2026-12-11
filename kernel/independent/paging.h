@@ -46,4 +46,8 @@ int paging_pie_layout(struct user_space *,uintptr_t);
 int paging_stack_fault(struct user_space *,uintptr_t,uint64_t,uintptr_t);
 uintptr_t paging_heap_base(const struct user_space *);
 uintptr_t paging_stack_top(const struct user_space *);
+uint64_t paging_vm_file_lazy(struct user_space *,const uint8_t *,unsigned);
+uint64_t paging_named_map(struct user_space *,const char *,unsigned,uint64_t);
+int paging_named_unlink(const char *,unsigned);
+int paging_named_end(void);
 #endif

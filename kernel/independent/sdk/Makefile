@@ -76,3 +76,10 @@ pie:
 	$(CC) $(CFLAGS) -fPIC -fvisibility=hidden -c "$(APP)" -o "$(OUT).o"
 	$(LD) -shared --no-undefined -z now --hash-style=sysv --gc-sections -u __ghost_stdio_exit --strip-all -e _start -T shared.ld -o "$(OUT)" "$(BUILD)/pic/crt0.o" "$(OUT).o" "$(BUILD)/pic/libghostc.a"
 	@rm -f "$(OUT).o"
+
+.PHONY: memory-next-example
+memory-next-example: $(BUILD)/memnext.elf
+$(BUILD)/memnext.o: examples/memory_next.c $(HEADERS) | $(BUILD)
+	$(CC) $(PICFLAGS) -c $< -o $@
+$(BUILD)/memnext.elf: $(BUILD)/memnext.o shared.ld
+	$(LD) -shared --no-undefined -z now --hash-style=sysv --strip-all -e _start -T shared.ld -o $@ $<

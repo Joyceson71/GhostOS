@@ -116,7 +116,7 @@ static int boot_info_valid(uint32_t address) {
 }
 _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial_init();
-    serial("GhostOS independent kernel 0.0.37\r\n");
+    serial("GhostOS independent kernel 0.0.38\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -140,7 +140,7 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
         serial("GHOST_NATIVE_MEMORY_INVALID\r\n");stop(0x11);
     }
     serial("GHOST_NATIVE_MEMORY_OK\r\n");
-    if(!paging_protect()||!memory_test()){
+    if(!paging_protect()||!memory_test()||!slab_test()){
         serial("GHOST_NATIVE_PAGING_INVALID\r\n");stop(0x11);
     }
     serial("GHOST_NATIVE_PAGING_OK\r\n");
@@ -215,7 +215,7 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.37 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.38 arch=x86_64\r\n");
 #ifndef GHOST_TEST_EXIT
     (void)acpi_init(info);
     smp_boot_info(info);

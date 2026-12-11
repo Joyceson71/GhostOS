@@ -140,10 +140,11 @@ static int cache_retain(uintptr_t frame){
     cache_unlock();return 0;
 }
 static int image_drop(uint64_t e){
+    if(e&CACHED_RX)return cache_put(e&FRAME_MASK);
     if(!(e&PRESENT))return 1;
     if(e&REF_PAGE)return ref_put(e&FRAME_MASK);
     if(e&ZERO_COW)return 1;
-    return e&CACHED_RX?cache_put(e&FRAME_MASK):physical_free(e&FRAME_MASK);
+    return physical_free(e&FRAME_MASK);
 }
 unsigned paging_cache_stat(unsigned which){
     cache_lock();unsigned v=which==0?cache_live:which==1?cache_refs:cache_hits;cache_unlock();return v;
@@ -418,7 +419,18 @@ int paging_vm_fault(struct user_space *s,uintptr_t addr,uint64_t error){
     if(slot>=MAP_SLOT&&slot<MAP_SLOT+VM_MAP_MAX&&((s->noaccess>>(slot-MAP_SLOT))&1))return 0;
     if((error&2)&&slot_readonly(s,slot))return 0;
     if(!(error&1)){
-        if(e||!reserved_slot(s,slot))return 0;
+        if(!reserved_slot(s,slot))return 0;
+        if(e&CACHED_RX){
+            if(error&2){
+                uintptr_t frame=physical_alloc();if(!frame)return 0;
+                const uint8_t *src=(const uint8_t *)(uintptr_t)(e&FRAME_MASK);
+                for(unsigned i=0;i<PAGE;i++)((uint8_t *)frame)[i]=src[i];
+                *p=frame|PRESENT|WRITE|4|NX;
+                if(!cache_put(e&FRAME_MASK))return 0;
+            }else *p=e|PRESENT|4|NX|ZERO_COW;
+            s->demand_faults++;paging_invalidate(addr);return 1;
+        }
+        if(e)return 0;
         if(error&2){
             uintptr_t frame=physical_alloc();if(!frame)return 0;
             *p=frame|PRESENT|WRITE|4|NX;
@@ -427,13 +439,14 @@ int paging_vm_fault(struct user_space *s,uintptr_t addr,uint64_t error){
     }else{
         if(!(error&2)||!(e&ZERO_COW)||!(e&NX))return 0;
         uintptr_t frame=physical_alloc();if(!frame)return 0;
-        if(e&REF_PAGE){
+        if(e&(REF_PAGE|CACHED_RX)){
             const uint8_t *from=(const uint8_t *)(uintptr_t)(e&FRAME_MASK);
             for(unsigned i=0;i<PAGE;i++)((uint8_t *)frame)[i]=from[i];
         }else if((e&FRAME_MASK)!=(uintptr_t)zero_page){physical_free(frame);return 0;}
         *p=frame|PRESENT|WRITE|4|NX;
         paging_invalidate(addr);
         if((e&REF_PAGE)&&!ref_put(e&FRAME_MASK))return 0;
+        if((e&CACHED_RX)&&!cache_put(e&FRAME_MASK))return 0;
         s->cow_faults++;
     }
     paging_invalidate(addr);return 1;
@@ -609,6 +622,20 @@ uint64_t paging_vm_file(struct user_space *s,const uint8_t *bytes,unsigned len){
     }
     return addr;
 }
+uint64_t paging_vm_file_lazy(struct user_space *s,const uint8_t *bytes,unsigned len){
+    if(!len||len>16384)return (uint64_t)-22;
+    unsigned pages=(len+PAGE-1)/PAGE;
+    uint64_t addr=paging_vm_map(s,pages,3);
+    if((int64_t)addr<0)return addr;
+    unsigned slot=slot_of(addr);
+    for(unsigned i=0;i<pages;i++){
+        unsigned off=i*PAGE,n=len-off>PAGE?PAGE:len-off;
+        uintptr_t frame=cache_get(bytes+off,n);
+        if(!frame){paging_vm_unmap(s,addr,pages);return (uint64_t)-12;}
+        *pte(s,slot+i)=frame|CACHED_RX|NX;
+    }
+    return addr;
+}
 uint64_t paging_vm_shared(struct user_space *s,uint64_t pages){
     uint64_t addr=paging_vm_map(s,pages,3);
     if((int64_t)addr<0)return addr;
@@ -635,7 +662,7 @@ int paging_space_clone(struct user_space *dst,struct user_space *src,uintptr_t c
     int ok=1;
     for(unsigned i=8;i<(src->l1_extra?1024:512);i++){
         if(src->stack_top&&i==slot_of(src->stack_top-PAGE))continue;
-        uint64_t *a=pte(src,i),*b=pte(dst,i),e=*a;if(!(e&PRESENT))continue;
+        uint64_t *a=pte(src,i),*b=pte(dst,i),e=*a;if(!(e&PRESENT)&&!(e&CACHED_RX))continue;
         uintptr_t frame=e&FRAME_MASK;
         int shared=i>=MAP_SLOT&&i<MAP_SLOT+VM_MAP_MAX&&((src->shared>>(i-MAP_SLOT))&1);
         if(e&CACHED_RX){if(!cache_retain(frame)){ok=0;break;}}
@@ -649,4 +676,75 @@ int paging_space_clone(struct user_space *dst,struct user_space *src,uintptr_t c
         *b=e;
     }
     release(dst);release(src);return ok;
+}
+
+/* Batch-local, UID-scoped named anonymous objects. The name owns one
+ * reference per frame; mappings own their own independent references. */
+#define NAMED_MAX 8u
+struct named_memory {char name[32];unsigned uid,pages;uintptr_t frame[4];};
+static struct named_memory *named[NAMED_MAX];
+static unsigned named_guard;
+static void named_lock(void){
+    while(__atomic_exchange_n(&named_guard,1,__ATOMIC_ACQUIRE))
+        while(__atomic_load_n(&named_guard,__ATOMIC_RELAXED))__asm__ volatile("pause");
+}
+static void named_unlock(void){__atomic_store_n(&named_guard,0,__ATOMIC_RELEASE);}
+static int named_equal(const char *a,const char *b){while(*a&&*a==*b){a++;b++;}return *a==*b;}
+static int named_drop(unsigned i){
+    struct named_memory *n=named[i];int ok=1;
+    if(!n)return 1;
+    for(unsigned j=0;j<n->pages;j++)if(!ref_put(n->frame[j]))ok=0;
+    named[i]=0;return slab_free(n)&&ok;
+}
+int paging_named_end(void){
+    named_lock();int ok=1;
+    for(unsigned i=0;i<NAMED_MAX;i++)if(!named_drop(i))ok=0;
+    named_unlock();return ok;
+}
+uint64_t paging_named_map(struct user_space *s,const char *name,unsigned uid,uint64_t pages){
+    if(!vm_owner(s)||pages>4)return (uint64_t)-22;
+    named_lock();unsigned i=0,empty=NAMED_MAX;
+    for(;i<NAMED_MAX;i++){
+        if(!named[i]){if(empty==NAMED_MAX)empty=i;continue;}
+        if(named_equal(name,named[i]->name))break;
+    }
+    if(i<NAMED_MAX){
+        if(named[i]->uid!=uid){named_unlock();return (uint64_t)-13;}
+        if(pages){named_unlock();return (uint64_t)-17;}
+    }else{
+        if(!pages){named_unlock();return (uint64_t)-2;}
+        if(empty==NAMED_MAX){named_unlock();return (uint64_t)-28;}
+        i=empty;struct named_memory *n=slab_alloc(sizeof *n);
+        if(!n){named_unlock();return (uint64_t)-12;}
+        named[i]=n;n->uid=uid;
+        for(unsigned j=0;name[j];j++)n->name[j]=name[j];
+        for(unsigned j=0;j<pages;j++){
+            uintptr_t f=physical_alloc();
+            if(!f||!ref_add(f,1)){
+                if(f)physical_free(f);
+                named_drop(i);named_unlock();return (uint64_t)-12;
+            }
+            n->frame[n->pages++]=f;
+        }
+    }
+    struct named_memory *n=named[i];
+    unsigned count=n->pages;uint64_t addr=paging_vm_map(s,count,3);
+    if((int64_t)addr<0){if(pages)named_drop(i);named_unlock();return addr;}
+    unsigned slot=slot_of(addr);
+    for(unsigned j=0;j<count;j++){
+        if(!ref_add(n->frame[j],0)){
+            paging_vm_unmap(s,addr,count);if(pages)named_drop(i);named_unlock();return (uint64_t)-12;
+        }
+        *pte(s,slot+j)=n->frame[j]|PRESENT|WRITE|4|NX|REF_PAGE;
+    }
+    s->shared|=((1ULL<<count)-1)<<(slot-MAP_SLOT);
+    named_unlock();return addr;
+}
+int paging_named_unlink(const char *name,unsigned uid){
+    named_lock();
+    for(unsigned i=0;i<NAMED_MAX;i++)if(named[i]&&named_equal(name,named[i]->name)){
+        if(named[i]->uid!=uid){named_unlock();return -13;}
+        int ok=named_drop(i);named_unlock();return ok?0:-5;
+    }
+    named_unlock();return -2;
 }

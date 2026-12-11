@@ -1,4 +1,4 @@
-# GhostLibC SDK (v0.0.37)
+# GhostLibC SDK (v0.0.38)
 
 A small static C runtime for GhostKernel native AP processes. It is
 not glibc, musl or a Linux compatibility layer.
@@ -184,3 +184,24 @@ Errors use errno. No executable permission or file writeback
 is available. See the kernel README for the precise limitations.
 
     python3 -B isolation_smoke.py
+
+
+## Demand file mappings and named shared memory (ABI revision 4)
+
+ghost_map_file_lazy(path) creates a private in-memory file snapshot
+whose pages are mapped only on demand. Reads share immutable cached
+backing; writes copy privately. The caller tracks the rounded page
+count for syscall 43. No file writeback is provided.
+
+ghost_named_map(name, pages) exclusively creates an object with
+1-4 pages; ghost_named_map(name, 0) attaches to an existing object.
+Names are at most 31 ASCII alphanumeric, underscore or hyphen
+characters. Objects are UID-scoped within a foreground process
+batch. ghost_named_unlink removes the name without invalidating
+live mappings. The caller must track the object size.
+
+ghost_memory_stat(0) and ghost_memory_stat(1) return free LOW
+and NORMAL zone pages; selector 2 returns pressure level 0, 1 or 2.
+The library wrappers return errors through errno.
+
+    python3 -B memory_next_smoke.py
