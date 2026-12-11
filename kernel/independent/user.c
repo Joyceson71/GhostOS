@@ -1,4 +1,5 @@
 #include "user.h"
+#include "process.h"
 #include "paging.h"
 #include "memory.h"
 #include <stddef.h>
@@ -14,8 +15,7 @@ struct __attribute__((packed)) descriptor_ptr {uint16_t limit;uint64_t base;};
 static struct tss64 tss;
 static uint64_t gdt[7] __attribute__((aligned(16)));
 static uint8_t entry_stack[16384] __attribute__((aligned(4096)));
-static unsigned active,syscalls;
-static uint64_t fault_vector,fault_error,fault_address;
+static struct process *active;
 extern const uint8_t user_program_start[],user_program_end[];
 extern uint64_t user_enter(uintptr_t rip,uintptr_t rsp,uint64_t mode);
 
@@ -44,11 +44,12 @@ static int entry_frame(const uint64_t *frame,unsigned count) {
 static int user_range(uint64_t ptr,uint64_t len) {
     if(!len||len>64)return 0;
     return (ptr>=USER_CODE&&ptr<USER_CODE+USER_PAGE&&len<=USER_CODE+USER_PAGE-ptr)||
-           (ptr>=USER_STACK&&ptr<USER_STACK+USER_PAGE&&len<=USER_STACK+USER_PAGE-ptr);
+           (ptr>=USER_STACK&&ptr<USER_STACK+USER_PAGE&&len<=USER_STACK+USER_PAGE-ptr)||
+           (active->data&&ptr>=USER_DATA&&ptr<USER_DATA+USER_PAGE&&len<=USER_DATA+USER_PAGE-ptr);
 }
 void user_syscall_dispatch(uint64_t *f) {
     if(!entry_frame(f,20)||f[16]!=0x23||f[19]!=0x1b)user_test_fault();
-    syscalls++;
+    active->syscalls++;
     uint64_t number=f[14],ptr=f[9],len=f[10];
     switch(number){
         case 0:f[14]=0x4748;break;
@@ -57,40 +58,45 @@ void user_syscall_dispatch(uint64_t *f) {
             f[14]=0;
             for(uint64_t i=0;i<len;i++)f[14]+=((const volatile uint8_t *)(uintptr_t)ptr)[i];
             break;
-        case 2:user_leave(ptr?2:0);
+        case 2:active->status=ptr;user_leave(0);
+        case 3:f[14]=active->pid;break;
         default:f[14]=(uint64_t)-38;break;
     }
 }
 _Noreturn void user_fault_dispatch(uint64_t *f) {
     if(!entry_frame(f,7)||f[3]!=0x23||f[6]!=0x1b)user_test_fault();
-    fault_vector=f[0];fault_error=f[1];
-    if(fault_vector==14)__asm__ volatile("mov %%cr2,%0":"=r"(fault_address));
+    active->fault_vector=f[0];active->fault_error=f[1];
+    if(active->fault_vector==14)__asm__ volatile("mov %%cr2,%0":"=r"(active->fault_address));
     user_leave(1);
+}
+
+int user_execute(struct process *p,uint64_t arg) {
+    uint64_t flags;
+    __asm__ volatile("pushfq; pop %0":"=r"(flags));
+    if(active||p->state!=PROCESS_READY||(flags&(1u<<9))||!paging_space_enter(&p->space))return 0;
+    p->state=PROCESS_RUNNING;p->status=p->fault_vector=p->fault_error=p->fault_address=0;p->syscalls=0;
+    active=p;
+    uint64_t result=user_enter(p->entry,USER_STACK+USER_PAGE,arg);
+    active=0;
+    paging_user_leave();
+    if(result>1)user_test_fault();
+    p->state=result?PROCESS_FAULTED:PROCESS_EXITED;
+    return 1;
 }
 int user_test(void) {
     unsigned before=physical_available();
-    uintptr_t code=physical_alloc(),stack=physical_alloc();
     size_t size=(uintptr_t)user_program_end-(uintptr_t)user_program_start;
-    if(!code||!stack||!size||size>USER_PAGE||!tss_init())return 0;
-    for(size_t i=0;i<size;i++)((uint8_t *)code)[i]=user_program_start[i];
+    if(!tss_init())return 0;
     static const struct {uint64_t vector,error,address;} expected[]={
         {0,0,0},{14,5,0x100000},{14,7,USER_CODE},{14,21,USER_STACK},
         {13,0,0},{13,0,0},{14,4,0x40001000},{13,0x102,0},{14,7,0x1000000}
     };
     for(unsigned mode=0;mode<sizeof expected/sizeof expected[0];mode++){
-        for(unsigned i=0;i<USER_PAGE;i++)((volatile uint8_t *)stack)[i]=0;
-        fault_vector=fault_error=fault_address=0;syscalls=0;
-        if(!paging_user_enter(code,stack))return 0;
-        active=1;
-        uint64_t result=user_enter(USER_CODE,USER_STACK+USER_PAGE,mode);
-        active=0;
-        paging_user_leave();
-        if(result!=(mode?1:0)||fault_vector!=expected[mode].vector||
-           fault_error!=expected[mode].error||fault_address!=expected[mode].address||
-           syscalls!=(mode?0:10))return 0;
+        struct process p={0};
+        if(!process_prepare(&p,user_program_start,size,0,0,USER_CODE)||!user_execute(&p,mode))return 0;
+        if(p.state!=(mode?PROCESS_FAULTED:PROCESS_EXITED)||p.status||
+           p.fault_vector!=expected[mode].vector||p.fault_error!=expected[mode].error||
+           p.fault_address!=expected[mode].address||p.syscalls!=(mode?0:10)||!process_release(&p))return 0;
     }
-    for(unsigned i=0;i<USER_PAGE;i++){
-        ((volatile uint8_t *)code)[i]=0;((volatile uint8_t *)stack)[i]=0;
-    }
-    return physical_free(code)&&physical_free(stack)&&physical_available()==before;
+    return physical_available()==before;
 }

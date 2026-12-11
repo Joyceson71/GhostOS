@@ -2,6 +2,9 @@
 #define GHOST_PAGING_H
 #include <stdint.h>
 int paging_protect(void);
-int paging_user_enter(uintptr_t code,uintptr_t stack);
+struct user_space { uintptr_t root,l3,l2,l1; };
+int paging_space_create(struct user_space *,uintptr_t code,uintptr_t stack,uintptr_t data);
+int paging_space_enter(const struct user_space *);
+int paging_space_destroy(struct user_space *);
 void paging_user_leave(void);
 #endif

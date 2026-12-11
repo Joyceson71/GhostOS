@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.7 is a freestanding x86-64 kernel, separate from the
+Version 0.0.8 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -71,7 +71,7 @@ working kernel or use it for sensitive workloads.
 2. Add parser edge-case tests, robust exception stacks and full memory discovery.
 3. Completed bootstrap virtual memory permissions and W^X; add guard stacks and sparse RAM mappings.
 4. Completed legacy interrupts, timer, cooperative threads and bootstrap preemption.
-5. Completed initial Ring 3 and syscall boundary; next: general process lifecycle and userspace loader.
+5. Completed initial Ring 3, syscall boundary, resident process lifecycle and restricted ELF loader; next: userspace scheduling and a general executable source.
 6. Storage, filesystems, input, display and network drivers.
 
 Keep this project separate from the current GhostKernel packages.
@@ -164,3 +164,28 @@ not a general process loader or production isolation boundary. No
 SYSCALL/SYSRET ABI, concurrent user processes, user preemption, FPU
 state isolation, SMAP, dedicated double-fault stack, or hostile-code
 security audit is provided. Hardware validation remains pending.
+
+## Version 0.0.8 validation
+
+Four resident PCB slots now track unique monotonic PIDs, READY/RUNNING/
+EXITED/FAULTED states, syscall counts, exit status and exception details.
+Each process owns four physical page-table pages, private RX code, RW/NX
+stack and (for ELF programs) RW/NX data pages. The supervisor mappings
+remain shared but inaccessible from CPL3. A separately assembled and
+linked ELF64 ET_EXEC image is embedded as bytes and parsed at runtime.
+The loader accepts a deliberately restricted format: exactly two aligned
+PT_LOAD segments at fixed addresses, one RX and one RW, each at most
+one page, with a valid entry point in file-backed executable bytes.
+Header/segment bounds, permissions and overlap are checked before
+allocation. BSS starts zeroed. No interpreter, dynamic linking, PIE or
+relocations are supported. The new syscall 3 returns the current PID.
+The boot test rejects 15 corrupted ELF header/segment fixtures and three
+truncated sizes without allocating pages; loads four resident processes;
+checks distinct CR3 roots, frames, PID results, initialized data and BSS;
+checks that one process's writes do not change another's data; recovers
+from a user CLI fault; rejects invalid lifecycle operations; and confirms
+reaping, slot reuse and complete physical page accounting. All twelve
+BIOS/UEFI regression cases passed. Execution remains synchronous and
+user interrupts are disabled; there is no concurrent user scheduler,
+filesystem-backed loader, general ELF compatibility or production security
+guarantee. Only fixed trusted test executables are run.

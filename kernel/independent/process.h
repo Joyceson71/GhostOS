@@ -1,0 +1,26 @@
+#ifndef GHOST_PROCESS_H
+#define GHOST_PROCESS_H
+#include <stdint.h>
+#include <stddef.h>
+#include "paging.h"
+#define PROCESS_MAX 4
+#define USER_DATA 0x40004000ULL
+enum process_state { PROCESS_EMPTY, PROCESS_READY, PROCESS_RUNNING, PROCESS_EXITED, PROCESS_FAULTED };
+struct process {
+    unsigned pid;
+    enum process_state state;
+    struct user_space space;
+    uintptr_t code,stack,data,entry;
+    uint64_t status,fault_vector,fault_error,fault_address;
+    unsigned syscalls;
+};
+int process_prepare(struct process *p,const uint8_t *code,size_t code_size,
+                    const uint8_t *data,size_t data_size,uintptr_t entry);
+int process_release(struct process *p);
+unsigned process_spawn_elf(const uint8_t *image,size_t size);
+const struct process *process_lookup(unsigned pid);
+int process_run(unsigned pid,uint64_t arg);
+int process_reap(unsigned pid);
+int process_test(void);
+int user_execute(struct process *p,uint64_t arg);
+#endif

@@ -1,4 +1,5 @@
 #include "paging.h"
+#include "memory.h"
 
 #define PAGE 4096ULL
 #define PRESENT 1ULL
@@ -53,28 +54,46 @@ int paging_protect(void) {
     return cr3==(uintptr_t)pml4&&(cr0&(1ULL<<16))&&(lo&(1u<<11));
 }
 
-/* A distinct CR3 with shared supervisor-only kernel mappings and a
- * two-page user region. No user access to the identity-map aliases. */
-static uint64_t user_pml4[ENTRIES] __attribute__((aligned(4096)));
-static uint64_t user_pdpt[ENTRIES] __attribute__((aligned(4096)));
-static uint64_t user_pd[ENTRIES] __attribute__((aligned(4096)));
-static uint64_t user_pt[ENTRIES] __attribute__((aligned(4096)));
-int paging_user_enter(uintptr_t code,uintptr_t stack) {
-    uintptr_t active;
-    __asm__ volatile("mov %%cr3,%0":"=r"(active));
-    if(active!=(uintptr_t)pml4||code==stack||code<0x1000000||stack<0x1000000||
-       code>=0x40000000||stack>=0x40000000||((code|stack)&(PAGE-1)))return 0;
-    for(unsigned i=0;i<ENTRIES;i++)user_pml4[i]=user_pdpt[i]=user_pd[i]=user_pt[i]=0;
-    user_pml4[0]=(uintptr_t)user_pdpt|PRESENT|WRITE|4;
-    user_pdpt[0]=(uintptr_t)pd|PRESENT|WRITE; /* U/S clear */
-    user_pdpt[1]=(uintptr_t)user_pd|PRESENT|WRITE|4;
-    user_pd[0]=(uintptr_t)user_pt|PRESENT|WRITE|4;
-    user_pt[0]=code|PRESENT|4;
-    user_pt[2]=stack|PRESENT|WRITE|4|NX;
-    __asm__ volatile("mov %0,%%cr3"::"r"((uintptr_t)user_pml4):"memory");
+
+/* Every resident process owns four physical page table pages. */
+static uintptr_t read_cr3(void) {
+    uintptr_t active;__asm__ volatile("mov %%cr3,%0":"=r"(active));return active;
+}
+int paging_space_destroy(struct user_space *s) {
+    if(s->root&&read_cr3()==s->root)return 0;
+    uintptr_t pages[]={s->root,s->l3,s->l2,s->l1};
+    int ok=1;
+    for(unsigned i=0;i<4;i++)if(pages[i]){
+        volatile uint64_t *p=(volatile uint64_t *)pages[i];
+        for(unsigned j=0;j<ENTRIES;j++)p[j]=0;
+        if(!physical_free(pages[i]))ok=0;
+    }
+    *s=(struct user_space){0};return ok;
+}
+static int valid_frame(uintptr_t frame) {
+    return frame>=0x1000000&&frame<0x40000000&&!(frame&(PAGE-1));
+}
+int paging_space_create(struct user_space *s,uintptr_t code,uintptr_t stack,uintptr_t data) {
+    if(read_cr3()!=(uintptr_t)pml4||s->root||s->l3||s->l2||s->l1||
+       !valid_frame(code)||!valid_frame(stack)||code==stack||
+       (data&&(!valid_frame(data)||data==code||data==stack)))return 0;
+    s->root=physical_alloc();s->l3=physical_alloc();s->l2=physical_alloc();s->l1=physical_alloc();
+    if(!s->root||!s->l3||!s->l2||!s->l1){paging_space_destroy(s);return 0;}
+    uint64_t *l4=(uint64_t *)s->root,*l3=(uint64_t *)s->l3,
+             *l2=(uint64_t *)s->l2,*l1=(uint64_t *)s->l1;
+    l4[0]=s->l3|PRESENT|WRITE|4;
+    l3[0]=(uintptr_t)pd|PRESENT|WRITE;
+    l3[1]=s->l2|PRESENT|WRITE|4;
+    l2[0]=s->l1|PRESENT|WRITE|4;
+    l1[0]=code|PRESENT|4;
+    l1[2]=stack|PRESENT|WRITE|4|NX;
+    if(data)l1[4]=data|PRESENT|WRITE|4|NX;
     return 1;
+}
+int paging_space_enter(const struct user_space *s) {
+    if(read_cr3()!=(uintptr_t)pml4||!valid_frame(s->root))return 0;
+    __asm__ volatile("mov %0,%%cr3"::"r"(s->root):"memory");return 1;
 }
 void paging_user_leave(void) {
     __asm__ volatile("mov %0,%%cr3"::"r"((uintptr_t)pml4):"memory");
-    for(unsigned i=0;i<ENTRIES;i++)user_pml4[i]=user_pdpt[i]=user_pd[i]=user_pt[i]=0;
 }
