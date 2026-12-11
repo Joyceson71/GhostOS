@@ -51,7 +51,25 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(mod.UPSTREAM_COMMIT)==40 and len(mod.UPSTREAM_TAG_OBJECT)==40 and len(mod.UPSTREAM_SIGNER)==40 and all(len(v)==64 for v in mod.INPUTS.values())
     shell=(root/"scripts/ghostkernel.sh").read_text()
     assert "tag="+mod.UPSTREAM_TAG in shell and "commit="+mod.UPSTREAM_COMMIT in shell
-    assert shell.count('verify-tag "$stage/fetch"')==3
+    # Check each source-authentication path, rather than assuming a
+    # fixed number of calls across an evolving shell script.
+    for start,end in (
+        ("check_stage() {","with_source_keys() ("),
+        ("    prepare)","    prepare-patched|prepare-headers)"),
+        ("    prepare-patched|prepare-headers)","    verify-source)"),
+        ("    resume-headers)","    *)"),
+    ):
+        branch=shell.split(start,1)[1].split(end,1)[0]
+        assert 'verify-tag "$stage/fetch"' in branch, start
+    resume=shell.split("    resume-headers)",1)[1].split("    *)",1)[0]
+    for required in ('git merge-base --is-ancestor', 'git diff --quiet',
+                     'sha256sum -c -', 'patch --dry-run --batch --reverse --fuzz=0',
+                     'with_source_keys makepkg --verifysource --noconfirm',
+                     'with_source_keys nice -n 10 makepkg --noextract --nosign --clean --noconfirm'):
+        assert required in resume, required
+    assert resume.index("makepkg --verifysource") < resume.index("makepkg --noextract")
+    for forbidden in ("--skipinteg","--skippgpcheck","--skipchecksums"):
+        assert forbidden not in resume
 print("GhostKernel profile fixtures passed; exact configuration delta, protected features, duplicate/missing settings and modified inputs rejected.")
 
 assert "verify-source)" in shell
