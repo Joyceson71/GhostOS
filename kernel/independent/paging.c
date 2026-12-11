@@ -66,6 +66,90 @@ int paging_protect(void) {
 static uintptr_t read_cr3(void) {
     uintptr_t active;__asm__ volatile("mov %%cr3,%0":"=r"(active));return active;
 }
+/* Enable CPU-local supervisor protections only if CPUID advertises them.
+ * User copies use checked supervisor aliases; AC is never opened. */
+unsigned paging_cpu_features(void){
+    uintptr_t cr4;__asm__ volatile("mov %%cr4,%0":"=r"(cr4));
+    uintptr_t flags;__asm__ volatile("pushfq; pop %0":"=r"(flags));
+    return (unsigned)((cr4>>20)&3)|((flags&(1ULL<<18))?4u:0u);
+}
+unsigned paging_cpu_harden(void){
+    unsigned a,b,c,d,mask=0;
+    __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(0),"c"(0));
+    if(a>=7){
+        __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(7),"c"(0));
+        if(b&(1u<<7))mask|=1;
+        if(b&(1u<<20))mask|=2;
+    }
+    uintptr_t cr4;
+    __asm__ volatile("pushfq; andq $-262145,(%%rsp); popfq; mov %%cr4,%0":"=r"(cr4)::"cc","memory");
+    cr4=(cr4&~(3ULL<<20))|((uint64_t)mask<<20);
+    __asm__ volatile("mov %0,%%cr4"::"r"(cr4):"memory");
+    return paging_cpu_features();
+}
+/* Walk only the active, bounded 4 MiB native userspace aperture.
+ * All ancestors must permit user access. No arbitrary physical address
+ * supplied by a process is dereferenced. Page tables are kernel-owned.
+ * The scheduler guarantees stable mappings throughout a copy. */
+static uintptr_t user_alias(uintptr_t addr,int write){
+    if(addr<0x40000000ULL||addr>=0x40400000ULL)return 0;
+    uintptr_t frame=read_cr3();
+    if(frame<0x1000000||frame>=0x40000000||(frame&4095))return 0;
+    unsigned shift=39;
+    for(unsigned level=0;level<4;level++,shift-=9){
+        uint64_t e=((const uint64_t *)frame)[(addr>>shift)&511];
+        if((e&(PRESENT|4))!=(PRESENT|4)||(write&&!(e&WRITE))||(level<3&&(e&HUGE)))return 0;
+        frame=e&FRAME_MASK;
+        if(frame>=0x40000000||(!frame))return 0;
+        if(frame<0x1000000&&(level<3||write||frame!=(uintptr_t)zero_page))return 0;
+    }
+    return frame+(addr&4095);
+}
+static int copy_range(uintptr_t a,uint64_t n,int write){
+    if(!n)return 1;
+    if(a<0x40000000ULL||a>=0x40400000ULL||n>0x40400000ULL-a)return 0;
+    for(uint64_t i=0;i<n;){
+        if(!user_alias(a+i,write))return 0;
+        uint64_t step=4096-((a+i)&4095);
+        i+=step<n-i?step:n-i;
+    }
+    return 1;
+}
+int paging_copy_from(void *dst,uintptr_t src,uint64_t n){
+    if(!copy_range(src,n,0))return 0;
+    for(uint64_t i=0;i<n;){
+        uintptr_t p=user_alias(src+i,0);if(!p)return 0;
+        uint64_t step=4096-(p&4095);if(step>n-i)step=n-i;
+        for(uint64_t j=0;j<step;j++)((uint8_t *)dst)[i+j]=((volatile const uint8_t *)p)[j];
+        i+=step;
+    }
+    return 1;
+}
+int paging_copy_to(uintptr_t dst,const void *src,uint64_t n){
+    if(!copy_range(dst,n,1))return 0;
+    for(uint64_t i=0;i<n;){
+        uintptr_t p=user_alias(dst+i,1);if(!p)return 0;
+        uint64_t step=4096-(p&4095);if(step>n-i)step=n-i;
+        for(uint64_t j=0;j<step;j++)((volatile uint8_t *)p)[j]=((const uint8_t *)src)[i+j];
+        i+=step;
+    }
+    return 1;
+}
+int paging_user_zero(uintptr_t dst,uint64_t n){
+    if(!copy_range(dst,n,1))return 0;
+    for(uint64_t i=0;i<n;){
+        uintptr_t p=user_alias(dst+i,1);if(!p)return 0;
+        uint64_t step=4096-(p&4095);if(step>n-i)step=n-i;
+        for(uint64_t j=0;j<step;j++)((volatile uint8_t *)p)[j]=0;
+        i+=step;
+    }
+    return 1;
+}
+int paging_user_atomic32(uintptr_t a,uint32_t *out){
+    if(a&3)return 0;
+    uintptr_t p=user_alias(a,0);if(!p)return 0;
+    *out=__atomic_load_n((uint32_t *)p,__ATOMIC_ACQUIRE);return 1;
+}
 static int claim(struct user_space *s,unsigned mode){
     unsigned idle=0;
     return __atomic_compare_exchange_n(&s->busy,&idle,mode,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED);

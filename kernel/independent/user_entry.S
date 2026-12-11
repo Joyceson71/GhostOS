@@ -39,6 +39,9 @@ user_enter:
 user_leave:
     cli
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     mov %rdi,%rax
     mov $0x10,%dx
     mov %dx,%ds
@@ -87,6 +90,9 @@ user_resume:
 .global user_syscall_entry
 user_syscall_entry:
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     pushq %rax
     pushq %rbx
     pushq %rcx

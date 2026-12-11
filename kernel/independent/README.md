@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.38 is a freestanding x86-64 kernel, separate from the
+Version 0.0.39 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -2816,3 +2816,75 @@ process-manager guest stopped before the kernel banner; a fresh
 run passed all five process-manager cases. The firmware-stage
 timeout remains unexplained. No installed-system configuration
 was changed.
+
+
+## Version 0.0.39: supervisor execution and access protection
+
+The BSP enables CR4.SMEP (bit 20) and CR4.SMAP (bit 21) after
+installing protected page tables. APs independently detect CPUID
+leaf 7 features and enable the supported bits before publishing
+their online state. Unsupported features remain disabled. Existing
+write protection, NX and the supervisor-only identity mapping
+remain in place. CPU status reports each online CPU's protection
+mask. Syscall 87 reports live SMEP/SMAP bits (0/1) and the live
+alignment-check flag (bit 2, expected clear in supervisor code).
+
+The audited syscall data paths no longer directly dereference user
+virtual addresses. Bounded copy helpers walk the active CR3's
+kernel-owned page tables in the native 4 MiB user aperture.
+They require present/user bits at every level and writable bits
+at every level for copy-out, reject huge-page ancestors and
+invalid physical backing, and validate the entire range before
+copying. Only the immutable zero page may be read below the
+allocator's physical range. Transfers use supervisor identity
+aliases rather than opening an SMAP access window. The original
+per-service range and permission checks remain in force.
+The scheduler's exclusive-address-space and fixed shared-root
+rules keep mappings stable during copies. Concurrent userspace
+writers can still modify shared contents; the helpers are not
+transactional snapshots across concurrent writers.
+
+VFS, startup packets, library names, output, GUI, network buffers,
+futex reads and thread-stack initialization use the checked paths.
+The syscall and interrupt/exception assembly paths that invoke C
+clear the live AC flag without modifying the saved user return
+frame, using a flags mask valid even on CPUs without SMAP.
+Userspace AC must not remain set while kernel C executes.
+No STAC access window is used.
+
+Native AP process ABI revision 5 retains the existing syscall
+numbers and adds 87 (CPU protection mask). The SDK publishes
+GHOST_ABI_CPU_PROTECTION. CPU masks 0 through 3 indicate enabled
+features; bit 2 is diagnostic for unexpected live AC.
+
+    cd kernel/independent
+    python3 -B security_smoke.py
+    python3 -B protection_fault_smoke.py
+
+Eight feature-matrix tests passed: BIOS and UEFI with two and four
+CPUs, BIOS with eight CPUs, and three BIOS two-CPU variants with
+one or both protections disabled. They verify the recorded mask
+on each online CPU, live syscall flags after setting userspace AC,
+cross-page read/write buffers, invalid and overflowing ranges,
+supervisor and MMIO pointers, and rejection of a protected second
+page without a partial copy. Four additional dedicated fault
+guests deliberately execute or read a user page from supervisor
+mode. BIOS and UEFI observe a present instruction-fetch page fault
+(error 17) for SMEP and a present data-read fault (error 1) for SMAP.
+These fault variants are only test images; they are never invoked
+by the normal boot image. All tests use disposable virtual machines.
+
+Limits: the supervisor identity alias remains part of the
+kernel's trusted computing base. Copy helpers rely on kernel-owned
+page tables and the existing address-space lifetime rules.
+These mitigations do not constitute a formal security proof.
+Kernel address-space randomization, higher-half relocation,
+speculative execution mitigations, IOMMU protection and physical
+hardware qualification remain outside this milestone.
+
+All 136 final VM acceptance/regression cases passed (12 new
+supervisor-protection cases and 124 prior cases). The clean kernel,
+graphical ISO and SDK builds passed. The first UEFI scheduler, VM
+and isolation guests stopped before the kernel banner; fresh
+runs passed all cases. Firmware-stage timeout causes remain
+unconfirmed. No installed-system configuration was modified.

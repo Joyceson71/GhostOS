@@ -20,6 +20,9 @@ timer_irq_entry:
     pushq %r14
     pushq %r15
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     incq timer_ticks(%rip)
     movb $0x20,%al
     outb %al,$0x20
@@ -104,6 +107,9 @@ keyboard_irq_entry:
     pushq %r14
     pushq %r15
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     mov %rsp,%rbx
     and $-16,%rsp
     call keyboard_interrupt
@@ -142,6 +148,9 @@ mouse_irq_entry:
     pushq %r14
     pushq %r15
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     mov %rsp,%rbx
     and $-16,%rsp
     call mouse_interrupt
@@ -182,6 +191,9 @@ apic_irq_entry:
     pushq %r14
     pushq %r15
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     mov %rsp,%rbx
     and $-16,%rsp
     call apic_interrupt
@@ -223,6 +235,9 @@ smp_irq_entry:
     pushq %r14
     pushq %r15
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     mov %rsp,%rbx
     and $-16,%rsp
     call smp_interrupt
@@ -261,6 +276,9 @@ smp_tlb_irq_entry:
     pushq %r14
     pushq %r15
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     mov %rsp,%rbx
     and $-16,%rsp
     call smp_tlb_interrupt

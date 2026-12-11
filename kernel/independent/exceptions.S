@@ -38,6 +38,9 @@ isr14:
     testb $3,24(%rsp)
     jz fatal_exception
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     push %rax
     push %rbx
     push %rcx
@@ -101,6 +104,9 @@ ISR 255
 fatal_exception:
     cli
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     testb $3,24(%rsp)
     jz 2f
     mov %rsp,%rdi

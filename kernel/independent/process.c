@@ -370,7 +370,7 @@ int process_gui_request(struct process *p,uint64_t app,uint64_t ptr,uint64_t len
     else{
         if(len<6||len>63)return -22;
         if(!user_access(p,ptr,len,0))return -14;
-        const volatile char *s=(const volatile char *)(uintptr_t)ptr;
+        char s[64];if(!paging_copy_from(s,ptr,len))return -14;
         if(s[0]!='/'||s[1]!='t'||s[2]!='m'||s[3]!='p'||s[4]!='/')return -13;
         for(unsigned i=0;i<len;i++){
             char c=s[i];

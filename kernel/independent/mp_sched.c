@@ -125,6 +125,7 @@ int mp_cpu_init(unsigned cpu){
     __asm__ volatile("mov %%cr4,%0":"=r"(cr4));
     cr4=(cr4&~((1ULL<<18)|(1ULL<<16)))|0x600;
     __asm__ volatile("mov %0,%%cr4"::"r"(cr4):"memory");
+    (void)paging_cpu_harden();
     l->initialized=tr==0x28;return l->initialized;
 }
 static struct user_space *task_space(struct task *t){return thread_batch?&tasks[0].p.space:&t->p.space;}
@@ -205,8 +206,7 @@ static uint64_t life_call(struct local *l,uint64_t *f){
                 unsigned gen=q->generation+1;
                 *q=(struct task){0};q->generation=gen;
                 for(unsigned j=0;j<64;j++)((uint8_t *)tasks[0].p.data)[0xe00+i*64+j]=0;
-                uint8_t *stack=(uint8_t *)(uintptr_t)(0x40000000ULL+(6+2*i)*USER_PAGE);
-                for(unsigned j=0;j<USER_PAGE;j++)stack[j]=0;
+                if(!paging_user_zero(0x40000000ULL+(6+2*i)*USER_PAGE,USER_PAGE))user_test_fault();
                 thread_context(i,a,b);
                 q->live=1;q->joiner=NO_SLOT;live_count++;created_count++;
                 enqueue(here(),i);rc=handle(i);break;
@@ -229,10 +229,13 @@ static uint64_t life_call(struct local *l,uint64_t *f){
             tasks[i].joiner=self;
             block_task(l,f,WAIT_JOIN,0,i);
         }
-        case 48: /* futex wait(expected): compare and publish wait under lock */
+        case 48: { /* futex wait(expected): compare and publish wait under lock */
+            uint32_t value;
             if(!key_ok(a)||b>UINT32_MAX){rc=(uint64_t)-14;break;}
-            if(__atomic_load_n((uint32_t *)(uintptr_t)a,__ATOMIC_ACQUIRE)!=(uint32_t)b){rc=(uint64_t)-11;break;}
+            if(!paging_user_atomic32(a,&value)){rc=(uint64_t)-14;break;}
+            if(value!=(uint32_t)b){rc=(uint64_t)-11;break;}
             block_task(l,f,WAIT_FUTEX,a,0);
+        }
         case 49:
             if(!key_ok(a)||!b||b>TASKS){rc=(uint64_t)-22;break;}
             rc=wake_key(WAIT_FUTEX,a,(unsigned)b);break;
@@ -327,7 +330,7 @@ static int startup_valid(const struct ghost_startup *s){
 static int copy_startup(struct task *t,uint64_t ptr,uint64_t size,struct ghost_startup *out){
     if(size!=sizeof *out)return -22;
     if(!task_access(t,ptr,size))return -14;
-    for(unsigned i=0;i<size;i++)((uint8_t *)out)[i]=((volatile const uint8_t *)(uintptr_t)ptr)[i];
+    if(!paging_copy_from(out,ptr,size))return -14;
     return startup_valid(out)?0:-22;
 }
 static unsigned path_len(const char *p){unsigned n=0;while(p[n])n++;return n;}
@@ -340,8 +343,9 @@ static int load_start_path(struct task *t,unsigned slot,const struct ghost_start
 static int copy_library_name(struct task *t,uint64_t ptr,uint64_t n,char *name){
     if(!n||n>63)return -22;
     if(!task_access(t,ptr,n))return -14;
+    if(!paging_copy_from(name,ptr,n))return -14;
     for(unsigned i=0;i<n;i++){
-        char c=((volatile const char *)(uintptr_t)ptr)[i];
+        char c=name[i];
         if(c<33||c>126)return -22;
         name[i]=c;
     }
@@ -500,28 +504,33 @@ int mp_syscall(uint64_t *f){
         uint64_t ptr=f[9],n=f[10];
         if(n!=sizeof t->startup)f[14]=(uint64_t)-22;
         else if(!user_access(p,ptr,n,1)&&!paging_vm_access(&p->space,ptr,n,1))f[14]=(uint64_t)-14;
-        else {for(unsigned i=0;i<n;i++)((volatile uint8_t *)(uintptr_t)ptr)[i]=((const uint8_t *)&t->startup)[i];f[14]=0;}
+        else f[14]=paging_copy_to(ptr,&t->startup,n)?0:(uint64_t)-14;
         return 1;
     }
     switch(f[14]){
         case 0:f[14]=0x4748;break;
-        case 1:
+        case 1: {
+            uint8_t buf[64];
             if(f[10]>64||!task_access(l->current,f[9],f[10])){f[14]=(uint64_t)-14;break;}
             f[14]=0;
-            for(uint64_t i=0;i<f[10];i++)f[14]+=((const uint8_t *)(uintptr_t)f[9])[i];
+            if(!paging_copy_from(buf,f[9],f[10])){f[14]=(uint64_t)-14;break;}
+            for(uint64_t i=0;i<f[10];i++)f[14]+=buf[i];
             break;
+        }
         case 21:{
             struct task *t=l->current;
             uint64_t len=f[10];
             if(len>256||len>sizeof t->output-t->output_len){f[14]=(uint64_t)-28;break;}
             if(len&&!task_access(t,f[9],len)){f[14]=(uint64_t)-14;break;}
-            for(unsigned i=0;i<len;i++)t->output[t->output_len++]=((const uint8_t *)(uintptr_t)f[9])[i];
+            if(!paging_copy_from(t->output+t->output_len,f[9],len)){f[14]=(uint64_t)-14;break;}
+            t->output_len+=(unsigned)len;
             f[14]=len;break;
         }
         case 2:p->status=managed()?f[9]&255:f[9];leave(l,0);
         case 3:f[14]=p->pid;break;
         case 4:f[14]=p->preemptions;break;
         case 40:f[14]=here();break;
+        case 87:f[14]=paging_cpu_features();break;
         case 41:f[14]=paging_vm_heap(task_space(l->current),f[9]);break;
         case 42:f[14]=paging_vm_map(task_space(l->current),f[9],f[10]);break;
         case 43:f[14]=(uint64_t)(int64_t)paging_vm_unmap(task_space(l->current),f[9],f[10]);break;

@@ -33,6 +33,9 @@ mp_resume:
 mp_leave:
     cli
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     mov $0x10,%ax
     mov %ax,%ds
     mov %ax,%es
@@ -63,6 +66,9 @@ mp_timer_entry:
     push %r14
     push %r15
     cld
+    pushfq
+    andq $-262145,(%rsp)
+    popfq
     mov %rsp,%rdi
     mov %rsp,%rbx
     and $-16,%rsp

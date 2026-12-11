@@ -52,7 +52,7 @@ static int path_validate(const char *path,unsigned n){
 static int path_copy(struct process *p,uint64_t addr,uint64_t n,char path[VFS_PATH_MAX+1]){
     if(!n||n>VFS_PATH_MAX)return -22;
     if(!user_access(p,addr,n,0))return -14;
-    for(unsigned i=0;i<n;i++)path[i]=((const volatile char *)(uintptr_t)addr)[i];
+    if(!paging_copy_from(path,addr,n))return -14;
     path[n]=0;
     return path_validate(path,(unsigned)n);
 }
@@ -119,7 +119,7 @@ static int64_t vfs_call_locked(struct process *p,uint64_t number,uint64_t a,uint
         struct vfs_dirent entry;unsigned next;
         int n=fs.list(d->node,d->offset,&entry,&next);
         if(n==1){
-            for(unsigned i=0;i<sizeof entry;i++)((volatile uint8_t *)(uintptr_t)b)[i]=((uint8_t *)&entry)[i];
+            if(!paging_copy_to(b,&entry,sizeof entry))return -14;
             d->offset=next;
         }
         return n;
@@ -130,7 +130,7 @@ static int64_t vfs_call_locked(struct process *p,uint64_t number,uint64_t a,uint
         if(c>VFS_IO_MAX)return -22;
         if(c&&!user_access(p,b,c,0))return -14;
         uint8_t buf[VFS_IO_MAX];
-        for(unsigned i=0;i<c;i++)buf[i]=((const volatile uint8_t *)(uintptr_t)b)[i];
+        if(!paging_copy_from(buf,b,c))return -14;
         int n=fs.replace(d->node,buf,(unsigned)c);
         if(n>=0)d->offset=(unsigned)n;
         return n;
@@ -142,11 +142,11 @@ static int64_t vfs_call_locked(struct process *p,uint64_t number,uint64_t a,uint
     uint8_t buf[VFS_IO_MAX];
     int n;
     if(number==15){
-        for(unsigned i=0;i<c;i++)buf[i]=((const volatile uint8_t *)(uintptr_t)b)[i];
+        if(!paging_copy_from(buf,b,c))return -14;
         n=fs.write(d->node,d->offset,buf,(unsigned)c);
     }else{
         n=fs.read(d->node,d->offset,buf,(unsigned)c);
-        if(n>0)for(int i=0;i<n;i++)((volatile uint8_t *)(uintptr_t)b)[i]=buf[i];
+        if(n>0&&!paging_copy_to(b,buf,(unsigned)n))return -14;
     }
     if(n>0)d->offset+=(unsigned)n;
     return n;
@@ -225,7 +225,7 @@ static int ap_access(struct process *p,uint64_t a,uint64_t n,int write){
 static int ap_path(struct process *p,uint64_t a,uint64_t n,char *out){
     if(!n||n>VFS_PATH_MAX)return -22;
     if(!ap_access(p,a,n,0))return -14;
-    for(unsigned i=0;i<n;i++)out[i]=((volatile const char *)(uintptr_t)a)[i];
+    if(!paging_copy_from(out,a,n))return -14;
     out[n]=0;return path_validate(out,(unsigned)n);
 }
 static unsigned free_fd(struct ap_files *f){for(unsigned i=0;i<VFS_FDS;i++)if(!f->fd[i])return i;return VFS_FDS;}
@@ -358,7 +358,7 @@ static int64_t ap_call(struct process *p,struct ap_files *f,uint64_t n,uint64_t 
     if(c&&!ap_access(p,b,c,n==14))return -14;
     if(!c&&n!=29)return 0;
     uint8_t buf[VFS_IO_MAX];int r;
-    if(n!=14)for(unsigned i=0;i<c;i++)buf[i]=((volatile const uint8_t *)(uintptr_t)b)[i];
+    if(n!=14&&!paging_copy_from(buf,b,c))return -14;
     if(o->pipe){
         struct pipe *q=&pipes[o->pipe-1];
         if(n==29)return -29;
@@ -377,7 +377,7 @@ static int64_t ap_call(struct process *p,struct ap_files *f,uint64_t n,uint64_t 
     }else if(n==14)r=fs.read(o->node,o->offset,buf,(unsigned)c);
     else if(n==15)r=fs.write(o->node,o->offset,buf,(unsigned)c);
     else r=fs.replace(o->node,buf,(unsigned)c);
-    if(r>0&&n==14)for(int i=0;i<r;i++)((volatile uint8_t *)(uintptr_t)b)[i]=buf[i];
+    if(r>0&&n==14&&!paging_copy_to(b,buf,(unsigned)r))return -14;
     if(!o->pipe){if(n==29&&r>=0)o->offset=(unsigned)r;else if(r>0)o->offset+=(unsigned)r;}
     return r;
 }

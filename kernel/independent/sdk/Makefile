@@ -83,3 +83,10 @@ $(BUILD)/memnext.o: examples/memory_next.c $(HEADERS) | $(BUILD)
 	$(CC) $(PICFLAGS) -c $< -o $@
 $(BUILD)/memnext.elf: $(BUILD)/memnext.o shared.ld
 	$(LD) -shared --no-undefined -z now --hash-style=sysv --strip-all -e _start -T shared.ld -o $@ $<
+
+.PHONY: security-example
+security-example: $(BUILD)/security.elf
+$(BUILD)/security.o: examples/security.c $(HEADERS) | $(BUILD)
+	$(CC) $(PICFLAGS) -c $< -o $@
+$(BUILD)/security.elf: $(BUILD)/security.o shared.ld
+	$(LD) -shared --no-undefined -z now --hash-style=sysv --strip-all -e _start -T shared.ld -o $@ $<

@@ -2,6 +2,7 @@
 #include "graphics.h"
 #include "process.h"
 #include "user.h"
+#include "paging.h"
 #include "console.h"
 #define SLOTS 4
 #define MAX_W 320u
@@ -77,15 +78,13 @@ static int create(unsigned pid,unsigned w,unsigned h,const char *title){
     for(unsigned j=0;j<16;j++)v->title[j]=title[j];
     z[count++]=i;set_focus((int)i);return (int)v->handle;
 }
-static void copy_in(void *dst,uint64_t ptr,unsigned len){
-    for(unsigned i=0;i<len;i++)((uint8_t *)dst)[i]=((const volatile uint8_t *)(uintptr_t)ptr)[i];
-}
+
 int64_t gui_call(struct process *p,uint64_t n,uint64_t a,uint64_t b,uint64_t c){
     if(!active||!p->gui_allowed)return -13;
     if(n==GUI_CREATE){
         if(a>MAX_W||b>MAX_H)return -22;
         if(!user_access(p,c,16,0))return -14;
-        char title[16];copy_in(title,c,16);
+        char title[16];if(!paging_copy_from(title,c,16))return -14;
         for(unsigned i=0;i<16;i++)if(title[i]<32||title[i]>126)return -22;
         return create(p->pid,(unsigned)a,(unsigned)b,title);
     }
@@ -101,7 +100,7 @@ int64_t gui_call(struct process *p,uint64_t n,uint64_t a,uint64_t b,uint64_t c){
     if(n==GUI_FILL){
         struct gui_rect r;
         if(!user_access(p,b,sizeof r,0))return -14;
-        copy_in(&r,b,sizeof r);
+        if(!paging_copy_from(&r,b,sizeof r))return -14;
         if(!r.w||!r.h||r.x>=w->w||r.y>=w->h||r.w>w->w-r.x||r.h>w->h-r.y||r.rgb>0xffffff)return -22;
         for(unsigned y=r.y;y<r.y+r.h;y++)for(unsigned x=r.x;x<r.x+r.w;x++)w->staged[y*w->w+x]=r.rgb;
         return 0;
@@ -109,7 +108,7 @@ int64_t gui_call(struct process *p,uint64_t n,uint64_t a,uint64_t b,uint64_t c){
     if(n==GUI_TEXT){
         struct gui_text t;
         if(!user_access(p,b,sizeof t,0))return -14;
-        copy_in(&t,b,sizeof t);
+        if(!paging_copy_from(&t,b,sizeof t))return -14;
         unsigned len=0;
         while(len<sizeof t.text&&t.text[len]){
             if(t.text[len]<32||t.text[len]>126)return -22;
@@ -132,7 +131,7 @@ int64_t gui_call(struct process *p,uint64_t n,uint64_t a,uint64_t b,uint64_t c){
             if(w->head==w->tail)return 0;
             e=w->events[w->tail];w->tail=(w->tail+1)%Q;
         }
-        for(unsigned j=0;j<sizeof e;j++)((volatile uint8_t *)(uintptr_t)b)[j]=((const uint8_t *)&e)[j];
+        if(!paging_copy_to(b,&e,sizeof e))return -14;
         return 1;
     }
     return -38;

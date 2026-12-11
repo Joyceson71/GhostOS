@@ -78,14 +78,18 @@ void user_syscall_dispatch(uint64_t *f) {
     uint64_t number=f[14],ptr=f[9],len=f[10];
     switch(number){
         case 0:f[14]=0x4748;break;
-        case 1:
+        case 1: {
+            uint8_t buf[64];
             if(!user_range(ptr,len)){f[14]=(uint64_t)-14;break;}
             f[14]=0;
-            for(uint64_t i=0;i<len;i++)f[14]+=((const volatile uint8_t *)(uintptr_t)ptr)[i];
+            if(!paging_copy_from(buf,ptr,len)){f[14]=(uint64_t)-14;break;}
+            for(uint64_t i=0;i<len;i++)f[14]+=buf[i];
             break;
+        }
         case 2:active->status=ptr;user_leave(0);
         case 3:f[14]=active->pid;break;
         case 4:f[14]=timer_ticks;break;
+        case 87:f[14]=paging_cpu_features();break;
         case 5:
             if(!scheduled||ptr>100||!ptr){f[14]=(uint64_t)-22;break;}
             f[14]=0;
@@ -106,7 +110,8 @@ void user_syscall_dispatch(uint64_t *f) {
             else if(number==21){
                 if(len>256)f[14]=(uint64_t)-22;
                 else if(len&&!user_access(active,ptr,len,0))f[14]=(uint64_t)-14;
-                else{console_text((const uint8_t *)(uintptr_t)ptr,(size_t)len);f[14]=len;}
+                else{uint8_t buf[256];if(!paging_copy_from(buf,ptr,len))f[14]=(uint64_t)-14;
+                    else{console_text(buf,(size_t)len);f[14]=len;}}
             }else if(number>=GUI_FIRST&&number<=GUI_LAST)f[14]=(uint64_t)gui_call(active,number,ptr,len,f[11]);
             else if(number==28){
                 int r=scheduled?process_gui_request(active,ptr,len,f[11]):-13;

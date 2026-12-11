@@ -18,7 +18,7 @@ static void lock(spinlock *l){
 static void unlock(spinlock *l){__atomic_store_n(&l->held,0,__ATOMIC_RELEASE);}
 static unsigned load(unsigned *p){return __atomic_load_n(p,__ATOMIC_ACQUIRE);}
 static void store(unsigned *p,unsigned v){__atomic_store_n(p,v,__ATOMIC_RELEASE);}
-struct cpu {unsigned id,online,irqs,jobs;uintptr_t stack_seen;};
+struct cpu {unsigned id,online,irqs,jobs,protections;uintptr_t stack_seen;};
 static struct cpu cpus[MAX_CPU];
 static uint64_t stacks[MAX_CPU-1][STACK/8] __attribute__((aligned(4096)));
 static uintptr_t stack_tops[256];
@@ -127,7 +127,7 @@ static int page_available(void){
     }
     return available;
 }
-void smp_boot_info(uint32_t info){boot_info=info;cpus[0].id=current_id();cpus[0].online=1;}
+void smp_boot_info(uint32_t info){boot_info=info;cpus[0].protections=paging_cpu_features();cpus[0].id=current_id();cpus[0].online=1;}
 unsigned smp_cpu_index(void){return slot(current_id());}
 int smp_ready(void){return started&&!load(&failed);}
 int smp_wake(unsigned i){return i&&i<count&&load(&cpus[i].online)&&send(cpus[i].id,0x51);}
@@ -177,6 +177,7 @@ _Noreturn void smp_ap_main(unsigned id){
     aw(0x320,0x10000);aw(0x350,0x10000);aw(0x360,0x10000);aw(0x370,0x10000);
     aw(0x80,0);aw(0xf0,0x1ff);
     if(!mp_cpu_init(i))for(;;)__asm__ volatile("cli; hlt");
+    cpus[i].protections=paging_cpu_features();
     store(&cpus[i].online,1);
     for(;;){
         if(mp_step(i))continue;
@@ -260,6 +261,9 @@ void smp_status(void){
     for(unsigned i=0;i<count;i++){
         serial("CPU ");console_number(cpus[i].id);serial(load(&cpus[i].online)?" online":" offline");
         serial(" IPIs ");console_number(load(&cpus[i].irqs));serial(" jobs ");console_number(load(&cpus[i].jobs));serial("\r\n");
+    }
+    for(unsigned i=0;i<count;i++)if(load(&cpus[i].online)){
+        serial("CPU protection mask ");console_number(i);serial(": ");console_number(cpus[i].protections);serial("\r\n");
     }
     serial(load(&failed)?"SMP failed\r\n":"SMP kernel work queue only\r\n");
 }

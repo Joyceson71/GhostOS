@@ -1,4 +1,4 @@
-# GhostLibC SDK (v0.0.38)
+# GhostLibC SDK (v0.0.39)
 
 A small static C runtime for GhostKernel native AP processes. It is
 not glibc, musl or a Linux compatibility layer.
@@ -205,3 +205,16 @@ and NORMAL zone pages; selector 2 returns pressure level 0, 1 or 2.
 The library wrappers return errors through errno.
 
     python3 -B memory_next_smoke.py
+
+
+## Supervisor protection (ABI revision 5)
+
+GHOST_ABI_CPU_PROTECTION (87) returns enabled SMEP in bit 0,
+enabled SMAP in bit 1, and live supervisor AC in bit 2 (expected
+clear). Existing user-buffer permissions remain unchanged.
+Copies require resident, permitted mappings and reject invalid
+ranges before transfer. No automatic COW or demand-fault
+resolution is performed for syscall buffers.
+
+    python3 -B security_smoke.py
+    python3 -B protection_fault_smoke.py

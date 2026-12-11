@@ -116,7 +116,7 @@ static int boot_info_valid(uint32_t address) {
 }
 _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial_init();
-    serial("GhostOS independent kernel 0.0.38\r\n");
+    serial("GhostOS independent kernel 0.0.39\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -143,6 +143,7 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     if(!paging_protect()||!memory_test()||!slab_test()){
         serial("GHOST_NATIVE_PAGING_INVALID\r\n");stop(0x11);
     }
+    (void)paging_cpu_harden();
     serial("GHOST_NATIVE_PAGING_OK\r\n");
     if(!timer_test()){
         serial("GHOST_NATIVE_TIMER_INVALID\r\n");stop(0x11);
@@ -186,6 +187,28 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial("GHOST_NATIVE_MP_OK\r\n");
     if(!paging_vm_test())user_test_fault();
     serial("GHOST_NATIVE_VM_OK\r\n");
+#if defined(GHOST_TEST_SMEP) || defined(GHOST_TEST_SMAP)
+    /* Dedicated disposable-guest negative test. A supervisor access
+     * to a mapped user RX page must fault when the feature is enabled. */
+    unsigned mask=paging_cpu_features();
+#ifdef GHOST_TEST_SMEP
+    if(!(mask&1))stop(0x12);
+#else
+    if(!(mask&2))stop(0x12);
+#endif
+    struct user_space probe={0};
+    uintptr_t code=physical_alloc(),stack=physical_alloc();
+    if(!code||!stack)stop(0x12);
+    *(uint8_t *)code=0xc3;
+    if(!paging_space_create(&probe,code,stack,0)||!paging_space_enter(&probe))stop(0x12);
+    serial("GHOST_NATIVE_FAULT_TARGET address=");hex(0x40000000ULL);serial("\r\n");
+#ifdef GHOST_TEST_SMEP
+    __asm__ volatile("call *%0"::"r"(0x40000000ULL):"memory");
+#else
+    __asm__ volatile("movb (%0),%%al"::"r"(0x40000000ULL):"rax","memory");
+#endif
+    stop(0x12);
+#endif
 #if defined(GHOST_TEST_WRITE) || defined(GHOST_TEST_NX) || defined(GHOST_TEST_NULL) || defined(GHOST_TEST_RODATA)
     uintptr_t target;
 #if defined(GHOST_TEST_WRITE)
@@ -215,7 +238,7 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.38 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.39 arch=x86_64\r\n");
 #ifndef GHOST_TEST_EXIT
     (void)acpi_init(info);
     smp_boot_info(info);

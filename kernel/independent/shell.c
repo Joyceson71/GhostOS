@@ -135,7 +135,7 @@ int shell_run(void){
     }
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.38\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.39\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
@@ -143,7 +143,7 @@ int shell_run(void){
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
         if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play storage gpt sector partread acpi cpus apic smp shutdown reboot halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.38 x86_64\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.39 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
         else if(equal(cmd,"devices")&&!*path){

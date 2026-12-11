@@ -1,7 +1,7 @@
 #ifndef GHOST_ABI_H
 #define GHOST_ABI_H
-/* Native AP process ABI revision 4, x86-64 little endian. */
-#define GHOST_ABI_REVISION 4u
+/* Native AP process ABI revision 5, x86-64 little endian. */
+#define GHOST_ABI_REVISION 5u
 #define GHOST_ABI_QUERY 75u
 #define GHOST_ABI_PAGE_SIZE 4096u
 #define GHOST_ABI_LEGACY_RX 0x40000000ULL
@@ -38,4 +38,5 @@
 #define GHOST_ABI_NAMED_MAP 84u
 #define GHOST_ABI_NAMED_UNLINK 85u
 #define GHOST_ABI_MEMORY_STAT 86u
+#define GHOST_ABI_CPU_PROTECTION 87u
 #endif

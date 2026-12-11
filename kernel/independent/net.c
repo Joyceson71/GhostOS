@@ -5,6 +5,7 @@
 #include "hal.h"
 #include "process.h"
 #include "user.h"
+#include "paging.h"
 #define DEFAULT_LOCAL 0x0a00020fu
 static uint32_t local=DEFAULT_LOCAL;
 #define LOCAL local
@@ -466,7 +467,7 @@ static int64_t stream_call(struct process *p,uint64_t n,uint64_t a,uint64_t b,ui
     if(n==37){
         if(t->size){
             unsigned count=t->size<c?t->size:(unsigned)c;
-            copy((uint8_t *)(uintptr_t)b,t->response,count);
+            if(!paging_copy_to(b,t->response,count))return -14;
             for(unsigned i=count;i<t->size;i++)t->response[i-count]=t->response[i];
             t->size-=count;
             if(t->state!=TCP_DONE)(void)tcp_send(t,0x10,0,0,t->snd);
@@ -487,7 +488,7 @@ static int64_t stream_call(struct process *p,uint64_t n,uint64_t a,uint64_t b,ui
     if(n==36){
         if(t->state!=TCP_EST)return -107;
         if(t->una!=t->snd||c>t->window)return -11;
-        copy(t->retry,(const uint8_t *)(uintptr_t)b,(unsigned)c);
+        if(!paging_copy_from(t->retry,b,c))return -14;
         t->retry_seq=t->snd;t->retry_len=(unsigned)c;t->snd+=(unsigned)c;
         t->deadline=timer_ticks+20;t->retries=0;
         if(!tcp_send(t,0x18,t->retry,(unsigned)c,t->retry_seq)){t->state=TCP_ERROR;return -5;}
@@ -531,13 +532,14 @@ int64_t net_call(struct process *p,uint64_t n,uint64_t a,uint64_t b,uint64_t c){
         }
         waiting=0;
         if(s->armed||s->full)return -11;
-        if(!udp(peer_mac,s->port,UDP_PEER,(const uint8_t *)(uintptr_t)b,(unsigned)c))return -5;
+        uint8_t buf[MAX_MSG];if(!paging_copy_from(buf,b,c))return -14;
+        if(!udp(peer_mac,s->port,UDP_PEER,buf,(unsigned)c))return -5;
         s->armed=1;return (int64_t)c;
     }
     if(n==32){
         if(!s->full)return -11;
         if(c<s->length)return -90;
-        copy((uint8_t *)(uintptr_t)b,s->data,s->length);
+        if(!paging_copy_to(b,s->data,s->length))return -14;
         unsigned len=s->length;s->length=s->full=0;
         return len;
     }
