@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.19 adds a native network device interface, legacy VirtIO Ethernet driver, ARP, IPv4, ICMP and UDP to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.20 adds process-owned UDP sockets, bounded DHCP and DNS clients, a limited TCP connection state machine and a native HTTP client to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

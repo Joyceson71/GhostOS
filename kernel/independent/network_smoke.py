@@ -34,21 +34,27 @@ def ether(dest,src,typ,payload):
 def arp(op,dest,sha,spa,tha,tpa):
     return ether(dest,sha,0x806,struct.pack("!HHBBH",1,0x800,6,4,op)+sha+spa+tha+tpa)
 
-def ip(payload,proto,src=PIP,dst=GIP,frag=0x4000):
+def ip(payload,proto,src=None,dst=None,frag=0x4000,dest=GUEST):
+    src=PIP if src is None else src
+    dst=GIP if dst is None else dst
     hdr=struct.pack("!BBHHHBBH4s4s",0x45,0,20+len(payload),42,frag,64,proto,0,src,dst)
     hdr=hdr[:10]+struct.pack("!H",check(hdr))+hdr[12:]
-    return ether(GUEST,PEER,0x800,hdr+payload)
+    return ether(dest,PEER,0x800,hdr+payload)
 
 def icmp(typ,ident,seq,payload):
     p=struct.pack("!BBHHH",typ,0,0,ident,seq)+payload
     return p[:2]+struct.pack("!H",check(p))+p[4:]
 
-def udp(src,dst,payload,source=PIP,target=GIP):
+def udp(src,dst,payload,source=None,target=None):
+    source=PIP if source is None else source
+    target=GIP if target is None else target
     p=struct.pack("!HHHH",src,dst,8+len(payload),0)+payload
     c=check(source+target+struct.pack("!BBH",0,17,len(p))+p) or 65535
     return p[:6]+struct.pack("!H",c)+p[8:]
 
 def test(mode):
+    global GIP
+    GIP=bytes([10,0,2,15])
     with tempfile.TemporaryDirectory(prefix="ghost-net-") as work, socket.socket() as server:
         server.bind(("127.0.0.1",0));server.listen(1);server.settimeout(10)
         port=server.getsockname()[1]
@@ -106,7 +112,7 @@ def test(mode):
                 n=struct.unpack("!H",h[2:4])[0];assert 20<=n<=len(f)-14
                 return f[34:14+n]
             boot=receive(PROMPT,45)
-            assert b"GHOST_NATIVE_NET_OK" in boot and b"version=0.0.19 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_NET_OK" in boot and b"version=0.0.20 arch=x86_64" in boot,boot
             command(b"net",b"VirtIO network: active\r\n")
             command(b"devices",b"PCI drivers bound: 1\r\n")
             p.stdin.write(b"ping\r")
@@ -157,9 +163,98 @@ def test(mode):
             status=command(b"net",b"VirtIO network: active\r\n")
             assert int(re.search(rb"Rejected frames: (\d+)",status)[1])>=6,status
             assert not select.select([sock],[],[],.2)[0],"unexpected response to invalid frame"
+            # DHCP DORA, with a changed lease and wrong transaction rejected.
+            p.stdin.write(b"dhcp\r")
+            f=get(0x800,17)
+            assert f[:6]==BROADCAST and f[26:30]==b"\0"*4 and f[30:34]==b"\xff"*4
+            assert struct.unpack("!HH",f[34:38])==(68,67)
+            discover=f[42:14+struct.unpack("!H",f[16:18])[0]]
+            assert discover[240:243]==b"\x35\x01\x01"
+            xid=discover[4:8];lease=bytes([10,0,2,16])
+            def dhcp_reply(kind,transaction):
+                b=bytearray(240);b[0:3]=b"\x02\x01\x06";b[4:8]=transaction
+                b[16:20]=lease;b[28:34]=GUEST;b[236:240]=bytes.fromhex("63825363")
+                b+=bytes([53,1,kind,54,4])+PIP+bytes([1,4,255,255,255,0,255])
+                return ip(udp(67,68,b,target=BROADCAST[:4]),17,dst=BROADCAST[:4],dest=BROADCAST)
+            send(dhcp_reply(2,bytes(4)));send(dhcp_reply(2,xid))
+            f=get(0x800,17)
+            request=f[42:14+struct.unpack("!H",f[16:18])[0]]
+            assert request[4:8]==xid and request[240:243]==bytes([53,1,3])
+            assert bytes([50,4])+lease in request and bytes([54,4])+PIP in request
+            send(dhcp_reply(5,xid))
+            assert b"DHCP ACK: 10.0.2.16/24\r\n" in receive(PROMPT)
+            GIP=lease
+            command(b"net",b"IPv4: 10.0.2.16/24 peer 10.0.2.2\r\n")
+            # DNS query/response, exact name and transaction ID.
+            p.stdin.write(b"dns\r")
+            f=get(0x806);assert f[28:32]==GIP
+            send(arp(2,GUEST,PEER,PIP,GUEST,GIP))
+            l=ipv(get(0x800,17),17)
+            assert struct.unpack("!HH",l[:4])==(40001,53)
+            query=l[8:];assert query[12:]==b"\x05ghost\x04test\0\0\x01\0\x01"
+            answer=query[:2]+struct.pack("!HHHHH",0x8180,1,1,0,0)+query[12:]+struct.pack("!HHHIH",0xc00c,1,1,60,4)+PIP
+            send(ip(udp(53,40001,bytes(2)+answer[2:]),17))
+            send(ip(udp(53,40001,answer),17))
+            assert b"DNS ghost.test = 10.0.2.2\r\n" in receive(PROMPT)
+            # A normal process cannot open a network socket.
+            command(b"run /bin/hello 4",b"exit 0\r\n")
+            for i in range(5):
+                p.stdin.write(b"socket\r")
+                l=ipv(get(0x800,17),17)
+                sport,dport=struct.unpack("!HH",l[:4])
+                assert sport==41000+2*i and dport==9000 and l[8:]==b"ring3-socket"
+                send(ip(udp(9000,sport,l[8:]),17))
+                result=receive(PROMPT)
+                assert b"Ring 3 UDP socket PASS\r\nexit 0\r\n" in result,result
+            # Bounded TCP connection, checksum, retransmitted SYN, HTTP and FIN.
+            def tcp(segport,seq,ack,flags,data=b""):
+                h=struct.pack("!HHIIBBHHH",80,segport,seq,ack,0x50,flags,512,0,0)+data
+                c=check(PIP+GIP+struct.pack("!BBH",0,6,len(h))+h)
+                return ip(h[:16]+struct.pack("!H",c)+h[18:],6)
+            def get_tcp():
+                l=ipv(get(0x800,6),6)
+                assert check(GIP+PIP+struct.pack("!BBH",0,6,len(l))+l)==0
+                sp,dp,seq,ack,off,flags,window,_,_=struct.unpack("!HHIIBBHHH",l[:20])
+                assert dp==80 and off==0x50
+                return sp,seq,ack,flags,l[20:]
+            p.stdin.write(b"http\r")
+            sp,seq,ack,flags,data=get_tcp()
+            assert flags==2 and not data
+            assert get_tcp()==(sp,seq,ack,flags,data)  # bounded SYN retry
+            peer_seq=1000
+            send(tcp(sp,peer_seq,seq+2,0x12))  # wrong ACK
+            send(tcp(sp,peer_seq,seq+1,0x12))
+            assert get_tcp()==(sp,seq+1,peer_seq+1,0x10,b"")
+            sp,seq,ack,flags,req=get_tcp()
+            assert flags==0x18 and req.startswith(b"GET / HTTP/1.0\r\n") and b"Host: ghost.test\r\n" in req
+            client_next=seq+len(req);peer_next=peer_seq+1
+            part1=b"HTTP/1.0 200 OK\r\nContent-Length: 14\r\n\r\n"
+            part2=b"ghost-http-ok!"
+            # Reject a valid-checksum out-of-order response, then receive in sequence.
+            send(tcp(sp,peer_next+len(part1),client_next,0x18,part2))
+            assert get_tcp()==(sp,client_next,peer_next,0x10,b"")
+            send(tcp(sp,peer_next,client_next,0x18,part1))
+            peer_next+=len(part1)
+            assert get_tcp()==(sp,client_next,peer_next,0x10,b"")
+            send(tcp(sp,peer_next,client_next,0x19,part2))
+            peer_next+=len(part2)+1
+            assert get_tcp()==(sp,client_next,peer_next,0x10,b"")
+            assert get_tcp()==(sp,client_next,peer_next,0x11,b"")
+            send(tcp(sp,peer_next,client_next+1,0x10))
+            result=receive(PROMPT)
+            assert b"HTTP response:" in result and b"ghost-http-ok!" in result,result
+            p.stdin.write(b"http\r")
+            sp2,seq,ack,flags,data=get_tcp()
+            assert sp2!=sp and flags==2
+            send(tcp(sp2,0,seq+1,0x14))
+            assert b"HTTP connection failed or timed out\r\n" in receive(PROMPT)
+            p.stdin.write(b"dhcp\r")
+            get(0x800,17)
+            assert b"DHCP timeout or unsupported lease\r\n" in receive(PROMPT)
+            command(b"net",b"IPv4: 10.0.2.16/24 peer 10.0.2.2\r\n")
             p.stdin.write(b"halt\r");receive(b"GhostOS halted\r\n")
             assert b"GHOST_NATIVE_PANIC" not in transcript and b"GHOST_NATIVE_USER_INVALID" not in transcript
-            print(f"{mode}: PCI/VirtIO RX/TX, ARP timeout/reply, ICMP/UDP bidirectional, 270 ring-reuse exchanges, checksums, malformed frames PASS",flush=True)
+            print(f"{mode}: PCI/VirtIO RX/TX, ARP timeout/reply, ICMP/UDP bidirectional, 270 ring-reuse exchanges, checksums, DHCP, DNS, Ring 3 sockets, TCP/HTTP PASS",flush=True)
         finally:
             if sock:sock.close()
             p.terminate()

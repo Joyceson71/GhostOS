@@ -60,12 +60,13 @@ static int decimal(const char *s,uint64_t *n){
     }
     return 1;
 }
-static void run(const char *path,uint64_t arg){
+static void run(const char *path,uint64_t arg,int network){
     int n=vfs_kread(path,file_buffer,sizeof file_buffer);
     if(n<0){error(n);return;}
     unsigned before=physical_available();
     unsigned pid=process_spawn_elf(file_buffer,(size_t)n);
     if(!pid){serial("error: invalid ELF or process limit\r\n");return;}
+    if(network&&!process_net_allow(pid))user_test_fault();
     int result=process_foreground(pid,arg);
     const struct process *p=process_lookup(pid);
     if(!result||!p)user_test_fault();
@@ -104,15 +105,15 @@ int shell_run(void){
     }
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.19\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.20\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
         char *cursor=line,*cmd=word(&cursor);
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
-        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.19 x86_64\r\n");
+        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket halt\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.20 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
         else if(equal(cmd,"devices")&&!*path){
@@ -146,6 +147,10 @@ int shell_run(void){
         else if(equal(cmd,"net")&&!*path)net_status();
         else if(equal(cmd,"ping")&&!*path)net_ping();
         else if(equal(cmd,"udp")&&*path&&!*tail)net_udp(path);
+        else if(equal(cmd,"dhcp")&&!*path)net_dhcp();
+        else if(equal(cmd,"dns")&&!*path)net_dns();
+        else if(equal(cmd,"http")&&!*path)net_http();
+        else if(equal(cmd,"socket")&&!*path)run("/bin/hello",3,1);
         else if(equal(cmd,"disk")&&!*path){
             serial("PCI functions: ");console_number(block_pci_count());
             serial("\r\nblock sectors: ");console_number(block_capacity());
@@ -173,7 +178,7 @@ int shell_run(void){
         else if(equal(cmd,"run")&&*path){
             uint64_t arg;
             if(!decimal(tail,&arg))serial("error: expected numeric argument\r\n");
-            else run(path,arg);
+            else run(path,arg,0);
         }else serial("error: unknown command or arguments\r\n");
     }
 }

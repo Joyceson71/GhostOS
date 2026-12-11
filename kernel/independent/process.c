@@ -5,6 +5,7 @@
 #include "timer.h"
 #include "ipc.h"
 #include "gui.h"
+#include "net.h"
 #include "ramfs.h"
 #include "console.h"
 static struct process table[PROCESS_MAX];
@@ -57,6 +58,11 @@ unsigned process_spawn_elf(const uint8_t *image,size_t size) {
         return table[i].pid=next_pid++;
     }
     return 0;
+}
+int process_net_allow(unsigned pid){
+    struct process *p=find(pid);
+    if(!p||p->state!=PROCESS_READY||p->context_ready)return 0;
+    p->net_allowed=1;return 1;
 }
 int process_run(unsigned pid,uint64_t arg) {
     struct process *p=find(pid);
@@ -262,7 +268,7 @@ int process_foreground(unsigned pid,uint64_t arg){
     while(p->state==PROCESS_READY||p->state==PROCESS_SLEEPING){
         uint64_t now=timer_ticks;
         if(now-start>=200){
-            p->state=PROCESS_FAULTED;p->status=124;vfs_finish(p);gui_finish(p);result=2;break;
+            p->state=PROCESS_FAULTED;p->status=124;vfs_finish(p);gui_finish(p);net_finish(p);result=2;break;
         }
         if(p->state==PROCESS_SLEEPING){
             if(now-p->sleep_start>=p->wake_tick-p->sleep_start){
@@ -365,7 +371,7 @@ void process_gui_end(void){
         struct process *p=find(gui_pids[i]);
         if(!p||(p->state!=PROCESS_READY&&p->state!=PROCESS_SLEEPING))user_test_fault();
         p->state=PROCESS_FAULTED;p->status=125;
-        vfs_finish(p);gui_finish(p);
+        vfs_finish(p);gui_finish(p);net_finish(p);
         if(!process_reap(gui_pids[i]))user_test_fault();
         gui_pids[i]=0;
     }

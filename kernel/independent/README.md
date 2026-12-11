@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.19 is a freestanding x86-64 kernel, separate from the
+Version 0.0.20 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -891,3 +891,91 @@ the ownership and readiness messages were all present but not in
 the assumed order. The corrected graphical rerun passed in BIOS
 and UEFI. No physical network, storage or installed-system changes
 were made.
+
+
+## Version 0.0.20: socket API and bounded network clients
+
+The supervisor shell now supports dhcp, dns, http, and socket. The
+network stack remains intentionally limited to an isolated virtual
+lab, with the peer/server fixed at 10.0.2.2. No Linux networking
+runtime is used.
+
+DHCP sends broadcast DISCOVER and REQUEST messages with BOOTP fields
+and DHCP options, checks transaction ID, client MAC, server identifier,
+message type, subnet mask and offered address, then applies the address
+only after a matching ACK. The supported lease is a nonreserved host
+address in 10.0.2.0/24 other than the fixed server. Failure preserves
+the previous address. ARP is invalidated on successful configuration.
+There is no lease renewal, expiry, router negotiation, address conflict
+detection or general DHCP server selection. The transaction counter is
+not cryptographically random. DNS queries the fixed server on UDP 53
+for ghost.test; it checks transaction ID, question, flags and a single
+compressed-name A record. There is no recursive resolver, arbitrary
+hostname input, CNAME, TCP fallback or DNSSEC.
+
+HTTP opens one outbound TCP connection to 10.0.2.2:80, checks transport
+checksums and the connection tuple, completes the SYN/SYN-ACK/ACK
+handshake (one bounded SYN retry), sends a fixed HTTP/1.0 GET request,
+accepts in-order response bytes up to 512, acknowledges received data,
+rejects out-of-order bytes and completes the peer and local FIN exchange.
+The client recognizes reset/failure/timeouts. The HTTP command prints a
+bounded response beginning with HTTP/1.; it does not fully parse status,
+headers or content-length, and it always connects to the configured
+peer regardless of the DNS answer. No HTTPS/TLS, general TCP socket API,
+data retransmission, congestion control, receive reassembly, window
+negotiation, TIME_WAIT or TCP server support is claimed.
+
+The new experimental Ring 3 socket ABI uses int 0x80 with RAX for the
+number/result and RDI/RSI/RDX for arguments.
+
+| ID | Call | Arguments |
+| --- | --- | --- |
+| 30 | UDP open | none |
+| 31 | UDP send | handle, readable buffer, length |
+| 32 | UDP receive | handle, writable buffer, capacity |
+| 33 | UDP close | handle |
+
+There are four global socket slots and one queued datagram per slot.
+Only the fixed peer's port 9000 is supported. Payloads are limited to
+96 bytes. Socket handles and source ports are not reused during the
+first 1000 allocations in a boot; further allocation fails. PID
+ownership and explicit supervisor-granted network capability are
+checked on every call; normal applications lack the capability.
+Invalid user buffers are rejected, unavailable network returns -19,
+empty receive/unresolved ARP returns -11, too-small receive buffer
+returns -90, foreign handles return -13 and stale handles return -9.
+Application exit/fault and supervisor cancellation reclaim sockets.
+The socket command explicitly grants the capability to /bin/hello
+argument 3 for the native UDP demo. Argument 4 with ordinary run
+tests capability denial. The permission model is a small kernel
+resource boundary, not a general network sandbox or firewall.
+
+### Verification
+
+    cd kernel/independent
+    python3 -B network_smoke.py
+
+Both BIOS and UEFI passed the original Ethernet/ARP/ICMP/UDP tests
+including 270 sequential echo exchanges. The expanded test performs
+DHCP DORA with an actual address change from 10.0.2.15 to 10.0.2.16,
+rejects a mismatched DHCP transaction, verifies DNS A resolution and
+transaction validation, five Ring 3 UDP socket runs with automatic
+cleanup and capability denial, TCP SYN retry and wrong ACK rejection,
+a split HTTP response, out-of-order data rejection, FIN closure,
+reset rejection, and DHCP timeout preserving the configured address.
+The boot self-test exercises socket table capacity, ownership, stale
+handles and cleanup. All network traffic uses a private loopback QEMU
+socket link, not the physical network or the Internet. The initial
+DHCP test fixture used overescaped byte literals; that test-runner
+mistake was corrected before successful retesting.
+
+The stack is polled and single-CPU. These are bounded protocol
+implementations and demonstration clients rather than a complete
+RFC-conformant Internet stack. Network access remains explicitly
+opt-in in the VM. Physical NICs, arbitrary hostile network traffic,
+public Internet access and production reliability are unverified.
+
+All 32 final VM cases passed (two network, twelve boot/fault, two
+serial shell, two keyboard/VGA, twelve storage and two graphics).
+Both clean kernel builds and graphical ISO generation passed.
+No host network, physical storage or installed-system changes were made.

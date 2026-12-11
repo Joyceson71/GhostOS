@@ -10,7 +10,7 @@ $(BUILD):
 	mkdir -p "$@"
 $(BUILD)/virtio_net.o: virtio_net.c netdev.h pci.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/net.o: net.c net.h netdev.h timer.h console.h hal.h | $(BUILD)
+$(BUILD)/net.o: net.c net.h netdev.h timer.h console.h hal.h process.h user.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/toolkit.o: toolkit.c toolkit.h gui.h | $(BUILD)
 	$(CC) $(CFLAGS) -Os -c $< -o $@
@@ -74,9 +74,9 @@ $(BUILD)/exceptions.o: exceptions.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
 $(BUILD)/scheduler.o: scheduler.c scheduler.h timer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/user.o: user.c user.h paging.h memory.h process.h timer.h ipc.h vfs.h console.h gui.h | $(BUILD)
+$(BUILD)/user.o: user.c user.h paging.h memory.h process.h timer.h ipc.h vfs.h console.h gui.h net.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/process.o: process.c process.h elf.h paging.h memory.h user.h timer.h ipc.h vfs.h console.h gui.h ramfs.h | $(BUILD)
+$(BUILD)/process.o: process.c process.h elf.h paging.h memory.h user.h timer.h ipc.h vfs.h console.h gui.h ramfs.h net.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/elf.o: elf.c elf.h process.h user.h paging.h vfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
