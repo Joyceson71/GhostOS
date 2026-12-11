@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.23 is a freestanding x86-64 kernel, separate from the
+Version 0.0.24 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -1252,3 +1252,93 @@ two serial shell, two PS/2 keyboard/VGA, twelve persistent storage,
 two network, two graphics, and two USB HID cases. Clean freestanding
 builds and graphical ISO generation passed. No installed-system or
 physical hardware changes were made.
+
+
+## Version 0.0.24: native HDA playback and WAV player
+
+The native audio layer accepts bounded PCM samples, converts mono to
+stereo, applies integer software gain (0–100%, default 50%), and
+passes signed 16-bit interleaved stereo samples to a playback driver.
+Supported input rates are 44.1 and 48 kHz. The PCM staging buffer has
+16,384 stereo frames; the shell WAV player remains subject to the
+16 KiB RAMFS file limit. A built-in low-amplitude 440 Hz triangle
+tone plays for 250 ms. No floating point or hosted audio library
+is required by the guest.
+
+The initial Intel HDA controller driver binds PCI 8086:2668
+(class 040300), tested with QEMU intel-hda and hda-output. It
+validates the BAR size, maps a dedicated supervisor-only writable,
+NX, cache-disabled aperture at 0xc0200000, resets the controller
+and discovers a codec, audio function group, stereo DAC and directly
+connected output pin using immediate commands. It configures the
+output pin, stream tag and converter sample format; codec amplifier
+gain is initialized when supported. The hardware topology support
+is deliberately narrow, not a general codec routing engine.
+
+The driver uses a 128 KiB aligned DMA buffer and two buffer-descriptor
+entries (PCM plus a silence tail). Playback is synchronous, with a
+bounded PIT-based completion wait, link position checks and stream
+error checks. It stops the stream after playback, and disables bus
+mastering on failure. There is no continuous producer/consumer refill,
+multi-client mixer, DMA interrupt processing, underrun recovery or
+sample-accurate hardware scheduling. A guest paused for a long time
+may repeat cyclic DMA data before polling resumes.
+
+The WAV parser verifies the RIFF/WAVE size, chunk boundaries and
+padding, a single PCM fmt and data chunk, channels, sample rate,
+bit depth, block alignment, byte rate and frame-aligned sample data.
+Unknown bounded chunks are skipped. Only classic 16-byte PCM format
+chunks are accepted; compressed WAV and extensible formats are not.
+The shell player reads a file from the existing VFS. USB WAV files
+can first be imported from a mounted FAT32 volume into RAMFS.
+
+    audio
+    volume 50
+    tone
+    mount
+    import /MONO.WAV /tmp/song
+    play /tmp/song
+
+audio reports the driver state, codec/DAC/pin IDs, last DMA position,
+errors, software volume and successful playback count. Invalid WAV
+files or out-of-range volume requests return an error. With no HDA
+controller, playback returns -19; the shell remains usable.
+
+### Audio acceptance
+
+    cd kernel/independent
+    python3 -B audio_smoke.py
+
+The test creates a temporary USB FAT32 disk with generated mono
+48 kHz and stereo 44.1 kHz WAV files and a malformed WAV. The QEMU
+HDA output codec sends audio exclusively to a temporary WAV capture
+backend, never to host speakers. Both BIOS and UEFI passed
+controller initialization, simultaneous USB storage operation,
+file import, malformed WAV rejection, invalid volume rejection,
+repeated playback, full/quarter/mute software gain and normal ELF
+execution after playback. Frequency and amplitude analysis of
+captured PCM verifies the 440 Hz tone, 660 Hz mono at full and
+quarter gain, stereo 880/990 Hz channel separation and a sustained
+silent interval after mute. The USB disk and ISO hashes are checked
+for changes. The capture backend may leave RIFF length fields zero
+on SIGTERM; the test validates its PCM header and analyzes actual
+sample bytes instead of assuming a finalized file.
+
+An initial MMIO mapping check compared an entire existing page-table
+entry, including the CPU-set accessed bit. Masking the flag bits when
+comparing the page-table address fixed audio/USB coexistence.
+
+Limitations: one playback stream and one narrow direct-DAC codec
+topology, no recording, general hardware codec support, resampling
+inside the kernel, user audio syscalls, continuous streaming,
+graphical media player, hardware volume UI, jack detection, suspend
+or physical sound hardware qualification. The PCI identity is not
+a physical-hardware safety boundary. Only virtual audio hardware
+was tested. No host audio settings or installed OS were changed.
+
+All 42 final VM cases passed: two audio, six removable-media,
+twelve boot/fault, two serial shell, two PS/2 keyboard/VGA, twelve
+persistent storage, two network, two graphics and two USB HID
+cases. Clean kernel builds and graphical ISO generation passed.
+The boot test's expected marker list was updated for the new audio
+self-test before the successful full run.

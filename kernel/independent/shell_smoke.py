@@ -60,10 +60,10 @@ def test(mode):
             return actual
         try:
             boot = receive(PROMPT, 45)
-            assert b"GHOST_NATIVE_BOOT_OK version=0.0.23 arch=x86_64" in boot
-            assert b"GhostOS native serial shell 0.0.23" in boot
-            command_run(b"help", b"help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import halt\r\n")
-            command_run(b"unamx\x08e", b"GhostOS 0.0.23 x86_64\r\n")
+            assert b"GHOST_NATIVE_BOOT_OK version=0.0.24 arch=x86_64" in boot
+            assert b"GhostOS native serial shell 0.0.24" in boot
+            command_run(b"help", b"help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play halt\r\n")
+            command_run(b"unamx\x08e", b"GhostOS 0.0.24 x86_64\r\n")
             command_run(b"pwd", b"\r\n/\r\n")
             command_run(b"net", b"VirtIO network: unavailable\r\n")
             command_run(b"ping", b"network unavailable\r\n")
@@ -76,6 +76,12 @@ def test(mode):
             command_run(b"media", b"USB sectors: 0\r\nFAT32: unmounted\r\n")
             command_run(b"mount", b"error -19\r\n")
             command_run(b"fls /", b"error -19\r\n")
+            command_run(b"audio", b"HDA: unavailable\r\n")
+            command_run(b"tone", b"error -19\r\n")
+            command_run(b"volume 101", b"error -22\r\n")
+            command_run(b"volume 25", b"\r\nok\r\n")
+            command_run(b"audio", b"Volume: 25%\r\n")
+            command_run(b"play /README", b"error -22\r\n")
             command_run(b"run /bin/hello 4", b"exit 0\r\n")
             command_run(b"disk", b"GhostFS generation: 0 unavailable\r\n")
             command_run(b"sync", b"error: volume unavailable or sync failed\r\n")
@@ -104,12 +110,12 @@ def test(mode):
             command_run(b"rm /bin/hello", b"\r\nok\r\n")
             command_run(b"run /bin/hello", b"error -2\r\n")
             command_run(b"x"*128, b"error: line too long\r\n")
-            command_run(b"uname", b"GhostOS 0.0.23 x86_64\r\n")
+            command_run(b"uname", b"GhostOS 0.0.24 x86_64\r\n")
             p.stdin.write(b"halt\r")
             receive(b"GhostOS halted\r\n")
             if b"GHOST_NATIVE_PANIC" in transcript or b"GHOST_NATIVE_USER_INVALID" in transcript:
                 raise AssertionError("unexpected kernel failure")
-            print(f"{mode}: interactive shell PASS (42 commands, fault and timeout recovery)")
+            print(f"{mode}: interactive shell PASS (48 commands, fault and timeout recovery)")
         finally:
             p.terminate()
             try:

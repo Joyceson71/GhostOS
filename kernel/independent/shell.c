@@ -16,6 +16,7 @@
 #include "usb.h"
 #include "scsi.h"
 #include "fat32.h"
+#include "audio.h"
 static uint8_t file_buffer[RAMFS_FILE_MAX];
 extern const uint8_t shell_elf_start[],shell_elf_end[],gui_elf_start[],gui_elf_end[];
 extern const uint8_t desktop_elf_start[],desktop_elf_end[],files_elf_start[],files_elf_end[],editor_elf_start[],editor_elf_end[];
@@ -94,6 +95,7 @@ int shell_run(void){
     int storage=block_init();
     (void)net_init();
     (void)usb_init();
+    (void)audio_init();
     int volume=storage==1?diskfs_mount():0;
     if(volume!=2&&(n>sizeof file_buffer||vfs_kmkdir("/bin")||vfs_kmkdir("/tmp")||
        vfs_kcreate("/bin/hello",shell_elf_start,(unsigned)n)||
@@ -109,15 +111,15 @@ int shell_run(void){
     }
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.23\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.24\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
         char *cursor=line,*cmd=word(&cursor);
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
-        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.23 x86_64\r\n");
+        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play halt\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.24 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
         else if(equal(cmd,"devices")&&!*path){
@@ -190,6 +192,17 @@ int shell_run(void){
         else if(equal(cmd,"import")&&*path&&*tail){
             usb_poll();int rc=fat_read(path,file_buffer,sizeof file_buffer);
             if(rc<0)error(rc);else status(vfs_kcreate(tail,file_buffer,(unsigned)rc));
+        }
+        else if(equal(cmd,"audio")&&!*path)audio_status();
+        else if(equal(cmd,"volume")&&*path&&!*tail){
+            uint64_t value;if(!decimal(path,&value)||value>100)error(-22);else status(audio_volume((unsigned)value));
+        }
+        else if(equal(cmd,"tone")&&!*path)status(audio_tone());
+        else if(equal(cmd,"play")&&*path&&!*tail){
+            int rc=vfs_kread(path,file_buffer,sizeof file_buffer);struct pcm pcm;
+            if(rc<0)error(rc);
+            else if(!wav_parse(file_buffer,(unsigned)rc,&pcm))error(-22);
+            else status(audio_play(&pcm));
         }
         else if(equal(cmd,"disk")&&!*path){
             serial("PCI functions: ");console_number(block_pci_count());
