@@ -23,3 +23,22 @@ for kind in ("pair","module"):
         except ValueError:count+=1
         else:raise AssertionError("Invalid acceptance evidence")
 print(f"Paired acceptance fixtures passed: two valid, {count} rejected results.")
+
+# Local resume logs are evidence only, never clean-build attestation.
+markers=m["RESUME_MARKERS"]
+raw=("\n".join(markers)+"\n").encode()
+assert m["resume_evidence"](raw)["mode"]=="incremental_resume"
+assert m["resume_evidence"](raw)["clean_build_verified"] is False
+bad=[b"",raw+raw,raw+b"==> ERROR: fixture\n",b"\n".join(x.encode() for x in reversed(markers))]
+bad.extend(raw.replace(x.encode()+b"\n",b"",1) for x in markers)
+for output in bad:
+    try:m["resume_evidence"](output)
+    except ValueError:pass
+    else:raise AssertionError("Incomplete resume evidence accepted")
+import tempfile
+with tempfile.TemporaryDirectory() as tmp:
+    path=Path(tmp)
+    assert m["build_history"](path)=={"mode":"unconfirmed","clean_build_verified":False}
+    (path/"resume.log").write_bytes(raw)
+    assert m["build_history"](path)==m["resume_evidence"](raw)
+print("Resume history fixtures passed: completed, unknown and nine rejected logs.")

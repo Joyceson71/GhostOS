@@ -1543,3 +1543,15 @@ qualification. A failed resume must not be silently treated as success.
     bash scripts/ghostkernel.sh resume-headers work/ghostkernel/prepare-headers.0jWtU8Fr
 
 No installed kernel or bootloader changes are involved.
+
+### Incremental build history in acceptance evidence
+
+The paired collector records the local resume log digest and explicitly
+labels a completed incremental recovery. If resume.log is present,
+the collector requires ordered source-signature verification, resume,
+build-start and wrapper-completion markers and refuses logged makepkg
+errors. The log identity is rechecked after acceptance. If the log is
+absent, the build history is unconfirmed, not assumed clean. These
+local markers do not authenticate intermediate objects; clean-build
+provenance remains pending in either case. The active recovery log
+was correctly rejected as incomplete. Offline history fixtures passed.

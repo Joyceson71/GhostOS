@@ -53,6 +53,30 @@ def validate(kind,code,output,pins):
         if abi!=image:raise ValueError("Tick ABI image identity mismatch")
         return image[0]
     return None
+RESUME_MARKERS=(
+    "    linux-7.3.7.tar ... Passed",
+    "    linux-v7.3.7-arch1.patch.zst ... Passed",
+    "Resuming reviewed 1.3 development tree; clean-build provenance not established.",
+    "==> Starting build()...",
+    "Resumed development build completed; paired acceptance required.",
+)
+def resume_evidence(raw):
+    if len(raw)>32*1024*1024:raise ValueError("Oversized resume log")
+    lines=raw.decode("utf-8",errors="replace").splitlines()
+    if [line for line in lines if line in RESUME_MARKERS]!=list(RESUME_MARKERS):
+        raise ValueError("Resume authentication or completion evidence missing or contradictory")
+    if any(line.startswith("==> ERROR:") for line in lines):
+        raise ValueError("Resume log contains build error")
+    return {"mode":"incremental_resume","resume_log_sha256":hashlib.sha256(raw).hexdigest(),
+            "clean_build_verified":False}
+def build_history(stage):
+    path=stage/"resume.log"
+    if path.is_symlink():raise ValueError("Unexpected resume log symlink")
+    if not path.exists():
+        return {"mode":"unconfirmed","clean_build_verified":False}
+    if not path.is_file():raise ValueError("Regular resume log required")
+    with path.open("rb") as f:return resume_evidence(f.read(32*1024*1024+1))
+
 def collect(stage):
     idle()
     commit=checkout()
@@ -65,6 +89,7 @@ def collect(stage):
     packages={k:stage/"packages"/f"{base}-{VERSION}-x86_64.pkg.tar.zst" for k,base in (("kernel","linux-ghostos"),("headers","linux-ghostos-headers"))}
     if (stage/"packages").is_symlink():raise ValueError("Regular package directory required")
     pins={k:sha(p) for k,p in packages.items()}
+    history=build_history(stage)
     lab=Path(tempfile.mkdtemp(prefix="paired-acceptance.",dir=ROOT/"work/ghostkernel"))
     print("Private evidence:",lab,flush=True)
     commands={"pair":[sys.executable,"-B","scripts/ghostkernel-verify-boot.py","--paired-headers",str(packages["headers"]),str(packages["kernel"])],
@@ -82,10 +107,11 @@ def collect(stage):
         results[name]={"status":"pass","log_sha256":sha(log)}
         print(name+": PASS",flush=True)
     idle()
-    if checkout()!=commit or {k:sha(p) for k,p in packages.items()}!=pins:raise ValueError("Checkout or artifacts changed")
+    if checkout()!=commit or {k:sha(p) for k,p in packages.items()}!=pins or build_history(stage)!=history:
+        raise ValueError("Checkout, build history or artifacts changed")
     report={"release":RELEASE,"build_source_commit":BUILD_COMMIT,"test_source_commit":commit,
-            "recipe_sha256":RECIPE,"artifact_sha256":dict(pins,image=image),"checks":results,
-            "release_ready":False,"pending":["authorized_signatures","trusted_external_module_load","dkms_runtime","installed_system","physical_hardware","iso_validation"],
+            "recipe_sha256":RECIPE,"build_history":history,"artifact_sha256":dict(pins,image=image),"checks":results,
+            "release_ready":False,"pending":["clean_build_provenance","authorized_signatures","trusted_external_module_load","dkms_runtime","installed_system","physical_hardware","iso_validation"],
             "scope":"Local unsigned development evidence; recorded context is not cryptographic same-build provenance."}
     with (lab/"report.json").open("x") as f:json.dump(report,f,indent=2);f.write("\n")
     print("Development acceptance passed; release readiness remains false.")
