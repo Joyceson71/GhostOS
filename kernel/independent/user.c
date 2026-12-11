@@ -1,0 +1,96 @@
+#include "user.h"
+#include "paging.h"
+#include "memory.h"
+#include <stddef.h>
+
+/* 64-bit TSS: no I/O bitmap present (offset beyond descriptor limit). */
+struct __attribute__((packed)) tss64 {
+    uint32_t reserved0;
+    uint64_t rsp0,rsp1,rsp2,reserved1,ist[7],reserved2;
+    uint16_t reserved3,iomap;
+};
+_Static_assert(sizeof(struct tss64)==104,"TSS layout");
+struct __attribute__((packed)) descriptor_ptr {uint16_t limit;uint64_t base;};
+static struct tss64 tss;
+static uint64_t gdt[7] __attribute__((aligned(16)));
+static uint8_t entry_stack[16384] __attribute__((aligned(4096)));
+static unsigned active,syscalls;
+static uint64_t fault_vector,fault_error,fault_address;
+extern const uint8_t user_program_start[],user_program_end[];
+extern uint64_t user_enter(uintptr_t rip,uintptr_t rsp,uint64_t mode);
+
+static int tss_init(void) {
+    tss.rsp0=(uintptr_t)entry_stack+sizeof entry_stack;
+    tss.iomap=sizeof tss;
+    gdt[1]=0x00af9b000000ffffULL; /* accessed kernel code */
+    gdt[2]=0x00cf93000000ffffULL;
+    gdt[3]=0x00cff3000000ffffULL; /* Ring 3 data */
+    gdt[4]=0x00affb000000ffffULL; /* Ring 3 code */
+    uintptr_t base=(uintptr_t)&tss;
+    uint64_t limit=sizeof tss-1;
+    gdt[5]=limit|((base&0xffffffULL)<<16)|(0x89ULL<<40)|((base&0xff000000ULL)<<32);
+    gdt[6]=base>>32;
+    struct descriptor_ptr ptr={sizeof gdt-1,(uintptr_t)gdt};
+    __asm__ volatile("lgdt %0; ltr %%ax"::"m"(ptr),"a"((uint16_t)0x28):"memory");
+    uint16_t tr;
+    __asm__ volatile("str %0":"=r"(tr));
+    return tr==0x28 && tss.iomap>limit;
+}
+static int entry_frame(const uint64_t *frame,unsigned count) {
+    return active && (uintptr_t)frame==(uintptr_t)entry_stack+sizeof entry_stack-count*8;
+}
+/* The only readable user ranges are the RX code and RW/NX stack pages.
+ * Validate entire range without overflow before dereferencing. */
+static int user_range(uint64_t ptr,uint64_t len) {
+    if(!len||len>64)return 0;
+    return (ptr>=USER_CODE&&ptr<USER_CODE+USER_PAGE&&len<=USER_CODE+USER_PAGE-ptr)||
+           (ptr>=USER_STACK&&ptr<USER_STACK+USER_PAGE&&len<=USER_STACK+USER_PAGE-ptr);
+}
+void user_syscall_dispatch(uint64_t *f) {
+    if(!entry_frame(f,20)||f[16]!=0x23||f[19]!=0x1b)user_test_fault();
+    syscalls++;
+    uint64_t number=f[14],ptr=f[9],len=f[10];
+    switch(number){
+        case 0:f[14]=0x4748;break;
+        case 1:
+            if(!user_range(ptr,len)){f[14]=(uint64_t)-14;break;}
+            f[14]=0;
+            for(uint64_t i=0;i<len;i++)f[14]+=((const volatile uint8_t *)(uintptr_t)ptr)[i];
+            break;
+        case 2:user_leave(ptr?2:0);
+        default:f[14]=(uint64_t)-38;break;
+    }
+}
+_Noreturn void user_fault_dispatch(uint64_t *f) {
+    if(!entry_frame(f,7)||f[3]!=0x23||f[6]!=0x1b)user_test_fault();
+    fault_vector=f[0];fault_error=f[1];
+    if(fault_vector==14)__asm__ volatile("mov %%cr2,%0":"=r"(fault_address));
+    user_leave(1);
+}
+int user_test(void) {
+    unsigned before=physical_available();
+    uintptr_t code=physical_alloc(),stack=physical_alloc();
+    size_t size=(uintptr_t)user_program_end-(uintptr_t)user_program_start;
+    if(!code||!stack||!size||size>USER_PAGE||!tss_init())return 0;
+    for(size_t i=0;i<size;i++)((uint8_t *)code)[i]=user_program_start[i];
+    static const struct {uint64_t vector,error,address;} expected[]={
+        {0,0,0},{14,5,0x100000},{14,7,USER_CODE},{14,21,USER_STACK},
+        {13,0,0},{13,0,0},{14,4,0x40001000},{13,0x102,0},{14,7,0x1000000}
+    };
+    for(unsigned mode=0;mode<sizeof expected/sizeof expected[0];mode++){
+        for(unsigned i=0;i<USER_PAGE;i++)((volatile uint8_t *)stack)[i]=0;
+        fault_vector=fault_error=fault_address=0;syscalls=0;
+        if(!paging_user_enter(code,stack))return 0;
+        active=1;
+        uint64_t result=user_enter(USER_CODE,USER_STACK+USER_PAGE,mode);
+        active=0;
+        paging_user_leave();
+        if(result!=(mode?1:0)||fault_vector!=expected[mode].vector||
+           fault_error!=expected[mode].error||fault_address!=expected[mode].address||
+           syscalls!=(mode?0:10))return 0;
+    }
+    for(unsigned i=0;i<USER_PAGE;i++){
+        ((volatile uint8_t *)code)[i]=0;((volatile uint8_t *)stack)[i]=0;
+    }
+    return physical_free(code)&&physical_free(stack)&&physical_available()==before;
+}

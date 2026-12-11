@@ -52,7 +52,12 @@ ISR 255
 fatal_exception:
     cli
     cld
-    mov 0(%rsp), %rdi
+    testb $3,24(%rsp)
+    jz 2f
+    mov %rsp,%rdi
+    and $-16,%rsp
+    call user_fault_dispatch
+2:  mov 0(%rsp), %rdi
     mov 8(%rsp), %rsi
     mov 16(%rsp), %rdx
     and $-16, %rsp

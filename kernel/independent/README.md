@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.6 is a freestanding x86-64 kernel, separate from the
+Version 0.0.7 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -48,17 +48,19 @@ Terminate QEMU with Ctrl+C after observing the boot message.
 - Round-robin scheduler supporting cooperative yields and IRQ0-driven
   preemption, four worker slots plus bootstrap, independent 16 KiB stacks,
   context switching and thread lifecycle.
+- Ring 3 execution, a 64-bit TSS and dedicated entry stack, isolated
+  user mappings, and a small INT 0x80 syscall ABI.
 - Actual BIOS and UEFI test boots and separate invalid-opcode panic
   controls, with exact expected transcripts and exit codes.
 
 UEFI may print a GRUB video-mode warning on a headless guest; serial
-output is available. No framebuffer driver exists. The early bootstrap temporarily uses writable/executable large pages. The kernel then installs its own protected identity map, enabling EFER.NXE and CR0.WP. The first 16 MiB uses 4 KiB pages with RX code, RO/NX constant data, RW/NX data and an unmapped null page; the remainder below 1 GiB uses RW/NX 2 MiB pages. This enforces W^X for these mappings, not a complete physical-address policy. Reserved physical holes are still mapped; no userspace or dynamic virtual mapping API exists.
+output is available. No framebuffer driver exists. The early bootstrap temporarily uses writable/executable large pages. The kernel then installs its own protected identity map, enabling EFER.NXE and CR0.WP. The first 16 MiB uses 4 KiB pages with RX code, RO/NX constant data, RW/NX data and an unmapped null page; the remainder below 1 GiB uses RW/NX 2 MiB pages. This enforces W^X for these mappings, not a complete physical-address policy. Reserved physical holes are still mapped in the supervisor address space. A dedicated two-page user address space exists; a general dynamic virtual mapping API does not.
 The allocator is single-CPU bootstrap code, supports no boot modules,
 and does not yet manage RAM above 1 GiB. Exception paths other than
 INT3, invalid opcode and the four page fault controls have not been exercised; no TSS or dedicated
 double-fault stack exists. The timer self-test temporarily enables interrupts
 and unmasks IRQ0; all PIC lines are masked and IF is cleared afterward.
-There is no APIC/IOAPIC routing, SMP, syscalls, process isolation, filesystem, general device drivers,
+There is no APIC/IOAPIC routing, SMP, general process scheduling, filesystem, general device drivers,
 userspace, Linux ABI, or Secure Boot qualification exist yet.
 The kernel halts after initialization. Do not install it over a
 working kernel or use it for sensitive workloads.
@@ -69,7 +71,7 @@ working kernel or use it for sensitive workloads.
 2. Add parser edge-case tests, robust exception stacks and full memory discovery.
 3. Completed bootstrap virtual memory permissions and W^X; add guard stacks and sparse RAM mappings.
 4. Completed legacy interrupts, timer, cooperative threads and bootstrap preemption.
-5. User mode, syscalls, process isolation and initial userspace.
+5. Completed initial Ring 3 and syscall boundary; next: general process lifecycle and userspace loader.
 6. Storage, filesystems, input, display and network drivers.
 
 Keep this project separate from the current GhostKernel packages.
@@ -133,3 +135,32 @@ The demonstration disables preemption and masks IRQ0 afterward; the
 normal kernel still halts after its boot tests. No FPU/SIMD context,
 SMP, blocking/wakeup, user mode, priorities or interrupt-safe general
 allocator are implemented. No physical hardware qualification.
+
+## Version 0.0.7 validation
+
+The GDT now includes Ring 3 code/data descriptors and a 64-bit TSS
+with a dedicated 16 KiB RSP0 entry stack. The I/O bitmap is absent
+(offset beyond TSS limit), so CPL3 code cannot use port I/O at IOPL 0.
+A separate CR3 shares supervisor-only kernel mappings, including the
+physical aliases, while exposing only a user RX code page and a user
+RW/NX stack page separated by an unmapped guard page. IRETQ enters
+CPL3; INT 0x80 is the sole DPL3 IDT gate. The syscall entry preserves
+GPRs and validates the hardware frame and entry stack. The experimental
+ABI uses RAX for syscall number/result, RDI for argument/status and RSI
+for length. Calls are 0 (ping), 1 (sum at most 64 readable user bytes),
+and 2 (exit); unknown calls return -38 and invalid ranges return -14.
+Range checks reject kernel pointers, holes, overlong, cross-page and
+overflowing requests. The fixed user program checks actual CS/SS RPL3,
+stack contents and syscall results. Eight separate fault invocations
+check exact vectors, error codes and CR2 where applicable: supervisor
+read/write, user-code write, stack execute, CLI, port I/O, guard-page
+read and unauthorized interrupt gate. Each fault abandons the user
+invocation and returns to the saved kernel continuation; pages are
+scrubbed and freed after restoring the supervisor CR3. All twelve
+BIOS/UEFI boot/fault cases passed, including the earlier scheduler
+and memory protection tests. This is a synchronous, single trusted
+embedded test program with interrupts disabled during user execution,
+not a general process loader or production isolation boundary. No
+SYSCALL/SYSRET ABI, concurrent user processes, user preemption, FPU
+state isolation, SMAP, dedicated double-fault stack, or hostile-code
+security audit is provided. Hardware validation remains pending.

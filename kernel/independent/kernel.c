@@ -5,6 +5,7 @@
 #include "paging.h"
 #include "timer.h"
 #include "scheduler.h"
+#include "user.h"
 
 static void out8(uint16_t port, uint8_t value) {
     __asm__ volatile("outb %0,%1" :: "a"(value),"Nd"(port));
@@ -38,6 +39,9 @@ static _Noreturn void stop(unsigned code) {
 _Noreturn void scheduler_fault(void) {
     serial("GHOST_NATIVE_SCHEDULER_INVALID\r\n");stop(0x11);
 }
+_Noreturn void user_test_fault(void) {
+    serial("GHOST_NATIVE_USER_INVALID\r\n");stop(0x11);
+}
 static void hex(uint64_t value) {
     char text[17];
     for(unsigned i=0;i<16;i++)text[i]="0123456789abcdef"[(value>>(60-4*i))&15];
@@ -59,7 +63,8 @@ static void idt_init(void) {
         if(i==32)addr=(uintptr_t)timer_irq_entry;
         if(i==39)addr=(uintptr_t)pic_spurious7_entry;
         if(i==47)addr=(uintptr_t)pic_spurious15_entry;
-        idt[i]=(struct idt_gate){(uint16_t)addr,8,0,0x8e,
+        if(i==128)addr=(uintptr_t)user_syscall_entry;
+        idt[i]=(struct idt_gate){(uint16_t)addr,8,0,i==128?0xee:0x8e,
             (uint16_t)(addr>>16),(uint32_t)(addr>>32),0};
     }
     struct idt_pointer ptr={sizeof idt-1,(uintptr_t)idt};
@@ -108,7 +113,7 @@ static int boot_info_valid(uint32_t address) {
 }
 _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial_init();
-    serial("GhostOS independent kernel 0.0.6\r\n");
+    serial("GhostOS independent kernel 0.0.7\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -144,6 +149,8 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial("GHOST_NATIVE_SCHEDULER_OK\r\n");
     if(!preemption_test())scheduler_fault();
     serial("GHOST_NATIVE_PREEMPTION_OK\r\n");
+    if(!user_test())user_test_fault();
+    serial("GHOST_NATIVE_USER_OK\r\n");
 #if defined(GHOST_TEST_WRITE) || defined(GHOST_TEST_NX) || defined(GHOST_TEST_NULL) || defined(GHOST_TEST_RODATA)
     uintptr_t target;
 #if defined(GHOST_TEST_WRITE)
@@ -173,6 +180,6 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.6 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.7 arch=x86_64\r\n");
     stop(0x10);
 }

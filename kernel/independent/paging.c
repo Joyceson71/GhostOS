@@ -52,3 +52,29 @@ int paging_protect(void) {
     __asm__ volatile("rdmsr":"=a"(lo),"=d"(hi):"c"(0xc0000080u));
     return cr3==(uintptr_t)pml4&&(cr0&(1ULL<<16))&&(lo&(1u<<11));
 }
+
+/* A distinct CR3 with shared supervisor-only kernel mappings and a
+ * two-page user region. No user access to the identity-map aliases. */
+static uint64_t user_pml4[ENTRIES] __attribute__((aligned(4096)));
+static uint64_t user_pdpt[ENTRIES] __attribute__((aligned(4096)));
+static uint64_t user_pd[ENTRIES] __attribute__((aligned(4096)));
+static uint64_t user_pt[ENTRIES] __attribute__((aligned(4096)));
+int paging_user_enter(uintptr_t code,uintptr_t stack) {
+    uintptr_t active;
+    __asm__ volatile("mov %%cr3,%0":"=r"(active));
+    if(active!=(uintptr_t)pml4||code==stack||code<0x1000000||stack<0x1000000||
+       code>=0x40000000||stack>=0x40000000||((code|stack)&(PAGE-1)))return 0;
+    for(unsigned i=0;i<ENTRIES;i++)user_pml4[i]=user_pdpt[i]=user_pd[i]=user_pt[i]=0;
+    user_pml4[0]=(uintptr_t)user_pdpt|PRESENT|WRITE|4;
+    user_pdpt[0]=(uintptr_t)pd|PRESENT|WRITE; /* U/S clear */
+    user_pdpt[1]=(uintptr_t)user_pd|PRESENT|WRITE|4;
+    user_pd[0]=(uintptr_t)user_pt|PRESENT|WRITE|4;
+    user_pt[0]=code|PRESENT|4;
+    user_pt[2]=stack|PRESENT|WRITE|4|NX;
+    __asm__ volatile("mov %0,%%cr3"::"r"((uintptr_t)user_pml4):"memory");
+    return 1;
+}
+void paging_user_leave(void) {
+    __asm__ volatile("mov %0,%%cr3"::"r"((uintptr_t)pml4):"memory");
+    for(unsigned i=0;i<ENTRIES;i++)user_pml4[i]=user_pdpt[i]=user_pd[i]=user_pt[i]=0;
+}
