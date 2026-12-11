@@ -115,7 +115,7 @@ int shell_run(void){
     }
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.31\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.32\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
@@ -123,7 +123,7 @@ int shell_run(void){
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
         if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play storage gpt sector partread acpi cpus apic smp shutdown reboot halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.31 x86_64\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.32 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
         else if(equal(cmd,"devices")&&!*path){
@@ -242,12 +242,12 @@ int shell_run(void){
             else if(equal(path,"timer"))status(acpi_timer_test());
             else error(-22);
         }
-        else if(equal(cmd,"smp")&&(equal(path,"elf")||equal(path,"threads")||equal(path,"life"))&&*tail){
+        else if(equal(cmd,"smp")&&(equal(path,"elf")||equal(path,"threads")||equal(path,"life")||equal(path,"proc"))&&*tail){
             char *name=word(&tail);tail=rest(tail);uint64_t arg=0;
             if(*tail&&!decimal(tail,&arg))error(-22);
             else{
                 int n=vfs_kread(name,file_buffer,sizeof file_buffer);
-                if(n<0)error(n);else status(equal(path,"life")?mp_run_lifecycle(file_buffer,(unsigned)n,arg):equal(path,"threads")?mp_run_threads(file_buffer,(unsigned)n,arg):mp_run_elf(file_buffer,(unsigned)n,arg));
+                if(n<0)error(n);else status(equal(path,"proc")?mp_run_processes(file_buffer,(unsigned)n,arg):equal(path,"life")?mp_run_lifecycle(file_buffer,(unsigned)n,arg):equal(path,"threads")?mp_run_threads(file_buffer,(unsigned)n,arg):mp_run_elf(file_buffer,(unsigned)n,arg));
             }
         }
         else if(equal(cmd,"smp")&&!*tail){

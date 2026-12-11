@@ -26,6 +26,8 @@ struct task {
     unsigned owned,prepared,output_len;
     unsigned live,generation,joined,joiner,wait_kind,wait_target,woken,cancel_requested;
     uint64_t wait_addr,wait_result,tls;
+    unsigned pid,parent,image,signal_pending,terminate_signal;
+    uint64_t argument;
     uint8_t fx[512] __attribute__((aligned(16)));
     uint8_t output[256];
 };
@@ -50,7 +52,16 @@ static unsigned elf_runs,life_runs,live_count,created_count,joined_count,blocked
 static unsigned last_created,last_joined,last_blocked,last_wakes;
 static uint64_t mutex_addr[8];
 static unsigned mutex_owner[8];
-enum {WAIT_NONE,WAIT_JOIN,WAIT_FUTEX,WAIT_MUTEX,WAIT_COND};
+enum {WAIT_NONE,WAIT_JOIN,WAIT_FUTEX,WAIT_MUTEX,WAIT_COND,WAIT_PROCESS};
+static unsigned proc_batch,proc_runs,next_pid=10000,spawned,execs,reaped,orphans,signals,root_status,orphan_failures;
+static unsigned last_spawned,last_execs,last_reaped,last_orphans,last_signals;
+static struct elf_image catalog[2];
+static uint8_t catalog_code[USER_PAGE],catalog_data[USER_PAGE],catalog_file[16384];
+static uint8_t proc_output[65*256];
+static unsigned proc_output_len;
+static void finish_process(unsigned i);
+static int replace_image(struct task *t,unsigned image,uint64_t arg);
+
 #define NO_SLOT TASKS
 #define LIFE_CREATES 64u
 #define LIFE_DISPATCHES 256u
@@ -61,6 +72,7 @@ static void wake_task(unsigned i,uint64_t result);
 static void thread_context(unsigned i,uintptr_t entry,uint64_t arg);
 static unsigned index_of(struct task *t){return (unsigned)(t-tasks);}
 static int lifecycle(void){return thread_batch==2;}
+static int managed(void){return lifecycle()||proc_batch;}
 
 static void fx_init(struct task *t){
     /* Sanitized FXSAVE image: all register bytes zero, empty x87 stack. */
@@ -264,12 +276,85 @@ static uint64_t life_call(struct local *l,uint64_t *f){
 finish:
     unlock();return rc;
 }
+/* Process IDs never repeat during a boot. Only direct parents may
+ * wait or signal children; the manager adopts orphans. */
+static unsigned child_slot(unsigned parent,uint64_t pid){
+    for(unsigned i=1;i<TASKS;i++)
+        if(tasks[i].live&&!tasks[i].joined&&tasks[i].parent==parent&&tasks[i].pid==pid)return i;
+    return NO_SLOT;
+}
+static uint64_t wait_value(struct task *t){return ((uint64_t)t->pid<<32)|(uint32_t)t->p.status;}
+static void reap_process(unsigned i){
+    if(tasks[i].joined||!terminal(&tasks[i]))user_test_fault();
+    tasks[i].joined=1;reaped++;
+}
+static uint64_t proc_call(struct local *l,uint64_t *f){
+    if(!proc_batch)return (uint64_t)-38;
+    struct task *t=l->current;unsigned self=index_of(t);
+    uint64_t a=f[9],b=f[10],rc=(uint64_t)-22;
+    lock();
+    switch(f[14]){
+        case 59: /* spawn immutable catalog image, argument */
+            if(a>=2){rc=(uint64_t)-2;break;}
+            rc=(uint64_t)-11;
+            if(spawned>=LIFE_CREATES||next_pid>=0x7fffffffu)break;
+            for(unsigned i=1;i<TASKS;i++)if(!tasks[i].live||tasks[i].joined){
+                struct task *q=&tasks[i];
+                *q=(struct task){0};q->live=1;q->pid=next_pid++;
+                q->parent=t->pid;q->image=(unsigned)a;q->argument=b;
+                q->affinity=(1u<<(participants+1))-2;
+                live_count++;spawned++;enqueue(here(),i);rc=q->pid;break;
+            }
+            break;
+        case 60: /* exec: replace image on kernel CR3, preserve identity */
+            if(a>=2){rc=(uint64_t)-2;break;}
+            for(unsigned i=0;i<20;i++)t->p.context[i]=f[i];
+            t->image=(unsigned)a;t->argument=b;unlock();leave(l,6);
+        case 61: { /* waitpid: zero = any direct child; bit 0 = nonblocking */
+            if(b>1)break;
+            unsigned exists=0;
+            for(unsigned i=1;i<TASKS;i++){
+                struct task *q=&tasks[i];
+                if(!q->live||q->joined||q->parent!=t->pid||(a&&q->pid!=a))continue;
+                exists=1;
+                if(terminal(q)){rc=wait_value(q);reap_process(i);goto out;}
+            }
+            if(!exists){rc=(uint64_t)-10;break;}
+            if(b){rc=0;break;}
+            block_task(l,f,WAIT_PROCESS,a,0);
+        }
+        case 62: { /* signal direct child or self */
+            unsigned i=a==t->pid?self:child_slot(t->pid,a);
+            if(i==NO_SLOT||terminal(&tasks[i])){rc=(uint64_t)-3;break;}
+            if(b!=0&&b!=9&&b!=15&&b!=10)break;
+            struct task *q=&tasks[i];
+            if(b){
+                signals++;
+                if(b==10)q->signal_pending=1;
+                else {
+                    if(!q->terminate_signal||b==9)q->terminate_signal=(unsigned)b;
+                    if(q->p.state==PROCESS_BLOCKED&&!load(&q->owned))wake_task(i,(uint64_t)-4);
+                }
+            }
+            rc=0;break;
+        }
+        case 63:rc=t->parent;break;
+        case 64:rc=t->signal_pending?10:0;t->signal_pending=0;break;
+        case 65:
+            for(unsigned i=0;i<20;i++)t->p.context[i]=f[i];
+            t->p.context[14]=0;unlock();leave(l,4);
+        default:rc=(uint64_t)-38;break;
+    }
+out:
+    unlock();return rc;
+}
 int mp_syscall(uint64_t *f){
     struct local *l=current();if(!l)return 0;
     struct process *p=&l->current->p;
     if(!frame_ok(l,f,20)||f[16]!=0x23||f[19]!=0x1b)user_test_fault();
     p->syscalls++;
     if(f[14]>=46&&f[14]<=58){f[14]=life_call(l,f);return 1;}
+    if(f[14]>=59&&f[14]<=65){f[14]=proc_call(l,f);return 1;}
     switch(f[14]){
         case 0:f[14]=0x4748;break;
         case 1:
@@ -285,7 +370,7 @@ int mp_syscall(uint64_t *f){
             for(unsigned i=0;i<len;i++)t->output[t->output_len++]=((const uint8_t *)(uintptr_t)f[9])[i];
             f[14]=len;break;
         }
-        case 2:p->status=lifecycle()?f[9]&255:f[9];leave(l,0);
+        case 2:p->status=managed()?f[9]&255:f[9];leave(l,0);
         case 3:f[14]=p->pid;break;
         case 4:f[14]=p->preemptions;break;
         case 40:f[14]=here();break;
@@ -351,10 +436,10 @@ static unsigned migrate(unsigned cpu,struct task *t){
     return best;
 }
 static int prepare(struct task *t,unsigned n){
-    if(!process_prepare(&t->p,batch_image.code,batch_image.code_size,batch_image.data,
-                        batch_image.data_size,batch_image.entry))return 0;
+    const struct elf_image *e=proc_batch?&catalog[t->image]:&batch_image;
+    if(!process_prepare(&t->p,e->code,e->code_size,e->data,e->data_size,e->entry))return 0;
     if(!paging_mp_space(&t->p.space)){(void)process_release(&t->p);return 0;}
-    t->p.pid=1000+n;t->p.context[9]=generic_batch?batch_arg:t->mode;
+    t->p.pid=proc_batch?t->pid:1000+n;t->p.context[9]=proc_batch?t->argument:generic_batch?batch_arg:t->mode;
     t->p.context[15]=t->p.entry;t->p.context[16]=0x23;
     t->p.context[17]=0x202;t->p.context[18]=USER_STACK+USER_PAGE;t->p.context[19]=0x1b;
     fx_init(t);t->prepared=1;return 1;
@@ -390,6 +475,50 @@ static void finish_thread(unsigned i){
     }
     live_count--;
 }
+static int replace_image(struct task *t,unsigned image,uint64_t arg){
+    struct process replacement={0};
+    const struct elf_image *e=&catalog[image];
+    if(!process_prepare(&replacement,e->code,e->code_size,e->data,e->data_size,e->entry))return 0;
+    if(!paging_mp_space(&replacement.space)){(void)process_release(&replacement);return 0;}
+    replacement.pid=t->pid;replacement.preemptions=t->p.preemptions;
+    replacement.context[9]=arg;replacement.context[15]=e->entry;replacement.context[16]=0x23;
+    replacement.context[17]=0x202;replacement.context[18]=USER_STACK+USER_PAGE;replacement.context[19]=0x1b;
+    t->p.state=PROCESS_READY;
+    if(!process_release(&t->p))user_test_fault();
+    t->p=replacement;t->tls=0;
+    for(unsigned i=0;i<sizeof t->fx;i++)t->fx[i]=0;
+    fx_init(t);return 1;
+}
+/* Called only with the scheduler lock held, after kernel CR3 restored.
+ * Release physical resources before publishing zombie status or reaping. */
+static void finish_process(unsigned i){
+    struct task *t=&tasks[i];
+    unsigned pid=t->pid,parent=t->parent;
+    uint64_t status=t->p.status,vector=t->p.fault_vector;
+    enum process_state state=t->p.state;
+    for(unsigned j=0;j<t->output_len&&proc_output_len<sizeof proc_output;j++)
+        proc_output[proc_output_len++]=t->output[j];
+    t->output_len=0;
+    if(!process_release(&t->p))user_test_fault();
+    t->p.pid=pid;t->p.status=status;t->p.fault_vector=vector;t->p.state=state;
+    t->wait_kind=WAIT_NONE;live_count--;
+    for(unsigned j=1;j<TASKS;j++)if(tasks[j].live&&!tasks[j].joined&&tasks[j].parent==pid){
+        tasks[j].parent=0;orphans++;
+        if(terminal(&tasks[j])){if(tasks[j].p.status)orphan_failures++;reap_process(j);}
+    }
+    if(!i){root_status=(unsigned)status;return;}
+    if(!parent){if(status)orphan_failures++;reap_process(i);return;}
+    for(unsigned j=0;j<TASKS;j++){
+        struct task *q=&tasks[j];
+        if(q->live&&!q->joined&&q->pid==parent&&!terminal(q)){
+            if(q->wait_kind==WAIT_PROCESS&&!q->woken&&(!q->wait_addr||q->wait_addr==pid)){
+                wake_task(j,wait_value(t));reap_process(i);
+            }
+            return;
+        }
+    }
+    t->parent=0;orphans++;if(status)orphan_failures++;reap_process(i);
+}
 int mp_step(unsigned cpu){
     if(!load(&active)||cpu>participants)return 0;
     lock();
@@ -401,15 +530,21 @@ int mp_step(unsigned cpu){
     if(t->migration_pending&&t->last==cpu)user_test_fault();
     if(t->dispatches&&t->last!=cpu){t->migrations++;moves++;}
     t->migration_pending=0;t->last=cpu;t->dispatches++;
-    if(lifecycle()&&(t->cancel_requested||t->dispatches>LIFE_DISPATCHES)){
-        t->p.state=PROCESS_FAULTED;t->p.status=t->cancel_requested?125:124;
-        store(&t->owned,0);done++;finish_thread(n);unlock();return 1;
+    if(managed()&&(t->cancel_requested||t->terminate_signal||t->dispatches>LIFE_DISPATCHES)){
+        t->p.state=PROCESS_FAULTED;t->p.status=t->terminate_signal?128+t->terminate_signal:t->cancel_requested?125:124;
+        store(&t->owned,0);done++;if(proc_batch)finish_process(n);else finish_thread(n);unlock();return 1;
+    }
+    /* Publish process state under the lock for waitpid/signal readers.
+     * The older isolated ELF path can still prepare in parallel. */
+    if(proc_batch&&!t->prepared&&!prepare(t,n)){
+        t->p.status=12;t->p.state=PROCESS_FAULTED;store(&t->owned,0);
+        done++;finish_process(n);unlock();return 1;
     }
     unlock();
     /* Each worker independently constructs its ELF address space. */
     if(!t->prepared&&!prepare(t,n)){
         lock();t->p.status=12;t->p.state=PROCESS_FAULTED;
-        store(&t->owned,0);done++;unlock();return 1;
+        store(&t->owned,0);done++;if(proc_batch)finish_process(n);unlock();return 1;
     }
     if(t->p.state!=PROCESS_READY)user_test_fault();
     lock();t->p.state=PROCESS_RUNNING;
@@ -425,8 +560,13 @@ int mp_step(unsigned cpu){
     __asm__ volatile("sti; nop; cli":::"memory");
     lock();running--;
     if(entry_stacks[cpu-1][0]!=CANARY)user_test_fault();
-    if(lifecycle()&&t->cancel_requested)result=5;
-    if(result==3&&lifecycle()){
+    if(managed()&&(t->cancel_requested||t->terminate_signal))result=5;
+    if(result==6&&proc_batch){
+        if(replace_image(t,t->image,t->argument))execs++;
+        else t->p.context[14]=(uint64_t)-12;
+        result=4;
+    }
+    if(result==3&&managed()){
         t->p.state=PROCESS_BLOCKED;
         store(&t->owned,0);
         if(t->woken){
@@ -441,9 +581,10 @@ int mp_step(unsigned cpu){
     }else{
         if(result==0)t->p.state=PROCESS_EXITED;
         else{t->p.state=PROCESS_FAULTED;if(result==2)t->p.status=124;if(result==5)t->p.status=125;}
-        if(lifecycle()&&result==1)t->p.status=128+t->p.fault_vector;
+        if(managed()&&result==1)t->p.status=128+t->p.fault_vector;
+        if(proc_batch&&result==5)t->p.status=128+t->terminate_signal;
         store(&t->owned,0);done++;
-        if(lifecycle())finish_thread(n);
+        if(proc_batch)finish_process(n);else if(lifecycle())finish_thread(n);
     }
     unlock();return 1;
 }
@@ -464,14 +605,14 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         for(unsigned i=0;i<image->data_size;i++)batch_data[i]=image->data[i];
         batch_image.data=batch_data;
     }
-    generic_batch=generic;batch_arg=arg;thread_batch=threads;
+    generic_batch=generic;batch_arg=arg;proc_batch=threads==3;thread_batch=proc_batch?0:threads;
     for(unsigned i=0;i<TASKS;i++){
         struct task *t=&tasks[i];
         *t=(struct task){0};
         t->affinity=generic?mask:i==0?2u:i==1?(participants>=2?4u:2u):mask;
         t->mode=i==2?1:i==3?2:0;
     }
-    if(threads){
+    if(thread_batch){
         if(!prepare(&tasks[0],0))return -12;
         for(unsigned i=1;i<TASKS;i++){
             if(!paging_thread_stack(&tasks[0].p.space,i)){
@@ -489,21 +630,27 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         tasks[0].p.context[10]=0;
     }
     lock();done=running=peak=steals=moves=0;store(&cancel,0);
-    if(lifecycle()){
+    if(managed()){
         live_count=1;created_count=joined_count=blocked_count=wake_count=0;
         for(unsigned i=0;i<8;i++){mutex_addr[i]=0;mutex_owner[i]=NO_SLOT;}
         for(unsigned i=0;i<TASKS;i++){
             tasks[i].live=i==0;tasks[i].joiner=NO_SLOT;tasks[i].generation=1;
         }
     }
+    if(proc_batch){
+        catalog[0]=batch_image;
+        spawned=execs=reaped=orphans=signals=root_status=orphan_failures=proc_output_len=0;
+        if(next_pid>=0x7fffffffu){unlock();return -11;}
+        tasks[0].pid=next_pid++;tasks[0].argument=arg;
+    }
     for(unsigned i=1;i<=participants;i++)local[i].length=0;
-    enqueue(1,0);if(!lifecycle()){enqueue(participants>=2?2:1,1);enqueue(1,2);enqueue(1,3);}
+    enqueue(1,0);if(!managed()){enqueue(participants>=2?2:1,1);enqueue(1,2);enqueue(1,3);}
     store(&active,1);unlock();
     for(unsigned i=1;i<=participants;i++)if(!smp_wake(i)){store(&cancel,1);store(&failed,1);return -5;}
     unsigned bound=LIMIT;
     for(;;){
         lock();unsigned n=done;
-        if(lifecycle()){
+        if(managed()){
             if(!live_count){unlock();break;}
             unsigned queued=0;
             for(unsigned i=1;i<=participants;i++)queued+=local[i].length;
@@ -511,6 +658,7 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
              * blocked group. Reap every waiter with deadlock status. */
             unsigned owned=0;for(unsigned i=0;i<TASKS;i++)owned+=load(&tasks[i].owned)!=0;
             if(!queued&&!running&&!owned){
+                if(proc_batch){store(&failed,1);store(&cancel,1);unlock();return -5;}
                 for(unsigned i=0;i<TASKS;i++)if(tasks[i].live&&!terminal(&tasks[i])){
                     tasks[i].p.status=35;tasks[i].p.state=PROCESS_FAULTED;tasks[i].wait_kind=WAIT_NONE;
                 }
@@ -518,11 +666,20 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
             }
         }
         unlock();
-        if(!lifecycle()&&n==TASKS)break;
+        if(!managed()&&n==TASKS)break;
         if(!--bound){store(&cancel,1);store(&failed,1);return -5;}
         __asm__ volatile("pause");
     }
     lock();store(&active,0);unlock();
+    if(proc_batch){
+        if(proc_output_len)console_text(proc_output,proc_output_len);
+        serial("Process root status: ");console_number(root_status);serial("\r\n");
+        last_peak=peak;last_steals=steals;last_moves=moves;
+        last_spawned=spawned;last_execs=execs;last_reaped=reaped;last_orphans=orphans;last_signals=signals;
+        unsigned ok=!root_status&&!orphan_failures&&spawned==reaped&&physical_available()==before;
+        if(ok)proc_runs++;
+        mp_status();return ok?0:-5;
+    }
     unsigned ok=generic||peak>=(participants>=2?2u:1u);
     for(unsigned i=0;i<TASKS;i++){
         struct task *t=&tasks[i];const uint64_t *d=(const uint64_t *)t->p.data;
@@ -579,6 +736,17 @@ int mp_run_lifecycle(const uint8_t *image,unsigned size,uint64_t arg){
     if(!elf_validate(image,size,&e)||!e.data||e.data_mem_size>0xe00)return -8;
     return run_batch(&e,1,arg,2);
 }
+int mp_run_processes(const uint8_t *image,unsigned size,uint64_t arg){
+    struct elf_image e,child;
+    if(!mp_idle())return -16;
+    if(!elf_validate(image,size,&e))return -8;
+    int n=vfs_kread("/bin/hello",catalog_file,sizeof catalog_file);
+    if(n<0||!elf_validate(catalog_file,(unsigned)n,&child))return -8;
+    for(unsigned i=0;i<child.code_size;i++)catalog_code[i]=child.code[i];
+    for(unsigned i=0;i<child.data_size;i++)catalog_data[i]=child.data[i];
+    child.code=catalog_code;child.data=catalog_data;catalog[1]=child;
+    return run_batch(&e,1,arg,3);
+}
 void mp_status(void){
     serial("MP batches: ");console_number(completed_runs);
     serial("\r\nMP concurrent contexts: ");console_number(last_peak);
@@ -589,6 +757,12 @@ void mp_status(void){
     serial("\r\nThreads joined: ");console_number(last_joined);
     serial("\r\nThread blocks: ");console_number(last_blocked);
     serial("\r\nThread wakes: ");console_number(last_wakes);
+    serial("\r\nMP process batches: ");console_number(proc_runs);
+    serial("\r\nProcesses spawned: ");console_number(last_spawned);
+    serial("\r\nProcesses exec: ");console_number(last_execs);
+    serial("\r\nProcesses reaped: ");console_number(last_reaped);
+    serial("\r\nProcesses orphaned: ");console_number(last_orphans);
+    serial("\r\nProcess signals: ");console_number(last_signals);
     serial("\r\nMP AP userspace (restricted ABI)\r\n");
 }
 int mp_test(void){

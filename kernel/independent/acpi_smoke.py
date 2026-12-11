@@ -44,7 +44,7 @@ def test(mode,cpus,action):
             assert marker in r,(mode,line,r);return r
         try:
             boot=receive(PROMPT,60)
-            assert b"GHOST_NATIVE_ACPI_OK" in boot and b"version=0.0.31 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_ACPI_OK" in boot and b"version=0.0.32 arch=x86_64" in boot,boot
             if action==b"fallback":
                 command(b"acpi",b"ACPI: unavailable\r\n")
                 command(b"apic",b"error -19\r\n")
@@ -85,7 +85,7 @@ def test(mode,cpus,action):
                     break
             if action==b"reboot":
                 boot=receive(PROMPT,60)
-                assert b"GHOST_NATIVE_BOOT_OK version=0.0.31" in boot,boot
+                assert b"GHOST_NATIVE_BOOT_OK version=0.0.32" in boot,boot
                 command(b"cpus",f"Enabled processors: {cpus}\r\n".encode())
                 command(b"acpi",b"APIC interrupts: 0\r\n")
                 p.stdin.write(b"halt\r");receive(b"GhostOS halted\r\n")

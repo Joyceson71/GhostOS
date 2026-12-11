@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.31 is a freestanding x86-64 kernel, separate from the
+Version 0.0.32 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -2035,3 +2035,127 @@ All 89 final VM acceptance/regression cases passed (five new
 lifecycle cases and 84 existing cases). Clean kernel and graphical
 ISO builds passed. No installed-system or physical hardware
 configuration was changed.
+
+
+## Version 0.0.32: native multicore process manager
+
+The new foreground process-tree mode starts one native ELF as a
+root process and allows it to spawn independent child processes.
+The same AP run queues, ownership locks, timer preemption, affinity,
+migration and FPU contexts used by the earlier isolated ELF and
+thread-group modes schedule the process tree. Each process has its
+own code, stack, data, page tables, heap and anonymous mappings.
+There are up to four process slots including the root, and at most
+64 child creations in one batch. The scheduler retains its limits
+of three participating APs, 20 timer slices and 256 dispatches per
+managed context. The BSP continues to run the original shell and
+device services. Process and thread-group modes are separate; this
+is not yet a scheduler for arbitrary simultaneous multithreaded
+process trees.
+
+The executable catalog contains two immutable validated images:
+image 0 is the ELF supplied to the shell command, and image 1 is
+the existing /bin/hello program. Both are snapshotted before
+dispatch so APs do not call the VFS. Spawn returns a positive,
+boot-unique PID, or a negative error. It creates a new independently
+allocated address space rather than cloning the parent's memory.
+The parent PID is recorded under the scheduler lock. Preparation
+failure is represented as child exit status 12 and can be waited on.
+
+Exec replaces the caller's image while preserving PID, parent
+relationship, pending signals and scheduling budget. It first
+returns to kernel CR3, constructs a replacement address space,
+and releases the previous image only after replacement preparation
+succeeds. Failed allocation returns -12 to the original caller.
+Successful exec begins at the new image's entry with a new stack,
+data, zeroed FPU context, cleared TLS and RDI argument; the old
+heap and anonymous pages are reclaimed. Exec does not return to
+the old code.
+
+Waitpid accepts a direct child's PID or zero for any direct child.
+Flag 0 blocks, while flag 1 returns zero if matching children are
+still alive. A completed child's result packs its PID in the high
+32 bits and status in the low 32 bits. No matching child returns
+-10. A child's resources are released before its terminal status
+is published. A zombie retains only the metadata required to wait;
+a successful wait reaps the slot exactly once. Generation-independent
+monotonic PIDs prevent stale PID reuse during the same boot.
+
+Signal 0 checks existence/permission. Signal 10 is a coalesced
+pending notification consumed by an explicit poll syscall; it does
+not invoke a user handler or interrupt a blocked wait. Signals 9
+and 15 request termination at a scheduler boundary and wake a
+blocked target so it can be terminated. SIGKILL takes precedence
+over a pending SIGTERM. A process may signal itself or a direct
+child, never an unrelated process or its parent. A normal exit
+returns an unsigned byte, exceptions return 128 plus their vector,
+execution budget exhaustion returns 124, and signal termination
+returns 128 plus the signal number.
+
+When a parent terminates, its uncollected direct children are adopted by
+the kernel manager (parent PID zero). Already terminated children
+are immediately reaped; live orphans continue until they terminate
+and are then reaped automatically. The foreground command waits
+for the entire process tree, not just the root. A nonzero root or
+orphan exit, unreaped child, or incorrect page accounting fails the
+command. Child failures explicitly collected by a parent do not
+automatically fail the batch. Output is buffered per process and
+collected at termination, with a bounded aggregate buffer sized
+for the maximum number of creations. Scheduler locks protect
+process identity, queue transitions, waits, signaling and reaping.
+The previous ownership rules prevent a wakeup from dispatching a
+context before its original CPU has left the address space.
+
+Process-mode syscall additions (INT 0x80; RAX number, RDI and RSI
+arguments; RAX result):
+
+| Number | Name | Arguments / result |
+| --- | --- | --- |
+| 59 | spawn | catalog image, argument / PID |
+| 60 | exec | catalog image, argument / error or no return |
+| 61 | waitpid | PID or zero, flags 0 or 1 / packed PID/status |
+| 62 | signal | PID, signal 0/9/10/15 / status |
+| 63 | getppid | parent PID (zero for adopted or root) |
+| 64 | poll_signal | 10 if pending, otherwise zero |
+| 65 | yield | zero after reschedule |
+
+Existing syscall 2 exits and syscall 3 returns the process PID.
+The existing bounded AP memory and console syscalls remain
+available. Lifecycle thread syscalls are not enabled in process
+mode.
+
+    smp start
+    smp proc /tmp/mpcheck 42
+    smp sched
+
+### Acceptance
+
+    cd kernel/independent
+    python3 -B proc_smoke.py
+
+The runner independently compiles proc_fixture.S, imports the
+ELF from a disposable FAT32 USB disk, and verifies repeated
+spawn/wait/reap, memory isolation, direct parent identities,
+invalid executable IDs, nonblocking waits, process-slot limits,
+stale PID rejection, termination permissions, pending notification
+delivery, signal exit codes, fault/timeout status, exec identity
+preservation, reset data/heap/SSE state, alternate image execution,
+and orphan adoption. The strengthened suite also terminates a
+parent waiting for a child and checks that the orphan finishes
+and is reaped. Each batch checks free-page accounting and the
+test checks unchanged disk and ISO hashes. Only disposable KVM
+guests are used.
+
+Limitations: the two-image catalog is a deliberately bounded
+loader, not general pathname-based spawn/exec. No fork, POSIX
+signal handlers or masks, asynchronous shell job control, process
+groups, credentials, unrestricted driver syscalls, multicore BSP
+scheduling, concurrent thread groups across independent processes,
+or physical hardware qualification. The shared scheduler is an
+initial AP process-tree scheduler, not a general-purpose production
+process manager.
+
+All 94 final VM acceptance/regression cases passed (five new
+process-tree cases and 89 existing cases). Clean kernel and
+graphical ISO builds passed. No installed-system or physical
+hardware configuration was changed.
