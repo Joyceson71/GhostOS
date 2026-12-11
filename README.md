@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.25 adds a unified read-only block-device interface, initial NVMe and SATA AHCI drivers, and validated GPT partition inspection to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.26 adds bounded ACPI table discovery, MADT processor enumeration, local APIC interrupt and timer diagnostics, and virtual-machine ACPI shutdown/reboot to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

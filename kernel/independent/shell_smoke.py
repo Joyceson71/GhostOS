@@ -60,10 +60,10 @@ def test(mode):
             return actual
         try:
             boot = receive(PROMPT, 45)
-            assert b"GHOST_NATIVE_BOOT_OK version=0.0.25 arch=x86_64" in boot
-            assert b"GhostOS native serial shell 0.0.25" in boot
-            command_run(b"help", b"help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play storage gpt sector partread halt\r\n")
-            command_run(b"unamx\x08e", b"GhostOS 0.0.25 x86_64\r\n")
+            assert b"GHOST_NATIVE_BOOT_OK version=0.0.26 arch=x86_64" in boot
+            assert b"GhostOS native serial shell 0.0.26" in boot
+            command_run(b"help", b"help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play storage gpt sector partread acpi cpus apic shutdown reboot halt\r\n")
+            command_run(b"unamx\x08e", b"GhostOS 0.0.26 x86_64\r\n")
             command_run(b"pwd", b"\r\n/\r\n")
             command_run(b"net", b"VirtIO network: unavailable\r\n")
             command_run(b"ping", b"network unavailable\r\n")
@@ -87,6 +87,12 @@ def test(mode):
             command_run(b"sector ahci 0", b"error -19\r\n")
             command_run(b"partread nvme 129 0", b"error -22\r\n")
             command_run(b"storage scan", b"nvme: 0 sectors ro\r\nahci: 0 sectors ro\r\n")
+            command_run(b"acpi", b"ACPI: validated\r\n")
+            command_run(b"cpus", b"Enabled processors: 1\r\n")
+            command_run(b"apic", b"\r\nok\r\n")
+            command_run(b"apic timer", b"\r\nok\r\n")
+            command_run(b"shutdown", b"error: unknown command or arguments\r\n")
+            command_run(b"reboot", b"error: unknown command or arguments\r\n")
             command_run(b"run /bin/hello 4", b"exit 0\r\n")
             command_run(b"disk", b"GhostFS generation: 0 unavailable\r\n")
             command_run(b"sync", b"error: volume unavailable or sync failed\r\n")
@@ -115,12 +121,12 @@ def test(mode):
             command_run(b"rm /bin/hello", b"\r\nok\r\n")
             command_run(b"run /bin/hello", b"error -2\r\n")
             command_run(b"x"*128, b"error: line too long\r\n")
-            command_run(b"uname", b"GhostOS 0.0.25 x86_64\r\n")
+            command_run(b"uname", b"GhostOS 0.0.26 x86_64\r\n")
             p.stdin.write(b"halt\r")
             receive(b"GhostOS halted\r\n")
             if b"GHOST_NATIVE_PANIC" in transcript or b"GHOST_NATIVE_USER_INVALID" in transcript:
                 raise AssertionError("unexpected kernel failure")
-            print(f"{mode}: interactive shell PASS (53 commands, fault and timeout recovery)")
+            print(f"{mode}: interactive shell PASS (59 commands, fault and timeout recovery)")
         finally:
             p.terminate()
             try:

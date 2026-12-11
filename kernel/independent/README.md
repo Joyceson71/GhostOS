@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.25 is a freestanding x86-64 kernel, separate from the
+Version 0.0.26 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -1440,3 +1440,98 @@ timed out before the kernel banner; a fresh run passed both
 firmware modes. The underlying startup timeout remains unexplained.
 No physical drives, host controller passthrough or installed-system
 configuration changes were used.
+
+
+## Version 0.0.26: ACPI, APIC and power lifecycle
+
+The native ACPI discovery path consumes the Multiboot2 old/new
+ACPI RSDP tags, verifies the legacy and extended checksums, and
+follows the RSDT or XSDT. Only bounded tables below the existing
+first-GiB identity mapping and wholly inside a firmware-reserved,
+ACPI-reclaimable or ACPI-NVS memory-map region are accepted.
+Table lengths, signatures and checksums are validated. Invalid
+or absent ACPI leaves the original shell and PIC/PIT path usable.
+
+MADT parsing records up to 64 processor entries (local APIC and
+x2APIC record formats), enabled flags, processor UIDs, local APIC
+base override, I/O APIC records and ISA interrupt source override
+count. Invalid entry lengths, duplicate CPU/APIC identities and
+bad controller alignment are rejected. CPU discovery is not SMP
+startup: only the boot processor executes kernel code.
+
+On KVM guests with xAPIC enabled, the local APIC base must match
+the APIC-base MSR, and the actual local APIC ID must match an
+enabled MADT processor. The local and I/O APIC pages are mapped
+in separate supervisor-only NX cache-disabled MMIO apertures.
+The single supported I/O APIC is inspected for ID, version and
+redirection-entry count; its interrupt routing table is not changed.
+An IDT handler at vector 0x50 acknowledges real local APIC
+interrupts with EOI, and vector 0xff is a spurious interrupt return.
+The diagnostic shell commands send a fixed self-IPI and program a
+one-shot local APIC timer. They use bounded interrupt windows and
+restore the original task-priority/spurious-vector settings. The
+timer refuses an active unmasked timer, permits takeover of a
+masked firmware timer, restores its LVT/divide settings, and
+leaves the initial count zero. The scheduler, keyboard and mouse
+continue to use the existing legacy PIC/PIT routing. No AP startup,
+IOAPIC IRQ routing or x2APIC MMIO/MSR driver is implemented.
+
+FADT parsing validates the legacy PM1 control register and the
+optional reset GAS. The DSDT is checksum-validated; a restricted
+static Name(_S5_, Package(...)) decoder extracts the two sleep
+types and rejects ambiguous or malformed matches. This is not a
+general AML interpreter and does not establish arbitrary AML
+namespace semantics. Power writes are restricted to the tested
+Q35 KVM lab register layout (PM1a 0x604, no PM1b, optional SMI
+port 0xb2, reset port 0xcf9 with value 6 or 15). The power commands
+require the literal confirm argument. S5 enables ACPI mode if
+necessary, then writes the validated sleep type and SLP_EN.
+Reboot writes the FADT reset register. Failed or unsupported
+power operations return an error rather than halting silently.
+These commands do not implicitly save unsynced RAMFS changes;
+use the existing explicit sync command before power operations
+when a prepared GhostFS volume is mounted.
+
+    acpi
+    cpus
+    apic
+    apic timer
+    shutdown confirm
+    reboot confirm
+
+### Acceptance
+
+    cd kernel/independent
+    python3 -B acpi_smoke.py
+
+Five disposable KVM guest cases passed. In BIOS and UEFI, one-
+and four-processor guests verified enabled processor discovery,
+four real local APIC self-IPIs and three one-shot timer interrupts,
+normal Ring 3 ELF execution after the interrupts, and rejection
+of unconfirmed power operations. One-processor guests shut down
+with a guest-originated QMP SHUTDOWN event and normal process
+exit. Four-processor guests generated a guest-originated RESET
+event and booted again to the shell. A BIOS guest with ACPI off
+rejected APIC and power commands and retained ELF execution.
+The ISO hash remained unchanged.
+
+Development corrections: the QEMU FADT reset value includes 15,
+not just the initially allowed value 6. UEFI can leave a masked
+timer configured; the diagnostic now permits taking ownership of
+that masked timer while refusing active unmasked ones. The QEMU
+no-ACPI test uses the q35,acpi=off machine property rather than
+the unsupported -no-acpi switch.
+
+Limitations: no general AML interpreter, ACPI SCI/GPE handling,
+ACPI sleep/resume, battery or thermal management, CPU frequency
+scaling, I/O APIC routing migration, SMP startup, multicore
+scheduling, physical hardware qualification or arbitrary ACPI
+power-register support. The KVM signature and register checks are
+a lab guard, not proof that hardware passthrough is safe. No
+physical power operations or installed-system changes were made.
+
+All 55 final VM acceptance/regression cases passed (five new ACPI
+cases and 50 existing cases). The clean kernel and graphical ISO
+builds passed. All power operations occurred inside disposable guests;
+no physical controllers, host disks or installed-system changes
+were made.
