@@ -15,4 +15,6 @@ int mp_run_elf(const uint8_t *,unsigned,uint64_t);
 int mp_run_threads(const uint8_t *,unsigned,uint64_t);
 int mp_run_lifecycle(const uint8_t *,unsigned,uint64_t);
 int mp_run_processes(const uint8_t *,unsigned,uint64_t);
+struct ghost_startup;
+int mp_run_sdk(const uint8_t *,unsigned,const struct ghost_startup *);
 #endif

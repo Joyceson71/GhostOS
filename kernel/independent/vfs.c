@@ -279,6 +279,10 @@ void ap_vfs_finish(struct ap_files *f){
 }
 int ap_vfs_image(struct process *p,const struct ap_files *f,uint64_t a,uint64_t n,uint8_t *buf,unsigned cap){
     char path[64];int r=ap_path(p,a,n,path);if(r)return r;
+    return ap_vfs_kimage(f,path,(unsigned)n,buf,cap);
+}
+int ap_vfs_kimage(const struct ap_files *f,const char *path,unsigned n,uint8_t *buf,unsigned cap){
+    int r=path_validate(path,n);if(r)return r;
     vlock();
     if(find_pipe(path)!=PIPE_MAX)r=-8;
     else {

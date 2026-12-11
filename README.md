@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.33 adds synchronized AP RAMFS access, inherited shared file descriptions, pathname-based spawn/exec, bounded anonymous/named pipes and restricted process credentials to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.34 adds GhostLibC, a freestanding C runtime and application SDK, heap allocation, buffered I/O, and validated argument/environment launch packets to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

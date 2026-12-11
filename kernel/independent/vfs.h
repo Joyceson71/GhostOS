@@ -32,4 +32,5 @@ int ap_vfs_inherit(struct ap_files *,const struct ap_files *);
 void ap_vfs_finish(struct ap_files *);
 int64_t ap_vfs_call(struct process *,struct ap_files *,uint64_t,uint64_t,uint64_t,uint64_t);
 int ap_vfs_image(struct process *,const struct ap_files *,uint64_t,uint64_t,uint8_t *,unsigned);
+int ap_vfs_kimage(const struct ap_files *,const char *,unsigned,uint8_t *,unsigned);
 #endif

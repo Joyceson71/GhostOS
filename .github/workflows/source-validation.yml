@@ -21,7 +21,7 @@ jobs:
       - name: Validate source and security regressions without private build inputs
         run: PATH=/usr/bin:$PATH bash scripts/validate-release.sh --source-only
       - name: Build freestanding GhostOS independent kernel
-        run: make -C kernel/independent check
+        run: make -C kernel/independent check sdk-examples
       - name: Verify checkout was not modified
         run: git diff --exit-code
   kernel-package-fixtures:

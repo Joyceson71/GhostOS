@@ -8,7 +8,7 @@ CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fn
 all: $(BUILD)/ghost-native.elf
 $(BUILD):
 	mkdir -p "$@"
-$(BUILD)/mp_sched.o: mp_sched.c mp_sched.h smp.h acpi.h process.h user.h memory.h paging.h console.h elf.h vfs.h | $(BUILD)
+$(BUILD)/mp_sched.o: mp_sched.c mp_sched.h sdk/include/ghost_start.h smp.h acpi.h process.h user.h memory.h paging.h console.h elf.h vfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/mp_entry.o: mp_entry.S | $(BUILD)
 	$(CC) -m64 -c $< -o $@
@@ -76,7 +76,7 @@ $(BUILD)/diskfs.o: diskfs.c diskfs.h block.h ramfs.h vfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/console.o: console.c console.h hal.h keyboard.h vga.h graphics.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/shell.o: shell.c shell.h console.h process.h paging.h vfs.h ramfs.h memory.h block.h diskfs.h keyboard.h vga.h pci.h graphics.h mouse.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
+$(BUILD)/shell.o: shell.c shell.h sdk/include/ghost_start.h console.h process.h paging.h vfs.h ramfs.h memory.h block.h diskfs.h keyboard.h vga.h pci.h graphics.h mouse.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/shell-app.o: shell_app.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
@@ -185,3 +185,11 @@ graphics-iso: check $(BUILD)/ghost-graphics.elf
 	cp $(BUILD)/ghost-graphics.elf $(BUILD)/graphics-iso/boot/kernel.elf
 	cp grub-graphics.cfg $(BUILD)/graphics-iso/boot/grub/grub.cfg
 	grub-mkrescue -o $(BUILD)/ghost-graphics.iso $(BUILD)/graphics-iso
+
+.PHONY: sdk sdk-examples
+sdk:
+	$(MAKE) -C sdk BUILD="$(abspath $(BUILD))/sdk"
+sdk-examples: sdk
+	@set -e; for app in runtime heap files process; do \
+	    $(MAKE) -C sdk BUILD="$(abspath $(BUILD))/sdk" app APP="$(CURDIR)/sdk/examples/$$app.c" OUT="$(abspath $(BUILD))/sdk/$$app.elf"; \
+	done

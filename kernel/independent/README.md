@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.33 is a freestanding x86-64 kernel, separate from the
+Version 0.0.34 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -2295,3 +2295,121 @@ All 99 final VM acceptance/regression cases passed (five new VFS
 cases and 94 existing cases). Clean kernel and graphical ISO
 builds passed. No installed-system or physical hardware
 configuration was changed.
+
+
+## Version 0.0.34: GhostLibC and native application SDK
+
+The independent kernel now has an initial freestanding C userspace
+runtime under [sdk](sdk/README.md). It builds a static libghostc.a,
+crt0.o, public C headers and standalone native ELF examples.
+The SDK uses the existing two-segment x86-64 native ELF format and
+INT 0x80 ABI. No host libc, Linux syscalls, dynamic linker or
+host runtime libraries are linked into the applications.
+
+The process-mode startup ABI is a 784-byte value-only structure:
+a legacy 64-bit numeric argument, argument/environment counts,
+six 64-byte argument slots and six 64-byte NAME=VALUE slots.
+Full launch requests are copied and validated before the executable
+is loaded. Counts, printable characters, terminating NULs, absolute
+executable pathname, environment key syntax and duplicate keys are
+checked. The kernel retains a per-process snapshot and copies it
+only to validated writable user memory. New syscalls 73 and 74
+accept the same packet for pathname spawn and exec, respectively;
+the process manager uses a kernel-owned pathname copy and commits
+the pending startup snapshot only after successful exec. A failed
+exec keeps the original userspace image and its startup state.
+The earlier numeric and pathname process APIs remain supported;
+they inherit the existing launch metadata and update the legacy
+argument, without interpreting the numeric argument as argc.
+
+The SDK startup assembly aligns the stack for the AMD64 C calling
+convention, calls the runtime, obtains the launch snapshot with
+syscall 72, initializes argv/environ (both NULL-terminated), and
+invokes main(int argc, char **argv). Returning from main calls exit,
+which flushes linked stdio streams and invokes native exit.
+The ghost_argument global exposes the legacy numeric argument.
+The runtime is intended for the AP process-tree mode, not the
+older BSP or thread-group syscall ABIs.
+
+    72: startup snapshot (RDI writable buffer, RSI exact size 784)
+    73: spawn packet (RDI const packet, RSI exact size 784)
+    74: exec packet (RDI const packet, RSI exact size 784)
+
+GhostLibC provides memory/string functions, a bounded first-fit heap
+allocator with 16-byte alignment, splitting, coalescing, calloc
+overflow checks and realloc preservation. The heap grows on demand
+through syscall 41 up to the existing 128 KiB reservation limit.
+Freed blocks are reused; the allocator does not shrink the reserved
+heap. The kernel reclaims the entire address space on exit or exec.
+The runtime is single-threaded, and allocator/stdio/errno/environment
+state is not synchronized for threads.
+
+The library includes errno-style wrappers for file open/read/write,
+close, absolute seek, unlink, getpid, pipe, named pipe creation,
+spawn, exec, wait, yield, UID and signal operations. The read/write
+wrappers use a bounded stack bounce buffer to support ordinary C
+buffers including demand-allocated heap pages. Individual operations
+transfer at most 256 bytes. Standard I/O includes output buffering,
+stdout/stderr, printf/fprintf (integer and string subset), puts,
+fputs, putchar, file streams, fread/fwrite, flush, seek, EOF and
+error checks. File output is flushed at close and normal exit.
+The console output budget remains 256 bytes per process. There is
+no stdin or terminal input ABI yet.
+
+Environment variables are local C-runtime copies. getenv, setenv
+and unsetenv operate on these bounded copies; modified values are
+not automatically published to the kernel's saved launch snapshot.
+Applications explicitly supply the desired argument and environment
+packet when using ghost_spawn or ghost_exec. No global environment
+service or shell expansion is implied.
+
+Build and test:
+
+    cd kernel/independent
+    make sdk
+    make sdk-examples
+    python3 -B sdk_smoke.py
+
+The native shell accepts a bounded, whitespace-separated command:
+
+    smp start
+    smp sdk /tmp/mpcheck alpha beta MODE=test USER=jd
+
+The path becomes argv[0], subsequent tokens without an equals sign
+become arguments, and tokens containing an equals sign become
+environment entries. Quoting, escaping and shell expansion are not
+implemented. The existing 127-character shell input limit applies.
+
+### Acceptance
+
+The SDK runner compiles four independent C programs through its own
+Makefile and loads them from a disposable FAT32 USB image. All five
+new VM cases passed: BIOS/UEFI with two and four logical CPUs and
+BIOS with eight CPUs. Each repeats C runtime entry, argc/argv,
+environment lookup and mutation, malformed launch rejection, heap
+growth/reallocation/coalescing, alignment and overflow, memory and
+string functions, formatted output, buffered file streams, pipe I/O,
+spawn/wait and exec with explicit argument/environment replacement.
+The child changes UID and verifies that identity survives exec.
+Every batch restores the physical free-page count; the disposable
+USB image and ISO hashes remain unchanged. The original TLB and
+BSP ELF paths still work. Clean kernel, graphical ISO and SDK
+example builds passed.
+
+Limitations: this is an experimental C library subset, not full
+ISO C/POSIX compatibility. The linker enforces one 4 KiB code
+segment, one 4 KiB static data/BSS segment and the existing 4 KiB
+stack. The first combined runtime example exceeded the code limit;
+the examples were split into separate programs and all four now
+fit. No dynamic linking, shared libraries, general stdio input,
+floating-point formatting, locale, time library, threads in the
+C runtime, compiler port or native on-OS compilation is implemented.
+The SDK currently uses a host x86-64 GCC/binutils toolchain to build
+native GhostOS executables. No installed-system or physical
+hardware changes were made.
+
+All 104 final VM acceptance/regression cases passed (five new SDK
+cases and 99 existing cases). Clean kernel, graphical ISO and SDK
+example builds passed. An initial UEFI graphics guest timed out
+before the kernel banner; a fresh run passed both graphics cases.
+The underlying firmware-stage timeout remains unexplained.

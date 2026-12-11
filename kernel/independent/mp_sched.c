@@ -7,6 +7,7 @@
 #include "paging.h"
 #include "console.h"
 #include "elf.h"
+#include "sdk/include/ghost_start.h"
 #define CPUS 8u
 #define TASKS 4u
 #define STACK 16384u
@@ -29,6 +30,7 @@ struct task {
     unsigned pid,parent,image,signal_pending,terminate_signal;
     uint64_t argument;
     struct ap_files files;
+    struct ghost_startup startup,pending_startup;
     uint8_t fx[512] __attribute__((aligned(16)));
     uint8_t output[256];
 };
@@ -295,36 +297,81 @@ static int load_path(struct task *t,unsigned slot,uint64_t ptr,uint64_t len){
     if(n<0)return n;
     return elf_validate(path_bytes[slot],(unsigned)n,&path_image[slot])?0:-8;
 }
+static int startup_valid(const struct ghost_startup *s){
+    if(!s->argc||s->argc>GHOST_ARG_MAX||s->envc>GHOST_ENV_MAX||s->argv[0][0]!='/')return 0;
+    for(unsigned i=0;i<s->argc+s->envc;i++){
+        const char *v=i<s->argc?s->argv[i]:s->env[i-s->argc];
+        unsigned j=0,eq=0;
+        for(;j<GHOST_STR_MAX&&v[j];j++){
+            if(v[j]<32||v[j]>126)return 0;
+            if(i>=s->argc&&!eq){
+                if(v[j]=='='&&j)eq=j;
+                else if(!((v[j]>='a'&&v[j]<='z')||(v[j]>='A'&&v[j]<='Z')||v[j]=='_'||(j&&v[j]>='0'&&v[j]<='9')))return 0;
+            }
+        }
+        if(j==GHOST_STR_MAX||(i>=s->argc&&!eq))return 0;
+        if(i>=s->argc)for(unsigned k=0;k<i-s->argc;k++){
+            unsigned z=0;while(z<eq&&s->env[k][z]==v[z])z++;
+            if(z==eq&&s->env[k][z]=='=')return 0;
+        }
+    }
+    return 1;
+}
+static int copy_startup(struct task *t,uint64_t ptr,uint64_t size,struct ghost_startup *out){
+    if(size!=sizeof *out)return -22;
+    if(!task_access(t,ptr,size))return -14;
+    for(unsigned i=0;i<size;i++)((uint8_t *)out)[i]=((volatile const uint8_t *)(uintptr_t)ptr)[i];
+    return startup_valid(out)?0:-22;
+}
+static unsigned path_len(const char *p){unsigned n=0;while(p[n])n++;return n;}
+/* Load using a validated kernel-owned path snapshot, never a second user read. */
+static int load_start_path(struct task *t,unsigned slot,const struct ghost_startup *s){
+    int n=ap_vfs_kimage(&t->files,s->argv[0],path_len(s->argv[0]),path_bytes[slot],sizeof path_bytes[slot]);
+    if(n<0)return n;
+    return elf_validate(path_bytes[slot],(unsigned)n,&path_image[slot])?0:-8;
+}
 static uint64_t proc_call(struct local *l,uint64_t *f){
     if(!proc_batch)return (uint64_t)-38;
     struct task *t=l->current;unsigned self=index_of(t);
     uint64_t a=f[9],b=f[10],rc=(uint64_t)-22;
     lock();
     switch(f[14]){
+        case 73: /* spawn with argv/env */
         case 66: /* spawn from a pathname */
         case 59: /* spawn immutable catalog image, argument */
             if(f[14]==59&&a>=2){rc=(uint64_t)-2;break;}
             rc=(uint64_t)-11;
             if(spawned>=LIFE_CREATES||next_pid>=0x7fffffffu)break;
             for(unsigned i=1;i<TASKS;i++)if(!tasks[i].live||tasks[i].joined){
-                unsigned path=f[14]==66;
-                if(path){int r=load_path(t,i,a,b);if(r){rc=(uint64_t)(int64_t)r;break;}}
+                unsigned full=f[14]==73,path=f[14]==66||full;
+                struct ghost_startup launch=t->startup;
+                if(full){int r=copy_startup(t,a,b,&launch);if(!r)r=load_start_path(t,i,&launch);if(r){rc=(uint64_t)(int64_t)r;break;}}
+                else if(path){int r=load_path(t,i,a,b);if(r){rc=(uint64_t)(int64_t)r;break;}}
                 struct task *q=&tasks[i];
                 *q=(struct task){0};q->live=1;q->pid=next_pid++;
                 if(!ap_vfs_inherit(&q->files,&t->files))user_test_fault();
-                q->parent=t->pid;q->image=path?2:(unsigned)a;q->argument=path?f[11]:b;
+                q->parent=t->pid;q->image=path?2:(unsigned)a;q->argument=full?launch.argument:path?f[11]:b;
+                q->startup=launch;q->startup.argument=q->argument;
                 q->affinity=(1u<<(participants+1))-2;
                 live_count++;spawned++;enqueue(here(),i);rc=q->pid;break;
             }
             break;
+        case 74: /* exec with argv/env */
         case 67: /* exec pathname */
         case 60: /* exec: replace image on kernel CR3, preserve identity */
             if(f[14]==60&&a>=2){rc=(uint64_t)-2;break;}
             for(unsigned i=0;i<20;i++)t->p.context[i]=f[i];
-            if(f[14]==67){
+            t->pending_startup=t->startup;
+            if(f[14]==74){
+                int r=copy_startup(t,a,b,&t->pending_startup);
+                if(!r)r=load_start_path(t,self,&t->pending_startup);
+                if(r){rc=(uint64_t)(int64_t)r;break;}
+                t->image=2;t->argument=t->pending_startup.argument;
+            }else if(f[14]==67){
                 int r=load_path(t,self,a,b);if(r){rc=(uint64_t)(int64_t)r;break;}
                 t->image=2;t->argument=f[11];
             }else{t->image=(unsigned)a;t->argument=b;}
+            t->pending_startup.argument=t->argument;
             unlock();leave(l,6);
         case 61: { /* waitpid: zero = any direct child; bit 0 = nonblocking */
             if(b>1)break;
@@ -371,9 +418,17 @@ int mp_syscall(uint64_t *f){
     if(!frame_ok(l,f,20)||f[16]!=0x23||f[19]!=0x1b)user_test_fault();
     p->syscalls++;
     if(f[14]>=46&&f[14]<=58){f[14]=life_call(l,f);return 1;}
-    if(f[14]>=59&&f[14]<=67){f[14]=proc_call(l,f);return 1;}
+    if((f[14]>=59&&f[14]<=67)||f[14]==73||f[14]==74){f[14]=proc_call(l,f);return 1;}
     if(proc_batch&&((f[14]>=12&&f[14]<=16)||f[14]==19||f[14]==20||f[14]==29||(f[14]>=68&&f[14]<=71))){
         f[14]=(uint64_t)ap_vfs_call(p,&l->current->files,f[14],f[9],f[10],f[11]);return 1;
+    }
+    if(f[14]==72&&proc_batch){
+        struct task *t=l->current;
+        uint64_t ptr=f[9],n=f[10];
+        if(n!=sizeof t->startup)f[14]=(uint64_t)-22;
+        else if(!user_access(p,ptr,n,1)&&!paging_vm_access(&p->space,ptr,n,1))f[14]=(uint64_t)-14;
+        else {for(unsigned i=0;i<n;i++)((volatile uint8_t *)(uintptr_t)ptr)[i]=((const uint8_t *)&t->startup)[i];f[14]=0;}
+        return 1;
     }
     switch(f[14]){
         case 0:f[14]=0x4748;break;
@@ -505,7 +560,7 @@ static int replace_image(struct task *t,unsigned image,uint64_t arg){
     replacement.context[17]=0x202;replacement.context[18]=USER_STACK+USER_PAGE;replacement.context[19]=0x1b;
     t->p.state=PROCESS_READY;
     if(!process_release(&t->p))user_test_fault();
-    t->p=replacement;t->tls=0;
+    t->p=replacement;t->tls=0;t->startup=t->pending_startup;
     for(unsigned i=0;i<sizeof t->fx;i++)t->fx[i]=0;
     fx_init(t);return 1;
 }
@@ -609,7 +664,7 @@ int mp_step(unsigned cpu){
     }
     unlock();return 1;
 }
-static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg,unsigned threads){
+static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg,unsigned threads,const struct ghost_startup *launch){
     unsigned online=smp_online_count();
     if(online<2||!smp_ready())return -19;
     if(load(&active)||load(&failed))return -16;
@@ -665,6 +720,8 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         if(!ap_vfs_begin()){unlock();return -16;}
         tasks[0].files.uid=1000;
         tasks[0].pid=next_pid++;tasks[0].argument=arg;
+        if(launch)tasks[0].startup=*launch;
+        tasks[0].startup.argument=arg;
     }
     for(unsigned i=1;i<=participants;i++)local[i].length=0;
     enqueue(1,0);if(!managed()){enqueue(participants>=2?2:1,1);enqueue(1,2);enqueue(1,3);}
@@ -742,24 +799,24 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
 int mp_run(void){
     static const uint8_t data[32]={0};
     struct elf_image e={mp_program_start,data,(uintptr_t)mp_program_end-(uintptr_t)mp_program_start,sizeof data,USER_CODE,sizeof data};
-    return run_batch(&e,0,0,0);
+    return run_batch(&e,0,0,0,0);
 }
 int mp_run_elf(const uint8_t *image,unsigned size,uint64_t arg){
     struct elf_image e;
     if(!elf_validate(image,size,&e))return -8;
-    return run_batch(&e,1,arg,0);
+    return run_batch(&e,1,arg,0,0);
 }
 int mp_run_threads(const uint8_t *image,unsigned size,uint64_t arg){
     struct elf_image e;
     if(!elf_validate(image,size,&e))return -8;
-    return run_batch(&e,1,arg,1);
+    return run_batch(&e,1,arg,1,0);
 }
 int mp_run_lifecycle(const uint8_t *image,unsigned size,uint64_t arg){
     struct elf_image e;
     if(!elf_validate(image,size,&e)||!e.data||e.data_mem_size>0xe00)return -8;
-    return run_batch(&e,1,arg,2);
+    return run_batch(&e,1,arg,2,0);
 }
-int mp_run_processes(const uint8_t *image,unsigned size,uint64_t arg){
+static int run_processes(const uint8_t *image,unsigned size,uint64_t arg,const struct ghost_startup *launch){
     struct elf_image e,child;
     if(!mp_idle())return -16;
     if(!elf_validate(image,size,&e))return -8;
@@ -768,7 +825,12 @@ int mp_run_processes(const uint8_t *image,unsigned size,uint64_t arg){
     for(unsigned i=0;i<child.code_size;i++)catalog_code[i]=child.code[i];
     for(unsigned i=0;i<child.data_size;i++)catalog_data[i]=child.data[i];
     child.code=catalog_code;child.data=catalog_data;catalog[1]=child;
-    return run_batch(&e,1,arg,3);
+    return run_batch(&e,1,arg,3,launch);
+}
+int mp_run_processes(const uint8_t *image,unsigned size,uint64_t arg){return run_processes(image,size,arg,0);}
+int mp_run_sdk(const uint8_t *image,unsigned size,const struct ghost_startup *launch){
+    if(!startup_valid(launch))return -22;
+    return run_processes(image,size,launch->argument,launch);
 }
 void mp_status(void){
     serial("MP batches: ");console_number(completed_runs);
