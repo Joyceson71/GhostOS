@@ -4,6 +4,8 @@
 #include "user.h"
 #include "timer.h"
 #include "ipc.h"
+#include "gui.h"
+#include "console.h"
 static struct process table[PROCESS_MAX];
 static unsigned next_pid=1;
 static void zero_page(uintptr_t page) {
@@ -259,7 +261,7 @@ int process_foreground(unsigned pid,uint64_t arg){
     while(p->state==PROCESS_READY||p->state==PROCESS_SLEEPING){
         uint64_t now=timer_ticks;
         if(now-start>=200){
-            p->state=PROCESS_FAULTED;p->status=124;vfs_finish(p);result=2;break;
+            p->state=PROCESS_FAULTED;p->status=124;vfs_finish(p);gui_finish(p);result=2;break;
         }
         if(p->state==PROCESS_SLEEPING){
             if(now-p->sleep_start>=p->wake_tick-p->sleep_start){
@@ -271,4 +273,55 @@ int process_foreground(unsigned pid,uint64_t arg){
     if(p->state!=PROCESS_EXITED&&p->state!=PROCESS_FAULTED)user_test_fault();
     if(!timer_schedule_disable())user_test_fault();
     return result;
+}
+
+static unsigned gui_pids[2];
+int process_gui_begin(const uint8_t *image,size_t size){
+    if(gui_pids[0]||gui_pids[1])return 0;
+    for(unsigned i=0;i<2;i++){
+        unsigned pid=process_spawn_elf(image,size);
+        if(!pid){
+            if(gui_pids[0]){
+                if(!process_release(find(gui_pids[0])))user_test_fault();
+                gui_pids[0]=0;
+            }
+            return 0;
+        }
+        gui_pids[i]=pid;
+        struct process *p=find(pid);
+        p->gui_allowed=1;p->context[9]=i;p->context[15]=p->entry;p->context[16]=0x23;
+        p->context[17]=0x202;p->context[18]=USER_STACK+USER_PAGE;p->context[19]=0x1b;
+        p->context_ready=1;
+    }
+    return 1;
+}
+unsigned process_gui_step(void){
+    unsigned live=0;
+    for(unsigned i=0;i<2;i++){
+        if(!gui_pids[i])continue;
+        struct process *p=find(gui_pids[i]);
+        if(!p)user_test_fault();
+        if(p->state==PROCESS_SLEEPING&&timer_ticks-p->sleep_start>=p->wake_tick-p->sleep_start)
+            p->state=PROCESS_READY;
+        if(p->state==PROCESS_READY&&!user_resume_process(p))user_test_fault();
+        if(p->state==PROCESS_EXITED||p->state==PROCESS_FAULTED){
+            serial("gui process ");
+            serial(p->state==PROCESS_FAULTED?"fault ":"exit ");
+            console_number(p->state==PROCESS_FAULTED?p->fault_vector:p->status);serial("\r\n");
+            if(!process_reap(gui_pids[i]))user_test_fault();
+            gui_pids[i]=0;
+        }else if(p->state==PROCESS_READY||p->state==PROCESS_SLEEPING)live++;
+        else user_test_fault();
+    }
+    return live;
+}
+void process_gui_end(void){
+    for(unsigned i=0;i<2;i++)if(gui_pids[i]){
+        struct process *p=find(gui_pids[i]);
+        if(!p||(p->state!=PROCESS_READY&&p->state!=PROCESS_SLEEPING))user_test_fault();
+        p->state=PROCESS_FAULTED;p->status=125;
+        vfs_finish(p);gui_finish(p);
+        if(!process_reap(gui_pids[i]))user_test_fault();
+        gui_pids[i]=0;
+    }
 }

@@ -42,7 +42,7 @@ def test(mode):
             end=pending.index(marker)+len(marker);result=bytes(pending[:end]);del pending[:end];return result
         try:
             boot=receive(PROMPT,45)
-            assert b"GHOST_NATIVE_BOOT_OK version=0.0.16 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_BOOT_OK version=0.0.17 arch=x86_64" in boot,boot
             assert b"GHOST_NATIVE_MOUSE_DECODER_OK" in boot,boot
             sock.settimeout(5);sock.connect(str(path/"qmp"))
             qmp=sock.makefile("rwb")
@@ -130,9 +130,66 @@ def test(mode):
             serial_command(b"run /bin/hello",b"Hello from a native GhostOS ELF!\r\nexit 0\r\n")
             screen=screenshot("shell")
             assert any(pixel(screen,x,y)==(0xe6,0xdd,0xff) for x in range(w) for y in range(160))
+            # Real Ring 3 GUI clients: private staged/presented surfaces,
+            # owner checks, focus-local input, fault and close cleanup.
+            memory_before=serial_command(b"mem",b"free pages: ")
+            pages=re.search(rb"free pages: (\d+)",memory_before)[1]
+            p.stdin.write(b"gui\r")
+            receive(b"gui session active - ESC to return\r\n")
+            receive(b"gui app one ready\r\n")
+            receive(b"gui ownership checks passed\r\n")
+            receive(b"gui app two ready\r\n")
+            await_pixel(60,140,(0x6f,0x40,0x9d))
+            await_pixel(450,300,(0x28,0x64,0x77))
+            await_pixel(230,174,(0x65,0x45,0x8c))
+            def send(k):
+                call("send-key",{"keys":[{"type":"qcode","data":k}],"hold-time":30})
+                time.sleep(.075)
+            send("s");receive(b"gui staged update\r\n")
+            time.sleep(.2)
+            await_pixel(248,310,(0x28,0x64,0x77))
+            send("p");receive(b"gui presented update\r\n")
+            await_pixel(248,310,(0xf4,0xb3,0x4c))
+            send("a");receive(b"gui app two event\r\n")
+            await_pixel(450,300,(0x9a,0x4b,0x63))
+            await_pixel(60,140,(0x6f,0x40,0x9d))
+            send("tab");send("a");receive(b"gui app one event\r\n")
+            await_pixel(60,140,(0x29,0x61,0x4d))
+            # Mouse click routed to the exposed first window.
+            # GUI cursor is white, unlike the kernel-demo cursor.
+            def gui_move(x,y):
+                nonlocal px,py
+                while (px,py)!=(x,y):
+                    dx=max(-100,min(100,x-px));dy=max(-100,min(100,y-py))
+                    call("input-send-event",{"events":[{"type":"rel","data":{"axis":"x","value":dx}},
+                                                      {"type":"rel","data":{"axis":"y","value":dy}}]})
+                    px+=dx;py+=dy;await_pixel(px,py,(255,255,255))
+            gui_move(90,190);tap();receive(b"gui app one event\r\n")
+            await_pixel(60,140,(0x6f,0x40,0x9d))
+            # Drag client window and verify original region is repainted.
+            gui_move(70,95);click(True);time.sleep(.1)
+            gui_move(120,125);click(False)
+            await_pixel(95,112,(0xa9,0x8a,0xd9))
+            await_pixel(60,140,(0x13,0x0d,0x20))
+            # Second application faults; first remains runnable.
+            send("tab");send("f");receive(b"gui app fault requested\r\n")
+            receive(b"gui process fault 13\r\n")
+            await_pixel(450,300,(0x13,0x0d,0x20))
+            # Click first application's close button, handle invalidated.
+            gui_move(322,120);tap()
+            receive(b"gui window destroyed\r\n")
+            receive(b"gui process exit 0\r\n")
+            assert b"gui session closed; pages reclaimed\r\n" in receive(PROMPT)
+            serial_command(b"mem",b"free pages: "+pages+b"\r\n")
+            # Relaunch after slot reuse, then cancel both clients with ESC.
+            p.stdin.write(b"gui\r")
+            receive(b"gui app two ready\r\n")
+            send("esc")
+            assert b"gui session closed; pages reclaimed\r\n" in receive(PROMPT)
+            serial_command(b"mem",b"free pages: "+pages+b"\r\n")
             p.stdin.write(b"halt\r");receive(b"GhostOS halted\r\n")
             assert b"GHOST_NATIVE_PANIC" not in transcript and b"GHOST_NATIVE_USER_INVALID" not in transcript
-            print(f"{mode}: 800x600 framebuffer, bitmap glyphs, mouse IRQ12 ({irq1-irq0}), widgets, focus, drag, keyboard routing, cursor movement, ESC, ELF console PASS",flush=True)
+            print(f"{mode}: 800x600 framebuffer, bitmap glyphs, mouse IRQ12 ({irq1-irq0}), widgets, focus, drag, two Ring 3 GUI clients, ownership, events, fault/close/cancel cleanup PASS",flush=True)
         finally:
             sock.close();p.terminate()
             try:p.wait(timeout=5)

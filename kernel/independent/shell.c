@@ -13,7 +13,7 @@
 #include "graphics.h"
 #include "mouse.h"
 static uint8_t file_buffer[RAMFS_FILE_MAX];
-extern const uint8_t shell_elf_start[],shell_elf_end[];
+extern const uint8_t shell_elf_start[],shell_elf_end[],gui_elf_start[],gui_elf_end[];
 static unsigned after_cr;
 static int equal(const char *a,const char *b){
     while(*a&&*a==*b){a++;b++;}
@@ -84,17 +84,23 @@ int shell_run(void){
     if(volume!=2&&(n>sizeof file_buffer||vfs_kmkdir("/bin")||vfs_kmkdir("/tmp")||
        vfs_kcreate("/bin/hello",shell_elf_start,(unsigned)n)||
        vfs_kcreate("/README",welcome,sizeof welcome-1)))return 0;
+    if(graphics_ready()){
+        size_t size=(uintptr_t)gui_elf_end-(uintptr_t)gui_elf_start;
+        if(size>sizeof file_buffer)return 0;
+        int rc=vfs_kcreate("/bin/gui",gui_elf_start,(unsigned)size);
+        if(rc&&rc!=-17)serial("GUI program not provisioned\r\n");
+    }
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.16\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.17\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
         char *cursor=line,*cmd=word(&cursor);
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
-        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.16 x86_64\r\n");
+        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui halt\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.17 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
         else if(equal(cmd,"devices")&&!*path){
@@ -109,6 +115,14 @@ int shell_run(void){
             serial(vga_ready()?"\r\nVGA text: active\r\n":"\r\nVGA text: unavailable\r\n");
         }
         else if(equal(cmd,"desktop")&&!*path){if(!graphics_desktop())serial("error: framebuffer unavailable\r\n");}
+        else if(equal(cmd,"gui")&&!*path){
+            if(!graphics_ready())serial("error: framebuffer unavailable\r\n");
+            else{
+                int n=vfs_kread("/bin/gui",file_buffer,sizeof file_buffer);
+                if(n<0)error(n);
+                else if(!graphics_apps(file_buffer,(size_t)n))serial("error: GUI launch failed\r\n");
+            }
+        }
         else if(equal(cmd,"disk")&&!*path){
             serial("PCI functions: ");console_number(block_pci_count());
             serial("\r\nblock sectors: ");console_number(block_capacity());

@@ -5,6 +5,11 @@
 #include "console.h"
 #include "hal.h"
 #include "wm.h"
+#include "gui.h"
+#include "process.h"
+#include "timer.h"
+#include "memory.h"
+#include "user.h"
 #include <stddef.h>
 
 static volatile uint8_t *fb;
@@ -45,7 +50,7 @@ void graphics_rect(int x,int y,int w,int h,uint32_t rgb){
         for(int i=x0;i<x1;i++)p[i]=c;
     }
 }
-static uint8_t glyph(char c,unsigned y){
+uint8_t graphics_glyph(char c,unsigned y){
     if(c>='a'&&c<='z')c=(char)(c-'a'+'A');
     if(c>='A'&&c<='Z')return font[c-'A'][y];
     if(c>='0'&&c<='9')return font[26+c-'0'][y];
@@ -66,7 +71,7 @@ static uint8_t glyph(char c,unsigned y){
 void graphics_text(int x,int y,const char *s,unsigned scale,uint32_t rgb){
     for(;*s;s++,x+=(int)(6*scale))
         for(unsigned j=0;j<7;j++){
-            uint8_t bits=glyph(*s,j);
+            uint8_t bits=graphics_glyph(*s,j);
             for(unsigned i=0;i<5;i++)if(bits&(16u>>i))
                 graphics_rect(x+(int)(i*scale),y+(int)(j*scale),(int)scale,(int)scale,rgb);
         }
@@ -160,4 +165,41 @@ int graphics_desktop(void){
     }
     desktop=0;terminal_clear();
     serial("desktop closed\r\n");return 1;
+}
+
+void graphics_blit(int x,int y,unsigned w,unsigned h,const uint32_t *rgb){
+    if(!desktop||x<0||y<0||(unsigned)x>=width||(unsigned)y>=height||
+       w>width-(unsigned)x||h>height-(unsigned)y)return;
+    for(unsigned j=0;j<h;j++)for(unsigned i=0;i<w;i++)
+        back[((unsigned)y+j)*width+(unsigned)x+i]=color(rgb[j*w+i]);
+}
+int graphics_apps(const uint8_t *image,size_t size){
+    if(!fb||width*height>sizeof back/sizeof back[0])return 0;
+    unsigned before=physical_available();
+    if(!process_gui_begin(image,size))return 0;
+    desktop=1;mouse_discard_events();gui_begin(width,height,mouse_position());
+    if(!timer_schedule_enable())user_test_fault();
+    unsigned drops=mouse_event_drops();
+    serial("gui session active - ESC to return\r\n");
+    for(;;){
+        uint8_t key;
+        if(console_try_get(&key)){
+            if(key==27||key==3)break;
+            gui_key(key);
+        }
+        if(mouse_event_drops()!=drops){
+            drops=mouse_event_drops();mouse_discard_events();gui_resync(mouse_position());
+        }
+        struct mouse_state event;
+        while(mouse_next_event(&event))gui_mouse(event);
+        unsigned live=process_gui_step();
+        if(gui_dirty()){gui_draw();present();}
+        if(!live)break;
+        hal_irq_window();
+    }
+    if(!timer_schedule_disable())user_test_fault();
+    process_gui_end();gui_end();
+    if(physical_available()!=before)user_test_fault();
+    desktop=0;terminal_clear();
+    serial("gui session closed; pages reclaimed\r\n");return 1;
 }

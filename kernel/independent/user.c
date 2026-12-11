@@ -6,6 +6,7 @@
 #include "ipc.h"
 #include "vfs.h"
 #include "console.h"
+#include "gui.h"
 #include <stddef.h>
 
 /* 64-bit TSS: no I/O bitmap present (offset beyond descriptor limit). */
@@ -103,7 +104,8 @@ void user_syscall_dispatch(uint64_t *f) {
                 if(len>256)f[14]=(uint64_t)-22;
                 else if(len&&!user_access(active,ptr,len,0))f[14]=(uint64_t)-14;
                 else{console_text((const uint8_t *)(uintptr_t)ptr,(size_t)len);f[14]=len;}
-            }else f[14]=(uint64_t)-38;
+            }else if(number>=GUI_FIRST&&number<=GUI_LAST)f[14]=(uint64_t)gui_call(active,number,ptr,len,f[11]);
+            else f[14]=(uint64_t)-38;
             break;
     }
 }
@@ -125,7 +127,7 @@ int user_execute(struct process *p,uint64_t arg) {
     paging_user_leave();
     if(result>1)user_test_fault();
     p->state=result?PROCESS_FAULTED:PROCESS_EXITED;
-    vfs_finish(p);
+    vfs_finish(p);gui_finish(p);
     return 1;
 }
 int user_resume_process(struct process *p) {
@@ -140,7 +142,7 @@ int user_resume_process(struct process *p) {
     if(result==0)p->state=PROCESS_EXITED;
     else if(result==1)p->state=PROCESS_FAULTED;
     else if(result!=2||(p->state!=PROCESS_READY&&p->state!=PROCESS_SLEEPING&&p->state!=PROCESS_BLOCKED))user_test_fault();
-    if(result<2)vfs_finish(p);
+    if(result<2){vfs_finish(p);gui_finish(p);}
     return 1;
 }
 int user_test(void) {

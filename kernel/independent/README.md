@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.16 is a freestanding x86-64 kernel, separate from the
+Version 0.0.17 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -643,3 +643,93 @@ cases passed. The first UEFI serial-shell guest timed out before the
 kernel banner; the complete serial-shell rerun passed. The cause of
 that pre-kernel timeout is unestablished. Clean native and graphical
 builds passed. No physical storage or installed-system changes were made.
+
+
+## Version 0.0.17: Ring 3 graphical applications
+
+The graphical boot image provisions a separately compiled freestanding C
+ELF at /bin/gui when possible (existing files are not overwritten).
+The shell's gui command loads that file through VFS and starts two
+independent Ring 3 processes, each with its own PCB and address space.
+The graphical session admits only those processes to the GUI API.
+They run in timer-preemptible slices, use sleep when awaiting events,
+and are reaped independently after exit or fault. Escape or Ctrl+C
+terminates remaining session processes and returns to the shell.
+The original desktop command retains the two kernel-owned demo windows.
+
+Four dynamic window slots are available (80–320 by 48–200 content pixels).
+Positive, non-reused handles identify windows; the kernel checks ownership
+against the current PID. Each window owns separate kernel-resident staged
+and presented RGB surfaces. Clients submit bounded drawing commands, never
+receive framebuffer or surface pointers, and explicitly present completed
+updates. The supervisor compositor copies presented surfaces into its
+software back buffer. Window frames, focus, stacking, title-bar dragging
+and close buttons are handled by the kernel. Each window has a 16-entry
+event ring (15 usable). The focused window receives keyboard and content
+pointer events; focus transitions and close requests are queued. Overflow
+causes the next event read to return a resynchronization record and
+discard stale events; mouse-queue overflow cancels title-bar capture.
+Window removal scrubs metadata and surfaces, invalidates its handle,
+and restores focus. All owned windows are removed on process termination.
+
+The experimental int 0x80 GUI ABI uses RAX for number/result and RDI,
+RSI, RDX for arguments. The structures are declared in gui.h.
+
+| ID | Call | Arguments |
+| --- | --- | --- |
+| 22 | GUI_CREATE | width, height, pointer to 16 printable title bytes |
+| 23 | GUI_FILL | handle, pointer to gui_rect (x,y,w,h,rgb) |
+| 24 | GUI_PRESENT | handle |
+| 25 | GUI_EVENT | handle, writable pointer to gui_event |
+| 26 | GUI_DESTROY | handle |
+| 27 | GUI_TEXT | handle, pointer to gui_text (x,y,rgb,24-byte text) |
+
+GUI_EVENT returns 1 for a record, 0 if empty. Records are four uint32_t
+fields (type,x,y,value). Types: focus=1 (value 0/1), pointer=2 (client
+coordinates, button mask), key=3 (ASCII byte), close=4, resync=5
+(current focus flag). All structures must fit one mapped private page;
+the API rejects kernel addresses, read-only output pages, invalid sizes,
+out-of-bounds drawing, foreign handles and stale handles. RGB values are
+0xRRGGBB. Font rendering uses the existing bitmap glyphs.
+
+### Run
+
+Build the graphical ISO and launch it as in the preceding section.
+At the shell type gui. The two demo clients draw different colors.
+Click content or press A to toggle the focused client's color; Tab
+switches focus. S stages a small update and P presents it. Drag title
+bars, click X in a title bar (or press X) to request orderly close.
+F deliberately causes a Ring 3 privilege fault in the focused demo
+client. Escape cancels the session. The original shell remains usable.
+
+### Validation and limitations
+
+The boot self-test checks handle lifetime, window bounds, stacking,
+focus, queue overflow and drag cancellation. The GUI ELF validates
+invalid pointer/geometry rejection, foreign present/destroy/event
+denial, and stale-handle rejection. Graphics acceptance verifies two
+distinct visible clients, staged-versus-presented pixels, keyboard and
+mouse routing, movement, close, fault containment, relaunch and session
+cancellation with exact free-page accounting.
+
+The initial demo assumed handle allocation followed process launch
+order; a second-session regression exposed that assumption. The demo
+now waits for an adjacent peer handle rather than assuming its creation
+order, and delays the second demo startup to stabilize presentation.
+The first revised UEFI guest timed out before kernel initialization.
+
+This is a bounded kernel GUI service, not a general desktop server:
+one two-client session, four total window slots, static supervisor
+surface storage, poll-based events, cooperative close requests,
+no arbitrary application launcher, resize, minimize, transparency,
+shared user-mapped surfaces, clipboard, IPC GUI protocol, or production
+security qualification. Window-client event queue overflow is lossy.
+The demo uses a specific executable twice, not a general GUI toolkit.
+Physical hardware is untested.
+
+The corrected full graphical rerun passed in both firmware modes,
+including relaunch and staged-versus-presented pixel checks.
+All twelve kernel boot/fault cases, both serial-shell cases, both
+keyboard/VGA cases and all twelve storage cases passed. Both clean
+kernel builds and graphical ISO generation passed. No host OS or
+physical storage changes were made.
