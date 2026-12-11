@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.24 adds native Intel HDA PCM playback, bounded DMA audio buffering, software volume and a validated WAV player to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.25 adds a unified read-only block-device interface, initial NVMe and SATA AHCI drivers, and validated GPT partition inspection to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

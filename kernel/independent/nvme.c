@@ -1,0 +1,100 @@
+#include "storage.h"
+#include "pci.h"
+#include "paging.h"
+#include "hal.h"
+#define N 16u
+#define LIMIT 8000000u
+struct cmd {uint32_t d[16];};
+struct cpl {uint32_t result,reserved;uint16_t sqhead,sqid,cid,status;};
+struct queue {
+    struct cmd sq[N] __attribute__((aligned(4096)));
+    struct cpl cq[N] __attribute__((aligned(4096)));
+    unsigned tail,head,phase,id;
+};
+static struct queue admin,io;
+static uint8_t data[4096] __attribute__((aligned(4096)));
+static uintptr_t mmio;
+static unsigned span,stride,ready,cid;
+static uint64_t sectors;
+static struct pci_device dev;
+static uint16_t old;
+static uint32_t rd(unsigned o){return *(volatile uint32_t *)(mmio+o);}
+static void wr(unsigned o,uint32_t v){*(volatile uint32_t *)(mmio+o)=v;}
+static void wr64(unsigned o,uint64_t v){wr(o,(uint32_t)v);wr(o+4,(uint32_t)(v>>32));}
+static int wait(unsigned want){
+    for(unsigned i=0;i<LIMIT;i++){
+        uint32_t s=rd(0x1c);if(s&2)return 0;if((s&1)==want)return 1;
+        __asm__ volatile("pause");
+    }return 0;
+}
+static int fail(void){
+    ready=0;sectors=0;
+    if(mmio){wr(0x14,0);(void)wait(0);}
+    pci_command(dev,old&~4u);return 0;
+}
+static void qinit(struct queue *q,unsigned id){q->phase=1;q->id=id;}
+static int submit(struct queue *q,struct cmd c){
+    unsigned id=++cid&65535;
+    c.d[0]|=id<<16;q->sq[q->tail]=c;
+    hal_barrier();q->tail=(q->tail+1)%N;wr(0x1000+2*q->id*stride,q->tail);
+    volatile struct cpl *e=&q->cq[q->head];
+    for(unsigned i=0;i<LIMIT;i++){
+        if((e->status&1)==q->phase){
+            hal_barrier();
+            if(e->cid!=id||e->sqid!=q->id||e->sqhead!=q->tail||(e->status>>1)&0x7ff)return fail();
+            if(++q->head==N){q->head=0;q->phase^=1;}
+            wr(0x1000+(2*q->id+1)*stride,q->head);return 1;
+        }
+        if(rd(0x1c)&2)break;
+        __asm__ volatile("pause");
+    }
+    return fail();
+}
+static int identify(unsigned ns,unsigned cns){
+    struct cmd c={0};c.d[0]=6;c.d[1]=ns;c.d[6]=(uint32_t)(uintptr_t)data;c.d[10]=cns;
+    return submit(&admin,c);
+}
+static uint64_t le64(const uint8_t *p){uint64_t v=0;for(unsigned i=0;i<8;i++)v|=(uint64_t)p[i]<<(i*8);return v;}
+static int probe(struct pci_device d){
+    dev=d;old=(uint16_t)pci_read(d,4);
+    if((pci_read(d,8)>>8)!=0x010802)return -1;
+    uint32_t lo=pci_read(d,0x10),hi=pci_read(d,0x14);
+    if((lo&7)!=4)return -1;
+    pci_command(d,old&~7u);pci_write(d,0x10,~0u);pci_write(d,0x14,~0u);
+    uint64_t mask=((uint64_t)pci_read(d,0x14)<<32)|(pci_read(d,0x10)&~15u);
+    pci_write(d,0x10,lo);pci_write(d,0x14,hi);
+    uint64_t size=~mask+1,base=((uint64_t)hi<<32)|(lo&~15u);
+    if(size<8192||size>0x200000||(size&(size-1))||(base&(size-1)))return -1;
+    span=(unsigned)size;mmio=paging_storage_mmio(0,base,size);if(!mmio)return -1;
+    pci_command(d,(old|6u|0x400u)&~1u);
+    uint32_t cap=rd(0),caphi=rd(4);
+    stride=4u<<(caphi&15);
+    if((cap&65535)<N-1||!(caphi&(1u<<5))||((caphi>>16)&15)||stride>(span-0x1004)/3)goto bad;
+    wr(0x0c,~0u);wr(0x14,0);if(!wait(0))goto bad;
+    qinit(&admin,0);qinit(&io,1);
+    wr(0x24,((N-1)<<16)|(N-1));wr64(0x28,(uintptr_t)admin.sq);wr64(0x30,(uintptr_t)admin.cq);
+    wr(0x14,1|(6u<<16)|(4u<<20));if(!wait(1))goto bad;
+    if(!identify(0,1))goto bad;
+    /* Only namespace 1, conventional 512-byte LBA format, no metadata/PI. */
+    if(!identify(1,0))goto bad;
+    sectors=le64(data);
+    unsigned f=data[26]&15;
+    if(!sectors||f>data[25]||(data[26]&0xf0)||data[29]||data[128+4*f]||data[129+4*f]||data[130+4*f]!=9)goto bad;
+    struct cmd c={0};
+    c.d[0]=5;c.d[6]=(uint32_t)(uintptr_t)io.cq;c.d[10]=((N-1)<<16)|1;c.d[11]=1;
+    if(!submit(&admin,c))goto bad;
+    c=(struct cmd){0};c.d[0]=1;c.d[6]=(uint32_t)(uintptr_t)io.sq;c.d[10]=((N-1)<<16)|1;c.d[11]=(1u<<16)|1;
+    if(!submit(&admin,c))goto bad;
+    ready=1;return 1;
+bad:fail();return -1;
+}
+static const struct pci_driver driver={0x1b36,0x0010,probe};
+int nvme_init(void){return pci_bind(&driver);}
+uint64_t nvme_capacity(void){return ready?sectors:0;}
+int nvme_read(uint64_t lba,uint8_t *out){
+    if(!ready||lba>=sectors||!out)return 0;
+    struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)(uintptr_t)data;c.d[10]=(uint32_t)lba;c.d[11]=(uint32_t)(lba>>32);
+    if(!submit(&io,c))return 0;
+    for(unsigned i=0;i<512;i++)out[i]=data[i];
+    return 1;
+}

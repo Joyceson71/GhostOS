@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.24 is a freestanding x86-64 kernel, separate from the
+Version 0.0.25 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -1342,3 +1342,101 @@ persistent storage, two network, two graphics and two USB HID
 cases. Clean kernel builds and graphical ISO generation passed.
 The boot test's expected marker list was updated for the new audio
 self-test before the successful full run.
+
+
+## Version 0.0.25: native NVMe, AHCI and GPT
+
+The common storage interface provides named device lookup, capacity
+in 512-byte logical sectors and bounds-checked sector reads. The
+four supported backends are virtio, usb, nvme and ahci. Existing
+GhostFS reads and FAT32 reads now go through this interface; the
+existing explicitly prepared VirtIO GhostFS snapshot writer remains
+separate. There is no general block write API.
+
+The initial NVMe driver binds PCI 1b36:0010 (class 010802), validates
+the 64-bit BAR and maps supervisor-only NX cache-disabled MMIO.
+It configures aligned admin and I/O submission/completion queues
+with 16 entries each, controller enable/reset, Identify Controller,
+Identify Namespace 1, Create I/O Completion Queue, Create I/O
+Submission Queue and single-sector Read. It checks completion phase,
+command ID, queue ID, queue head and status; failures invalidate
+the device and disable bus mastering. Only a conventional namespace
+with 512-byte LBAs, no metadata or protection information, and
+4 KiB host memory pages is accepted. No write opcode is issued.
+
+The initial AHCI driver binds PCI 8086:2922 (class 010601), validates
+the ABAR and maps separate supervisor MMIO. It rejects firmware
+ownership and ambiguous multiple ATA disks, skips optical/ATAPI
+ports, and configures a single selected SATA port without a
+whole-controller reset. It stops the selected command engine before
+changing its command-list and received-FIS addresses. It uses one
+command slot, an aligned command table, one PRDT entry and a 512-byte
+DMA bounce buffer. IDENTIFY DEVICE validates LBA48 and sector size;
+READ DMA EXT reads one sector. Completion, task-file errors and
+transferred byte counts are checked. No disk write or erase command
+is implemented.
+
+Both new drivers are deliberately opt-in: storage scan requires a
+KVM CPUID signature and probes once per boot. This is a lab guard,
+not a guarantee of physical-device safety or a trusted hardware
+identity. Use only QEMU-emulated controllers with disposable images;
+do not pass through physical controllers or attach host block devices.
+No changes are made to disk contents by the new driver commands.
+
+The read-only GPT inspector requires a protective MBR (no hybrid
+entries), valid revision 1.0 primary and backup GPT headers,
+matching disk GUID, usable bounds, entry counts and entry-array
+CRCs. It checks both header CRCs, both partition-array CRCs and
+byte-for-byte array agreement. Up to 128 entries of 128 bytes are
+supported. It rejects nonzero entries with missing/duplicate
+partition GUIDs, overlaps or invalid LBA ranges. A partition-relative
+read is bounds checked before translation to an absolute LBA.
+There is no repair, creation, resizing, deletion or formatting.
+
+    storage
+    storage scan
+    gpt nvme
+    gpt ahci
+    sector nvme 2048
+    partread ahci 1 0
+
+storage reports capacities of all four backends. sector and partread
+print CRC32 of one sector, rather than dumping potentially binary
+data into the terminal. Existing disk/sync, USB mount/import and
+play commands retain their prior behavior. Neither NVMe nor AHCI
+is selected for GhostFS persistence or FAT32 mounting yet.
+
+### Acceptance
+
+    cd kernel/independent
+    python3 -B native_storage_smoke.py
+
+The runner creates independent 16 MiB disposable GPT disk images
+for emulated NVMe and SATA controllers and tests them concurrently
+in eight BIOS/UEFI guests. Valid tables, known sector CRCs, first
+and last partition sectors, invalid offsets and LBAs, repeated
+queue reuse, corrupt header/entry CRCs, overlapping partitions and
+hybrid MBR rejection were verified. NVMe uses a read-only backend;
+the QEMU IDE disk model refuses a read-only attachment, so the
+disposable SATA image is writable at the backend while the guest
+driver issues only read-oriented commands. The initial UEFI test
+observed a repaired primary GPT on a writable NVMe fixture; the
+read-only NVMe fixture and both-corrupt AHCI headers in UEFI avoid
+that firmware repair ambiguity. All accepted runs verified
+unchanged SHA-256 hashes for both disk images and the ISO.
+
+Limitations: polled single-sector I/O, one NVMe namespace and one
+SATA disk, no NCQ, scatter/gather, asynchronous requests, interrupts,
+SMART, TRIM, 4Kn, hotplug, IOMMU or physical hardware qualification.
+The GPT implementation is a strict inspection/read layer, not a
+partition editor. The shared storage interface is read-only; a
+general block cache, partition-backed VFS mounts, storage writes
+and boot/install support remain future work.
+
+All 50 final VM acceptance/regression cases passed (eight new
+native-storage cases and 42 existing cases), and clean kernel
+and graphical ISO builds passed. The first UEFI USB HID guest
+timed out before the kernel banner; a fresh run passed both
+firmware modes. The underlying startup timeout remains unexplained.
+No physical drives, host controller passthrough or installed-system
+configuration changes were used.

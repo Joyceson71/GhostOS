@@ -157,3 +157,16 @@ uintptr_t paging_hda_mmio(uint64_t phys,uint64_t bytes){
     __asm__ volatile("mov %0,%%cr3"::"r"((uintptr_t)pml4):"memory");
     return 0xc0200000ULL;
 }
+
+static uint64_t storage_pt[2][ENTRIES] __attribute__((aligned(4096)));
+uintptr_t paging_storage_mmio(unsigned which,uint64_t phys,uint64_t bytes){
+    if(which>=2||read_cr3()!=(uintptr_t)pml4||usb_pd[2+which]||
+       phys<0x40000000ULL||phys>=0x1000000000000ULL||
+       (phys&(PAGE-1))||!bytes||bytes>0x200000||bytes>0x1000000000000ULL-phys)return 0;
+    if(pdpt[3]&&(pdpt[3]&~0xfffULL)!=(uintptr_t)usb_pd)return 0;
+    for(unsigned i=0;i<(bytes+PAGE-1)/PAGE;i++)storage_pt[which][i]=(phys+i*PAGE)|PRESENT|WRITE|NX|0x18;
+    usb_pd[2+which]=(uintptr_t)storage_pt[which]|PRESENT|WRITE;
+    pdpt[3]=(uintptr_t)usb_pd|PRESENT|WRITE;
+    __asm__ volatile("mov %0,%%cr3"::"r"((uintptr_t)pml4):"memory");
+    return 0xc0400000ULL+which*0x200000ULL;
+}

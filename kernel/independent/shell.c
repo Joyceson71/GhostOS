@@ -17,6 +17,7 @@
 #include "scsi.h"
 #include "fat32.h"
 #include "audio.h"
+#include "storage.h"
 static uint8_t file_buffer[RAMFS_FILE_MAX];
 extern const uint8_t shell_elf_start[],shell_elf_end[],gui_elf_start[],gui_elf_end[];
 extern const uint8_t desktop_elf_start[],desktop_elf_end[],files_elf_start[],files_elf_end[],editor_elf_start[],editor_elf_end[];
@@ -111,15 +112,15 @@ int shell_run(void){
     }
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.24\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.25\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
         char *cursor=line,*cmd=word(&cursor);
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
-        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.24 x86_64\r\n");
+        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play storage gpt sector partread halt\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.25 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
         else if(equal(cmd,"devices")&&!*path){
@@ -203,6 +204,24 @@ int shell_run(void){
             if(rc<0)error(rc);
             else if(!wav_parse(file_buffer,(unsigned)rc,&pcm))error(-22);
             else status(audio_play(&pcm));
+        }
+        else if(equal(cmd,"storage")&&!*tail){
+            if(!*path)storage_status();
+            else if(equal(path,"scan")){storage_scan();storage_status();}
+            else error(-22);
+        }
+        else if(equal(cmd,"gpt")&&*path&&!*tail){
+            int id=storage_find(path);if(id<0)error(-22);else status(gpt_list((unsigned)id));
+        }
+        else if(equal(cmd,"sector")&&*path&&*tail){
+            int id=storage_find(path);uint64_t lba;
+            if(id<0||!decimal(tail,&lba))error(-22);else status(storage_sector((unsigned)id,lba));
+        }
+        else if(equal(cmd,"partread")&&*path&&*tail){
+            char *number=word(&tail);tail=rest(tail);
+            int id=storage_find(path);uint64_t part,lba;
+            if(id<0||!decimal(number,&part)||part>128||!*tail||!decimal(tail,&lba))error(-22);
+            else status(gpt_sector((unsigned)id,(unsigned)part,lba));
         }
         else if(equal(cmd,"disk")&&!*path){
             serial("PCI functions: ");console_number(block_pci_count());

@@ -1,5 +1,6 @@
 #include "diskfs.h"
 #include "block.h"
+#include "storage.h"
 #include "ramfs.h"
 #include <stddef.h>
 #define SLOT_SECTORS 520u
@@ -33,18 +34,18 @@ static int zero(const uint8_t *a,unsigned n){for(unsigned i=0;i<n;i++)if(a[i])re
 static uint64_t base(unsigned slot){return 1u+slot*(SLOT_SECTORS+1u);}
 static int read_payload(unsigned slot){
     for(unsigned i=0;i<SLOT_SECTORS;i++)
-        if(!block_read(base(slot)+1+i,payload+i*BLOCK_SIZE))return 0;
+        if(!storage_read(ST_VIRTIO,base(slot)+1+i,payload+i*BLOCK_SIZE))return 0;
     return 1;
 }
 unsigned diskfs_state(void){return mounted;}
 uint64_t diskfs_generation(void){return generation;}
 int diskfs_mount(void){
     if(mounted||!ramfs_clean())return 0;
-    if(block_capacity()<MIN_SECTORS||!block_read(0,header)||
+    if(storage_capacity(ST_VIRTIO)<MIN_SECTORS||!storage_read(ST_VIRTIO,0,header)||
        !matches(header,volume_magic,16)||!zero(header+16,BLOCK_SIZE-16))return 0;
     unsigned dirty=0;
     for(unsigned s=0;s<2;s++){
-        if(!block_read(base(s),header))return 0;
+        if(!storage_read(ST_VIRTIO,base(s),header))return 0;
         if(zero(header,BLOCK_SIZE))continue;
         dirty=1;
         if(!matches(header,slot_magic,16)||!zero(header+32,BLOCK_SIZE-32))continue;

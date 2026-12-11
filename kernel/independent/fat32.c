@@ -1,5 +1,5 @@
 #include "fat32.h"
-#include "scsi.h"
+#include "storage.h"
 #define MAX_CHAIN 128u
 #define MAX_ENTRIES 4096u
 static struct {uint64_t base,total,fat,data;uint32_t clusters,root,spc,fatsz;unsigned mounted;} fs;
@@ -8,9 +8,9 @@ static uint16_t le16(const uint8_t *p){return p[0]|((uint16_t)p[1]<<8);}
 static uint32_t le32(const uint8_t *p){return le16(p)|((uint32_t)le16(p+2)<<16);}
 static int valid(uint32_t c){return c>=2&&c<=fs.clusters+1;}
 void fat_unmount(void){fs.mounted=0;}
-int fat_mounted(void){if(!scsi_capacity())fat_unmount();return fs.mounted!=0;}
+int fat_mounted(void){if(!storage_capacity(ST_USB))fat_unmount();return fs.mounted!=0;}
 static int read_sector(uint64_t lba,uint8_t *b){
-    if(!scsi_read(lba,b)){fat_unmount();return 0;}return 1;
+    if(!storage_read(ST_USB,lba,b)){fat_unmount();return 0;}return 1;
 }
 static int bpb(uint64_t base,uint64_t limit){
     if(sector[510]!=0x55||sector[511]!=0xaa||le16(sector+11)!=512||
@@ -31,7 +31,7 @@ static int bpb(uint64_t base,uint64_t limit){
     fs.mounted=1;return 1;
 }
 int fat_mount(void){
-    fat_unmount();uint64_t cap=scsi_capacity();
+    fat_unmount();uint64_t cap=storage_capacity(ST_USB);
     if(!cap)return -19;
     if(!read_sector(0,sector))return -5;
     if(bpb(0,cap))return 0;
