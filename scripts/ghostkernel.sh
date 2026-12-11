@@ -141,5 +141,37 @@ case "${1:-preflight}" in
         with_source_keys nice -n 10 makepkg --nosign --clean --noconfirm
         echo "Unsigned experimental package built; verify contents and boot in a disposable VM."
         ;;
-    *) echo "Usage: ghostkernel.sh preflight|prepare|prepare-patched OLD_STAGE|prepare-headers OLD_STAGE|verify-source STAGE|build STAGE"; exit 2 ;;
+    resume-headers)
+        # Reuse only the interrupted, reviewed 1.3 development tree.
+        # Never treat an incremental build as a clean-build attestation.
+        if pgrep -x makepkg >/dev/null; then echo "Another makepkg build is active." >&2; exit 1; fi
+        [[ -n "${2:-}" && ! -L "$2" && -d "$2" ]] || exit 1
+        stage=$(realpath -- "$2")
+        [[ "$stage" == "$ROOT"/work/ghostkernel/prepare-headers.* && -z "$(git status --porcelain)" ]] || exit 1
+        [[ -f "$stage/SOURCE-COMMIT" && ! -L "$stage/SOURCE-COMMIT" ]]
+        prepared=$(cat "$stage/SOURCE-COMMIT")
+        [[ "$prepared" == 1e3d6b44234a221ea2437587419ec207987f67a8 ]]
+        git merge-base --is-ancestor "$prepared" HEAD
+        git diff --quiet "$prepared" HEAD -- scripts/ghostkernel-profile.py kernel/patches
+        [[ -d "$stage/packages" && ! -L "$stage/packages" && -z "$(find "$stage/packages" -mindepth 1 -print -quit)" ]]
+        tree="$stage/src/linux-7.3.7"
+        [[ -d "$tree" && ! -L "$tree" && ! -L "$stage/src" && -f "$tree/.config" && ! -L "$tree/.config" ]]
+        [[ "$(cat "$tree/version")" == 7.3.7-arch1-1.3-ghostos ]]
+        printf '%s  %s\n' 929fe7f6edf916f00b55f8cbe1fafc4ce1c9820919162b48308ee99e4f955035 "$tree/.config" | sha256sum -c -
+        printf '%s  %s\n' e9a6923bb95ea604f6fe4915feb2aff8a6912072643e6756a2a40498c7336fad "$stage/PKGBUILD" | sha256sum -c -
+        python scripts/ghostkernel-profile.py verify-tag "$stage/fetch"
+        cmp scripts/ghostkernel-profile.py "$stage/ghostkernel-profile.py"
+        cmp kernel/patches/0001-ghostos-expose-configured-tick-hz.patch "$stage/0001-ghostos-expose-configured-tick-hz.patch"
+        python scripts/ghostkernel-profile.py check "$stage" --headers
+        (cd "$tree"; patch --dry-run --batch --reverse --fuzz=0 -p1 < "$stage/0001-ghostos-expose-configured-tick-hz.patch")
+        preflight
+        export PKGDEST="$stage/packages"
+        # --noextract skips integrity checks; explicitly authenticate archives first.
+        with_source_keys makepkg --verifysource --noconfirm
+        if pgrep -x makepkg >/dev/null; then echo "Another makepkg build is active." >&2; exit 1; fi
+        echo "Resuming reviewed 1.3 development tree; clean-build provenance not established."
+        with_source_keys nice -n 10 makepkg --noextract --nosign --clean --noconfirm
+        echo "Resumed development build completed; paired acceptance required."
+        ;;
+    *) echo "Usage: ghostkernel.sh preflight|prepare|prepare-patched OLD_STAGE|prepare-headers OLD_STAGE|verify-source STAGE|build STAGE|resume-headers STAGE"; exit 2 ;;
 esac

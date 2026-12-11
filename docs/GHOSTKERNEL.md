@@ -1522,3 +1522,24 @@ rejected, the trusted signed module loaded, and BIOS/UEFI tick ABI
 checks passed. The 1.3 package pair remains under compilation;
 its actual acceptance and external module build are still pending.
 No release authorization or installed-system change was performed.
+
+### Interrupted 1.3 development build recovery
+
+The 1.3 compilation stopped before packaging on December 10; the
+host was subsequently rebooted. The prepared source tree survived,
+with the reviewed recipe/configuration hashes and expected kernel
+release intact. The resume-headers command permits incremental
+recovery of this specific reviewed 1.3 development stage only. It
+requires an empty package directory, clean reviewed checkout, original
+source revision, unchanged recipe inputs and exact configuration,
+checks the applied GhostOS patch, and reauthenticates the upstream
+source archives in a temporary keyring before makepkg --noextract.
+No signature/checksum bypass flags are used. The retained worktree
+and intermediate objects are not independently authenticated; a
+resumed build is not equivalent to reproducible clean-build evidence.
+Do not promote it without separate package acceptance and release
+qualification. A failed resume must not be silently treated as success.
+
+    bash scripts/ghostkernel.sh resume-headers work/ghostkernel/prepare-headers.0jWtU8Fr
+
+No installed kernel or bootloader changes are involved.
