@@ -2,6 +2,7 @@
 #define GHOST_PAGING_H
 #include <stdint.h>
 int paging_protect(void);
+uintptr_t paging_framebuffer(uint64_t phys,uint64_t bytes);
 struct user_space { uintptr_t root,l3,l2,l1; };
 int paging_space_create(struct user_space *,uintptr_t code,uintptr_t stack,uintptr_t data);
 int paging_space_shared(struct user_space *,uintptr_t frame);

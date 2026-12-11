@@ -4,6 +4,12 @@
 header:
     .long 0xe85250d6, 0, header_end-header
     .long -(0xe85250d6 + (header_end-header))
+#ifdef GHOST_GRAPHICS
+    .short 5, 1
+    .long 20
+    .long 800,600,32
+    .align 8
+#endif
     .short 0, 0
     .long 8
 header_end:

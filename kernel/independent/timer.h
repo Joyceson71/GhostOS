@@ -4,6 +4,7 @@
 /* Bootstrap single-CPU 8259/PIT support; IRQ0 and IRQ1. */
 int timer_test(void);
 int pic_keyboard_enable(void);
+int pic_mouse_enable(void);
 int timer_schedule_enable(void);
 int timer_schedule_disable(void);
 extern void timer_irq_entry(void);

@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.14 is a freestanding x86-64 kernel, separate from the
+Version 0.0.15 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -518,3 +518,75 @@ All twelve boot/fault regressions, both serial-shell regressions and
 all twelve storage regressions passed with unchanged test-image hashes.
 Storage acceptance also checks successful registration of the VirtIO
 PCI driver. The clean freestanding build passed.
+
+
+## Version 0.0.15: framebuffer graphics and desktop foundation
+
+A separate graphical ISO requests a 32-bit 800x600 linear framebuffer
+from GRUB through an optional Multiboot2 framebuffer header tag. The
+ordinary ISO retains its existing boot configuration; serial and
+firmware VGA text are still available when RGB graphics is unavailable.
+The RGB framebuffer tag must describe distinct 8-bit color channels,
+32-bit pixels, a bounded pitch and dimensions, and a physical aperture
+above the first GiB and below 4 GiB. The mapping is limited to 8 MiB,
+using supervisor-only writable, NX, cache-disabled pages at a separate
+virtual window (0x80000000). User address spaces share the supervisor
+mapping for kernel console syscalls, not direct user access.
+
+The initial 2D renderer provides pitch-aware RGB pixel fills, clipped
+rectangles and a built-in 5x7 bitmap alphabet/digit font with a small
+punctuation set. It mirrors console output with text wrapping, scrolling
+and backspace. Lowercase is displayed as uppercase; unsupported glyphs
+are boxed. The desktop command draws a dark purple panel, title bar,
+status area, pointer and a clickable toggle button. Escape, Q or Ctrl+C
+returns to the shell. This is a kernel-mode demonstration, not a
+compositor or application window manager.
+
+The second i8042 port is configured after keyboard initialization.
+IRQ12 is routed through the slave PIC and cascade, with both controllers
+acknowledged. The shared PS/2 drain demultiplexes keyboard and auxiliary
+bytes. The mouse decoder handles synchronized three-byte packets,
+signed relative movement, bounds clamping, and three button bits;
+overflow packets are discarded. A boot decoder test checks movement,
+resynchronization, overflow and clamping. Timer mask transitions
+preserve the mouse IRQ configuration. The graphical desktop polls
+the latest mouse state, not a complete event queue; fast button
+transitions may be coalesced. Console polling and full-screen redraws
+are intentionally simple and not performance-qualified.
+
+### Try the graphical ISO
+
+    cd kernel/independent
+    make graphics-iso
+    qemu-system-x86_64 -machine q35 -accel kvm -m 128       -cdrom build/ghost-graphics.iso -boot d       -vga std -serial stdio -monitor none -nic none
+
+In the guest, type devices, then desktop. Click the center button and
+move the mouse. Press Escape to return to the shell. This needs a
+graphical host session; use a disposable guest, not a physical install.
+
+### Graphics acceptance
+
+    python3 -B graphics_smoke.py
+
+The ordinary graphical ISO was tested with emulated VGA and PS/2
+hardware under both BIOS and UEFI. QMP screen captures were inspected
+for exact background/button colors, bitmap glyph pixels, cursor
+position and movement, and the button's changed color after actual
+mouse input. Six additional IRQ12 entries were observed per guest.
+Both returned to the console via keyboard Escape and executed a Ring 3
+ELF with framebuffer console output. The first test sampled the screen
+before the redraw completed; bounded pixel polling fixed the test
+timing and both modes passed. The graphical ISO hash remained unchanged
+during the accepted run.
+
+Limitations: no hardware mode-setting, GPU acceleration, double
+buffering, general graphics syscalls, window management, USB HID,
+display hotplug, arbitrary font support, or physical hardware testing.
+The framebuffer aperture is trusted bootloader metadata and is not
+a general-purpose MMIO mapping API. Graphics are experimental and do
+not yet replace the Linux desktop.
+
+All twelve boot/fault regression guests, both serial shell guests,
+both text-console/keyboard guests and all twelve storage guests
+passed. Clean builds of both kernel variants and the graphical ISO
+passed.

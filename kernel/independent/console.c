@@ -2,6 +2,7 @@
 #include "hal.h"
 #include "keyboard.h"
 #include "vga.h"
+#include "graphics.h"
 void serial_init(void){
     hal_out8(0x3f9,0);hal_out8(0x3fb,0x80);
     hal_out8(0x3f8,1);hal_out8(0x3f9,0);
@@ -9,20 +10,20 @@ void serial_init(void){
 }
 void console_byte(uint8_t c){
     vga_byte(c);
+    graphics_console(c);
     unsigned timeout=1000000;
     while(!(hal_in8(0x3fd)&0x20)&&--timeout){}
     if(timeout)hal_out8(0x3f8,c);
 }
 void serial(const char *s){while(*s)console_byte((uint8_t)*s++);}
+int console_try_get(uint8_t *key){
+    if(keyboard_get(key))return 1;
+    uint8_t status=hal_in8(0x3fd);
+    if(status&1){uint8_t c=hal_in8(0x3f8);if(!(status&0x1e)){*key=c;return 1;}}
+    return 0;
+}
 uint8_t console_get(void){
-    for(;;){
-        uint8_t key;
-        if(keyboard_get(&key))return key;
-        uint8_t status=hal_in8(0x3fd);
-        if(status&1){uint8_t c=hal_in8(0x3f8);if(!(status&0x1e))return c;}
-        /* Serial remains polled; only a short IRQ window while idle. */
-        hal_irq_window();
-    }
+    for(;;){uint8_t key;if(console_try_get(&key))return key;hal_irq_window();}
 }
 void console_text(const uint8_t *s,size_t n){
     for(size_t i=0;i<n;i++){

@@ -83,6 +83,7 @@ int paging_space_create(struct user_space *s,uintptr_t code,uintptr_t stack,uint
              *l2=(uint64_t *)s->l2,*l1=(uint64_t *)s->l1;
     l4[0]=s->l3|PRESENT|WRITE|4;
     l3[0]=(uintptr_t)pd|PRESENT|WRITE;
+    l3[2]=pdpt[2]; /* supervisor-only framebuffer window */
     l3[1]=s->l2|PRESENT|WRITE|4;
     l2[0]=s->l1|PRESENT|WRITE|4;
     l1[0]=code|PRESENT|4;
@@ -105,4 +106,24 @@ int paging_space_shared(struct user_space *s,uintptr_t frame) {
     if(frame?l1[6]!=0:l1[6]==0)return 0;
     l1[6]=frame?(frame|PRESENT|WRITE|4|NX):0;
     return 1;
+}
+
+#define FB_VIRTUAL 0x80000000ULL
+#define FB_TABLES 4u
+static uint64_t fb_pd[ENTRIES] __attribute__((aligned(4096)));
+static uint64_t fb_pt[FB_TABLES][ENTRIES] __attribute__((aligned(4096)));
+uintptr_t paging_framebuffer(uint64_t phys,uint64_t bytes){
+    if(read_cr3()!=(uintptr_t)pml4||pdpt[2]||phys<0x40000000ULL||
+       phys>=0x100000000ULL||!bytes||bytes>0x100000000ULL-phys)return 0;
+    uint64_t offset=phys&(PAGE-1),base=phys-offset;
+    if(bytes+offset>FB_TABLES*ENTRIES*PAGE)return 0;
+    unsigned pages=(unsigned)((bytes+offset+PAGE-1)/PAGE);
+    for(unsigned i=0;i<pages;i++){
+        unsigned t=i/ENTRIES;
+        fb_pd[t]=(uintptr_t)fb_pt[t]|PRESENT|WRITE;
+        fb_pt[t][i%ENTRIES]=(base+i*PAGE)|PRESENT|WRITE|NX|0x18;
+    }
+    pdpt[2]=(uintptr_t)fb_pd|PRESENT|WRITE;
+    __asm__ volatile("mov %0,%%cr3"::"r"((uintptr_t)pml4):"memory");
+    return FB_VIRTUAL+offset;
 }

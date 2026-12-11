@@ -1,10 +1,12 @@
 #include "keyboard.h"
 #include "hal.h"
 #include "timer.h"
+#include "mouse.h"
 #define QUEUE 256u
 static uint8_t queue[QUEUE];
 static unsigned head,tail,drops,enabled;
-static uint64_t irqs;
+static uint64_t irqs,aux_irqs;
+static unsigned aux_enabled;
 static unsigned shift,ctrl,caps,caps_down,extended,skip;
 static const char normal[128]={
     [1]=27,[2]='1',[3]='2',[4]='3',[5]='4',[6]='5',[7]='6',[8]='7',[9]='8',[10]='9',[11]='0',
@@ -85,15 +87,49 @@ int keyboard_init(void){
     if(!command(0x60)||!data(cfg|1)||!pic_keyboard_enable())return 0;
     enabled=1;return 1;
 }
-void keyboard_interrupt(void){
-    irqs++;
+static void drain(void){
     for(unsigned i=0;i<32;i++){
         uint8_t s=hal_in8(0x64);
         if(!(s&1))break;
         uint8_t c=hal_in8(0x60);
-        if(enabled&&!(s&0xe0))decode(c);
+        if(s&0xc0)continue;
+        if(s&0x20){if(aux_enabled)mouse_decode(c);}
+        else if(enabled)decode(c);
     }
-    hal_out8(0x20,0x20);
+}
+void keyboard_interrupt(void){irqs++;drain();hal_out8(0x20,0x20);}
+void mouse_interrupt(void){aux_irqs++;drain();hal_out8(0xa0,0x20);hal_out8(0x20,0x20);}
+uint64_t mouse_irqs(void){return aux_irqs;}
+int mouse_ready(void){return aux_enabled!=0;}
+static int aux_ack(uint8_t c){
+    for(unsigned retry=0;retry<3;retry++){
+        if(!command(0xd4)||!data(c))return 0;
+        for(unsigned i=0;i<100000;i++){
+            uint8_t s=hal_in8(0x64);
+            if(!(s&1))continue;
+            uint8_t v=hal_in8(0x60);
+            if(s&0xc0)continue;
+            if(!(s&0x20)){if(enabled)decode(v);continue;}
+            if(v==0xfa)return 1;
+            if(v==0xfe)break;
+            return 0;
+        }
+    }
+    return 0;
+}
+int mouse_init(void){
+    if(aux_enabled)return 1;
+    if(!enabled||!command(0xad))return 0;
+    drain();
+    uint8_t cfg;
+    if(!command(0x20)||!reply(&cfg)){(void)command(0xae);return 0;}
+    /* Enable second port, keep keyboard IRQ configuration, no aux IRQ until ACKs. */
+    cfg=(uint8_t)(cfg&~0x22u);
+    int ok=command(0x60)&&data(cfg)&&command(0xa8)&&aux_ack(0xf6)&&aux_ack(0xf4);
+    if(ok)ok=command(0x60)&&data(cfg|2)&&pic_mouse_enable();
+    if(!ok){(void)command(0xa7);(void)command(0x60);(void)data(cfg&~2u);}
+    (void)command(0xae);
+    aux_enabled=ok!=0;return ok;
 }
 int keyboard_test(void){
     const uint8_t scans[]={30,158,42,30,158,170,58,186,30,158,42,30,158,170,29,46,174,157,14,28,0xe0,0x48,0xe1,0x1d,0x45,0xe1,0x9d,0xc5};

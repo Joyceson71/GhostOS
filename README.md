@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.14 adds shared x86 hardware I/O, a PCI driver registry, interrupt-driven PS/2 keyboard input and BIOS VGA text output to the independent x86-64 kernel and shell. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.15 adds native linear-framebuffer rendering, a bitmap console, interrupt-driven PS/2 mouse support and an interactive desktop demonstration to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

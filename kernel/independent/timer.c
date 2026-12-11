@@ -77,7 +77,7 @@ int timer_test(void) {
 int timer_schedule_enable(void) {
     uint8_t mask=hal_in8(MASTER+1)&~1u;
     pic_write(MASTER+1,mask);
-    return masks(mask);
+    return hal_in8(MASTER+1)==mask;
 }
 int timer_schedule_disable(void) {
     uint8_t mask=hal_in8(MASTER+1)|1u;
@@ -85,11 +85,17 @@ int timer_schedule_disable(void) {
     hal_out8(MASTER,0x0b);
     uint8_t in_service=hal_in8(MASTER);
     hal_out8(MASTER,0x0a);
-    return masks(mask)&&!(in_service&1);
+    return hal_in8(MASTER+1)==mask&&!(in_service&1);
 }
 
 int pic_keyboard_enable(void){
     uint8_t mask=hal_in8(MASTER+1)&~2u;
     pic_write(MASTER+1,mask);
     return masks(mask);
+}
+
+int pic_mouse_enable(void){
+    uint8_t master=hal_in8(MASTER+1)&~4u,slave=hal_in8(SLAVE+1)&~16u;
+    pic_write(SLAVE+1,slave);pic_write(MASTER+1,master);
+    return hal_in8(MASTER+1)==master&&hal_in8(SLAVE+1)==slave;
 }
