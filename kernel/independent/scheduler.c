@@ -1,5 +1,6 @@
 #include "scheduler.h"
 #include "timer.h"
+#include "paging.h"
 
 #define WORKERS 4u
 #define SLOTS (WORKERS+1)
@@ -14,7 +15,12 @@ struct thread {
     enum state state;
 };
 static struct thread threads[SLOTS];
-static uint64_t stacks[WORKERS][STACK_SIZE/sizeof(uint64_t)] __attribute__((aligned(4096)));
+static struct {uint8_t guard[4096];uint64_t usable[STACK_SIZE/8];} stacks[WORKERS] __attribute__((aligned(4096)));
+int scheduler_guards(void){
+    for(unsigned i=0;i<sizeof stacks/sizeof stacks[0];i++)
+        if(!paging_kernel_guard((uintptr_t)stacks[i].guard))return 0;
+    return 1;
+}
 static unsigned current,next_id;
 static unsigned preempt_active;
 static volatile uint64_t preemptions[SLOTS];
@@ -26,14 +32,14 @@ static void require_irq_off(void) {
     __asm__ volatile("pushfq; pop %0":"=r"(flags)::"memory");
     if(flags&(1u<<9))scheduler_fault();
 }
-static uintptr_t bottom(unsigned slot) {return (uintptr_t)stacks[slot-1];}
+static uintptr_t bottom(unsigned slot) {return (uintptr_t)stacks[slot-1].usable;}
 static uintptr_t top(unsigned slot) {return bottom(slot)+STACK_SIZE;}
 static int stack_ok(unsigned slot) {
-    return !slot||stacks[slot-1][0]==CANARY;
+    return !slot||stacks[slot-1].usable[0]==CANARY;
 }
 static void scrub(unsigned slot) {
     for(unsigned i=0;i<STACK_SIZE/sizeof(uint64_t);i++)
-        stacks[slot-1][i]=0;
+        stacks[slot-1].usable[i]=0;
 }
 static int saved_ok(unsigned slot) {
     uintptr_t sp=threads[slot].sp;
@@ -87,7 +93,7 @@ unsigned thread_create(thread_fn entry,void *arg) {
     if(!entry||!next_id||next_id==UINT32_MAX)return 0;
     for(unsigned i=1;i<SLOTS;i++){
         if(threads[i].state!=EMPTY)continue;
-        scrub(i);stacks[i-1][0]=CANARY;
+        scrub(i);stacks[i-1].usable[0]=CANARY;
         uint64_t *frame=(uint64_t *)top(i)-8;
         /* Six callee-saved registers, return RIP, then zero sentinel.
          * RET enters C with RSP mod 16 == 8 as required by SysV. */

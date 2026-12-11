@@ -62,6 +62,19 @@ int paging_protect(void) {
 }
 
 
+/* Bootstrap-only changes to the shared supervisor low-memory tables.
+ * Called before AP startup. Stack guards and IDT are dedicated pages. */
+static int protect_low(uintptr_t addr,int guard){
+    if((addr&(PAGE-1))||addr<(uintptr_t)__ro_end||addr>=LOW_TABLES*ENTRIES*PAGE||
+       addr>=(uintptr_t)__image_end)return 0;
+    unsigned i=addr/(ENTRIES*PAGE),j=(addr/PAGE)%ENTRIES;
+    uint64_t e=pt[i][j];
+    if((e&(PRESENT|WRITE|NX))!=(PRESENT|WRITE|NX)||e&4)return 0;
+    pt[i][j]=guard?0:e&~WRITE;
+    __asm__ volatile("invlpg (%0)"::"r"(addr):"memory");return 1;
+}
+int paging_kernel_guard(uintptr_t a){return protect_low(a,1);}
+int paging_kernel_readonly(uintptr_t a){return protect_low(a,0);}
 /* Every resident process owns four physical page table pages. */
 static uintptr_t read_cr3(void) {
     uintptr_t active;__asm__ volatile("mov %%cr3,%0":"=r"(active));return active;

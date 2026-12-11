@@ -20,7 +20,12 @@ static unsigned load(unsigned *p){return __atomic_load_n(p,__ATOMIC_ACQUIRE);}
 static void store(unsigned *p,unsigned v){__atomic_store_n(p,v,__ATOMIC_RELEASE);}
 struct cpu {unsigned id,online,irqs,jobs,protections;uintptr_t stack_seen;};
 static struct cpu cpus[MAX_CPU];
-static uint64_t stacks[MAX_CPU-1][STACK/8] __attribute__((aligned(4096)));
+static struct {uint8_t guard[4096];uint64_t usable[STACK/8];} stacks[MAX_CPU-1] __attribute__((aligned(4096)));
+int smp_guards(void){
+    for(unsigned i=0;i<sizeof stacks/sizeof stacks[0];i++)
+        if(!paging_kernel_guard((uintptr_t)stacks[i].guard))return 0;
+    return 1;
+}
 static uintptr_t stack_tops[256];
 static unsigned count=1,started,failed,active;
 static uintptr_t lapic;
@@ -172,8 +177,8 @@ _Noreturn void smp_ap_main(unsigned id){
     __asm__ volatile("lidt %0"::"m"(idtr):"memory");
     uintptr_t sp;__asm__ volatile("mov %%rsp,%0":"=r"(sp));
     cpus[i].stack_seen=sp;
-    if(sp<=(uintptr_t)stacks[i-1]||sp>=(uintptr_t)stacks[i-1]+STACK||
-       stacks[i-1][0]!=CANARY||ar(0x20)>>24!=id)for(;;)__asm__ volatile("cli; hlt");
+    if(sp<=(uintptr_t)stacks[i-1].usable||sp>=(uintptr_t)stacks[i-1].usable+STACK||
+       stacks[i-1].usable[0]!=CANARY||ar(0x20)>>24!=id)for(;;)__asm__ volatile("cli; hlt");
     aw(0x320,0x10000);aw(0x350,0x10000);aw(0x360,0x10000);aw(0x370,0x10000);
     aw(0x80,0);aw(0xf0,0x1ff);
     if(!mp_cpu_init(i))for(;;)__asm__ volatile("cli; hlt");
@@ -199,8 +204,8 @@ int smp_start(void){
     if(!size||size>4096)return -5;
     count=n;
     for(unsigned i=1;i<count;i++){
-        stacks[i-1][0]=CANARY;
-        stack_tops[cpus[i].id]=(uintptr_t)stacks[i-1]+STACK;
+        stacks[i-1].usable[0]=CANARY;
+        stack_tops[cpus[i].id]=(uintptr_t)stacks[i-1].usable+STACK;
     }
     __asm__ volatile("sidt %0":"=m"(idtr));
     uint8_t *dest=(uint8_t *)(uintptr_t)0x8000;
@@ -249,7 +254,7 @@ int smp_run(void){
     if(!bound){store(&failed,1);return -5;}
     store(&active,0);
     if(load(&failed)||atomic_total!=job_count*1024||locked_total!=atomic_total)return -5;
-    for(unsigned i=0;i<count;i++)if(!load(&cpus[i].jobs)||(i&&(stacks[i-1][0]!=CANARY||load(&cpus[i].irqs)!=wanted_irqs[i])))return -5;
+    for(unsigned i=0;i<count;i++)if(!load(&cpus[i].jobs)||(i&&(stacks[i-1].usable[0]!=CANARY||load(&cpus[i].irqs)!=wanted_irqs[i])))return -5;
     if(physical_available()!=before)return -5;
     serial("SMP jobs completed: ");console_number(completed);
     serial("\r\nAtomic increments: ");console_number(atomic_total);

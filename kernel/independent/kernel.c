@@ -38,6 +38,28 @@ _Noreturn void scheduler_fault(void) {
 _Noreturn void user_test_fault(void) {
     serial("GHOST_NATIVE_USER_INVALID\r\n");stop(0x11);
 }
+/* A boot-wide compiler canary. It must be initialized exactly once,
+ * before any instrumented frame exists. */
+uintptr_t __stack_chk_guard __attribute__((section(".stacksecret"),aligned(4096)))=0x47484f5354475541ULL;
+_Noreturn void __stack_chk_fail(void){
+    serial("GHOST_NATIVE_STACK_CORRUPTION\r\n");stop(0x11);
+}
+static __attribute__((no_stack_protector)) void stack_secret_init(void){
+    unsigned a,b,c,d;
+    __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1),"c"(0));
+    if(c&(1u<<30))for(unsigned i=0;i<10;i++){
+        uintptr_t r;unsigned char ok;
+        __asm__ volatile("rdrand %0; setc %1":"=r"(r),"=qm"(ok)::"cc");
+        if(ok&&(r&~255ULL)){__stack_chk_guard=r&~255ULL;return;}
+    }
+    /* Deterministic fallback detects accidental damage, not a secret. */
+}
+#ifdef GHOST_TEST_CANARY
+static __attribute__((noinline,stack_protect)) void corrupt_canary_test(void){
+    __stack_chk_guard^=0x100;
+    __asm__ volatile("":::"memory");
+}
+#endif
 static void hex(uint64_t value) {
     char text[17];
     for(unsigned i=0;i<16;i++)text[i]="0123456789abcdef"[(value>>(60-4*i))&15];
@@ -50,7 +72,8 @@ struct __attribute__((packed)) idt_gate {
     uint32_t high,reserved;
 };
 struct __attribute__((packed)) idt_pointer {uint16_t limit;uint64_t base;};
-static struct idt_gate idt[256];
+static struct idt_gate idt[256] __attribute__((aligned(4096)));
+_Static_assert(sizeof idt==4096,"Dedicated IDT page");
 volatile uint64_t breakpoint_count;
 extern const uintptr_t exception_entries[33];
 static void idt_init(void) {
@@ -67,7 +90,7 @@ static void idt_init(void) {
         if(i==0x53)addr=(uintptr_t)smp_tlb_irq_entry;
         if(i==0xff)addr=(uintptr_t)apic_spurious_entry;
         if(i==128)addr=(uintptr_t)user_syscall_entry;
-        idt[i]=(struct idt_gate){(uint16_t)addr,8,0,i==128?0xee:0x8e,
+        idt[i]=(struct idt_gate){(uint16_t)addr,8,i==8?1:0,i==128?0xee:0x8e,
             (uint16_t)(addr>>16),(uint32_t)(addr>>32),0};
     }
     struct idt_pointer ptr={sizeof idt-1,(uintptr_t)idt};
@@ -83,6 +106,19 @@ _Noreturn void exception_panic(uint64_t vector,uint64_t error,uint64_t rip) {
     }
     serial("\r\n");
     stop(0x11);
+}
+extern uint8_t boot_stack_guard[];
+extern int scheduler_guards(void),smp_guards(void),mp_sched_guards(void),user_guards(void);
+static struct {uint8_t guard[4096],stack[8192];} emergency[8] __attribute__((aligned(4096)));
+uintptr_t kernel_emergency_top(unsigned cpu){return cpu<8?(uintptr_t)emergency[cpu].stack+sizeof emergency[cpu].stack:0;}
+extern int user_tss_init(void);
+static int kernel_guards(void){
+#ifndef GHOST_TEST_CANARY
+    if(!paging_kernel_readonly((uintptr_t)&__stack_chk_guard))return 0;
+#endif
+    for(unsigned i=0;i<8;i++)if(!paging_kernel_guard((uintptr_t)emergency[i].guard))return 0;
+    return paging_kernel_guard((uintptr_t)boot_stack_guard)&&scheduler_guards()&&
+           smp_guards()&&mp_sched_guards()&&user_guards()&&paging_kernel_readonly((uintptr_t)idt);
 }
 static int memory_test(void) {
     unsigned before=physical_available();
@@ -114,9 +150,10 @@ static int boot_info_valid(uint32_t address) {
     }
     return 0;
 }
-_Noreturn void kernel_main(uint32_t magic,uint32_t info) {
+_Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,uint32_t info) {
+    stack_secret_init();
     serial_init();
-    serial("GhostOS independent kernel 0.0.39\r\n");
+    serial("GhostOS independent kernel 0.0.40\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -132,6 +169,7 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     }
     serial("GHOST_NATIVE_LONG_MODE_OK\r\n");
     serial("GHOST_NATIVE_MULTIBOOT2_OK\r\n");
+    if(!user_tss_init())user_test_fault();
     idt_init();
     __asm__ volatile("int3":::"memory");
     if(breakpoint_count!=1){serial("GHOST_NATIVE_IDT_INVALID\r\n");stop(0x11);}
@@ -140,7 +178,7 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
         serial("GHOST_NATIVE_MEMORY_INVALID\r\n");stop(0x11);
     }
     serial("GHOST_NATIVE_MEMORY_OK\r\n");
-    if(!paging_protect()||!memory_test()||!slab_test()){
+    if(!paging_protect()||!kernel_guards()||!memory_test()||!slab_test()||!memory_audit()){
         serial("GHOST_NATIVE_PAGING_INVALID\r\n");stop(0x11);
     }
     (void)paging_cpu_harden();
@@ -187,6 +225,25 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial("GHOST_NATIVE_MP_OK\r\n");
     if(!paging_vm_test())user_test_fault();
     serial("GHOST_NATIVE_VM_OK\r\n");
+#ifdef GHOST_TEST_DOUBLEFAULT
+    /* Force a fault with no usable current stack; IST1 must recover. */
+    __asm__ volatile("mov %0,%%rsp; ud2"::"r"((uintptr_t)boot_stack_guard+2048):"memory");
+    stop(0x12);
+#endif
+#ifdef GHOST_TEST_CANARY
+    corrupt_canary_test();stop(0x12);
+#endif
+#if defined(GHOST_TEST_GUARD) || defined(GHOST_TEST_IDT)
+    uintptr_t protected_target;
+#ifdef GHOST_TEST_GUARD
+    protected_target=(uintptr_t)boot_stack_guard;
+#else
+    protected_target=(uintptr_t)idt;
+#endif
+    serial("GHOST_NATIVE_FAULT_TARGET address=");hex(protected_target);serial("\r\n");
+    __asm__ volatile("movb $0,(%0)"::"r"(protected_target):"memory");
+    stop(0x12);
+#endif
 #if defined(GHOST_TEST_SMEP) || defined(GHOST_TEST_SMAP)
     /* Dedicated disposable-guest negative test. A supervisor access
      * to a mapped user RX page must fault when the feature is enabled. */
@@ -238,7 +295,7 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.39 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.40 arch=x86_64\r\n");
 #ifndef GHOST_TEST_EXIT
     (void)acpi_init(info);
     smp_boot_info(info);

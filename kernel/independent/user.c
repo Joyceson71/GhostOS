@@ -21,16 +21,19 @@ _Static_assert(sizeof(struct tss64)==104,"TSS layout");
 struct __attribute__((packed)) descriptor_ptr {uint16_t limit;uint64_t base;};
 static struct tss64 tss;
 static uint64_t gdt[7] __attribute__((aligned(16)));
-static uint8_t entry_stack[16384] __attribute__((aligned(4096)));
+static struct {uint8_t guard[4096],usable[16384];} entry_bank __attribute__((aligned(4096)));
+#define entry_stack entry_bank.usable
+int user_guards(void){return paging_kernel_guard((uintptr_t)entry_bank.guard);}
 static struct process *active;
 static unsigned scheduled;
 extern uint64_t user_resume(const uint64_t *frame);
 extern const uint8_t user_program_start[],user_program_end[];
 extern uint64_t user_enter(uintptr_t rip,uintptr_t rsp,uint64_t mode);
 
-static int tss_init(void) {
+extern uintptr_t kernel_emergency_top(unsigned);
+int user_tss_init(void) {
     tss.rsp0=(uintptr_t)entry_stack+sizeof entry_stack;
-    tss.iomap=sizeof tss;
+    tss.iomap=sizeof tss;tss.ist[0]=kernel_emergency_top(0);
     gdt[1]=0x00af9b000000ffffULL; /* accessed kernel code */
     gdt[2]=0x00cf93000000ffffULL;
     gdt[3]=0x00cff3000000ffffULL; /* Ring 3 data */
@@ -163,7 +166,7 @@ int user_resume_process(struct process *p) {
 int user_test(void) {
     unsigned before=physical_available();
     size_t size=(uintptr_t)user_program_end-(uintptr_t)user_program_start;
-    if(!tss_init())return 0;
+    /* TSS installed before the protected IDT is published. */
     static const struct {uint64_t vector,error,address;} expected[]={
         {0,0,0},{14,5,0x100000},{14,7,USER_CODE},{14,21,USER_STACK},
         {13,0,0},{13,0,0},{14,4,0x40001000},{13,0x102,0},{14,7,0x1000000}

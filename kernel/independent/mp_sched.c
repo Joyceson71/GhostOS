@@ -44,7 +44,12 @@ struct local {
     unsigned queue[TASKS],length,slices,initialized;
 };
 static struct local local[CPUS];
-static uint64_t entry_stacks[CPUS-1][STACK/8] __attribute__((aligned(4096)));
+static struct {uint8_t guard[4096];uint64_t usable[STACK/8];} entry_stacks[CPUS-1] __attribute__((aligned(4096)));
+int mp_sched_guards(void){
+    for(unsigned i=0;i<sizeof entry_stacks/sizeof entry_stacks[0];i++)
+        if(!paging_kernel_guard((uintptr_t)entry_stacks[i].guard))return 0;
+    return 1;
+}
 static struct task tasks[TASKS];
 static unsigned guard,active,done,failed,cancel,participants,running,peak,steals,moves;
 static unsigned completed_runs,last_peak,last_steals,last_moves;
@@ -101,12 +106,13 @@ static void lock(void){while(__atomic_exchange_n(&guard,1,__ATOMIC_ACQUIRE))whil
 static void unlock(void){store(&guard,0);}
 static void aw(unsigned o,uint32_t v){*(volatile uint32_t *)(lapic+o)=v;}
 static unsigned here(void){return smp_cpu_index();}
+extern uintptr_t kernel_emergency_top(unsigned);
 int mp_cpu_init(unsigned cpu){
     if(!cpu||cpu>=CPUS)return 0;
     struct local *l=&local[cpu];
-    entry_stacks[cpu-1][0]=CANARY;
-    l->tss.rsp0=(uintptr_t)entry_stacks[cpu-1]+STACK;
-    l->tss.iomap=sizeof l->tss;
+    entry_stacks[cpu-1].usable[0]=CANARY;
+    l->tss.rsp0=(uintptr_t)entry_stacks[cpu-1].usable+STACK;
+    l->tss.iomap=sizeof l->tss;l->tss.ist[0]=kernel_emergency_top(cpu);
     l->gdt[1]=0x00af9b000000ffffULL;l->gdt[2]=0x00cf93000000ffffULL;
     l->gdt[3]=0x00cff3000000ffffULL;l->gdt[4]=0x00affb000000ffffULL;
     uintptr_t base=(uintptr_t)&l->tss;
@@ -722,7 +728,7 @@ int mp_step(unsigned cpu){
     l->saved=0;l->current=0;
     __asm__ volatile("sti; nop; cli":::"memory");
     lock();running--;
-    if(entry_stacks[cpu-1][0]!=CANARY)user_test_fault();
+    if(entry_stacks[cpu-1].usable[0]!=CANARY)user_test_fault();
     if(managed()&&(t->cancel_requested||t->terminate_signal))result=5;
     if(result==6&&proc_batch){
         if(replace_image(t,t->image,t->argument))execs++;

@@ -1,9 +1,9 @@
 CC = gcc
 LD = ld
 BUILD = build
-FAULTS = write rodata nx null
+FAULTS = write rodata nx null smep smap guard idt canary doublefault
 FAULT_ELFS = $(addprefix $(BUILD)/ghost-native-,$(addsuffix .elf,$(FAULTS)))
-CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-pie -fno-stack-protector -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only
+CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-pie -fstack-protector-strong -mstack-protector-guard=global -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only
 .PHONY: all check iso test-iso panic-iso
 all: $(BUILD)/ghost-native.elf
 $(BUILD):
@@ -41,11 +41,11 @@ $(BUILD)/virtio_net.o: virtio_net.c netdev.h pci.h hal.h | $(BUILD)
 $(BUILD)/net.o: net.c net.h netdev.h timer.h console.h hal.h process.h paging.h user.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/toolkit.o: toolkit.c toolkit.h gui.h | $(BUILD)
-	$(CC) $(CFLAGS) -Os -c $< -o $@
+	$(CC) $(CFLAGS) -fno-stack-protector -Os -c $< -o $@
 $(BUILD)/toolkit_entry.o: toolkit_entry.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
 $(BUILD)/%-client.o: %_app.c toolkit.h gui.h | $(BUILD)
-	$(CC) $(CFLAGS) -Os -c $< -o $@
+	$(CC) $(CFLAGS) -fno-stack-protector -Os -c $< -o $@
 $(BUILD)/%-client.elf: $(BUILD)/%-client.o $(BUILD)/toolkit.o $(BUILD)/toolkit_entry.o $(BUILD)/string.o user_app.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T user_app.ld -o $@ $(filter %.o,$^)
 $(BUILD)/workspace_elf.o: workspace_elf.S $(BUILD)/desktop-client.elf $(BUILD)/files-client.elf $(BUILD)/editor-client.elf | $(BUILD)
@@ -53,7 +53,7 @@ $(BUILD)/workspace_elf.o: workspace_elf.S $(BUILD)/desktop-client.elf $(BUILD)/f
 $(BUILD)/gui.o: gui.c gui.h graphics.h process.h paging.h user.h console.h mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/gui-app.o: gui_app.c gui.h | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -fno-stack-protector -c $< -o $@
 $(BUILD)/gui-app.elf: $(BUILD)/gui-app.o user_app.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T user_app.ld -o $@ $<
 $(BUILD)/gui_elf.o: gui_elf.S $(BUILD)/gui-app.elf | $(BUILD)
@@ -91,7 +91,7 @@ $(BUILD)/ramfs.o: ramfs.c ramfs.h vfs.h | $(BUILD)
 $(BUILD)/ipc.o: ipc.c ipc.h process.h memory.h user.h paging.h vfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/string.o: string.c | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -fno-stack-protector -c $< -o $@
 $(BUILD)/entry.o: entry.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
 $(BUILD)/kernel.o: kernel.c memory.h paging.h timer.h scheduler.h user.h process.h ipc.h vfs.h console.h shell.h keyboard.h graphics.h mouse.h wm.h gui.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
@@ -100,7 +100,7 @@ $(BUILD)/kernel-test.o: kernel.c memory.h paging.h timer.h scheduler.h user.h pr
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -c $< -o $@
 $(BUILD)/exceptions.o: exceptions.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
-$(BUILD)/scheduler.o: scheduler.c scheduler.h timer.h | $(BUILD)
+$(BUILD)/scheduler.o: scheduler.c scheduler.h timer.h paging.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/user.o: user.c user.h paging.h memory.h process.h timer.h ipc.h vfs.h console.h gui.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -198,3 +198,5 @@ sdk-examples: sdk
 sdk-wide: sdk
 	$(MAKE) -C sdk BUILD="$(abspath $(BUILD))/sdk" wide APP="$(CURDIR)/sdk/examples/wide.c" OUT="$(abspath $(BUILD))/sdk/wide.elf"
 	$(MAKE) -C sdk BUILD="$(abspath $(BUILD))/sdk" dynamic-examples
+
+$(wildcard $(BUILD)/*.o): Makefile

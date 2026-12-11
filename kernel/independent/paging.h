@@ -56,4 +56,6 @@ int paging_copy_from(void *,uintptr_t,uint64_t);
 int paging_copy_to(uintptr_t,const void *,uint64_t);
 int paging_user_zero(uintptr_t,uint64_t);
 int paging_user_atomic32(uintptr_t,uint32_t *);
+int paging_kernel_guard(uintptr_t);
+int paging_kernel_readonly(uintptr_t);
 #endif

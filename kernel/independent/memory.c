@@ -157,3 +157,26 @@ int slab_test(void){
     for(unsigned n=64;n<=512;n*=2){void *q=slab_alloc(n);if(!q||!slab_free(q))return 0;}
     return physical_available()==before&&physical_zone_available(0)==lo&&physical_zone_available(1)==hi;
 }
+
+/* Validate allocator ownership and accounting at quiescent checkpoints. */
+int memory_audit(void){
+    unsigned counts[2]={0,0};int ok=1;
+    slab_lock();lock();
+    for(unsigned i=0;i<COUNT;i++){
+        int e=bit(eligible,i),u=bit(used,i);
+        if(u&&!e)ok=0;
+        if(e&&!u)counts[zone(i)]++;
+    }
+    if(counts[0]!=zone_free[0]||counts[1]!=zone_free[1]||counts[0]+counts[1]!=available)ok=0;
+    for(unsigned i=0;i<SLABS;i++){
+        struct slab *s=&slabs[i];
+        if(!s->page){if(s->size||s->live||s->bits[0]||s->bits[1])ok=0;continue;}
+        if(s->page<LOW||s->page>=LIMIT||(s->page&(PAGE-1))||
+           !bit(used,s->page/PAGE)||s->size<32||s->size>512||(s->size&(s->size-1))){ok=0;continue;}
+        unsigned n=0;
+        for(unsigned j=0;j<128;j++)if(s->bits[j/64]&(1ULL<<(j%64))){n++;if(j>=PAGE/s->size)ok=0;}
+        if(!n||n!=s->live)ok=0;
+        for(unsigned j=0;j<i;j++)if(slabs[j].page==s->page)ok=0;
+    }
+    unlock();slab_unlock();return ok;
+}

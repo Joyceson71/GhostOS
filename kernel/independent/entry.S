@@ -108,7 +108,9 @@ gdt_ptr:
 pml4: .skip 4096
 pdpt: .skip 4096
 pd:   .skip 4096
-.align 16
+.align 4096
+.global boot_stack_guard
+boot_stack_guard: .skip 4096
 stack_bottom: .skip 16384
 stack_top:
 .section .note.GNU-stack,"",@progbits

@@ -71,7 +71,7 @@ def test(mode):
             assert expected in r,(mode,line,r);return r
         try:
             boot=receive(PROMPT,60)
-            assert b"GHOST_NATIVE_AUDIO_OK" in boot and b"version=0.0.39 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_AUDIO_OK" in boot and b"version=0.0.40 arch=x86_64" in boot,boot
             command(b"audio",b"HDA: active (polling)\r\n")
             command(b"mount",b"\r\nok\r\n")
             for name in (b"mono",b"stereo",b"bad"):

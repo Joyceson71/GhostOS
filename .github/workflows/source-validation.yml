@@ -17,7 +17,7 @@ jobs:
       - name: Install static validation tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y lua5.4 jq python3-yaml python3-pil python-is-python3 grub-common gnupg bubblewrap nftables
+          sudo apt-get install -y lua5.4 jq python3-yaml python3-pil python-is-python3 grub-common gnupg bubblewrap nftables clang libclang-rt-dev
       - name: Validate source and security regressions without private build inputs
         run: PATH=/usr/bin:$PATH bash scripts/validate-release.sh --source-only
       - name: Build freestanding GhostOS independent kernel
@@ -25,6 +25,8 @@ jobs:
           make -C kernel/independent check sdk-examples sdk-wide
           make -C kernel/independent/sdk BUILD="$PWD/kernel/independent/build/sdk" runtime-link-examples isolation-example memory-next-example security-example
           make -C kernel/independent/sdk BUILD="$PWD/kernel/independent/build/sdk" pie APP="$PWD/kernel/independent/sdk/examples/heap.c" OUT="$PWD/kernel/independent/build/sdk/pieheap.elf"
+      - name: Fuzz native ELF parser and relocation planner
+        run: bash kernel/independent/elf_fuzz.sh
       - name: Verify checkout was not modified
         run: git diff --exit-code
   kernel-package-fixtures:

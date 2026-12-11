@@ -13,4 +13,5 @@ unsigned physical_pressure(void);
 void *slab_alloc(unsigned);
 int slab_free(void *);
 int slab_test(void);
+int memory_audit(void);
 #endif

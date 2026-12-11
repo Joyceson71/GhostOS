@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.39 is a freestanding x86-64 kernel, separate from the
+Version 0.0.40 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -2888,3 +2888,62 @@ graphical ISO and SDK builds passed. The first UEFI scheduler, VM
 and isolation guests stopped before the kernel banner; fresh
 runs passed all cases. Firmware-stage timeout causes remain
 unconfirmed. No installed-system configuration was modified.
+
+
+## Version 0.0.40: guarded kernel stacks and corruption detection
+
+The boot stack, four kernel-worker stacks, seven AP scheduler stacks,
+the BSP and seven AP Ring 3 entry stacks, and eight double-fault
+emergency stacks each have a dedicated unmapped 4 KiB guard page
+below their usable space. These low-memory mappings are installed
+before AP startup and remain shared across address spaces. The
+existing stack-boundary sentinels remain in place.
+
+The BSP installs its TSS before loading the IDT; APs install their
+own TSS before being published online. IDT vector 8 selects IST1,
+which points to a private 8 KiB emergency stack for each CPU.
+The double-fault path reports the fault and stops rather than
+attempting unsafe continuation. Early bootstrap and AP trampoline
+fault recovery before TSS installation remains limited.
+
+The entire IDT occupies a dedicated aligned 4 KiB page. After
+initialization it becomes supervisor read-only/NX. Kernel C builds
+use GCC -fstack-protector-strong with a global guard; the guard
+is initialized before entering instrumented code, using RDRAND
+when available and a deterministic fallback otherwise. The guard
+word occupies its own read-only/NX page in normal builds. A mismatch
+stops the kernel. Userspace client objects and the shared freestanding
+string object are deliberately excluded from kernel instrumentation.
+The entry function itself is excluded so it can initialize the guard.
+There is no claim of cryptographic protection on CPUs without RDRAND.
+
+A boot-time allocator integrity audit checks eligible/allocated
+page bitmaps, zone free counters, slab class and bitmap bounds,
+allocated-object counts and duplicate slab backing frames. It
+does not scan arbitrary objects or prove the absence of corruption.
+
+The dedicated fault images test a write into the boot guard, a
+write into the protected IDT, a deliberately changed compiler
+canary, and a double fault with the current RSP inside an unmapped
+guard. The canary-test-only build deliberately leaves the guard
+word writable for controlled mismatch injection. All variants
+are disposable guest images and never execute during normal boot.
+
+    python3 -B stack_fault_smoke.py
+    bash elf_fuzz.sh
+
+The host-only fuzz harness uses Clang libFuzzer, ASan and UBSan.
+It seeds static, PIE, dynamic and recursive-library ELF images,
+including a cyclic graph, and checks accepted relocation plans
+for aligned unique targets and image-contained target/value
+addresses. A bounded 20,000-run session completed without a
+sanitizer finding. Inputs are parsed, never executed. This
+does not prove the ELF loader secure against all malformed inputs.
+
+Higher-half execution and KASLR remain unimplemented. They
+require a low-address bootstrap with separate physical load
+addresses, a high virtual linker layout, audited physical versus
+virtual pointers, AP trampoline changes, and validated relocation
+processing. Merely aliasing the existing fixed identity mapping
+would not randomize the linked kernel. No installed-system
+configuration was modified.

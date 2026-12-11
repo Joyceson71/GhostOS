@@ -9,6 +9,7 @@ SECTIONS {
     .multiboot ALIGN(8) : { KEEP(*(.multiboot)) } :text
     .text ALIGN(4K) : { __text_start = .; *(.text.boot) *(.text .text.*) . = ALIGN(4K); __text_end = .; } :text
     .rodata ALIGN(4K) : { __ro_start = .; *(.rodata .rodata.*) . = ALIGN(4K); __ro_end = .; } :text
+    .stacksecret ALIGN(4K) : { KEEP(*(.stacksecret)) . = ALIGN(4K); } :data
     .data ALIGN(4K) : { *(.data .data.*) } :data
     .bss ALIGN(4K) (NOLOAD) : { *(.bss .bss.*) *(COMMON) } :data
     /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) }
