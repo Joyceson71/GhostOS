@@ -44,7 +44,7 @@ def test(mode,cpus,action):
             assert marker in r,(mode,line,r);return r
         try:
             boot=receive(PROMPT,60)
-            assert b"GHOST_NATIVE_ACPI_OK" in boot and b"version=0.0.32 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_ACPI_OK" in boot and b"version=0.0.33 arch=x86_64" in boot,boot
             command(b"smp user",b"error -19\r\n")
             if action==b"fallback":
                 command(b"smp start",b"error -19\r\n")
@@ -88,7 +88,7 @@ def test(mode,cpus,action):
                     break
             if action==b"reboot":
                 boot=receive(PROMPT,60)
-                assert b"GHOST_NATIVE_BOOT_OK version=0.0.32" in boot,boot
+                assert b"GHOST_NATIVE_BOOT_OK version=0.0.33" in boot,boot
                 command(b"cpus",f"Enabled processors: {cpus}\r\n".encode())
                 command(b"smp",b"SMP online: 1\r\n")
                 command(b"smp start",b"\r\nok\r\n")

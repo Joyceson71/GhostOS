@@ -2,6 +2,7 @@
 #include "block.h"
 #include "storage.h"
 #include "ramfs.h"
+#include "mp_sched.h"
 #include <stddef.h>
 #define SLOT_SECTORS 520u
 #define PAYLOAD (SLOT_SECTORS*BLOCK_SIZE)
@@ -66,7 +67,7 @@ int diskfs_mount(void){
     mounted=2;return 2;
 }
 int diskfs_sync(void){
-    if(!mounted||!block_writable()||generation==UINT64_MAX)return 0;
+    if(!mp_idle()||!mounted||!block_writable()||generation==UINT64_MAX)return 0;
     for(unsigned i=0;i<PAYLOAD;i++)payload[i]=0;
     if(!ramfs_export((struct disk_node *)payload))return 0;
     unsigned slot=generation?active_slot^1u:0;

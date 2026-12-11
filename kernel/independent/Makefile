@@ -8,7 +8,7 @@ CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fn
 all: $(BUILD)/ghost-native.elf
 $(BUILD):
 	mkdir -p "$@"
-$(BUILD)/mp_sched.o: mp_sched.c mp_sched.h smp.h acpi.h process.h user.h memory.h paging.h console.h elf.h | $(BUILD)
+$(BUILD)/mp_sched.o: mp_sched.c mp_sched.h smp.h acpi.h process.h user.h memory.h paging.h console.h elf.h vfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/mp_entry.o: mp_entry.S | $(BUILD)
 	$(CC) -m64 -c $< -o $@

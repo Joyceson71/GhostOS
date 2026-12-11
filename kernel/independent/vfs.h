@@ -24,4 +24,12 @@ int vfs_kcreate(const char *path,const uint8_t *bytes,unsigned size);
 int vfs_kread(const char *path,uint8_t *bytes,unsigned capacity);
 int vfs_klist(const char *path,unsigned *cursor,struct vfs_dirent *entry);
 int vfs_kremove(const char *path);
+/* Restricted AP process-mode descriptor table. */
+struct ap_files { unsigned fd[VFS_FDS],uid; };
+int ap_vfs_begin(void);
+int ap_vfs_end(void);
+int ap_vfs_inherit(struct ap_files *,const struct ap_files *);
+void ap_vfs_finish(struct ap_files *);
+int64_t ap_vfs_call(struct process *,struct ap_files *,uint64_t,uint64_t,uint64_t,uint64_t);
+int ap_vfs_image(struct process *,const struct ap_files *,uint64_t,uint64_t,uint8_t *,unsigned);
 #endif

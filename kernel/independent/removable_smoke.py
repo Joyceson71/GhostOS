@@ -103,7 +103,7 @@ def test(mode,disk,valid):
             assert expected in r,(mode,line,r);return r
         try:
             boot=receive(PROMPT,60)
-            assert b"version=0.0.32 arch=x86_64" in boot and b"GHOST_NATIVE_USB_OK" in boot,boot
+            assert b"version=0.0.33 arch=x86_64" in boot and b"GHOST_NATIVE_USB_OK" in boot,boot
             command(b"usb",b"USB enumerated: 2\r\n")
             command(b"media",f"USB sectors: {disk.stat().st_size//512}\r\n".encode())
             command(b"fls /",b"error -19\r\n")
@@ -152,7 +152,7 @@ def test(mode,disk,valid):
             for k in "uname":
                 call("send-key",{"keys":[{"type":"qcode","data":k}],"hold-time":30});time.sleep(.08)
             call("send-key",{"keys":[{"type":"qcode","data":"ret"}],"hold-time":30})
-            assert b"GhostOS 0.0.32 x86_64\r\n" in receive(PROMPT)
+            assert b"GhostOS 0.0.33 x86_64\r\n" in receive(PROMPT)
             p.stdin.write(b"halt\r");receive(b"GhostOS halted\r\n")
             assert b"GHOST_NATIVE_PANIC" not in transcript
             print(f"{mode} {disk.name}: SCSI/BOT, FAT32 {'read/import/chain validation' if valid else 'malformed BPB rejection'}, removal, HID PASS",flush=True)

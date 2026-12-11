@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.32 is a freestanding x86-64 kernel, separate from the
+Version 0.0.33 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -2159,3 +2159,139 @@ All 94 final VM acceptance/regression cases passed (five new
 process-tree cases and 89 existing cases). Clean kernel and
 graphical ISO builds passed. No installed-system or physical
 hardware configuration was changed.
+
+
+## Version 0.0.33: SMP VFS, process descriptors and pipes
+
+The existing VFS public operations now share an acquire/release
+spinlock with the AP process-mode file service. The lock serializes
+RAMFS lookups, creation/removal, descriptor references, offsets,
+and reads/writes. Device drivers and other direct RAMFS callers
+are not converted to SMP services. The BSP remains outside the
+foreground process batch. Legacy BSP VFS mutations and syscall
+operations reject an active AP file session, and GhostFS sync
+requires an idle AP scheduler to avoid racing a failed batch.
+Lock ordering is scheduler lock then VFS lock; the VFS never
+calls back into the scheduler. No VFS operation sleeps under
+the lock.
+
+Each AP process owns a four-entry descriptor table referencing
+a pool of 16 shared open-file descriptions. Each description
+holds the node or pipe endpoint, access flags, file offset and
+reference count. Spawn inherits descriptors and their references;
+therefore parent/child reads, writes and seeks share offsets.
+Exec preserves the descriptor table and credentials. Closing
+or terminating a process releases its descriptor references;
+the underlying RAMFS reference or pipe endpoint is released
+only when the last reference closes. This includes faults,
+signals, timeouts and failed process preparation. The process
+batch verifies that no open descriptions or pipe endpoints
+remain at completion.
+
+Pathname-based spawn and exec validate a bounded canonical
+absolute path, snapshot the regular file under the VFS lock
+into a per-task immutable ELF buffer, and validate the existing
+native two-segment ELF64 format. The pathname can identify any
+readable compatible regular file within the existing RAMFS file
+size limit. This supplements the older two-image catalog API.
+Exec preserves the previous image on validation or preparation
+failure; successful replacement preserves PID, parent, descriptor
+references, credentials and scheduling budget. The BSP does not
+need to perform the pathname lookup on behalf of an AP.
+
+Eight pipe objects provide 256-byte FIFO buffers. Anonymous pipe
+creation returns a read and a write descriptor packed into one
+64-bit result (read in low 32 bits, write in high 32 bits).
+Named pipes have a flat /tmp/name namespace scoped to the
+foreground process batch; they are not persistent RAMFS nodes,
+not exported in GhostFS snapshots, and not shown in ordinary
+directory listings. The name cannot collide with a regular
+RAMFS entry. A process can open a named read or write endpoint
+separately, and the owner can remove the name while existing
+endpoints remain valid. Unnamed pipe storage is reclaimed when
+the final endpoint closes. Named objects without open endpoints
+are discarded at batch completion.
+
+Pipes are explicitly nonblocking: empty read with live writers
+returns -11, empty read without writers returns EOF, and writes
+without readers return -32. A write of at most 256 bytes is
+atomic with respect to other writes and returns -11 if there is
+insufficient buffer space. Reads can be short. Applications can
+retry after syscall 65 (yield); there are no pipe wait queues,
+poll/select or asynchronous signal delivery. Named open does not
+wait for the opposite endpoint. Inherited endpoints retain their
+access rights.
+
+Credentials are deliberately limited to two nonprivileged
+identities. Each root process starts at UID 1000; it may
+irreversibly drop to UID 1001. Children inherit the current UID,
+and exec preserves it. Direct-child signal operations require
+equal UIDs; waitpid still follows the parent relationship.
+Existing RAMFS files are publicly readable but read-only to
+AP processes. AP creation is exclusive and limited to flat
+/tmp paths. Files created during a batch have a batch-local
+owner UID, which controls new read/write opens, removal and
+pathname executable loading. Named pipe opens/removal likewise
+require the owner UID. Existing open descriptors are capabilities
+and remain usable after a UID drop. Ownership metadata is not
+persisted: at the end of a successful batch, retained regular
+files revert to the pre-existing publicly readable/read-only
+policy for the next batch. This is not a persistent Unix
+permissions model or a multi-user isolation boundary.
+
+Process-mode ABI (INT 0x80; RAX number; RDI, RSI, RDX arguments):
+
+| Number | Operation | Arguments / result |
+| --- | --- | --- |
+| 12 | open | path, length, flags (read=1/write=2/exclusive-create=4) / fd |
+| 13 | close | fd / status |
+| 14 | read | fd, buffer, length / bytes |
+| 15 | write | fd, buffer, length / bytes |
+| 16 | seek | fd, absolute offset / offset |
+| 19 | remove | path, length / status |
+| 20 | type | fd / 1 regular file or 3 pipe |
+| 29 | replace | fd, buffer, length / bytes |
+| 66 | spawn_path | path, length, argument / PID |
+| 67 | exec_path | path, length, argument / error or no return |
+| 68 | pipe | packed descriptors |
+| 69 | mkfifo | path, length / status |
+| 70 | getuid | current UID |
+| 71 | setuid | current UID or permitted drop / status |
+
+File I/O accepts up to 256 bytes and validates all buffer ranges
+before accessing them. Dynamic mappings must already be resident
+and writable for reads into userspace. A pipe is not seekable
+and does not support whole-file replacement. Directory open,
+listing and mkdir are not exposed through the AP service.
+The original BSP VFS ABI remains available outside AP batches.
+
+    smp start
+    smp proc /tmp/mpcheck 42
+    smp sched
+
+### Acceptance
+
+    cd kernel/independent
+    python3 -B vfs_mp_smoke.py
+
+The runner independently compiles vfs_fixture.S, imports it from
+a disposable FAT32 USB disk, and exercises pathname spawn and
+exec, inherited descriptors and shared offsets, credential drops,
+denied opens, anonymous pipe EOF/full/broken-pipe behavior,
+named pipe lookup and unlink, invalid pointers, missing/malformed
+executables, fault cleanup, and page accounting. Additional
+cases exercise concurrent inherited writes and cross-UID signal
+rejection. Each fixture checks that the disposable USB disk and
+ISO hashes remain unchanged.
+
+Limitations: foreground AP process trees only, four descriptors
+per process, no dup/dup2, close-on-exec, blocking pipes, general
+IPC handles, persistent ownership/mode bits, ACLs, directory
+operations on APs, shared descriptor tables within thread groups,
+or filesystem/device driver concurrency beyond this RAMFS service.
+No physical hardware qualification or installed-system changes.
+
+All 99 final VM acceptance/regression cases passed (five new VFS
+cases and 94 existing cases). Clean kernel and graphical ISO
+builds passed. No installed-system or physical hardware
+configuration was changed.

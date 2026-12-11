@@ -81,7 +81,7 @@ def test(mode,types):
             assert expected in r,(mode,line,r);return r
         try:
             boot=receive(PROMPT,60)
-            assert b"GHOST_NATIVE_STORAGE_OK" in boot and b"version=0.0.32 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_STORAGE_OK" in boot and b"version=0.0.33 arch=x86_64" in boot,boot
             command(b"storage",b"nvme: 0 sectors ro\r\nahci: 0 sectors ro\r\n")
             command(b"storage scan",b"nvme: 32768 sectors ro\r\nahci: 32768 sectors ro\r\n")
             command(b"storage scan",b"nvme: 32768 sectors ro\r\nahci: 32768 sectors ro\r\n")

@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.32 adds native process trees, independent child address spaces, PID-preserving exec, waitpid, restricted signals and orphan reaping to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.33 adds synchronized AP RAMFS access, inherited shared file descriptions, pathname-based spawn/exec, bounded anonymous/named pipes and restricted process credentials to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
