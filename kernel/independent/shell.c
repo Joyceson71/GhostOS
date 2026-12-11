@@ -5,6 +5,8 @@
 #include "ramfs.h"
 #include "memory.h"
 #include "user.h"
+#include "block.h"
+#include "diskfs.h"
 static uint8_t file_buffer[RAMFS_FILE_MAX];
 extern const uint8_t shell_elf_start[],shell_elf_end[];
 static unsigned after_cr;
@@ -68,20 +70,33 @@ static void run(const char *path,uint64_t arg){
 int shell_run(void){
     size_t n=(uintptr_t)shell_elf_end-(uintptr_t)shell_elf_start;
     static const uint8_t welcome[]="GhostOS RAM filesystem\n";
-    if(n>sizeof file_buffer||vfs_kmkdir("/bin")||vfs_kmkdir("/tmp")||
+    int storage=block_init();
+    int volume=storage==1?diskfs_mount():0;
+    if(volume!=2&&(n>sizeof file_buffer||vfs_kmkdir("/bin")||vfs_kmkdir("/tmp")||
        vfs_kcreate("/bin/hello",shell_elf_start,(unsigned)n)||
-       vfs_kcreate("/README",welcome,sizeof welcome-1))return 0;
-    serial("GhostOS native serial shell 0.0.12\r\nType help for commands.\r\n");
+       vfs_kcreate("/README",welcome,sizeof welcome-1)))return 0;
+    if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
+    else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
+    serial("GhostOS native serial shell 0.0.13\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
         char *cursor=line,*cmd=word(&cursor);
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
-        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.12 x86_64\r\n");
+        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync halt\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.13 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
+        else if(equal(cmd,"disk")&&!*path){
+            serial("PCI functions: ");console_number(block_pci_count());
+            serial("\r\nblock sectors: ");console_number(block_capacity());
+            serial("\r\nGhostFS generation: ");console_number(diskfs_generation());
+            serial(diskfs_state()?(block_writable()?" rw\r\n":" ro\r\n"):" unavailable\r\n");
+        }else if(equal(cmd,"sync")&&!*path){
+            if(diskfs_sync()){serial("saved generation ");console_number(diskfs_generation());serial("\r\n");}
+            else serial("error: volume unavailable or sync failed\r\n");
+        }
         else if(equal(cmd,"halt")&&!*path){serial("GhostOS halted\r\n");return 1;}
         else if(equal(cmd,"ls")&&!*tail){
             unsigned cursor_pos=0;struct vfs_dirent e;int rc;

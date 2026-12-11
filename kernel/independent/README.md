@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.12 is a freestanding x86-64 kernel, separate from the
+Version 0.0.13 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -60,7 +60,7 @@ and does not yet manage RAM above 1 GiB. Exception paths other than
 INT3, invalid opcode and the four page fault controls have not been exercised; no TSS or dedicated
 double-fault stack exists. The timer self-test temporarily enables interrupts
 and unmasks IRQ0; all PIC lines are masked and IF is cleared afterward.
-There is no APIC/IOAPIC routing, SMP, persistent storage, general device drivers,
+There is no APIC/IOAPIC routing, SMP, general device driver framework,
 userspace, Linux ABI, or Secure Boot qualification exist yet.
 The normal kernel enters the serial monitor after initialization. Do not install it over a
 working kernel or use it for sensitive workloads.
@@ -369,3 +369,80 @@ user-mode shell, terminal device filesystem or arbitrary executable
 compatibility. The local monitor is not an authenticated environment,
 and arbitrary hostile ELF execution is not security-qualified. No
 physical hardware validation has been performed.
+
+
+## Version 0.0.13: PCI, VirtIO block and GhostFS
+
+The supervisor monitor enumerates PCI functions through configuration
+mechanism 1 (ports CF8/CFC). It accepts exactly one legacy/transitional
+VirtIO block function (vendor 1af4, device 1001, I/O BAR0). The initial
+driver uses one split virtqueue, identity-mapped static DMA buffers and
+bounded polling. The block API supports capacity queries, bounded 512-byte
+sector reads/writes and negotiated FLUSH. Writes are unavailable without
+FLUSH or when the device advertises read-only. Modern-only VirtIO, PCIe
+ECAM, MSI/MSI-X, DMA isolation, hotplug, asynchronous requests and real
+hardware qualification are not implemented.
+
+GhostFS v1 is an experimental persistent snapshot format for the RAMFS
+namespace, not an ext4/FAT implementation or a general block allocator.
+Only an explicitly prepared volume with the exact 512-byte signature
+sector is accepted. There is no in-kernel formatting command, and
+unrecognized volumes are never written. Two alternating 521-sector slots
+store a commit header followed by a 520-sector payload. Each payload
+contains 16 fixed-size node records, including directory metadata and
+16 KiB file data. Import validates payload CRC32, padding, file sizes,
+canonical names, parent links, duplicate sibling names and tree reachability
+before changing RAMFS. The highest valid generation is restored; damaged
+newer payloads fall back to an older valid generation. If no valid
+generation exists and headers are nonblank, the volume is refused.
+
+The explicit sync command invalidates the target commit header, flushes,
+writes the complete payload, flushes, writes its new generation/CRC header,
+then flushes again. Files changed after the last successful sync are not
+saved. Halt does not implicitly sync. This is a bounded two-generation
+snapshot scheme, not a production crash-consistency or security guarantee:
+the generation field itself is not checksummed, sector atomicity is not
+guaranteed, and physical power-loss behavior has not been tested.
+
+### Run with a new disposable disk image
+
+    cd kernel/independent
+    make iso
+    python3 -B mkghostdisk.py build/demo-storage.raw
+    qemu-system-x86_64 -machine q35 -accel kvm -m 128       -cdrom build/ghost-native.iso -boot d -display none       -serial stdio -monitor none -nic none       -drive if=none,id=ghostdisk,format=raw,file=build/demo-storage.raw       -device virtio-blk-pci,drive=ghostdisk,disable-modern=on
+
+The image creation utility exclusively creates a new 2 MiB regular image
+file; it refuses existing paths. Do not attach physical block devices.
+At the guest prompt:
+
+    disk
+    write /tmp/note saved-by-ghostos
+    sync
+    halt
+
+Exit QEMU, then run the same QEMU command with the same existing image
+(skip image creation). The new boot restores the filesystem:
+
+    cat /tmp/note
+    disk
+    run /bin/hello
+
+No disk is needed for normal RAM-only operation. Use disk to inspect the
+discovered device count, capacity, generation and write availability.
+
+### Storage acceptance
+
+    python3 -B storage_smoke.py
+
+Six scenarios per firmware mode passed in fresh disposable guests:
+two committed generations, reboot recovery with ELF execution and
+unsaved changes excluded, read-only mount, fallback after corruption
+of the newest payload, refusal when both payloads are damaged, and
+refusal of a foreign disk. The latter checks, read-only mounts and
+read-only recovery boots verify that image hashes remain unchanged.
+The ISO checksum also remained unchanged throughout the storage test.
+All tests use QEMU and private regular image files, never physical disks.
+
+The complete twelve-case boot/fault regression and both no-disk
+interactive shell regressions (30 commands plus halt each) also passed,
+with unchanged test-image hashes. The clean freestanding build passed.
