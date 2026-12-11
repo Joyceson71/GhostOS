@@ -1555,3 +1555,18 @@ absent, the build history is unconfirmed, not assumed clean. These
 local markers do not authenticate intermediate objects; clean-build
 provenance remains pending in either case. The active recovery log
 was correctly rejected as incomplete. Offline history fixtures passed.
+
+### Read-only 1.3 build status
+
+    python3 -B scripts/ghostkernel-build-status.py work/ghostkernel/prepare-headers.0jWtU8Fr
+
+The status command checks the reviewed stage identity, stage-local
+makepkg process working directory, package presence and bounded
+build-log completion/error markers. It distinguishes running,
+interrupted, partial, failed, and awaiting-acceptance states.
+Presence of two packages never implies acceptance or release
+readiness. Nine classification fixtures passed, and the live
+recovered build was reported as active with both packages absent.
+The installed makepkg implementation records SOURCE_DATE_EPOCH
+as builddate for each split member; matching build context remains
+a metadata check, not proof of same-build cryptographic provenance.
