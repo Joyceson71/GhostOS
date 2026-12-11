@@ -2,6 +2,7 @@
 #include "pci.h"
 #include "paging.h"
 #include "hal.h"
+#include "layout.h"
 #define N 16u
 #define LIMIT 8000000u
 struct cmd {uint32_t d[16];};
@@ -51,7 +52,7 @@ static int submit(struct queue *q,struct cmd c){
     return fail();
 }
 static int identify(unsigned ns,unsigned cns){
-    struct cmd c={0};c.d[0]=6;c.d[1]=ns;c.d[6]=(uint32_t)(uintptr_t)data;c.d[10]=cns;
+    struct cmd c={0};c.d[0]=6;c.d[1]=ns;c.d[6]=(uint32_t)kernel_phys(data);c.d[10]=cns;
     return submit(&admin,c);
 }
 static uint64_t le64(const uint8_t *p){uint64_t v=0;for(unsigned i=0;i<8;i++)v|=(uint64_t)p[i]<<(i*8);return v;}
@@ -72,7 +73,7 @@ static int probe(struct pci_device d){
     if((cap&65535)<N-1||!(caphi&(1u<<5))||((caphi>>16)&15)||stride>(span-0x1004)/3)goto bad;
     wr(0x0c,~0u);wr(0x14,0);if(!wait(0))goto bad;
     qinit(&admin,0);qinit(&io,1);
-    wr(0x24,((N-1)<<16)|(N-1));wr64(0x28,(uintptr_t)admin.sq);wr64(0x30,(uintptr_t)admin.cq);
+    wr(0x24,((N-1)<<16)|(N-1));wr64(0x28,kernel_phys(admin.sq));wr64(0x30,kernel_phys(admin.cq));
     wr(0x14,1|(6u<<16)|(4u<<20));if(!wait(1))goto bad;
     if(!identify(0,1))goto bad;
     /* Only namespace 1, conventional 512-byte LBA format, no metadata/PI. */
@@ -81,9 +82,9 @@ static int probe(struct pci_device d){
     unsigned f=data[26]&15;
     if(!sectors||f>data[25]||(data[26]&0xf0)||data[29]||data[128+4*f]||data[129+4*f]||data[130+4*f]!=9)goto bad;
     struct cmd c={0};
-    c.d[0]=5;c.d[6]=(uint32_t)(uintptr_t)io.cq;c.d[10]=((N-1)<<16)|1;c.d[11]=1;
+    c.d[0]=5;c.d[6]=(uint32_t)kernel_phys(io.cq);c.d[10]=((N-1)<<16)|1;c.d[11]=1;
     if(!submit(&admin,c))goto bad;
-    c=(struct cmd){0};c.d[0]=1;c.d[6]=(uint32_t)(uintptr_t)io.sq;c.d[10]=((N-1)<<16)|1;c.d[11]=(1u<<16)|1;
+    c=(struct cmd){0};c.d[0]=1;c.d[6]=(uint32_t)kernel_phys(io.sq);c.d[10]=((N-1)<<16)|1;c.d[11]=(1u<<16)|1;
     if(!submit(&admin,c))goto bad;
     ready=1;return 1;
 bad:fail();return -1;
@@ -93,7 +94,7 @@ int nvme_init(void){return pci_bind(&driver);}
 uint64_t nvme_capacity(void){return ready?sectors:0;}
 int nvme_read(uint64_t lba,uint8_t *out){
     if(!ready||lba>=sectors||!out)return 0;
-    struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)(uintptr_t)data;c.d[10]=(uint32_t)lba;c.d[11]=(uint32_t)(lba>>32);
+    struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)kernel_phys(data);c.d[10]=(uint32_t)lba;c.d[11]=(uint32_t)(lba>>32);
     if(!submit(&io,c))return 0;
     for(unsigned i=0;i<512;i++)out[i]=data[i];
     return 1;

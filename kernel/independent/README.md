@@ -2940,10 +2940,51 @@ addresses. A bounded 20,000-run session completed without a
 sanitizer finding. Inputs are parsed, never executed. This
 does not prove the ELF loader secure against all malformed inputs.
 
-Higher-half execution and KASLR remain unimplemented. They
-require a low-address bootstrap with separate physical load
-addresses, a high virtual linker layout, audited physical versus
-virtual pointers, AP trampoline changes, and validated relocation
-processing. Merely aliasing the existing fixed identity mapping
-would not randomize the linked kernel. No installed-system
-configuration was modified.
+### Higher-half execution and boot-time kernel ASLR
+
+The Multiboot2 entry remains low, but the linked kernel executes in the
+higher half. Physical load addresses and kernel virtual addresses are
+separate. A build-time relocation manifest validates supported absolute
+relocations, checks bounds and overlap, and rejects unsupported or
+cross-domain PC-relative relocations. The bootstrap applies a slide to
+these sites before entering long mode. The linked relocation sections
+are removed for GRUB compatibility after manifest generation.
+
+RDRAND selects one of 256 2 MiB-aligned virtual slides. With no usable
+hardware randomness the kernel deliberately falls back to zero slide;
+this is not randomized boot. The effective entropy is at most eight bits,
+not a claim of production-strength KASLR. Physical loading remains fixed.
+
+Each process root shares the supervisor-only higher-half mapping. High
+text is RX, rodata is RO/NX, data is RW/NX, and the low aliases of the
+loaded image are RO/NX. Ring 3 self-tests exercise actual relocated
+kernel addresses and reject read and write access. The runtime base is
+stored in a protected page. Low physical mappings remain necessary for
+the bootstrap, page allocator and certain device operations; this is
+not full removal of identity mapping or hardware-backed DMA isolation.
+Static DMA buffers and page-table roots now use explicit physical
+address conversion; MMIO virtual pointers are not converted.
+
+    python3 -B kaslr_smoke.py
+    python3 -B stack_fault_smoke.py
+    bash smoke.sh
+    python3 -B protection_fault_smoke.py
+
+The KASLR suite passed three randomized boots and one no-RDRAND boot
+in each of BIOS and UEFI, checking the actual instruction pointer and
+consistent relocated offset. Fourteen dedicated fault cases passed in
+BIOS and UEFI, including the guard, IDT, canary, double-fault stack,
+protected layout page and low-alias write/execute tests. Selected BIOS
+and UEFI SMP (four CPUs), NVMe/AHCI, VirtIO networking, xHCI USB and HDA
+audio regressions passed with relocated pointers. The twelve ordinary
+boot/panic/W^X/null-page cases and four SMEP/SMAP fault cases also passed
+under BIOS and UEFI.
+An earlier fixed-layout UEFI guest timed out before the kernel banner;
+firmware startup remains a possible source of test flakiness.
+
+This is experimental kernel hardening, not a security certification.
+The stack canary is global, the entropy fallback is deterministic,
+allocator auditing is limited, and only the double-fault handler has a
+separate hardened IST. Other exception stacks, physical hardware,
+complete release validation and the Linux-to-native transition remain
+future work. No installed-system configuration was modified.

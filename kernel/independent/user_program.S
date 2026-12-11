@@ -4,6 +4,8 @@
 .code64
 .global user_program_start,user_program_end
 user_program_start:
+    test %rdi,%rdi
+    js .Lhigh
     cmp $1,%edi
     je .Lread_kernel
     cmp $2,%edi
@@ -76,6 +78,15 @@ user_program_start:
     cmp $-14,%rax
     jne .Lfail
     ret
+.Lhigh:
+    test $1,%dil
+    jnz .Lhigh_write
+    mov (%rdi),%al
+    jmp .Lfail
+.Lhigh_write:
+    and $-2,%rdi
+    movb $0,(%rdi)
+    jmp .Lfail
 .Lread_kernel:
     mov $0x100000,%eax
     mov (%rax),%al

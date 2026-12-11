@@ -2,6 +2,7 @@
 #define GHOST_PAGING_H
 #include <stdint.h>
 int paging_protect(void);
+int paging_layout_audit(void);
 uintptr_t paging_framebuffer(uint64_t phys,uint64_t bytes);
 uintptr_t paging_usb_mmio(uint64_t phys,uint64_t bytes);
 uintptr_t paging_hda_mmio(uint64_t phys,uint64_t bytes);

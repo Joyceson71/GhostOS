@@ -178,5 +178,15 @@ int user_test(void) {
            p.fault_vector!=expected[mode].vector||p.fault_error!=expected[mode].error||
            p.fault_address!=expected[mode].address||p.syscalls!=(mode?0:10)||!process_release(&p))return 0;
     }
+    /* The high image is present in every process root, but supervisor-only.
+     * The trusted fixture receives the current address, never a fixed guess. */
+    extern char __text_start[];
+    uintptr_t target=(uintptr_t)__text_start;
+    for(unsigned write=0;write<2;write++){
+        struct process p={0};
+        if(!process_prepare(&p,user_program_start,size,0,0,USER_CODE)||!user_execute(&p,target|write))return 0;
+        if(p.state!=PROCESS_FAULTED||p.status||p.fault_vector!=14||p.fault_error!=(5|write*2)||
+           p.fault_address!=target||p.syscalls||!process_release(&p))return 0;
+    }
     return physical_available()==before;
 }

@@ -1,6 +1,7 @@
 #include "block.h"
 #include "pci.h"
 #include "hal.h"
+#include "layout.h"
 #include <stddef.h>
 #define MAXQ 256
 struct desc {uint64_t addr;uint32_t len;uint16_t flags,next;};
@@ -48,7 +49,7 @@ static int probe(struct pci_device device){
     avail=(volatile uint16_t *)(ring+16*qsize);
     unsigned used_off=(16*qsize+6+2*qsize+4095)&~4095u;
     used=(volatile uint16_t *)(ring+used_off);
-    out32(8,(uint32_t)((uintptr_t)ring>>12));
+    out32(8,(uint32_t)(kernel_phys(ring)>>12));
     sectors=((uint64_t)in32(24)<<32)|in32(20);
     out8(18,7);
     if((in8(18)&7)!=7||!sectors){fail();return -1;}
@@ -64,11 +65,11 @@ static int transfer(uint32_t type,uint64_t sector,uint8_t *readbuf,const uint8_t
     if(type==1)for(unsigned i=0;i<512;i++)bounce[i]=writebuf[i];
     struct desc *d=(struct desc *)ring;
     req=(struct request){type,0,sector};status=0xff;
-    d[0]=(struct desc){(uintptr_t)&req,sizeof req,1,1};
-    if(type==4)d[1]=(struct desc){(uintptr_t)&status,1,2,0};
+    d[0]=(struct desc){kernel_phys(&req),sizeof req,1,1};
+    if(type==4)d[1]=(struct desc){kernel_phys(&status),1,2,0};
     else{
-        d[1]=(struct desc){(uintptr_t)bounce,512,(uint16_t)(1|(type==0?2:0)),2};
-        d[2]=(struct desc){(uintptr_t)&status,1,2,0};
+        d[1]=(struct desc){kernel_phys(bounce),512,(uint16_t)(1|(type==0?2:0)),2};
+        d[2]=(struct desc){kernel_phys(&status),1,2,0};
     }
     avail[2+(avail_index%qsize)]=0;
     barrier();avail[1]=++avail_index;barrier();out16(16,0);

@@ -2,6 +2,7 @@
 #include "pci.h"
 #include "paging.h"
 #include "hal.h"
+#include "layout.h"
 #define LIMIT 8000000u
 struct header {uint16_t flags,prdtl;uint32_t transferred;uint64_t table;uint32_t reserved[4];};
 struct table {uint8_t fis[64],atapi[16],reserved[48];uint64_t addr;uint32_t reserved2,bytes;};
@@ -31,13 +32,13 @@ static int fail(void){
 }
 static int issue(unsigned opcode,uint64_t lba){
     if(!wait(port+0x20,0x88,0)||rd(port+0x38)||rd(port+0x34))return fail();
-    table=(struct table){0};headers[0]=(struct header){.flags=5,.prdtl=1,.table=(uintptr_t)&table};
+    table=(struct table){0};headers[0]=(struct header){.flags=5,.prdtl=1,.table=kernel_phys(&table)};
     table.fis[0]=0x27;table.fis[1]=0x80;table.fis[2]=(uint8_t)opcode;
     if(opcode==0x25){
         table.fis[4]=(uint8_t)lba;table.fis[5]=(uint8_t)(lba>>8);table.fis[6]=(uint8_t)(lba>>16);table.fis[7]=0x40;
         table.fis[8]=(uint8_t)(lba>>24);table.fis[9]=(uint8_t)(lba>>32);table.fis[10]=(uint8_t)(lba>>40);table.fis[12]=1;
     }
-    table.addr=(uintptr_t)data;table.bytes=511;
+    table.addr=kernel_phys(data);table.bytes=511;
     wr(port+0x10,~0u);wr(port+0x30,~0u);hal_barrier();wr(port+0x38,1);
     for(unsigned i=0;i<LIMIT;i++){
         if(rd(port+0x10)&0x78000000u)return fail();
@@ -73,8 +74,8 @@ static int probe(struct pci_device d){
     wr(4,(rd(4)|0x80000000u)&~2u);
     if(!stop())goto bad;
     wr(port+0x14,0);wr(port+0x10,~0u);
-    wr(port,(uint32_t)(uintptr_t)headers);wr(port+4,0);
-    wr(port+8,(uint32_t)(uintptr_t)fis);wr(port+12,0);
+    wr(port,(uint32_t)kernel_phys(headers));wr(port+4,0);
+    wr(port+8,(uint32_t)kernel_phys(fis));wr(port+12,0);
     pci_command(d,(old|6u|0x400u)&~1u);
     wr(port+0x18,rd(port+0x18)|16u);wr(port+0x18,rd(port+0x18)|1u);
     if(!issue(0xec,0)||!(word(83)&(1u<<10))||(word(0)&0x8000))goto bad;

@@ -1,9 +1,9 @@
 CC = gcc
 LD = ld
 BUILD = build
-FAULTS = write rodata nx null smep smap guard idt canary doublefault
+FAULTS = write rodata nx null smep smap guard idt canary doublefault layout aliaswrite aliasexec
 FAULT_ELFS = $(addprefix $(BUILD)/ghost-native-,$(addsuffix .elf,$(FAULTS)))
-CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-pie -fstack-protector-strong -mstack-protector-guard=global -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only
+CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-pie -mcmodel=kernel -fstack-protector-strong -mstack-protector-guard=global -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only
 .PHONY: all check iso test-iso panic-iso
 all: $(BUILD)/ghost-native.elf
 $(BUILD):
@@ -41,11 +41,11 @@ $(BUILD)/virtio_net.o: virtio_net.c netdev.h pci.h hal.h | $(BUILD)
 $(BUILD)/net.o: net.c net.h netdev.h timer.h console.h hal.h process.h paging.h user.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/toolkit.o: toolkit.c toolkit.h gui.h | $(BUILD)
-	$(CC) $(CFLAGS) -fno-stack-protector -Os -c $< -o $@
+	$(CC) $(CFLAGS) -mcmodel=small -fno-stack-protector -Os -c $< -o $@
 $(BUILD)/toolkit_entry.o: toolkit_entry.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
 $(BUILD)/%-client.o: %_app.c toolkit.h gui.h | $(BUILD)
-	$(CC) $(CFLAGS) -fno-stack-protector -Os -c $< -o $@
+	$(CC) $(CFLAGS) -mcmodel=small -fno-stack-protector -Os -c $< -o $@
 $(BUILD)/%-client.elf: $(BUILD)/%-client.o $(BUILD)/toolkit.o $(BUILD)/toolkit_entry.o $(BUILD)/string.o user_app.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T user_app.ld -o $@ $(filter %.o,$^)
 $(BUILD)/workspace_elf.o: workspace_elf.S $(BUILD)/desktop-client.elf $(BUILD)/files-client.elf $(BUILD)/editor-client.elf | $(BUILD)
@@ -53,7 +53,7 @@ $(BUILD)/workspace_elf.o: workspace_elf.S $(BUILD)/desktop-client.elf $(BUILD)/f
 $(BUILD)/gui.o: gui.c gui.h graphics.h process.h paging.h user.h console.h mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/gui-app.o: gui_app.c gui.h | $(BUILD)
-	$(CC) $(CFLAGS) -fno-stack-protector -c $< -o $@
+	$(CC) $(CFLAGS) -mcmodel=small -fno-stack-protector -c $< -o $@
 $(BUILD)/gui-app.elf: $(BUILD)/gui-app.o user_app.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T user_app.ld -o $@ $<
 $(BUILD)/gui_elf.o: gui_elf.S $(BUILD)/gui-app.elf | $(BUILD)
@@ -91,7 +91,7 @@ $(BUILD)/ramfs.o: ramfs.c ramfs.h vfs.h | $(BUILD)
 $(BUILD)/ipc.o: ipc.c ipc.h process.h memory.h user.h paging.h vfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/string.o: string.c | $(BUILD)
-	$(CC) $(CFLAGS) -fno-stack-protector -c $< -o $@
+	$(CC) $(CFLAGS) -mcmodel=small -fno-stack-protector -c $< -o $@
 $(BUILD)/entry.o: entry.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
 $(BUILD)/kernel.o: kernel.c memory.h paging.h timer.h scheduler.h user.h process.h ipc.h vfs.h console.h shell.h keyboard.h graphics.h mouse.h wm.h gui.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
@@ -128,10 +128,14 @@ $(BUILD)/paging.o: paging.c paging.h memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/memory.o: memory.c memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/ghost-native.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/virtio_net.o $(BUILD)/net.o $(BUILD)/usb.o $(BUILD)/xhci.o $(BUILD)/scsi.o $(BUILD)/fat32.o $(BUILD)/audio.o $(BUILD)/hda.o $(BUILD)/storage.o $(BUILD)/nvme.o $(BUILD)/ahci.o $(BUILD)/acpi.o $(BUILD)/smp.o $(BUILD)/ap_start.o $(BUILD)/mp_sched.o $(BUILD)/mp_entry.o $(BUILD)/kernel.o linker.ld
-	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
-$(BUILD)/ghost-native-test.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/virtio_net.o $(BUILD)/net.o $(BUILD)/usb.o $(BUILD)/xhci.o $(BUILD)/scsi.o $(BUILD)/fat32.o $(BUILD)/audio.o $(BUILD)/hda.o $(BUILD)/storage.o $(BUILD)/nvme.o $(BUILD)/ahci.o $(BUILD)/acpi.o $(BUILD)/smp.o $(BUILD)/ap_start.o $(BUILD)/mp_sched.o $(BUILD)/mp_entry.o $(BUILD)/kernel-test.o linker.ld
-	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
+$(BUILD)/ghost-native.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/virtio_net.o $(BUILD)/net.o $(BUILD)/usb.o $(BUILD)/xhci.o $(BUILD)/scsi.o $(BUILD)/fat32.o $(BUILD)/audio.o $(BUILD)/hda.o $(BUILD)/storage.o $(BUILD)/nvme.o $(BUILD)/ahci.o $(BUILD)/acpi.o $(BUILD)/smp.o $(BUILD)/ap_start.o $(BUILD)/mp_sched.o $(BUILD)/mp_entry.o $(BUILD)/kernel.o linker.ld kaslr_reloc.py
+	$(LD) --emit-relocs -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
+	python3 kaslr_reloc.py $@
+	objcopy --remove-relocations='*' $@
+$(BUILD)/ghost-native-test.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/virtio_net.o $(BUILD)/net.o $(BUILD)/usb.o $(BUILD)/xhci.o $(BUILD)/scsi.o $(BUILD)/fat32.o $(BUILD)/audio.o $(BUILD)/hda.o $(BUILD)/storage.o $(BUILD)/nvme.o $(BUILD)/ahci.o $(BUILD)/acpi.o $(BUILD)/smp.o $(BUILD)/ap_start.o $(BUILD)/mp_sched.o $(BUILD)/mp_entry.o $(BUILD)/kernel-test.o linker.ld kaslr_reloc.py
+	$(LD) --emit-relocs -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
+	python3 kaslr_reloc.py $@
+	objcopy --remove-relocations='*' $@
 check: all $(BUILD)/ghost-native-test.elf $(BUILD)/ghost-native-panic.elf $(FAULT_ELFS)
 	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native.elf
 	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native-test.elf
@@ -151,8 +155,10 @@ test-iso: check
 
 $(BUILD)/kernel-panic.o: kernel.c memory.h paging.h timer.h scheduler.h user.h process.h ipc.h vfs.h console.h shell.h keyboard.h graphics.h mouse.h wm.h gui.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -DGHOST_TEST_PANIC -c $< -o $@
-$(BUILD)/ghost-native-panic.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/virtio_net.o $(BUILD)/net.o $(BUILD)/usb.o $(BUILD)/xhci.o $(BUILD)/scsi.o $(BUILD)/fat32.o $(BUILD)/audio.o $(BUILD)/hda.o $(BUILD)/storage.o $(BUILD)/nvme.o $(BUILD)/ahci.o $(BUILD)/acpi.o $(BUILD)/smp.o $(BUILD)/ap_start.o $(BUILD)/mp_sched.o $(BUILD)/mp_entry.o $(BUILD)/kernel-panic.o linker.ld
-	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
+$(BUILD)/ghost-native-panic.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/virtio_net.o $(BUILD)/net.o $(BUILD)/usb.o $(BUILD)/xhci.o $(BUILD)/scsi.o $(BUILD)/fat32.o $(BUILD)/audio.o $(BUILD)/hda.o $(BUILD)/storage.o $(BUILD)/nvme.o $(BUILD)/ahci.o $(BUILD)/acpi.o $(BUILD)/smp.o $(BUILD)/ap_start.o $(BUILD)/mp_sched.o $(BUILD)/mp_entry.o $(BUILD)/kernel-panic.o linker.ld kaslr_reloc.py
+	$(LD) --emit-relocs -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
+	python3 kaslr_reloc.py $@
+	objcopy --remove-relocations='*' $@
 panic-iso: $(BUILD)/ghost-native-panic.elf
 	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native-panic.elf
 	mkdir -p $(BUILD)/panic-iso/boot/grub
@@ -163,10 +169,12 @@ panic-iso: $(BUILD)/ghost-native-panic.elf
 # Separate destructive controls, never linked into the normal kernel.
 .PHONY: fault-isos
 fault-isos: $(addprefix $(BUILD)/ghost-native-,$(addsuffix .iso,$(FAULTS)))
-$(BUILD)/kernel-fault-%.o: kernel.c memory.h paging.h timer.h scheduler.h user.h process.h ipc.h vfs.h console.h shell.h keyboard.h graphics.h mouse.h wm.h gui.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
+$(BUILD)/kernel-fault-%.o: kernel.c layout.h memory.h paging.h timer.h scheduler.h user.h process.h ipc.h vfs.h console.h shell.h keyboard.h graphics.h mouse.h wm.h gui.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -DGHOST_TEST_$$(echo $* | tr a-z A-Z) -c $< -o $@
-$(BUILD)/ghost-native-%.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/virtio_net.o $(BUILD)/net.o $(BUILD)/usb.o $(BUILD)/xhci.o $(BUILD)/scsi.o $(BUILD)/fat32.o $(BUILD)/audio.o $(BUILD)/hda.o $(BUILD)/storage.o $(BUILD)/nvme.o $(BUILD)/ahci.o $(BUILD)/acpi.o $(BUILD)/smp.o $(BUILD)/ap_start.o $(BUILD)/mp_sched.o $(BUILD)/mp_entry.o $(BUILD)/kernel-fault-%.o linker.ld
-	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
+$(BUILD)/ghost-native-%.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/virtio_net.o $(BUILD)/net.o $(BUILD)/usb.o $(BUILD)/xhci.o $(BUILD)/scsi.o $(BUILD)/fat32.o $(BUILD)/audio.o $(BUILD)/hda.o $(BUILD)/storage.o $(BUILD)/nvme.o $(BUILD)/ahci.o $(BUILD)/acpi.o $(BUILD)/smp.o $(BUILD)/ap_start.o $(BUILD)/mp_sched.o $(BUILD)/mp_entry.o $(BUILD)/kernel-fault-%.o linker.ld kaslr_reloc.py
+	$(LD) --emit-relocs -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
+	python3 kaslr_reloc.py $@
+	objcopy --remove-relocations='*' $@
 $(BUILD)/ghost-native-%.iso: $(BUILD)/ghost-native-%.elf grub.cfg
 	grub-file --is-x86-multiboot2 $<
 	mkdir -p $(BUILD)/$*-iso/boot/grub
@@ -178,7 +186,9 @@ $(BUILD)/ghost-native-%.iso: $(BUILD)/ghost-native-%.elf grub.cfg
 $(BUILD)/entry-graphics.o: entry.S | $(BUILD)
 	$(CC) -m64 -fno-pie -DGHOST_GRAPHICS -c $< -o $@
 $(BUILD)/ghost-graphics.elf: $(BUILD)/ghost-native.elf $(BUILD)/entry-graphics.o
-	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(BUILD)/entry-graphics.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/virtio_net.o $(BUILD)/net.o $(BUILD)/usb.o $(BUILD)/xhci.o $(BUILD)/scsi.o $(BUILD)/fat32.o $(BUILD)/audio.o $(BUILD)/hda.o $(BUILD)/storage.o $(BUILD)/nvme.o $(BUILD)/ahci.o $(BUILD)/acpi.o $(BUILD)/smp.o $(BUILD)/ap_start.o $(BUILD)/mp_sched.o $(BUILD)/mp_entry.o $(BUILD)/kernel.o
+	$(LD) --emit-relocs -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(BUILD)/entry-graphics.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/virtio_net.o $(BUILD)/net.o $(BUILD)/usb.o $(BUILD)/xhci.o $(BUILD)/scsi.o $(BUILD)/fat32.o $(BUILD)/audio.o $(BUILD)/hda.o $(BUILD)/storage.o $(BUILD)/nvme.o $(BUILD)/ahci.o $(BUILD)/acpi.o $(BUILD)/smp.o $(BUILD)/ap_start.o $(BUILD)/mp_sched.o $(BUILD)/mp_entry.o $(BUILD)/kernel.o
+	python3 kaslr_reloc.py $@
+	objcopy --remove-relocations='*' $@
 	grub-file --is-x86-multiboot2 $@
 graphics-iso: check $(BUILD)/ghost-graphics.elf
 	mkdir -p $(BUILD)/graphics-iso/boot/grub
@@ -200,3 +210,5 @@ sdk-wide: sdk
 	$(MAKE) -C sdk BUILD="$(abspath $(BUILD))/sdk" dynamic-examples
 
 $(wildcard $(BUILD)/*.o): Makefile
+
+$(BUILD)/kernel.o $(BUILD)/kernel-test.o $(BUILD)/kernel-panic.o $(BUILD)/paging.o $(BUILD)/block.o $(BUILD)/ahci.o $(BUILD)/nvme.o $(BUILD)/hda.o $(BUILD)/xhci.o $(BUILD)/virtio_net.o: layout.h

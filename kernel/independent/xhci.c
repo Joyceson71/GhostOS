@@ -3,6 +3,7 @@
 #include "pci.h"
 #include "paging.h"
 #include "hal.h"
+#include "layout.h"
 #include "console.h"
 #include "keyboard.h"
 #include "mouse.h"
@@ -57,12 +58,12 @@ static int wait_bits(unsigned off,uint32_t mask,uint32_t want){
 static void zero(void *p,unsigned n){for(unsigned i=0;i<n;i++)((uint8_t *)p)[i]=0;}
 static void ring_init(struct ring *r){
     zero(r,sizeof *r);r->cycle=1;
-    r->trb[RING_N-1]=(struct trb){(uintptr_t)r->trb,0,TYPE(6)|2};
+    r->trb[RING_N-1]=(struct trb){kernel_phys(r->trb),0,TYPE(6)|2};
 }
 static uintptr_t push(struct ring *r,uint64_t p,uint32_t st,uint32_t ctrl){
     volatile struct trb *t=&r->trb[r->head];
     t->ptr=p;t->status=st;hal_barrier();t->ctrl=ctrl|r->cycle;
-    uintptr_t at=(uintptr_t)t;
+    uintptr_t at=kernel_phys(t);
     if(++r->head==RING_N-1){
         hal_barrier();r->trb[RING_N-1].ctrl=TYPE(6)|2|r->cycle|(ctrl&CH);
         r->head=0;r->cycle^=1;
@@ -74,7 +75,7 @@ static int event(struct trb *out){
     if((e->ctrl&1)!=ev_cycle)return 0;
     hal_barrier();*out=*e;
     if(++ev_head==EVENT_N){ev_head=0;ev_cycle^=1;}
-    wr64(rt+0x38,(uintptr_t)&events[ev_head]|8); /* acknowledge EHB */
+    wr64(rt+0x38,kernel_phys(&events[ev_head])|8); /* acknowledge EHB */
     return 1;
 }
 static void port_ack(unsigned p){
@@ -111,7 +112,7 @@ static void slot_ctx(struct device *d,unsigned entries){
 static void ep_ctx(struct device *d,unsigned ep,unsigned type,unsigned packet,unsigned interval,struct ring *ring){
     uint32_t *c=ctx(d->input,ep+1);
     c[0]=interval<<16;c[1]=(3u<<1)|(type<<3)|(packet<<16);
-    uint64_t addr=(uintptr_t)ring->trb|1;
+    uint64_t addr=kernel_phys(ring->trb)|1;
     c[2]=(uint32_t)addr;c[3]=(uint32_t)(addr>>32);
     c[4]=type==4?8:packet|(packet<<16);
 }
@@ -122,7 +123,7 @@ static int control(struct device *d,unsigned bm,unsigned req,unsigned val,unsign
     uint64_t setup=bm|((uint64_t)req<<8)|((uint64_t)val<<16)|((uint64_t)idx<<32)|((uint64_t)n<<48);
     push(&d->ep0,setup,8,TYPE(2)|64|(n?(in?3u:2u)<<16:0));
     uintptr_t data=0;
-    if(n)data=push(&d->ep0,(uintptr_t)d->data,n,TYPE(3)|IOC|(in?1u<<16:0));
+    if(n)data=push(&d->ep0,kernel_phys(d->data),n,TYPE(3)|IOC|(in?1u<<16:0));
     uintptr_t end=push(&d->ep0,0,0,TYPE(4)|IOC|(!n||!in?1u<<16:0));
     wr(db+4*d->slot,1);
     struct trb e;
@@ -133,10 +134,10 @@ static int enumerate(struct device *d,unsigned port,unsigned speed){
     d->port=port;d->speed=speed;stage=20;
     if(!cmd(9,0,0,&d->slot)||!d->slot||d->slot>slots)return -1;
     ring_init(&d->ep0);ring_init(&d->in);ring_init(&d->out);
-    dcbaa[d->slot]=(uintptr_t)d->output;
+    dcbaa[d->slot]=kernel_phys(d->output);
     d->input[1]=3;slot_ctx(d,1);ep_ctx(d,1,4,speed==3?64:8,0,&d->ep0);
     stage=21;
-    if(!cmd(11,d->slot,(uintptr_t)d->input,0))return -1;
+    if(!cmd(11,d->slot,kernel_phys(d->input),0))return -1;
     stage=22;
     if(!control(d,0x80,6,0x100,0,8)||d->data[0]!=18||d->data[1]!=1)return -1;
     unsigned mps=d->data[7];
@@ -145,7 +146,7 @@ static int enumerate(struct device *d,unsigned port,unsigned speed){
         zero(d->input,sizeof d->input);d->input[1]=2;
         ep_ctx(d,1,4,mps,0,&d->ep0);
         /* Evaluate only max packet size; controller preserves dequeue pointer. */
-        if(!cmd(13,d->slot,(uintptr_t)d->input,0))return -1;
+        if(!cmd(13,d->slot,kernel_phys(d->input),0))return -1;
     }
     stage=23;
     if(!control(d,0x80,6,0x100,0,18)||d->data[0]!=18||d->data[1]!=1||!d->data[17])return -1;
@@ -164,7 +165,7 @@ static int enumerate(struct device *d,unsigned port,unsigned speed){
         slot_ctx(d,in>out?in:out);
         ep_ctx(d,in,6,d->disk.in_packet,0,&d->in);
         ep_ctx(d,out,2,d->disk.out_packet,0,&d->out);
-        stage=28;if(!cmd(12,d->slot,(uintptr_t)d->input,0))return -1;
+        stage=28;if(!cmd(12,d->slot,kernel_phys(d->input),0))return -1;
         stage=29;if(!control(d,0,9,d->disk.configuration,0,0))return -1;
         d->live=1;storage=d;return 1;
     }
@@ -177,7 +178,7 @@ static int enumerate(struct device *d,unsigned port,unsigned speed){
     zero(d->input,sizeof d->input);d->input[1]=1|(1u<<d->hid.endpoint);
     slot_ctx(d,d->hid.endpoint);
     ep_ctx(d,d->hid.endpoint,7,d->hid.packet,interval,&d->in);
-    if(!cmd(12,d->slot,(uintptr_t)d->input,0))return -1;
+    if(!cmd(12,d->slot,kernel_phys(d->input),0))return -1;
     stage=26;
     if(!control(d,0,9,d->hid.configuration,0,0))return -1;
     stage=27;
@@ -187,7 +188,7 @@ static int enumerate(struct device *d,unsigned port,unsigned speed){
     return 1;
 }
 static void queue_report(struct device *d){
-    d->transfer=push(&d->in,(uintptr_t)d->report,d->hid.packet,TYPE(1)|IOC|4);
+    d->transfer=push(&d->in,kernel_phys(d->report),d->hid.packet,TYPE(1)|IOC|4);
     d->pending=1;wr(db+4*d->slot,d->hid.endpoint);
 }
 static int fail(void){
@@ -236,11 +237,11 @@ static int probe(struct pci_device d){
     wr(op,2);if(!wait_bits(op,2,0)||!wait_bits(op+4,1u<<11,0)||!(rd(op+8)&1))return fail();
     stage=4;
     ring_init(&commands);ev_head=0;ev_cycle=1;
-    erst=(struct erst){(uintptr_t)events,EVENT_N,0};
-    wr(op+0x38,slots);wr64(op+0x30,(uintptr_t)dcbaa);
-    wr64(op+0x18,(uintptr_t)commands.trb|1);
+    erst=(struct erst){kernel_phys(events),EVENT_N,0};
+    wr(op+0x38,slots);wr64(op+0x30,kernel_phys(dcbaa));
+    wr64(op+0x18,kernel_phys(commands.trb)|1);
     wr(rt+0x20,1);wr(rt+0x24,0);wr(rt+0x28,1);
-    wr64(rt+0x30,(uintptr_t)&erst);wr64(rt+0x38,(uintptr_t)events);
+    wr64(rt+0x30,kernel_phys(&erst));wr64(rt+0x38,kernel_phys(events));
     wr(op,1);if(!wait_bits(op+4,1,0))return fail();
     unsigned used=0;
     for(unsigned p=1;p<=ports&&used<SLOTS;p++){
@@ -271,7 +272,7 @@ static int storage_io(int in,uint8_t *data,unsigned len){
     struct device *d=storage;
     if(!in)for(unsigned i=0;i<len;i++)d->data[i]=data[i];
     unsigned ep=in?d->disk.in:d->disk.out;
-    uintptr_t ptr=push(in?&d->in:&d->out,(uintptr_t)d->data,len,TYPE(1)|IOC|(in?4:0));
+    uintptr_t ptr=push(in?&d->in:&d->out,kernel_phys(d->data),len,TYPE(1)|IOC|(in?4:0));
     wr(db+4*d->slot,ep);
     struct trb e;
     if(!await(32,ptr,d->slot,ep,&e)||!d->live){fail();return -1;}

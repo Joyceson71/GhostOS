@@ -46,7 +46,7 @@ def valid():
     if not target or not fault:return False
     address=int(target[1],16)
     if test=="null" and address!=0:return False
-    if test in ("write","rodata") and not 0x100000<=address<0x1000000:return False
+    if test in ("write","rodata") and not 0xffffffff80100000<=address<0xffffffffa1000000:return False
     if test=="nx" and not 0x1000000<=address<0x40000000:return False
     return int(fault[1],16)=={"write":3,"rodata":3,"nx":17,"null":0}[test] and fault[3]==target[1] and (test!="nx" or fault[2]==target[1])
 if not valid():raise SystemExit("Guest failed: "+mode+" "+test+" "+repr(data[-2048:]))

@@ -2,6 +2,7 @@
 #include "pci.h"
 #include "paging.h"
 #include "hal.h"
+#include "layout.h"
 #include "timer.h"
 #include "console.h"
 #define LIMIT 2000000u
@@ -106,14 +107,14 @@ int hda_play(const int16_t *samples,unsigned frames,unsigned rate){
     if(data_len+silence>sizeof dma)return -27;
     for(unsigned i=0;i<bytes;i++)dma[i]=((const uint8_t *)samples)[i];
     for(unsigned i=bytes;i<data_len+silence;i++)dma[i]=0;
-    bdl[0]=(struct bdl_entry){(uintptr_t)dma,data_len,1};
-    bdl[1]=(struct bdl_entry){(uintptr_t)(dma+data_len),silence,1};
+    bdl[0]=(struct bdl_entry){kernel_phys(dma),data_len,1};
+    bdl[1]=(struct bdl_entry){kernel_phys((dma+data_len)),silence,1};
     w8(sd,0);if(!wait8(sd,2,0))goto bad;
     w8(sd,1);if(!wait8(sd,1,1))goto bad;
     w8(sd,0);if(!wait8(sd,1,0))goto bad;
     w8(sd+3,0x1c);w32(sd+8,data_len+silence);w16(sd+12,1);
     unsigned fmt=rate==44100?0x4011:0x11;
-    w16(sd+18,(uint16_t)fmt);w32(sd+24,(uint32_t)(uintptr_t)bdl);w32(sd+28,0);
+    w16(sd+18,(uint16_t)fmt);w32(sd+24,(uint32_t)kernel_phys(bdl));w32(sd+28,0);
     w8(sd+2,0x10);
     if(!set(dac,0x200,fmt)||!set(dac,0x706,0x10))goto bad;
     if(!timer_schedule_enable())goto bad;

@@ -6,7 +6,7 @@ FW=Path("/usr/share/edk2/x64")
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def main():
     assert os.geteuid()!=0 and os.access("/dev/kvm",os.R_OK|os.W_OK)
-    names=("guard","idt","canary","doublefault")
+    names=("guard","idt","canary","doublefault","layout","aliaswrite","aliasexec")
     images=[ROOT/"build/stack-fault"/f"ghost-native-{n}.iso" for n in names]
     subprocess.run(["make","BUILD=build/stack-fault",*[str(p.relative_to(ROOT)) for p in images]],cwd=ROOT,check=True,stdout=subprocess.DEVNULL)
     before=[digest(p) for p in images]
@@ -25,7 +25,7 @@ def main():
                 else:
                     target=re.search(rb"GHOST_NATIVE_FAULT_TARGET address=([0-9a-f]{16})",data)
                     fault=re.search(rb"GHOST_NATIVE_PANIC vector=000000000000000e error=([0-9a-f]{16}) rip=[0-9a-f]{16} cr2=([0-9a-f]{16})",data)
-                    assert target and fault and fault[2]==target[1] and int(fault[1],16)==(2 if name=="guard" else 3),data[-1000:]
+                    assert target and fault and fault[2]==target[1] and int(fault[1],16)==(2 if name=="guard" else 17 if name=="aliasexec" else 3),data[-1000:]
                 print(f"{mode}: {name} PASS",flush=True)
     assert [digest(p) for p in images]==before
 if __name__=="__main__":main()

@@ -1,6 +1,7 @@
 #include "netdev.h"
 #include "pci.h"
 #include "hal.h"
+#include "layout.h"
 #define MAXQ 256u
 #define RX_COUNT 8u
 #define HDR 10u
@@ -29,7 +30,7 @@ static int setup(struct queue *q,unsigned idx){
     q->avail=(volatile uint16_t *)(q->ring+16*q->size);
     q->used=(volatile uint16_t *)(q->ring+((16*q->size+6+2*q->size+4095)&~4095u));
     q->avail[0]=1; /* suppress queue interrupts; poll completions */
-    hal_out32(io+8,(uint32_t)((uintptr_t)q->ring>>12));return 1;
+    hal_out32(io+8,(uint32_t)(kernel_phys(q->ring)>>12));return 1;
 }
 static void post(struct queue *q,unsigned id){
     q->avail[2+q->posted%q->size]=(uint16_t)id;
@@ -61,7 +62,7 @@ static int probe(struct pci_device d){
     if(!any||(mac[0]&1)||!setup(&rx,0)||!setup(&tx,1)){fail();return -1;}
     struct desc *dsc=(struct desc *)rx.ring;
     for(unsigned i=0;i<RX_COUNT;i++){
-        dsc[i]=(struct desc){(uintptr_t)rxbuf[i],BUF,2,0};outstanding[i]=1;post(&rx,i);
+        dsc[i]=(struct desc){kernel_phys(rxbuf[i]),BUF,2,0};outstanding[i]=1;post(&rx,i);
     }
     hal_out8(io+18,7);
     if((hal_in8(io+18)&7)!=7){fail();return -1;}
@@ -73,7 +74,7 @@ static int send(const uint8_t *p,unsigned n){
     for(unsigned i=0;i<n;i++)txbuf[HDR+i]=p[i];
     unsigned padded=n<60?60:n;
     for(unsigned i=n;i<padded;i++)txbuf[HDR+i]=0;
-    ((struct desc *)tx.ring)[0]=(struct desc){(uintptr_t)txbuf,HDR+padded,0,0};
+    ((struct desc *)tx.ring)[0]=(struct desc){kernel_phys(txbuf),HDR+padded,0,0};
     post(&tx,0);hal_out16(io+16,1);
     struct elem e;
     for(unsigned i=0;i<20000000;i++){

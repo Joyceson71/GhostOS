@@ -24,6 +24,6 @@ if __name__=="__main__":
                 assert r.returncode==35 and fault and b"GHOST_NATIVE_VM_OK" in data and b"GHOST_NATIVE_FAULT_TARGET address=0000000040000000" in data,(mode,test,r.returncode,data[-2000:])
                 error,rip,address=[int(x,16) for x in fault.groups()]
                 assert address==0x40000000 and error&1 and not error&2 and bool(error&16)==(test=="smep"),(mode,test,error,rip,address)
-                assert (rip==address if test=="smep" else 0x100000<=rip<0x1000000),(mode,test,error,rip)
+                assert (rip==address if test=="smep" else 0xffffffff80100000<=rip<0xffffffffa1000000),(mode,test,error,rip)
                 print(f"{mode}: {test.upper()} supervisor fault error={error} PASS",flush=True)
     assert [digest(p) for p in images]==before

@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "memory.h"
+#include "layout.h"
 #include "paging.h"
 #include "timer.h"
 #include "scheduler.h"
@@ -38,6 +39,7 @@ _Noreturn void scheduler_fault(void) {
 _Noreturn void user_test_fault(void) {
     serial("GHOST_NATIVE_USER_INVALID\r\n");stop(0x11);
 }
+uintptr_t kernel_virtual_base __attribute__((section(".layoutsecret"),aligned(4096)))=KERNEL_BASE;
 /* A boot-wide compiler canary. It must be initialized exactly once,
  * before any instrumented frame exists. */
 uintptr_t __stack_chk_guard __attribute__((section(".stacksecret"),aligned(4096)))=0x47484f5354475541ULL;
@@ -117,7 +119,7 @@ static int kernel_guards(void){
     if(!paging_kernel_readonly((uintptr_t)&__stack_chk_guard))return 0;
 #endif
     for(unsigned i=0;i<8;i++)if(!paging_kernel_guard((uintptr_t)emergency[i].guard))return 0;
-    return paging_kernel_guard((uintptr_t)boot_stack_guard)&&scheduler_guards()&&
+    return paging_kernel_readonly((uintptr_t)&kernel_virtual_base)&&paging_kernel_guard((uintptr_t)boot_stack_guard)&&scheduler_guards()&&
            smp_guards()&&mp_sched_guards()&&user_guards()&&paging_kernel_readonly((uintptr_t)idt);
 }
 static int memory_test(void) {
@@ -150,10 +152,17 @@ static int boot_info_valid(uint32_t address) {
     }
     return 0;
 }
-_Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,uint32_t info) {
+_Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,uint32_t info,uint32_t slide,uint32_t entropy) {
+    if(slide>KERNEL_SLIDE_MAX||(slide&0x1fffff)||entropy>1||(!entropy&&slide))stop(0x11);
+    kernel_virtual_base=KERNEL_BASE+slide;
     stack_secret_init();
     serial_init();
     serial("GhostOS independent kernel 0.0.40\r\n");
+#ifdef GHOST_TEST_EXIT
+    uintptr_t rip;__asm__ volatile("lea 0(%%rip),%0":"=r"(rip));
+    serial("Kernel layout base=");hex(kernel_virtual_base);serial(" rip=");hex(rip);
+    serial(entropy?" entropy=rdrand\r\n":" entropy=none\r\n");
+#endif
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -178,7 +187,7 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
         serial("GHOST_NATIVE_MEMORY_INVALID\r\n");stop(0x11);
     }
     serial("GHOST_NATIVE_MEMORY_OK\r\n");
-    if(!paging_protect()||!kernel_guards()||!memory_test()||!slab_test()||!memory_audit()){
+    if(!paging_protect()||!paging_layout_audit()||!kernel_guards()||!memory_test()||!slab_test()||!memory_audit()){
         serial("GHOST_NATIVE_PAGING_INVALID\r\n");stop(0x11);
     }
     (void)paging_cpu_harden();
@@ -233,15 +242,24 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
 #ifdef GHOST_TEST_CANARY
     corrupt_canary_test();stop(0x12);
 #endif
-#if defined(GHOST_TEST_GUARD) || defined(GHOST_TEST_IDT)
+#if defined(GHOST_TEST_GUARD) || defined(GHOST_TEST_IDT) || defined(GHOST_TEST_LAYOUT) || defined(GHOST_TEST_ALIASWRITE) || defined(GHOST_TEST_ALIASEXEC)
     uintptr_t protected_target;
 #ifdef GHOST_TEST_GUARD
     protected_target=(uintptr_t)boot_stack_guard;
-#else
+#elif defined(GHOST_TEST_IDT)
     protected_target=(uintptr_t)idt;
+#elif defined(GHOST_TEST_LAYOUT)
+    protected_target=(uintptr_t)&kernel_virtual_base;
+#else
+    extern char __text_start[];
+    protected_target=kernel_phys(__text_start);
 #endif
     serial("GHOST_NATIVE_FAULT_TARGET address=");hex(protected_target);serial("\r\n");
+#ifdef GHOST_TEST_ALIASEXEC
+    __asm__ volatile("call *%0"::"r"(protected_target):"memory");
+#else
     __asm__ volatile("movb $0,(%0)"::"r"(protected_target):"memory");
+#endif
     stop(0x12);
 #endif
 #if defined(GHOST_TEST_SMEP) || defined(GHOST_TEST_SMAP)
