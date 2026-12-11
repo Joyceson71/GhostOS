@@ -8,6 +8,16 @@ CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fn
 all: $(BUILD)/ghost-native.elf
 $(BUILD):
 	mkdir -p "$@"
+$(BUILD)/toolkit.o: toolkit.c toolkit.h gui.h | $(BUILD)
+	$(CC) $(CFLAGS) -Os -c $< -o $@
+$(BUILD)/toolkit_entry.o: toolkit_entry.S | $(BUILD)
+	$(CC) -m64 -fno-pie -c $< -o $@
+$(BUILD)/%-client.o: %_app.c toolkit.h gui.h | $(BUILD)
+	$(CC) $(CFLAGS) -Os -c $< -o $@
+$(BUILD)/%-client.elf: $(BUILD)/%-client.o $(BUILD)/toolkit.o $(BUILD)/toolkit_entry.o $(BUILD)/string.o user_app.ld
+	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T user_app.ld -o $@ $(filter %.o,$^)
+$(BUILD)/workspace_elf.o: workspace_elf.S $(BUILD)/desktop-client.elf $(BUILD)/files-client.elf $(BUILD)/editor-client.elf | $(BUILD)
+	$(CC) -m64 -fno-pie -DDESKTOP_ELF='"$(BUILD)/desktop-client.elf"' -DFILES_ELF='"$(BUILD)/files-client.elf"' -DEDITOR_ELF='"$(BUILD)/editor-client.elf"' -c $< -o $@
 $(BUILD)/gui.o: gui.c gui.h graphics.h process.h user.h console.h mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/gui-app.o: gui_app.c gui.h | $(BUILD)
@@ -18,7 +28,7 @@ $(BUILD)/gui_elf.o: gui_elf.S $(BUILD)/gui-app.elf | $(BUILD)
 	$(CC) -m64 -fno-pie -DGUI_ELF_PATH='"$(BUILD)/gui-app.elf"' -c $< -o $@
 $(BUILD)/wm.o: wm.c wm.h graphics.h console.h mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/graphics.o: graphics.c graphics.h mouse.h paging.h console.h hal.h keyboard.h wm.h gui.h | $(BUILD)
+$(BUILD)/graphics.o: graphics.c graphics.h mouse.h paging.h console.h hal.h keyboard.h wm.h gui.h process.h timer.h memory.h user.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/mouse.o: mouse.c mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -62,7 +72,7 @@ $(BUILD)/scheduler.o: scheduler.c scheduler.h timer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/user.o: user.c user.h paging.h memory.h process.h timer.h ipc.h vfs.h console.h gui.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/process.o: process.c process.h elf.h paging.h memory.h user.h timer.h ipc.h vfs.h console.h gui.h | $(BUILD)
+$(BUILD)/process.o: process.c process.h elf.h paging.h memory.h user.h timer.h ipc.h vfs.h console.h gui.h ramfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/elf.o: elf.c elf.h process.h user.h paging.h vfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -86,9 +96,9 @@ $(BUILD)/paging.o: paging.c paging.h memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/memory.o: memory.c memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/ghost-native.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/kernel.o linker.ld
+$(BUILD)/ghost-native.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/kernel.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
-$(BUILD)/ghost-native-test.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/kernel-test.o linker.ld
+$(BUILD)/ghost-native-test.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/kernel-test.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
 check: all $(BUILD)/ghost-native-test.elf $(BUILD)/ghost-native-panic.elf $(FAULT_ELFS)
 	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native.elf
@@ -109,7 +119,7 @@ test-iso: check
 
 $(BUILD)/kernel-panic.o: kernel.c memory.h paging.h timer.h scheduler.h user.h process.h ipc.h vfs.h console.h shell.h keyboard.h graphics.h mouse.h wm.h gui.h | $(BUILD)
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -DGHOST_TEST_PANIC -c $< -o $@
-$(BUILD)/ghost-native-panic.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/kernel-panic.o linker.ld
+$(BUILD)/ghost-native-panic.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/kernel-panic.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
 panic-iso: $(BUILD)/ghost-native-panic.elf
 	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native-panic.elf
@@ -123,7 +133,7 @@ panic-iso: $(BUILD)/ghost-native-panic.elf
 fault-isos: $(addprefix $(BUILD)/ghost-native-,$(addsuffix .iso,$(FAULTS)))
 $(BUILD)/kernel-fault-%.o: kernel.c memory.h paging.h timer.h scheduler.h user.h process.h ipc.h vfs.h console.h shell.h keyboard.h graphics.h mouse.h wm.h gui.h | $(BUILD)
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -DGHOST_TEST_$$(echo $* | tr a-z A-Z) -c $< -o $@
-$(BUILD)/ghost-native-%.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/kernel-fault-%.o linker.ld
+$(BUILD)/ghost-native-%.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/kernel-fault-%.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
 $(BUILD)/ghost-native-%.iso: $(BUILD)/ghost-native-%.elf grub.cfg
 	grub-file --is-x86-multiboot2 $<
@@ -136,7 +146,7 @@ $(BUILD)/ghost-native-%.iso: $(BUILD)/ghost-native-%.elf grub.cfg
 $(BUILD)/entry-graphics.o: entry.S | $(BUILD)
 	$(CC) -m64 -fno-pie -DGHOST_GRAPHICS -c $< -o $@
 $(BUILD)/ghost-graphics.elf: $(BUILD)/ghost-native.elf $(BUILD)/entry-graphics.o
-	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(BUILD)/entry-graphics.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/kernel.o
+	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(BUILD)/entry-graphics.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/ipc.o $(BUILD)/vfs.o $(BUILD)/ramfs.o $(BUILD)/console.o $(BUILD)/shell.o $(BUILD)/shell_elf.o $(BUILD)/pci.o $(BUILD)/block.o $(BUILD)/diskfs.o $(BUILD)/keyboard.o $(BUILD)/vga.o $(BUILD)/graphics.o $(BUILD)/mouse.o $(BUILD)/wm.o $(BUILD)/gui.o $(BUILD)/gui_elf.o $(BUILD)/workspace_elf.o $(BUILD)/kernel.o
 	grub-file --is-x86-multiboot2 $@
 graphics-iso: check $(BUILD)/ghost-graphics.elf
 	mkdir -p $(BUILD)/graphics-iso/boot/grub

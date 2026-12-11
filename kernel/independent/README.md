@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.17 is a freestanding x86-64 kernel, separate from the
+Version 0.0.18 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -733,3 +733,83 @@ All twelve kernel boot/fault cases, both serial-shell cases, both
 keyboard/VGA cases and all twelve storage cases passed. Both clean
 kernel builds and graphical ISO generation passed. No host OS or
 physical storage changes were made.
+
+
+## Version 0.0.18: userspace toolkit and workspace
+
+The graphical ISO provisions three new independently linked freestanding
+ELF applications, /bin/desk, /bin/files and /bin/editor, in addition
+to /bin/gui. Existing files on a restored volume are not overwritten.
+All three link toolkit.c and a minimal assembly entry point, providing
+syscall wrappers, windows, rectangle fills, bitmap labels, buttons,
+click hit testing, event polling, file open and application launch.
+There is no hosted C library. The existing desktop and gui commands
+remain available; workspace opens the new userspace desktop shell.
+
+The workspace launcher starts the file manager or editor through syscall
+28. The kernel grants launch privileges only to the desktop shell and
+file manager processes: the desktop can launch either app, the file
+manager can launch only the editor, and the editor cannot launch apps.
+Only fixed application IDs and ELF paths are accepted. The request
+is copied and validated while the user CR3 is active; ELF loading and
+process allocation occur after restoring the supervisor CR3. The saved
+return register receives a PID or negative errno. Editor launch arguments
+are copied into the child's private stack page, not shared as parent
+pointers. The session supports one instance per workspace app and uses
+the existing four PCB and four window limits. These are role checks
+inside the experimental session, not filesystem permissions or a
+signed executable trust policy.
+
+The file manager reads directory records from VFS (root and nested
+directories), displays five entries per page, and offers Up, Next,
+Refresh and file selection via mouse or keyboard. File selections
+under /tmp can launch the editor; other paths are rejected by the
+launcher. The editor can open or create a file under /tmp, display
+and append printable ASCII/newlines, delete the last character, and
+save via Ctrl+S or a button. It rejects files larger than 160 bytes
+or containing nontext bytes. Its view is a bounded seven-line preview,
+not a scrolling document or a cursor-based editing engine. Closing
+a modified editor requests saving first; Escape cancels the whole
+session and discards unsaved changes.
+
+Syscall 29 replaces the contents of a writable file descriptor with
+up to 256 validated user bytes. It copies input before mutation,
+updates the file length and scrubs old trailing bytes. A successful
+save is to RAMFS; use sync in the shell with a prepared GhostFS disk
+to commit it to storage. This change retains the existing disk format.
+
+### Try the workspace
+
+    make graphics-iso
+
+Boot the graphical ISO with the QEMU command from the preceding
+sections, then type workspace. Choose File Manager or Text Editor.
+The desktop supports keys 1/2; the file manager supports U (up),
+N (next page), R (refresh), and 1–5 (open visible row). The editor
+accepts text, Backspace, Enter and Ctrl+S. Tab cycles window focus;
+the mouse can move or close windows. Escape returns to the shell.
+
+### Scope
+
+This is a small bounded workspace, not a full-featured desktop.
+There is no general arbitrary-app launcher, filesystem ownership,
+process authentication, text selection, clipboard, document scrolling,
+file rename/copy/move UI, undo history, GUI settings persistence or
+physical hardware qualification. Existing RAMFS limits (16 nodes,
+16 KiB per file) remain. The kernel retains its separate serial shell,
+kernel-owned desktop demonstration, and two-client GUI test session.
+
+The graphical test exercises launcher clicks, directory navigation
+including a nested folder and parent traversal, editor launch from
+a selected file, editing a longer file to shorter contents, saving,
+closing, reopening, cancellation, and exact VFS readback and page
+accounting. During development two test assumptions were corrected:
+a pixel outside a button and a nondeterministic ordering of child and
+parent serial log messages. The initial corrected BIOS test passed;
+an initial UEFI boot timed out before reaching the kernel banner.
+
+The complete graphical rerun passed in BIOS and UEFI. All twelve
+kernel boot/fault cases, both serial shell cases, both keyboard/VGA
+cases, and all twelve storage cases passed. Both clean kernel
+builds and graphical ISO generation passed. No host OS or physical
+storage changes were made.

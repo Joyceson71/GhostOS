@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.17 adds a Ring 3 GUI syscall API, dynamic process-owned windows, private staged and presented rendering surfaces, focus-routed events and process-lifetime cleanup to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.18 adds a reusable freestanding GUI toolkit, userspace desktop launcher, graphical file manager and bounded text editor to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

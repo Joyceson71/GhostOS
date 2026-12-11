@@ -5,6 +5,7 @@
 #include "timer.h"
 #include "ipc.h"
 #include "gui.h"
+#include "ramfs.h"
 #include "console.h"
 static struct process table[PROCESS_MAX];
 static unsigned next_pid=1;
@@ -275,29 +276,72 @@ int process_foreground(unsigned pid,uint64_t arg){
     return result;
 }
 
-static unsigned gui_pids[2];
-int process_gui_begin(const uint8_t *image,size_t size){
-    if(gui_pids[0]||gui_pids[1])return 0;
-    for(unsigned i=0;i<2;i++){
-        unsigned pid=process_spawn_elf(image,size);
-        if(!pid){
-            if(gui_pids[0]){
-                if(!process_release(find(gui_pids[0])))user_test_fault();
-                gui_pids[0]=0;
-            }
-            return 0;
-        }
-        gui_pids[i]=pid;
-        struct process *p=find(pid);
-        p->gui_allowed=1;p->context[9]=i;p->context[15]=p->entry;p->context[16]=0x23;
-        p->context[17]=0x202;p->context[18]=USER_STACK+USER_PAGE;p->context[19]=0x1b;
-        p->context_ready=1;
+
+static unsigned gui_pids[PROCESS_MAX];
+static uint8_t launch_image[RAMFS_FILE_MAX];
+static int gui_add(const uint8_t *image,size_t size,unsigned kind,uint64_t arg,const char *path){
+    unsigned slot=0;while(slot<PROCESS_MAX&&gui_pids[slot])slot++;
+    if(slot==PROCESS_MAX)return -28;
+    if(kind)for(unsigned i=0;i<PROCESS_MAX;i++)
+        if(gui_pids[i]&&find(gui_pids[i])->gui_kind==kind)return -16;
+    unsigned pid=process_spawn_elf(image,size);
+    if(!pid)return -8;
+    gui_pids[slot]=pid;
+    struct process *p=find(pid);
+    p->gui_allowed=1;p->gui_kind=kind;
+    if(path){
+        unsigned i=0;do{((char *)p->stack)[i]=path[i];}while(path[i++]);
+        arg=USER_STACK;
     }
+    p->context[9]=arg;p->context[15]=p->entry;p->context[16]=0x23;
+    p->context[17]=0x202;p->context[18]=USER_STACK+USER_PAGE;p->context[19]=0x1b;
+    p->context_ready=1;return (int)pid;
+}
+static int gui_empty(void){
+    for(unsigned i=0;i<PROCESS_MAX;i++)if(gui_pids[i])return 0;
     return 1;
+}
+int process_gui_begin(const uint8_t *image,size_t size){
+    if(!gui_empty())return 0;
+    if(gui_add(image,size,0,0,0)<0)return 0;
+    if(gui_add(image,size,0,1,0)<0){process_gui_end();return 0;}
+    return 1;
+}
+int process_workspace_begin(const uint8_t *image,size_t size){
+    return gui_empty()&&gui_add(image,size,1,0,0)>0;
+}
+/* Queue only a bounded launch request. Allocation occurs after returning to
+ * the supervisor CR3, never while a user address space is active. */
+int process_gui_request(struct process *p,uint64_t app,uint64_t ptr,uint64_t len){
+    if(!p->gui_allowed||(p->gui_kind!=1&&p->gui_kind!=2))return -13;
+    if(app!=1&&app!=2)return -22;
+    if(p->gui_kind==2&&app!=2)return -13;
+    if(app==1){if(len)return -22;}
+    else{
+        if(len<6||len>63)return -22;
+        if(!user_access(p,ptr,len,0))return -14;
+        const volatile char *s=(const volatile char *)(uintptr_t)ptr;
+        if(s[0]!='/'||s[1]!='t'||s[2]!='m'||s[3]!='p'||s[4]!='/')return -13;
+        for(unsigned i=0;i<len;i++){
+            char c=s[i];
+            if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='/'||c=='.'||c=='-'||c=='_'))return -22;
+        }
+        for(unsigned i=0;i<len;i++)p->launch_path[i]=s[i];
+        p->launch_path[len]=0;
+    }
+    p->launch_app=(unsigned)app;return 0;
+}
+static void service_launch(struct process *p){
+    if(!p->launch_app)return;
+    unsigned app=p->launch_app;p->launch_app=0;
+    int n=vfs_kread(app==1?"/bin/files":"/bin/editor",launch_image,sizeof launch_image);
+    int result=n<0?n:gui_add(launch_image,(size_t)n,app+1,0,app==2?p->launch_path:0);
+    p->context[14]=(uint64_t)(int64_t)result;
+    for(unsigned i=0;i<sizeof p->launch_path;i++)p->launch_path[i]=0;
 }
 unsigned process_gui_step(void){
     unsigned live=0;
-    for(unsigned i=0;i<2;i++){
+    for(unsigned i=0;i<PROCESS_MAX;i++){
         if(!gui_pids[i])continue;
         struct process *p=find(gui_pids[i]);
         if(!p)user_test_fault();
@@ -310,13 +354,14 @@ unsigned process_gui_step(void){
             console_number(p->state==PROCESS_FAULTED?p->fault_vector:p->status);serial("\r\n");
             if(!process_reap(gui_pids[i]))user_test_fault();
             gui_pids[i]=0;
-        }else if(p->state==PROCESS_READY||p->state==PROCESS_SLEEPING)live++;
+        }else if(p->state==PROCESS_READY||p->state==PROCESS_SLEEPING){service_launch(p);live++;}
         else user_test_fault();
     }
-    return live;
+    /* A newly launched process can occupy a slot already visited. */
+    return !gui_empty()||live;
 }
 void process_gui_end(void){
-    for(unsigned i=0;i<2;i++)if(gui_pids[i]){
+    for(unsigned i=0;i<PROCESS_MAX;i++)if(gui_pids[i]){
         struct process *p=find(gui_pids[i]);
         if(!p||(p->state!=PROCESS_READY&&p->state!=PROCESS_SLEEPING))user_test_fault();
         p->state=PROCESS_FAULTED;p->status=125;

@@ -42,7 +42,7 @@ def test(mode):
             end=pending.index(marker)+len(marker);result=bytes(pending[:end]);del pending[:end];return result
         try:
             boot=receive(PROMPT,45)
-            assert b"GHOST_NATIVE_BOOT_OK version=0.0.17 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_BOOT_OK version=0.0.18 arch=x86_64" in boot,boot
             assert b"GHOST_NATIVE_MOUSE_DECODER_OK" in boot,boot
             sock.settimeout(5);sock.connect(str(path/"qmp"))
             qmp=sock.makefile("rwb")
@@ -187,9 +187,51 @@ def test(mode):
             send("esc")
             assert b"gui session closed; pages reclaimed\r\n" in receive(PROMPT)
             serial_command(b"mem",b"free pages: "+pages+b"\r\n")
+            # Native launcher, browser and text editor, using actual VFS files.
+            serial_command(b"write /tmp/note oldtext",b"\r\nok\r\n")
+            serial_command(b"mkdir /tmp/sub",b"\r\nok\r\n")
+            p.stdin.write(b"workspace\r")
+            receive(b"workspace session active - ESC to return\r\n")
+            receive(b"workspace launcher ready\r\n")
+            await_pixel(59,160,(0x6f,0x40,0x9d))
+            def wait_pair(start,*markers):
+                for marker in markers:
+                    if marker not in transcript[start:]:receive(marker)
+                assert all(marker in transcript[start:] for marker in markers)
+            gui_move(60,166);start=len(transcript);tap()
+            wait_pair(start,b"workspace application launched\r\n",b"files ready\r\n")
+            await_pixel(230,204,(0x21,0x19,0x2d))
+            send("2");receive(b"files directory changed\r\n")
+            send("2");receive(b"files directory changed\r\n")
+            send("u");time.sleep(.2)
+            start=len(transcript);send("1")
+            wait_pair(start,b"files editor launched\r\n",b"editor ready\r\n")
+            await_pixel(416,326,(0x29,0x61,0x4d))
+            for _ in range(7):send("backspace")
+            for k in "new":send(k)
+            await_pixel(416,326,(0x6f,0x40,0x9d))
+            call("send-key",{"keys":[{"type":"qcode","data":"ctrl"},{"type":"qcode","data":"s"}],"hold-time":30})
+            receive(b"editor saved\r\n")
+            await_pixel(416,326,(0x29,0x61,0x4d))
+            gui_move(710,275);tap()
+            receive(b"gui process exit 0\r\n")
+            # The file manager survives editor exit, can reopen the file.
+            start=len(transcript);send("1")
+            wait_pair(start,b"files editor launched\r\n",b"editor ready\r\n")
+            send("z")
+            await_pixel(416,326,(0x6f,0x40,0x9d))
+            gui_move(710,275);tap()
+            # Dirty close must leave the editor open; Escape cancels session.
+            await_pixel(416,326,(0x6f,0x40,0x9d))
+            send("esc")
+            assert b"gui session closed; pages reclaimed\r\n" in receive(PROMPT)
+            serial_command(b"cat /tmp/note",b"\r\nnew\r\n")
+            serial_command(b"mem",b"free pages: "+pages+b"\r\n")
+            serial_command(b"rm /tmp/note",b"\r\nok\r\n")
+            serial_command(b"rm /tmp/sub",b"\r\nok\r\n")
             p.stdin.write(b"halt\r");receive(b"GhostOS halted\r\n")
             assert b"GHOST_NATIVE_PANIC" not in transcript and b"GHOST_NATIVE_USER_INVALID" not in transcript
-            print(f"{mode}: 800x600 framebuffer, bitmap glyphs, mouse IRQ12 ({irq1-irq0}), widgets, focus, drag, two Ring 3 GUI clients, ownership, events, fault/close/cancel cleanup PASS",flush=True)
+            print(f"{mode}: 800x600 framebuffer, bitmap glyphs, mouse IRQ12 ({irq1-irq0}), widgets, focus, drag, GUI clients and workspace launcher/files/editor, save/reopen/cancel cleanup PASS",flush=True)
         finally:
             sock.close();p.terminate()
             try:p.wait(timeout=5)

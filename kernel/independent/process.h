@@ -16,7 +16,8 @@ struct process {
     unsigned syscalls;
     uint64_t context[20],wake_tick,sleep_start,sleep_elapsed,preemptions;
     unsigned context_ready,sleeps;
-    unsigned ipc_member,ipc_blocks,ipc_wakes,gui_allowed;
+    unsigned ipc_member,ipc_blocks,ipc_wakes,gui_allowed,gui_kind,launch_app;
+    char launch_path[64];
     struct file_desc fds[VFS_FDS];
 };
 int process_prepare(struct process *p,const uint8_t *code,size_t code_size,
@@ -32,6 +33,8 @@ int process_schedule_test(void);
 int user_resume_process(struct process *p);
 int user_execute(struct process *p,uint64_t arg);
 int process_gui_begin(const uint8_t *image,size_t size);
+int process_workspace_begin(const uint8_t *image,size_t size);
+int process_gui_request(struct process *p,uint64_t app,uint64_t ptr,uint64_t len);
 unsigned process_gui_step(void);
 void process_gui_end(void);
 #endif

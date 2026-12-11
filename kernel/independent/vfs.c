@@ -11,11 +11,12 @@ struct fs_ops {
     int (*ref)(unsigned,int);
     int (*read)(unsigned,unsigned,uint8_t *,unsigned);
     int (*write)(unsigned,unsigned,const uint8_t *,unsigned);
+    int (*replace)(unsigned,const uint8_t *,unsigned);
     int (*list)(unsigned,unsigned,struct vfs_dirent *,unsigned *);
     int (*remove)(unsigned);
 };
 static const struct fs_ops fs={ramfs_lookup,ramfs_create,ramfs_type,ramfs_ref,
-    ramfs_read,ramfs_write,ramfs_list,ramfs_remove};
+    ramfs_read,ramfs_write,ramfs_replace,ramfs_list,ramfs_remove};
 enum { READ=1, WRITE=2, CREATE=4 };
 static unsigned initialized;
 static void irq_off(void){
@@ -118,6 +119,16 @@ int64_t vfs_call(struct process *p,uint64_t number,uint64_t a,uint64_t b,uint64_
         return n;
     }
     if(number==20)return fs.type(d->node);
+    if(number==29){
+        if(!(d->flags&WRITE))return -9;
+        if(c>VFS_IO_MAX)return -22;
+        if(c&&!user_access(p,b,c,0))return -14;
+        uint8_t buf[VFS_IO_MAX];
+        for(unsigned i=0;i<c;i++)buf[i]=((const volatile uint8_t *)(uintptr_t)b)[i];
+        int n=fs.replace(d->node,buf,(unsigned)c);
+        if(n>=0)d->offset=(unsigned)n;
+        return n;
+    }
     if(number!=14&&number!=15)return -38;
     if(!(d->flags&(number==14?READ:WRITE)))return -9;
     if(c>VFS_IO_MAX)return -22;

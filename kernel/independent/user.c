@@ -105,6 +105,11 @@ void user_syscall_dispatch(uint64_t *f) {
                 else if(len&&!user_access(active,ptr,len,0))f[14]=(uint64_t)-14;
                 else{console_text((const uint8_t *)(uintptr_t)ptr,(size_t)len);f[14]=len;}
             }else if(number>=GUI_FIRST&&number<=GUI_LAST)f[14]=(uint64_t)gui_call(active,number,ptr,len,f[11]);
+            else if(number==28){
+                int r=scheduled?process_gui_request(active,ptr,len,f[11]):-13;
+                if(r)f[14]=(uint64_t)(int64_t)r;
+                else{save_context(f);active->state=PROCESS_READY;user_leave(2);}
+            }else if(number==29)f[14]=(uint64_t)vfs_call(active,number,ptr,len,f[11]);
             else f[14]=(uint64_t)-38;
             break;
     }

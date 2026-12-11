@@ -173,14 +173,14 @@ void graphics_blit(int x,int y,unsigned w,unsigned h,const uint32_t *rgb){
     for(unsigned j=0;j<h;j++)for(unsigned i=0;i<w;i++)
         back[((unsigned)y+j)*width+(unsigned)x+i]=color(rgb[j*w+i]);
 }
-int graphics_apps(const uint8_t *image,size_t size){
+static int graphical_session(const uint8_t *image,size_t size,int workspace){
     if(!fb||width*height>sizeof back/sizeof back[0])return 0;
     unsigned before=physical_available();
-    if(!process_gui_begin(image,size))return 0;
+    if(!(workspace?process_workspace_begin(image,size):process_gui_begin(image,size)))return 0;
     desktop=1;mouse_discard_events();gui_begin(width,height,mouse_position());
     if(!timer_schedule_enable())user_test_fault();
     unsigned drops=mouse_event_drops();
-    serial("gui session active - ESC to return\r\n");
+    serial(workspace?"workspace session active - ESC to return\r\n":"gui session active - ESC to return\r\n");
     for(;;){
         uint8_t key;
         if(console_try_get(&key)){
@@ -203,3 +203,6 @@ int graphics_apps(const uint8_t *image,size_t size){
     desktop=0;terminal_clear();
     serial("gui session closed; pages reclaimed\r\n");return 1;
 }
+
+int graphics_apps(const uint8_t *image,size_t size){return graphical_session(image,size,0);}
+int graphics_workspace(const uint8_t *image,size_t size){return graphical_session(image,size,1);}

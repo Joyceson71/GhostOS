@@ -61,6 +61,15 @@ int ramfs_write(unsigned n,unsigned off,const uint8_t *buf,unsigned len){
     if(off+len>p->size)p->size=off+len;
     return (int)len;
 }
+/* Whole-file replacement; old trailing data is scrubbed. */
+int ramfs_replace(unsigned n,const uint8_t *buf,unsigned len){
+    if(ramfs_type(n)!=VFS_FILE)return -21;
+    if(len>RAMFS_FILE_MAX)return -27;
+    struct node *p=&nodes[n];
+    for(unsigned i=0;i<len;i++)p->data[i]=buf[i];
+    for(unsigned i=len;i<p->size;i++)p->data[i]=0;
+    p->size=len;return (int)len;
+}
 int ramfs_list(unsigned n,unsigned cursor,struct vfs_dirent *out,unsigned *next){
     if(ramfs_type(n)!=VFS_DIR)return -20;
     if(cursor>RAMFS_NODES+1)return -22;
