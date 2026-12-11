@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.15 is a freestanding x86-64 kernel, separate from the
+Version 0.0.16 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -590,3 +590,56 @@ All twelve boot/fault regression guests, both serial shell guests,
 both text-console/keyboard guests and all twelve storage guests
 passed. Clean builds of both kernel variants and the graphical ISO
 passed.
+
+
+## Version 0.0.16: native window manager and compositor
+
+The graphical ISO's desktop command now opens two overlapping
+kernel-owned windows, System Status and Settings. A bounded 8 MiB
+off-screen surface stores composited pixels in native color format.
+Each desktop update draws background, windows in back-to-front order,
+the status bar and the cursor before copying the complete image to
+the pitch-aware framebuffer. This is software double buffering, not
+hardware page flipping, vsync or a tear-free presentation guarantee.
+The graphical terminal still renders directly.
+
+The window manager implements topmost hit testing, raising and focus
+indication, title-bar mouse capture and dragging constrained to the
+desktop work area. Tab cycles focus and Space toggles the focused
+window's state. Widgets include a checkbox, click-adjustable slider,
+and buttons. Widget state belongs to the kernel demo, not external
+applications. The PS/2 decoder now queues complete mouse states in
+a 64-entry FIFO (63 usable entries), including button transitions,
+while retaining the most recent position. Overflow increments a
+drop counter; the desktop discards stale events and cancels active
+drag capture on resynchronization. IRQs remain disabled during
+queue consumption and composition on the single CPU.
+
+The boot self-tests check FIFO ordering, overflow, focus, z-order,
+drag clamping, release, widget state and resynchronization.
+The graphical acceptance runner injects actual PS/2 mouse and
+keyboard events and checks QEMU screenshot pixels for overlapping
+window order, focus colors, dragging, restored background,
+checkbox and slider changes, button action and keyboard toggling.
+Both BIOS and UEFI passed with 36 additional IRQ12 entries and
+zero mouse-event drops, and returned to the shell to execute an ELF.
+
+Use make graphics-iso and the existing graphical QEMU command, then
+type desktop. Click an exposed window to raise it, drag its title
+bar, use the Settings widgets, or press Tab and Space. Escape exits.
+The devices command reports the mouse-event drop count.
+
+Limitations: exactly two built-in windows; no dynamic application
+windows, resize/minimize/close protocol, per-client surfaces, GUI
+syscalls, userspace event routing, GPU acceleration, dirty rectangles,
+or physical hardware validation. Keyboard events use the existing
+console FIFO; there is no unified timestamped keyboard/mouse stream.
+The desktop polls and redraws the full frame; input latency and
+frame rate are not benchmarked.
+
+All twelve boot/fault cases, both graphical desktop cases, both
+keyboard/VGA cases, both serial-shell cases and all twelve storage
+cases passed. The first UEFI serial-shell guest timed out before the
+kernel banner; the complete serial-shell rerun passed. The cause of
+that pre-kernel timeout is unestablished. Clean native and graphical
+builds passed. No physical storage or installed-system changes were made.

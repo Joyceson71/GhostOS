@@ -4,11 +4,14 @@
 #include "keyboard.h"
 #include "console.h"
 #include "hal.h"
+#include "wm.h"
 #include <stddef.h>
 
 static volatile uint8_t *fb;
 static unsigned width,height,pitch,rpos,gpos,bpos;
 static unsigned row,col,desktop;
+/* Bounded 8 MiB software compositing surface, native pixel format. */
+static uint32_t back[8*1024*1024/4] __attribute__((aligned(4096)));
 #define MAX_COLS 160
 #define MAX_ROWS 100
 static char terminal[MAX_ROWS][MAX_COLS];
@@ -30,7 +33,7 @@ static const uint8_t font[36][7]={
 static uint32_t color(uint32_t rgb){
     return (((rgb>>16)&255)<<rpos)|(((rgb>>8)&255)<<gpos)|((rgb&255)<<bpos);
 }
-static void rect(int x,int y,int w,int h,uint32_t rgb){
+void graphics_rect(int x,int y,int w,int h,uint32_t rgb){
     if(!fb||w<=0||h<=0)return;
     int x0=x<0?0:x,y0=y<0?0:y,x1=x+w,y1=y+h;
     if(x1>(int)width)x1=(int)width;
@@ -38,7 +41,7 @@ static void rect(int x,int y,int w,int h,uint32_t rgb){
     if(x0>=x1||y0>=y1)return;
     uint32_t c=color(rgb);
     for(int j=y0;j<y1;j++){
-        volatile uint32_t *p=(volatile uint32_t *)(fb+(unsigned)j*pitch);
+        volatile uint32_t *p=desktop?back+(unsigned)j*width:(volatile uint32_t *)(fb+(unsigned)j*pitch);
         for(int i=x0;i<x1;i++)p[i]=c;
     }
 }
@@ -60,12 +63,12 @@ static uint8_t glyph(char c,unsigned y){
     default:return y==0||y==6?31:17;
     }
 }
-static void text(int x,int y,const char *s,unsigned scale,uint32_t rgb){
+void graphics_text(int x,int y,const char *s,unsigned scale,uint32_t rgb){
     for(;*s;s++,x+=(int)(6*scale))
         for(unsigned j=0;j<7;j++){
             uint8_t bits=glyph(*s,j);
             for(unsigned i=0;i<5;i++)if(bits&(16u>>i))
-                rect(x+(int)(i*scale),y+(int)(j*scale),(int)scale,(int)scale,rgb);
+                graphics_rect(x+(int)(i*scale),y+(int)(j*scale),(int)scale,(int)scale,rgb);
         }
 }
 int graphics_ready(void){return fb!=0;}
@@ -75,13 +78,13 @@ static unsigned cols(void){unsigned n=width/12;return n>MAX_COLS?MAX_COLS:n;}
 static unsigned rows(void){unsigned n=height/16;return n>MAX_ROWS?MAX_ROWS:n;}
 static void cell(unsigned x,unsigned y,char c){
     char s[2]={c?c:' ',0};
-    rect((int)(x*12),(int)(y*16),12,16,0x100c1b);
-    text((int)(x*12),(int)(y*16),s,2,0xe6ddff);
+    graphics_rect((int)(x*12),(int)(y*16),12,16,0x100c1b);
+    graphics_text((int)(x*12),(int)(y*16),s,2,0xe6ddff);
 }
 static void terminal_clear(void){
     row=col=0;
     for(unsigned y=0;y<MAX_ROWS;y++)for(unsigned x=0;x<MAX_COLS;x++)terminal[y][x]=0;
-    rect(0,0,(int)width,(int)height,0x100c1b);
+    graphics_rect(0,0,(int)width,(int)height,0x100c1b);
 }
 void graphics_console(uint8_t c){
     if(!fb||desktop)return;
@@ -122,46 +125,37 @@ int graphics_init(uint32_t info){
     fb=(volatile uint8_t *)mapped;width=w;height=h;pitch=stride;rpos=r;gpos=g;bpos=b;
     terminal_clear();mouse_configure(w,h);return 1;
 }
-static void draw_desktop(struct mouse_state m,unsigned active){
-    int w=(int)width,h=(int)height,cx=w/2,cy=h/2;
-    rect(0,0,w,h,0x130d20);
-    rect(0,0,w,44,0x251938);
-    text(18,14,"GHOSTOS / NATIVE DESKTOP",2,0xe9deff);
-    rect(24,72,w-48,h-132,0x352448);
-    rect(26,74,w-52,h-136,0x1b1429);
-    text(44,92,"INDEPENDENT KERNEL",3,0xd4c1ff);
-    text(44,132,"FRAMEBUFFER / PS2 / IRQ12",2,0xb5a3d3);
-    rect(cx-120,cy-30,240,60,active?0x29614d:0x6f409d);
-    text(cx-66,cy-7,active?"ACTIVE":"CLICK HERE",2,0xffffff);
-    rect(0,h-40,w,40,0x251938);
-    text(18,h-29,"ESC OR Q TO RETURN",2,0xe9deff);
-    /* Clipped pointer, no framebuffer reads. */
-    for(int y=0;y<15;y++){
-        int n=y<10?y+1:4;
-        rect(m.x,m.y+y,n,1,0x0b0712);
-        if(n>2)rect(m.x+1,m.y+y,n-2,1,0xffffff);
+
+static void present(void){
+    for(unsigned y=0;y<height;y++){
+        volatile uint32_t *dst=(volatile uint32_t *)(fb+y*pitch);
+        const uint32_t *src=back+y*width;
+        for(unsigned x=0;x<width;x++)dst[x]=src[x];
     }
+    hal_barrier();
 }
 int graphics_desktop(void){
-    if(!fb)return 0;
+    if(!fb||width*height>sizeof back/sizeof back[0])return 0;
     desktop=1;
-    struct mouse_state last=mouse_position();
-    unsigned active=0;
-    draw_desktop(last,active);
+    mouse_discard_events();
+    wm_init(width,height,mouse_position());
+    unsigned drops=mouse_event_drops();
+    wm_draw();present();
     serial("desktop active - ESC or q to return\r\n");
     for(;;){
         uint8_t key;
-        if(console_try_get(&key)&&(key==27||key=='q'||key=='Q'||key==3))break;
-        struct mouse_state m=mouse_position();
-        if(m.packets!=last.packets){
-            if((m.buttons&1)&&!(last.buttons&1)&&
-               m.x>=(int)width/2-120&&m.x<(int)width/2+120&&
-               m.y>=(int)height/2-30&&m.y<(int)height/2+30){
-                active^=1;
-                serial(active?"desktop button active\r\n":"desktop button inactive\r\n");
-            }
-            draw_desktop(m,active);last=m;
+        unsigned dirty=0;
+        if(console_try_get(&key)){
+            if(key==27||key=='q'||key=='Q'||key==3)break;
+            wm_key(key);dirty=1;
         }
+        if(mouse_event_drops()!=drops){
+            drops=mouse_event_drops();
+            mouse_discard_events();wm_resync(mouse_position());dirty=1;
+        }
+        struct mouse_state event;
+        while(mouse_next_event(&event)){wm_mouse(event);dirty=1;}
+        if(dirty){wm_draw();present();}
         hal_irq_window();
     }
     desktop=0;terminal_clear();

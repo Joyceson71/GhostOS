@@ -60,10 +60,10 @@ def test(mode):
             return actual
         try:
             boot = receive(PROMPT, 45)
-            assert b"GHOST_NATIVE_BOOT_OK version=0.0.15 arch=x86_64" in boot
-            assert b"GhostOS native serial shell 0.0.15" in boot
+            assert b"GHOST_NATIVE_BOOT_OK version=0.0.16 arch=x86_64" in boot
+            assert b"GhostOS native serial shell 0.0.16" in boot
             command_run(b"help", b"help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop halt\r\n")
-            command_run(b"unamx\x08e", b"GhostOS 0.0.15 x86_64\r\n")
+            command_run(b"unamx\x08e", b"GhostOS 0.0.16 x86_64\r\n")
             command_run(b"pwd", b"\r\n/\r\n")
             command_run(b"disk", b"GhostFS generation: 0 unavailable\r\n")
             command_run(b"sync", b"error: volume unavailable or sync failed\r\n")
@@ -92,7 +92,7 @@ def test(mode):
             command_run(b"rm /bin/hello", b"\r\nok\r\n")
             command_run(b"run /bin/hello", b"error -2\r\n")
             command_run(b"x"*128, b"error: line too long\r\n")
-            command_run(b"uname", b"GhostOS 0.0.15 x86_64\r\n")
+            command_run(b"uname", b"GhostOS 0.0.16 x86_64\r\n")
             p.stdin.write(b"halt\r")
             receive(b"GhostOS halted\r\n")
             if b"GHOST_NATIVE_PANIC" in transcript or b"GHOST_NATIVE_USER_INVALID" in transcript:

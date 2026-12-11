@@ -86,7 +86,7 @@ int shell_run(void){
        vfs_kcreate("/README",welcome,sizeof welcome-1)))return 0;
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.15\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.16\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
@@ -94,7 +94,7 @@ int shell_run(void){
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
         if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.15 x86_64\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.16 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
         else if(equal(cmd,"devices")&&!*path){
@@ -105,7 +105,7 @@ int shell_run(void){
             serial("\r\nkeyboard drops: ");console_number(keyboard_drops());
             serial(graphics_ready()?"\r\nFramebuffer: active\r\n":"\r\nFramebuffer: unavailable\r\n");
             serial(mouse_ready()?"PS/2 mouse: IRQ12\r\n":"PS/2 mouse: unavailable\r\n");
-            serial("mouse IRQs: ");console_number(mouse_irqs());serial("\r\n");
+            serial("mouse IRQs: ");console_number(mouse_irqs());serial("\r\nmouse event drops: ");console_number(mouse_event_drops());serial("\r\n");
             serial(vga_ready()?"\r\nVGA text: active\r\n":"\r\nVGA text: unavailable\r\n");
         }
         else if(equal(cmd,"desktop")&&!*path){if(!graphics_desktop())serial("error: framebuffer unavailable\r\n");}

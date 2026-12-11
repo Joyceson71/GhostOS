@@ -42,7 +42,7 @@ def test(mode):
             end=pending.index(marker)+len(marker);result=bytes(pending[:end]);del pending[:end];return result
         try:
             boot=receive(PROMPT,45)
-            assert b"GHOST_NATIVE_BOOT_OK version=0.0.15 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_BOOT_OK version=0.0.16 arch=x86_64" in boot,boot
             assert b"GHOST_NATIVE_MOUSE_DECODER_OK" in boot,boot
             sock.settimeout(5);sock.connect(str(path/"qmp"))
             qmp=sock.makefile("rwb")
@@ -82,39 +82,57 @@ def test(mode):
             w,h,_=before
             assert (w,h)==(800,600),(w,h)
             assert pixel(before,2,2)==(0x25,0x19,0x38),pixel(before,2,2)
-            assert pixel(before,w//2-110,h//2-20)==(0x6f,0x40,0x9d)
-            assert pixel(before,w//2,h//2)==(0x0b,0x07,0x12)
-            # Actual pixels rendered by bitmap glyphs, not a serial-only report.
+            assert pixel(before,350,194)==(0x65,0x45,0x8c)
+            assert pixel(before,44,80)==(0x42,0x35,0x50)
+            assert pixel(before,400,300)==(0x0b,0x07,0x12)
             assert any(pixel(before,x,y)==(0xe9,0xde,0xff) for x in range(18,150) for y in range(14,28))
-            click(True);receive(b"desktop button active\r\n");click(False)
-            time.sleep(.2)
-            deadline=time.monotonic()+8
-            while True:
-                active=screenshot("active")
-                if pixel(active,w//2-110,h//2-20)==(0x29,0x61,0x4d):break
-                if time.monotonic()>deadline:raise AssertionError(("active button",pixel(active,w//2-110,h//2-20)))
-                time.sleep(.1)
-            call("input-send-event",{"events":[{"type":"rel","data":{"axis":"x","value":40}},
-                                               {"type":"rel","data":{"axis":"y","value":-20}}]})
-            time.sleep(.3)
-            deadline=time.monotonic()+8
-            while True:
-                moved=screenshot("moved")
-                if pixel(moved,w//2+40,h//2-20)==(0x0b,0x07,0x12):break
-                if time.monotonic()>deadline:raise AssertionError(("cursor",pixel(moved,w//2+40,h//2-20)))
-                time.sleep(.1)
-            assert pixel(moved,w//2,h//2)!=(0x0b,0x07,0x12)
+            px,py=400,300
+            def await_pixel(x,y,expected):
+                deadline=time.monotonic()+8
+                while True:
+                    shot=screenshot("current")
+                    if pixel(shot,x,y)==expected:return shot
+                    if time.monotonic()>deadline:raise AssertionError((mode,x,y,expected,pixel(shot,x,y)))
+                    time.sleep(.08)
+            def move(x,y):
+                nonlocal px,py
+                while (px,py)!=(x,y):
+                    dx=max(-100,min(100,x-px));dy=max(-100,min(100,y-py))
+                    call("input-send-event",{"events":[{"type":"rel","data":{"axis":"x","value":dx}},
+                                                      {"type":"rel","data":{"axis":"y","value":dy}}]})
+                    px+=dx;py+=dy
+                    await_pixel(px,py,(0x0b,0x07,0x12))
+            def tap():
+                click(True);time.sleep(.1);click(False)
+            move(370,260);tap();receive(b"wm checkbox on\r\n")
+            await_pixel(361,255,(0x29,0x61,0x4d))
+            move(490,314);tap();receive(b"wm slider changed\r\n")
+            await_pixel(420,313,(0xa9,0x8a,0xd9))
+            move(390,375);tap();receive(b"wm button activated\r\n")
+            await_pixel(61,228,(0x29,0x61,0x4d))
+            # Exposed title of lower window raises it above settings.
+            move(60,90);click(True);receive(b"wm focus status\r\n")
+            await_pixel(345,194,(0x21,0x19,0x2d))
+            move(200,160);click(False);receive(b"wm drag complete\r\n")
+            await_pixel(181,150,(0xa9,0x8a,0xd9))
+            await_pixel(44,80,(0x13,0x0d,0x20))
+            call("send-key",{"keys":[{"type":"qcode","data":"tab"}],"hold-time":30})
+            receive(b"wm focus settings\r\n")
+            await_pixel(345,194,(0x65,0x45,0x8c))
+            call("send-key",{"keys":[{"type":"qcode","data":"spc"}],"hold-time":30})
+            receive(b"wm keyboard toggle\r\n")
+            await_pixel(361,255,(0x6f,0x40,0x9d))
             call("send-key",{"keys":[{"type":"qcode","data":"esc"}],"hold-time":30})
             assert b"desktop closed\r\n" in receive(PROMPT)
             after=serial_command(b"devices",b"PS/2 mouse: IRQ12\r\n")
             irq1=int(re.search(rb"mouse IRQs: (\d+)",after)[1])
-            assert irq1>irq0
+            assert irq1>irq0 and b"mouse event drops: 0\r\n" in after
             serial_command(b"run /bin/hello",b"Hello from a native GhostOS ELF!\r\nexit 0\r\n")
             screen=screenshot("shell")
             assert any(pixel(screen,x,y)==(0xe6,0xdd,0xff) for x in range(w) for y in range(160))
             p.stdin.write(b"halt\r");receive(b"GhostOS halted\r\n")
             assert b"GHOST_NATIVE_PANIC" not in transcript and b"GHOST_NATIVE_USER_INVALID" not in transcript
-            print(f"{mode}: 800x600 framebuffer, bitmap glyphs, mouse IRQ12 ({irq1-irq0}), click, cursor movement, ESC, ELF console PASS",flush=True)
+            print(f"{mode}: 800x600 framebuffer, bitmap glyphs, mouse IRQ12 ({irq1-irq0}), widgets, focus, drag, keyboard routing, cursor movement, ESC, ELF console PASS",flush=True)
         finally:
             sock.close();p.terminate()
             try:p.wait(timeout=5)

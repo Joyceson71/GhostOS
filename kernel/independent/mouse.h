@@ -11,4 +11,7 @@ int mouse_ready(void);
 void mouse_irq_entry(void);
 void mouse_interrupt(void);
 uint64_t mouse_irqs(void);
+int mouse_next_event(struct mouse_state *event);
+void mouse_discard_events(void);
+unsigned mouse_event_drops(void);
 #endif
