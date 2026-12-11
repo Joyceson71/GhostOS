@@ -16,7 +16,7 @@ $(BUILD)/kernel-test.o: kernel.c memory.h paging.h timer.h scheduler.h | $(BUILD
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -c $< -o $@
 $(BUILD)/exceptions.o: exceptions.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
-$(BUILD)/scheduler.o: scheduler.c scheduler.h | $(BUILD)
+$(BUILD)/scheduler.o: scheduler.c scheduler.h timer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/context.o: context.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@

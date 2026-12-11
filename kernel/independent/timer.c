@@ -79,3 +79,16 @@ int timer_test(void) {
     out8(MASTER,0x0a);
     return masks(0xff)&&!(in_service&1)&&timer_ticks>=stopped+8;
 }
+
+/* Caller holds IF clear throughout the scheduler state transition. */
+int timer_schedule_enable(void) {
+    pic_write(MASTER+1,0xfe);
+    return masks(0xfe);
+}
+int timer_schedule_disable(void) {
+    pic_write(MASTER+1,0xff);
+    out8(MASTER,0x0b);
+    uint8_t in_service=in8(MASTER);
+    out8(MASTER,0x0a);
+    return masks(0xff)&&!(in_service&1);
+}

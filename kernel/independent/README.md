@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.5 is a freestanding x86-64 kernel, separate from the
+Version 0.0.6 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -45,8 +45,9 @@ Terminate QEMU with Ctrl+C after observing the boot message.
   writes, invalid free and double-free rejection.
 - Legacy 8259 PIC remapping and IRQ0 handler, 100 Hz nominal PIT
   channel 0, interrupt acknowledgement and timer mask/unmask self-test.
-- Cooperative round-robin scheduler, four worker threads plus bootstrap,
-  independent 16 KiB stacks, context switching and thread lifecycle.
+- Round-robin scheduler supporting cooperative yields and IRQ0-driven
+  preemption, four worker slots plus bootstrap, independent 16 KiB stacks,
+  context switching and thread lifecycle.
 - Actual BIOS and UEFI test boots and separate invalid-opcode panic
   controls, with exact expected transcripts and exit codes.
 
@@ -57,7 +58,7 @@ and does not yet manage RAM above 1 GiB. Exception paths other than
 INT3, invalid opcode and the four page fault controls have not been exercised; no TSS or dedicated
 double-fault stack exists. The timer self-test temporarily enables interrupts
 and unmasks IRQ0; all PIC lines are masked and IF is cleared afterward.
-There is no APIC/IOAPIC routing, SMP, timer-driven preemption, syscalls, process isolation, filesystem, general device drivers,
+There is no APIC/IOAPIC routing, SMP, syscalls, process isolation, filesystem, general device drivers,
 userspace, Linux ABI, or Secure Boot qualification exist yet.
 The kernel halts after initialization. Do not install it over a
 working kernel or use it for sensitive workloads.
@@ -67,7 +68,7 @@ working kernel or use it for sensitive workloads.
 1. Completed bootstrap IDT, exception diagnostics and physical page allocator.
 2. Add parser edge-case tests, robust exception stacks and full memory discovery.
 3. Completed bootstrap virtual memory permissions and W^X; add guard stacks and sparse RAM mappings.
-4. Completed legacy interrupts, timer and cooperative kernel threads; next: timer-driven preemption.
+4. Completed legacy interrupts, timer, cooperative threads and bootstrap preemption.
 5. User mode, syscalls, process isolation and initial userspace.
 6. Storage, filesystems, input, display and network drivers.
 
@@ -110,3 +111,25 @@ and implicit exits, full capacity, invalid/live/stale handle rejection,
 and slot reuse. All twelve BIOS/UEFI boot and fault cases passed with
 the scheduler enabled. This is not preemptive multitasking or a
 production threading subsystem.
+
+## Version 0.0.6 validation
+
+IRQ0 now saves all 15 non-RSP general-purpose registers and retains
+the CPU interrupt frame on the interrupted thread's own stack. It
+acknowledges the PIC before invoking the scheduler. The cooperative
+context switch can suspend this interrupt path and IRETQ restores
+the hardware frame when that thread resumes. Explicit yields preserve
+the caller's interrupt-enable state; thread exit disables interrupts
+before changing lifecycle state. Create, inspect and reap require IF
+clear. The preemption test starts two non-yielding workers with distinct
+sentinels in all 15 saved registers. Both must reach a closed rendezvous
+gate, and bootstrap must regain control through IRQ0 before opening it.
+Both probes verify their registers, return, terminate and are reaped.
+Per-slot IRQ switch counters must be nonzero for both workers and
+bootstrap. The legacy PIT supplies a nominal one-tick (10 ms) quantum;
+this is not a measured latency or fairness guarantee. All twelve BIOS
+and UEFI boot/fault cases passed with both scheduler tests enabled.
+The demonstration disables preemption and masks IRQ0 afterward; the
+normal kernel still halts after its boot tests. No FPU/SIMD context,
+SMP, blocking/wakeup, user mode, priorities or interrupt-safe general
+allocator are implemented. No physical hardware qualification.

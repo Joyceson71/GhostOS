@@ -1,4 +1,5 @@
 #include "scheduler.h"
+#include "timer.h"
 
 #define WORKERS 4u
 #define SLOTS (WORKERS+1)
@@ -15,6 +16,8 @@ struct thread {
 static struct thread threads[SLOTS];
 static uint64_t stacks[WORKERS][STACK_SIZE/sizeof(uint64_t)] __attribute__((aligned(4096)));
 static unsigned current,next_id;
+static unsigned preempt_active;
+static volatile uint64_t preemptions[SLOTS];
 extern void context_switch(uintptr_t *old_sp,uintptr_t new_sp);
 extern int context_probe(void);
 
@@ -38,7 +41,7 @@ static int saved_ok(unsigned slot) {
     return stack_ok(slot)&&sp>=bottom(slot)+sizeof(uint64_t)&&
         sp<=top(slot)-7*sizeof(uint64_t)&&!(sp&7);
 }
-static void schedule(void) {
+static void schedule(int from_irq) {
     require_irq_off();
     unsigned old=current;
     if(!stack_ok(old))scheduler_fault();
@@ -59,6 +62,7 @@ static void schedule(void) {
     current=next;
     if(next!=old){
         if(!saved_ok(next))scheduler_fault();
+        if(from_irq)preemptions[old]++;
         context_switch(&threads[old].sp,threads[next].sp);
     }
     if(current!=old||threads[old].state!=RUNNING||!stack_ok(old))scheduler_fault();
@@ -66,6 +70,7 @@ static void schedule(void) {
 static _Noreturn void thread_boot(void) {
     require_irq_off();
     if(!current||threads[current].state!=RUNNING||!threads[current].entry)scheduler_fault();
+    if(preempt_active)__asm__ volatile("sti":::"memory");
     threads[current].entry(threads[current].arg);
     thread_exit();
 }
@@ -92,12 +97,20 @@ unsigned thread_create(thread_fn entry,void *arg) {
     }
     return 0;
 }
-void thread_yield(void) {schedule();}
+void thread_yield(void) {
+    uintptr_t flags;
+    __asm__ volatile("pushfq; pop %0; cli":"=r"(flags)::"memory");
+    schedule(0);
+    if(flags&(1u<<9))__asm__ volatile("sti":::"memory");
+}
+void scheduler_tick(void) {
+    if(preempt_active)schedule(1);
+}
 _Noreturn void thread_exit(void) {
-    require_irq_off();
+    __asm__ volatile("cli":::"memory");
     if(!current||threads[current].state!=RUNNING)scheduler_fault();
     threads[current].state=ZOMBIE;
-    schedule();
+    schedule(0);
     scheduler_fault();
 }
 int thread_done(unsigned id) {
@@ -168,4 +181,39 @@ int scheduler_test(void) {
     if(value!=42||!thread_done(id)||!thread_reap(id))return 0;
     thread_yield();
     return current==0&&threads[0].state==RUNNING;
+}
+
+/* Two non-yielding assembly probes rendezvous with bootstrap. The gate
+ * cannot open until IRQ0 has suspended both workers. */
+volatile uint8_t preempt_ready[2],preempt_gate;
+static volatile unsigned probe_result[2];
+extern int preempt_probe_a(void);
+extern int preempt_probe_b(void);
+static void preempt_worker(void *arg) {
+    unsigned n=(unsigned)(uintptr_t)arg;
+    probe_result[n]=(unsigned)(n?preempt_probe_b():preempt_probe_a());
+}
+int preemption_test(void) {
+    require_irq_off();
+    if(current||preempt_active)return 0;
+    unsigned a=thread_create(preempt_worker,0);
+    unsigned b=thread_create(preempt_worker,(void *)1);
+    if(!a||!b)return 0;
+    uint64_t start=timer_ticks;
+    preempt_active=1;
+    if(!timer_schedule_enable())scheduler_fault();
+    while(!preempt_ready[0]||!preempt_ready[1]||!preemptions[1]||!preemptions[2]){
+        if(timer_ticks-start>200)scheduler_fault();
+        __asm__ volatile("sti; hlt; cli":::"memory");
+    }
+    preempt_gate=1;
+    while(!thread_done(a)||!thread_done(b)){
+        if(timer_ticks-start>200)scheduler_fault();
+        __asm__ volatile("sti; hlt; cli":::"memory");
+    }
+    if(!timer_schedule_disable())scheduler_fault();
+    preempt_active=0;
+    return probe_result[0]==1&&probe_result[1]==1&&preemptions[0]>0&&
+        preemptions[1]>0&&preemptions[2]>0&&thread_reap(a)&&thread_reap(b)&&
+        current==0&&threads[0].state==RUNNING;
 }

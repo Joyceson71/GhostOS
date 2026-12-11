@@ -9,5 +9,7 @@ _Noreturn void thread_exit(void);
 int thread_done(unsigned id);
 int thread_reap(unsigned id);
 int scheduler_test(void);
+int preemption_test(void);
+void scheduler_tick(void);
 _Noreturn void scheduler_fault(void);
 #endif
