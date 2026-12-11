@@ -74,7 +74,7 @@ static int destroy_claimed(struct user_space *s){
     int ok=1;
     if(s->l1){
         uint64_t *l1=(uint64_t *)s->l1;
-        for(unsigned i=8;i<MAP_SLOT+VM_MAP_MAX;i++){
+        for(unsigned i=8;i<ENTRIES;i++){
             uint64_t e=l1[i];
             if((e&PRESENT)&&!(e&ZERO_COW)&&!physical_free(e&FRAME_MASK))ok=0;
             l1[i]=0;
@@ -97,7 +97,7 @@ static int valid_frame(uintptr_t frame) {
 }
 int paging_space_create(struct user_space *s,uintptr_t code,uintptr_t stack,uintptr_t data) {
     if(read_cr3()!=(uintptr_t)pml4||
-       !valid_frame(code)||!valid_frame(stack)||code==stack||
+       (code&&!valid_frame(code))||!valid_frame(stack)||code==stack||
        (data&&(!valid_frame(data)||data==code||data==stack))||!claim(s,2))return 0;
     if(s->root||s->l3||s->l2||s->l1){release(s);return 0;}
     s->root=physical_alloc();s->l3=physical_alloc();s->l2=physical_alloc();s->l1=physical_alloc();
@@ -109,7 +109,7 @@ int paging_space_create(struct user_space *s,uintptr_t code,uintptr_t stack,uint
     l3[2]=pdpt[2]; /* supervisor-only framebuffer window */
     l3[1]=s->l2|PRESENT|WRITE|4;
     l2[0]=s->l1|PRESENT|WRITE|4;
-    l1[0]=code|PRESENT|4;
+    if(code)l1[0]=code|PRESENT|4;
     l1[2]=stack|PRESENT|WRITE|4|NX;
     if(data)l1[4]=data|PRESENT|WRITE|4|NX;
     release(s);return 1;
@@ -387,4 +387,35 @@ int paging_thread_access(struct user_space *s,uintptr_t addr,uint64_t len){
        addr<0x40008000ULL||addr>=0x4000d000ULL)return 0;
     unsigned slot=(unsigned)((addr-0x40000000ULL)/PAGE);
     return !(slot&1)&&len<=PAGE-(addr&(PAGE-1))&&(((uint64_t *)s->l1)[slot]&PRESENT);
+}
+
+/* Extended image region is disjoint from the original stack/heap/mmap ABI. */
+int paging_image_map(struct user_space *s,uintptr_t addr,const uint8_t *bytes,uint64_t file,uint64_t mem,int write){
+    if(read_cr3()!=(uintptr_t)pml4||addr<0x40080000ULL||addr>=0x400c0000ULL||(addr&(PAGE-1))||
+       !mem||mem>32768||file>mem||mem>0x400c0000ULL-addr||(file&&!bytes)||!claim(s,2))return 0;
+    if(!valid_frame(s->l1)){release(s);return 0;}
+    uint64_t *l1=(uint64_t *)s->l1;unsigned slot=(addr-0x40000000ULL)/PAGE,n=(mem+PAGE-1)/PAGE;
+    for(unsigned i=0;i<n;i++)if(l1[slot+i]){release(s);return 0;}
+    for(unsigned i=0;i<n;i++){
+        uintptr_t frame=physical_alloc();if(!frame){release(s);return 0;}
+        uint64_t off=i*PAGE;
+        for(unsigned j=0;j<PAGE&&off+j<file;j++)((uint8_t *)frame)[j]=bytes[off+j];
+        l1[slot+i]=frame|PRESENT|4|(write?WRITE|NX:0);
+    }
+    release(s);return 1;
+}
+int paging_image_access(const struct user_space *s,uintptr_t addr,uint64_t len,int write){
+    if(!s->root||read_cr3()!=s->root||!len||addr<0x40080000ULL||addr>=0x400c0000ULL||len>0x400c0000ULL-addr)return 0;
+    uint64_t *l1=(uint64_t *)s->l1;
+    for(unsigned i=(addr-0x40000000ULL)/PAGE;i<=(addr+len-1-0x40000000ULL)/PAGE;i++)
+        if(!(l1[i]&PRESENT)||!(l1[i]&4)||(write&&!(l1[i]&WRITE)))return 0;
+    return 1;
+}
+int paging_image_reloc(struct user_space *s,uintptr_t addr,uint64_t value){
+    if(read_cr3()!=(uintptr_t)pml4||addr<0x40080000ULL||addr>=0x400c0000ULL||(addr&7)||!claim(s,2))return 0;
+    if(!valid_frame(s->l1)){release(s);return 0;}
+    uint64_t e=((uint64_t *)s->l1)[(addr-0x40000000ULL)/PAGE];
+    if((e&(PRESENT|WRITE|NX|4))!=(PRESENT|WRITE|NX|4)){release(s);return 0;}
+    *(uint64_t *)(uintptr_t)((e&FRAME_MASK)+(addr&(PAGE-1)))=value;
+    release(s);return 1;
 }

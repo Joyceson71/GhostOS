@@ -1,4 +1,4 @@
-# GhostLibC SDK (v0.0.34)
+# GhostLibC SDK (v0.0.35)
 
 A small static C runtime for GhostKernel native AP processes. It is
 not glibc, musl or a Linux compatibility layer.
@@ -93,3 +93,45 @@ a new launch packet.
 Run the integration suite from the independent kernel directory:
 
     python3 -B sdk_smoke.py
+
+
+## Extended and dynamically linked applications
+
+The original app target and user_app.ld retain the legacy one-page
+layout. For a larger static native C application, use:
+
+    make -C sdk wide APP=/absolute/path/main.c OUT=/absolute/path/main.elf
+
+The wide target uses wide.ld with up to 32 KiB of RX and 32 KiB
+of RW/NX data/BSS. The current RAMFS file-size limit is 16 KiB,
+which constrains actual file-backed segments. Stack/heap limits
+are unchanged. Use smp sdk for extended GhostLibC programs.
+
+Build the linked examples:
+
+    make sdk-wide
+
+The dynamic example is a fixed-address ET_EXEC image linked against
+one ET_DYN shared object. The SDK Makefile demonstrates GCC PIC
+compilation, GNU ld SysV hash generation, -z now, SONAME, custom
+linker scripts and no host interpreter. The dynamic example uses
+raw native syscalls rather than a shared version of GhostLibC.
+There is no host runtime dependency.
+
+Import dynamic.elf to /tmp/dynapp and libghost.so to
+/tmp/libghost.so using FAT32 media. Then:
+
+    smp start
+    smp proc /tmp/dynapp 1
+
+The library snapshot is taken at the start of each process batch.
+Its code and data pages are privately mapped; each process receives
+independent writable state. Spawn and exec use the same snapshot.
+The supported relocation subset and dependency limits are described
+in the independent kernel README. This is not general-purpose ELF
+dynamic loading, and arbitrary host-built Linux libraries will not
+work.
+
+ABI revision 1 is defined in ghost_abi.h. The process-mode
+ghost_syscall(GHOST_ABI_QUERY,0,0,0) returns GHOST_ABI_REVISION
+on this kernel. Legacy syscall numbers and layouts are unchanged.

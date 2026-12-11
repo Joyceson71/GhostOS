@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.34 is a freestanding x86-64 kernel, separate from the
+Version 0.0.35 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -2413,3 +2413,101 @@ cases and 99 existing cases). Clean kernel, graphical ISO and SDK
 example builds passed. An initial UEFI graphics guest timed out
 before the kernel banner; a fresh run passed both graphics cases.
 The underlying firmware-stage timeout remains unexplained.
+
+
+## Version 0.0.35: extended ELF and native eager dynamic linking
+
+Legacy native ELF64 executables retain their existing two PT_LOAD
+segments at 0x40000000 (RX) and 0x40004000 (RW/NX), each limited
+to one page. The new extended static format uses RX at 0x40080000
+and RW/NX at 0x40090000; each segment supports up to eight pages
+(32 KiB) with zero-filled BSS. The existing stack, heap, anonymous
+mapping and guard addresses are unchanged. Extended processes own
+their image pages through the page-table lifecycle. Each page is
+allocated independently, copied using its supervisor physical
+alias and released on failure, exit or exec. Copy-in/out validation
+checks every resident page and enforces write permissions. Extended
+images are supported in isolated process mode, not the older
+fixed-layout thread-group ABI.
+
+The extended dynamic executable is ET_EXEC, with two PT_LOAD
+segments and one bounded PT_DYNAMIC program header. A single
+DT_NEEDED name, libghost.so, is supported. The library is an
+ET_DYN object with relative RX address 0x1000 and RW address
+0x10000, mapped with bias 0x400a0000. It must declare SONAME
+libghost.so and cannot have dependencies. The foreground AP
+process batch snapshots the library from /tmp/libghost.so before
+dispatch; path spawn and exec within the batch use that immutable
+snapshot. Missing or malformed libraries reject dynamic images.
+The library executable and writable pages are mapped privately
+per process: the shared-object file and symbols are shared in
+the linking sense, not a physical RX-page cache.
+
+The loader validates program headers, bounds, file overlap,
+segment permissions, entry point, dynamic table termination and
+supported tags. It accepts a bounded SysV hash table (up to 128
+symbols/buckets), string table up to 4096 bytes and RELA tables.
+Dynamic metadata must reside within the file-backed segments;
+symbol names must terminate inside the string table. The linker
+resolves defined symbols and global imports against the single
+library's exports; unsupported symbol types or unresolved imports
+are rejected. No section-header table is required.
+
+Relocation types supported are R_X86_64_64, R_X86_64_GLOB_DAT,
+R_X86_64_JUMP_SLOT and R_X86_64_RELATIVE. The combined executable
+and library relocation plan is limited to 64 entries. Targets
+must be distinct aligned 64-bit locations in the appropriate
+writable segment; values must point inside a declared image
+segment. Text relocations, unsupported tags/types, invalid
+symbol offsets and writable executable mappings are rejected.
+The loader applies relocations through physical aliases before
+entering Ring 3, while the address space is inactive. All PLT
+binding is eager; no runtime lazy resolver or user interpreter
+is used. The replacement process image is prepared before the
+old image is released, preserving existing exec failure behavior.
+
+The published initial AP process ABI revision is 1, queried with
+syscall 75. The constants in sdk/include/ghost_abi.h describe
+the fixed address layout, page and segment limits. The native
+INT 0x80 calling convention (RAX number/result; RDI, RSI, RDX
+arguments), launch packet, earlier syscall numbers and legacy
+linker script are retained. The SDK adds wide.ld, dynamic.ld,
+shared.ld and example builds. These describe an explicitly
+restricted native ELF ABI, not Linux ELF interoperability or
+a commitment to full POSIX compatibility.
+
+    cd kernel/independent
+    make sdk-wide
+    python3 -B elf_wide_smoke.py
+
+The five final acceptance guests passed: BIOS and UEFI with two
+and four CPUs, plus BIOS with eight CPUs. The runner builds
+a multi-page GhostLibC C program with a 9000-byte BSS array,
+a GNU-linked dynamic executable and its ET_DYN shared object.
+It imports them via a disposable FAT32 USB image. It verifies
+the ABI revision, cross-page buffers, zero initialization,
+RELATIVE/64/GLOB_DAT/JUMP_SLOT relocations, independent
+library data in parent/child processes, exec reinitialization,
+missing dependencies, malformed text relocation targets,
+unsupported relocations, unresolved symbols, table bounds,
+overlapping file ranges and W^X/NX faults. Every batch checks
+physical page accounting; the USB image and ISO remain unchanged.
+
+Limits: 16 KiB RAMFS executable-file size, 32 KiB per extended
+segment (so large file-backed segments cannot reach that limit
+through current VFS), one fixed library name and load bias,
+private mapped library pages, no recursive dependency graph,
+ASLR, ELF interpreter, symbol versioning, weak-symbol fallback,
+TLS relocations, constructors/destructors, RELRO, dlopen/dlsym,
+lazy binding, generic ET_DYN PIE application loading, or native
+compiler. The main executable has a fixed ET_EXEC layout.
+Existing Linux-based GhostOS desktop is not replaced. No physical
+hardware qualification or installed-system modification was done.
+
+All 109 final VM acceptance/regression cases passed (five new ELF
+cases and 104 existing cases). Clean kernel, graphical ISO and SDK
+builds passed. An initial UEFI boot timed out before the kernel
+banner; fresh firmware state passed all five final cases. The
+remote connection temporarily stopped returning results, but the
+complete saved regression logs were subsequently recovered and
+verified. No installed-system configuration was changed.

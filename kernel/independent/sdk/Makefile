@@ -22,3 +22,21 @@ app: all
 	$(CC) $(CFLAGS) -c "$(APP)" -o "$(OUT).o"
 	$(LD) -m elf_x86_64 -nostdlib --gc-sections --strip-all -z max-page-size=0x1000 -T ../user_app.ld -o "$(OUT)" "$(BUILD)/crt0.o" "$(OUT).o" "$(BUILD)/libghostc.a"
 	@rm -f "$(OUT).o"
+
+.PHONY: wide dynamic-examples
+wide: all
+	@test -n "$(APP)" -a -n "$(OUT)"
+	$(CC) $(CFLAGS) -c "$(APP)" -o "$(OUT).o"
+	$(LD) -m elf_x86_64 -nostdlib --gc-sections --strip-all -z max-page-size=0x1000 -T wide.ld -o "$(OUT)" "$(BUILD)/crt0.o" "$(OUT).o" "$(BUILD)/libghostc.a"
+	@rm -f "$(OUT).o"
+
+PICFLAGS = -m64 -Os -Wall -Wextra -Werror -ffreestanding -fPIC -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -mno-red-zone -Iinclude
+dynamic-examples: $(BUILD)/libghost.so $(BUILD)/dynamic.elf
+$(BUILD)/shared.o: examples/shared.c $(HEADERS) | $(BUILD)
+	$(CC) $(PICFLAGS) -c $< -o $@
+$(BUILD)/dynamic.o: examples/dynamic.c $(HEADERS) | $(BUILD)
+	$(CC) $(PICFLAGS) -c $< -o $@
+$(BUILD)/libghost.so: $(BUILD)/shared.o shared.ld
+	$(LD) -shared -z now --hash-style=sysv --strip-all -soname libghost.so -T shared.ld -o $@ $<
+$(BUILD)/dynamic.elf: $(BUILD)/dynamic.o $(BUILD)/libghost.so dynamic.ld
+	$(LD) -pie --no-dynamic-linker -z now --hash-style=sysv --strip-all -e _start -T dynamic.ld -o $@ $< -L"$(BUILD)" -lghost

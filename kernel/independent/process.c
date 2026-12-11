@@ -44,6 +44,22 @@ int process_prepare(struct process *p,const uint8_t *code,size_t code_size,
     p->entry=entry;p->state=PROCESS_READY;
     return 1;
 }
+int process_prepare_image(struct process *p,const struct elf_image *e){
+    if(!e->extended)return process_prepare(p,e->code,e->code_size,e->data,e->data_size,e->entry);
+    if(p->state!=PROCESS_EMPTY||p->space.root||p->stack||(e->dynamic&&!e->linked))return 0;
+    p->stack=physical_alloc();
+    if(!p->stack||!paging_space_create(&p->space,0,p->stack,0)||
+       !paging_image_map(&p->space,e->code_addr,e->code,e->code_size,e->code_size,0)||
+       !paging_image_map(&p->space,e->data_addr,e->data,e->data_size,e->data_mem_size,1))goto fail;
+    if(e->dynamic){
+        if(!paging_image_map(&p->space,ELF_LIB_BIAS+0x1000,e->lib_code,e->lib_code_size,e->lib_code_size,0)||
+           !paging_image_map(&p->space,ELF_LIB_BIAS+0x10000,e->lib_data,e->lib_data_size,e->lib_mem_size,1))goto fail;
+        for(unsigned i=0;i<e->reloc_count;i++)if(!paging_image_reloc(&p->space,e->reloc[i].address,e->reloc[i].value))goto fail;
+    }
+    p->entry=e->entry;p->state=PROCESS_READY;return 1;
+fail:
+    process_release(p);return 0;
+}
 static struct process *find(unsigned pid) {
     if(!pid)return 0;
     for(unsigned i=0;i<PROCESS_MAX;i++)if(table[i].pid==pid)return &table[i];
@@ -55,7 +71,7 @@ unsigned process_spawn_elf(const uint8_t *image,size_t size) {
     if(next_pid==UINT32_MAX||!elf_validate(image,size,&e))return 0;
     for(unsigned i=0;i<PROCESS_MAX;i++){
         if(table[i].state!=PROCESS_EMPTY)continue;
-        if(!process_prepare(&table[i],e.code,e.code_size,e.data,e.data_size,e.entry))return 0;
+        if(!process_prepare_image(&table[i],&e))return 0;
         return table[i].pid=next_pid++;
     }
     return 0;

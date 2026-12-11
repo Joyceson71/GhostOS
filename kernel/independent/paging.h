@@ -32,4 +32,7 @@ int paging_thread_stack(struct user_space *,unsigned);
 int paging_thread_enter(struct user_space *);
 int paging_thread_leave(struct user_space *);
 int paging_thread_access(struct user_space *,uintptr_t,uint64_t);
+int paging_image_map(struct user_space *,uintptr_t,const uint8_t *,uint64_t,uint64_t,int);
+int paging_image_access(const struct user_space *,uintptr_t,uint64_t,int);
+int paging_image_reloc(struct user_space *,uintptr_t,uint64_t);
 #endif

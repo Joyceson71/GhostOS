@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "ghost_start.h"
+#include "ghost_abi.h"
 long ghost_syscall(uint64_t,uintptr_t,uintptr_t,uintptr_t);
 extern uint64_t ghost_argument;
 long ghost_spawn(const struct ghost_startup *);

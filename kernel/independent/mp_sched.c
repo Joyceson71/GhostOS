@@ -48,7 +48,7 @@ static unsigned guard,active,done,failed,cancel,participants,running,peak,steals
 static unsigned completed_runs,last_peak,last_steals,last_moves;
 static uintptr_t lapic;
 static struct elf_image batch_image;
-static uint8_t batch_code[USER_PAGE],batch_data[USER_PAGE];
+static uint8_t batch_code[ELF_SEG_MAX],batch_data[ELF_SEG_MAX];
 static unsigned generic_batch,thread_batch,thread_runs,last_thread_peak;
 static uint64_t batch_arg;
 static unsigned elf_runs,life_runs,live_count,created_count,joined_count,blocked_count,wake_count;
@@ -60,6 +60,8 @@ static unsigned proc_batch,proc_runs,next_pid=10000,spawned,execs,reaped,orphans
 static unsigned last_spawned,last_execs,last_reaped,last_orphans,last_signals;
 static struct elf_image catalog[2],path_image[TASKS];
 static uint8_t path_bytes[TASKS][16384];
+static uint8_t library_file[16384];
+static unsigned library_size;
 static uint8_t catalog_code[USER_PAGE],catalog_data[USER_PAGE],catalog_file[16384];
 static uint8_t proc_output[65*256];
 static unsigned proc_output_len;
@@ -295,7 +297,7 @@ static void reap_process(unsigned i){
 static int load_path(struct task *t,unsigned slot,uint64_t ptr,uint64_t len){
     int n=ap_vfs_image(&t->p,&t->files,ptr,len,path_bytes[slot],sizeof path_bytes[slot]);
     if(n<0)return n;
-    return elf_validate(path_bytes[slot],(unsigned)n,&path_image[slot])?0:-8;
+    return elf_validate(path_bytes[slot],(unsigned)n,&path_image[slot])&&(!path_image[slot].dynamic||elf_link(&path_image[slot],library_file,library_size))?0:-8;
 }
 static int startup_valid(const struct ghost_startup *s){
     if(!s->argc||s->argc>GHOST_ARG_MAX||s->envc>GHOST_ENV_MAX||s->argv[0][0]!='/')return 0;
@@ -328,7 +330,7 @@ static unsigned path_len(const char *p){unsigned n=0;while(p[n])n++;return n;}
 static int load_start_path(struct task *t,unsigned slot,const struct ghost_startup *s){
     int n=ap_vfs_kimage(&t->files,s->argv[0],path_len(s->argv[0]),path_bytes[slot],sizeof path_bytes[slot]);
     if(n<0)return n;
-    return elf_validate(path_bytes[slot],(unsigned)n,&path_image[slot])?0:-8;
+    return elf_validate(path_bytes[slot],(unsigned)n,&path_image[slot])&&(!path_image[slot].dynamic||elf_link(&path_image[slot],library_file,library_size))?0:-8;
 }
 static uint64_t proc_call(struct local *l,uint64_t *f){
     if(!proc_batch)return (uint64_t)-38;
@@ -422,6 +424,7 @@ int mp_syscall(uint64_t *f){
     if(proc_batch&&((f[14]>=12&&f[14]<=16)||f[14]==19||f[14]==20||f[14]==29||(f[14]>=68&&f[14]<=71))){
         f[14]=(uint64_t)ap_vfs_call(p,&l->current->files,f[14],f[9],f[10],f[11]);return 1;
     }
+    if(f[14]==GHOST_ABI_QUERY&&proc_batch){f[14]=GHOST_ABI_REVISION;return 1;}
     if(f[14]==72&&proc_batch){
         struct task *t=l->current;
         uint64_t ptr=f[9],n=f[10];
@@ -512,7 +515,7 @@ static unsigned migrate(unsigned cpu,struct task *t){
 }
 static int prepare(struct task *t,unsigned n){
     const struct elf_image *e=proc_batch?(t->image==2?&path_image[n]:&catalog[t->image]):&batch_image;
-    if(!process_prepare(&t->p,e->code,e->code_size,e->data,e->data_size,e->entry))return 0;
+    if(!process_prepare_image(&t->p,e))return 0;
     if(!paging_mp_space(&t->p.space)){(void)process_release(&t->p);return 0;}
     t->p.pid=proc_batch?t->pid:1000+n;t->p.context[9]=proc_batch?t->argument:generic_batch?batch_arg:t->mode;
     t->p.context[15]=t->p.entry;t->p.context[16]=0x23;
@@ -553,7 +556,7 @@ static void finish_thread(unsigned i){
 static int replace_image(struct task *t,unsigned image,uint64_t arg){
     struct process replacement={0};
     const struct elf_image *e=image==2?&path_image[index_of(t)]:&catalog[image];
-    if(!process_prepare(&replacement,e->code,e->code_size,e->data,e->data_size,e->entry))return 0;
+    if(!process_prepare_image(&replacement,e))return 0;
     if(!paging_mp_space(&replacement.space)){(void)process_release(&replacement);return 0;}
     replacement.pid=t->pid;replacement.preemptions=t->p.preemptions;
     replacement.context[9]=arg;replacement.context[15]=e->entry;replacement.context[16]=0x23;
@@ -798,30 +801,33 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
 }
 int mp_run(void){
     static const uint8_t data[32]={0};
-    struct elf_image e={mp_program_start,data,(uintptr_t)mp_program_end-(uintptr_t)mp_program_start,sizeof data,USER_CODE,sizeof data};
+    struct elf_image e={.code=mp_program_start,.data=data,.code_size=(uintptr_t)mp_program_end-(uintptr_t)mp_program_start,.data_size=sizeof data,.entry=USER_CODE,.data_mem_size=sizeof data};
     return run_batch(&e,0,0,0,0);
 }
 int mp_run_elf(const uint8_t *image,unsigned size,uint64_t arg){
     struct elf_image e;
-    if(!elf_validate(image,size,&e))return -8;
+    if(!elf_validate(image,size,&e)||e.dynamic)return -8;
     return run_batch(&e,1,arg,0,0);
 }
 int mp_run_threads(const uint8_t *image,unsigned size,uint64_t arg){
     struct elf_image e;
-    if(!elf_validate(image,size,&e))return -8;
+    if(!elf_validate(image,size,&e)||e.extended)return -8;
     return run_batch(&e,1,arg,1,0);
 }
 int mp_run_lifecycle(const uint8_t *image,unsigned size,uint64_t arg){
     struct elf_image e;
-    if(!elf_validate(image,size,&e)||!e.data||e.data_mem_size>0xe00)return -8;
+    if(!elf_validate(image,size,&e)||e.extended||!e.data||e.data_mem_size>0xe00)return -8;
     return run_batch(&e,1,arg,2,0);
 }
 static int run_processes(const uint8_t *image,unsigned size,uint64_t arg,const struct ghost_startup *launch){
     struct elf_image e,child;
     if(!mp_idle())return -16;
     if(!elf_validate(image,size,&e))return -8;
+    int lib=vfs_kread("/tmp/libghost.so",library_file,sizeof library_file);
+    library_size=lib>0?(unsigned)lib:0;
+    if(e.dynamic&&!elf_link(&e,library_file,library_size))return -8;
     int n=vfs_kread("/bin/hello",catalog_file,sizeof catalog_file);
-    if(n<0||!elf_validate(catalog_file,(unsigned)n,&child))return -8;
+    if(n<0||!elf_validate(catalog_file,(unsigned)n,&child)||child.extended)return -8;
     for(unsigned i=0;i<child.code_size;i++)catalog_code[i]=child.code[i];
     for(unsigned i=0;i<child.data_size;i++)catalog_data[i]=child.data[i];
     child.code=catalog_code;child.data=catalog_data;catalog[1]=child;

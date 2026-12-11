@@ -52,7 +52,7 @@ static int entry_frame(const uint64_t *frame,unsigned count) {
  * Kernel mappings and the RX code page are never writable destinations. */
 int user_access(const struct process *p,uint64_t ptr,uint64_t len,int write) {
     if(!p||!len)return 0;
-    return (!write&&ptr>=USER_CODE&&ptr<USER_CODE+USER_PAGE&&len<=USER_CODE+USER_PAGE-ptr)||
+    return paging_image_access(&p->space,ptr,len,write)||(!write&&p->code&&ptr>=USER_CODE&&ptr<USER_CODE+USER_PAGE&&len<=USER_CODE+USER_PAGE-ptr)||
            (ptr>=USER_STACK&&ptr<USER_STACK+USER_PAGE&&len<=USER_STACK+USER_PAGE-ptr)||
            (p->data&&ptr>=USER_DATA&&ptr<USER_DATA+USER_PAGE&&len<=USER_DATA+USER_PAGE-ptr);
 }

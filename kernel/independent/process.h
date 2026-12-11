@@ -22,6 +22,8 @@ struct process {
 };
 int process_prepare(struct process *p,const uint8_t *code,size_t code_size,
                     const uint8_t *data,size_t data_size,uintptr_t entry);
+struct elf_image;
+int process_prepare_image(struct process *,const struct elf_image *);
 int process_release(struct process *p);
 unsigned process_spawn_elf(const uint8_t *image,size_t size);
 const struct process *process_lookup(unsigned pid);

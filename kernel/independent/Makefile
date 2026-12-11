@@ -8,7 +8,7 @@ CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fn
 all: $(BUILD)/ghost-native.elf
 $(BUILD):
 	mkdir -p "$@"
-$(BUILD)/mp_sched.o: mp_sched.c mp_sched.h sdk/include/ghost_start.h smp.h acpi.h process.h user.h memory.h paging.h console.h elf.h vfs.h | $(BUILD)
+$(BUILD)/mp_sched.o: mp_sched.c mp_sched.h sdk/include/ghost_start.h smp.h acpi.h process.h user.h memory.h paging.h console.h elf.h sdk/include/ghost_abi.h vfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/mp_entry.o: mp_entry.S | $(BUILD)
 	$(CC) -m64 -c $< -o $@
@@ -104,9 +104,9 @@ $(BUILD)/scheduler.o: scheduler.c scheduler.h timer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/user.o: user.c user.h paging.h memory.h process.h timer.h ipc.h vfs.h console.h gui.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/process.o: process.c process.h elf.h paging.h memory.h user.h timer.h ipc.h vfs.h console.h gui.h ramfs.h net.h | $(BUILD)
+$(BUILD)/process.o: process.c process.h elf.h sdk/include/ghost_abi.h paging.h memory.h user.h timer.h ipc.h vfs.h console.h gui.h ramfs.h net.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/elf.o: elf.c elf.h process.h user.h paging.h vfs.h | $(BUILD)
+$(BUILD)/elf.o: elf.c elf.h sdk/include/ghost_abi.h process.h user.h paging.h vfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/user_app.o: user_app.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
@@ -193,3 +193,8 @@ sdk-examples: sdk
 	@set -e; for app in runtime heap files process; do \
 	    $(MAKE) -C sdk BUILD="$(abspath $(BUILD))/sdk" app APP="$(CURDIR)/sdk/examples/$$app.c" OUT="$(abspath $(BUILD))/sdk/$$app.elf"; \
 	done
+
+.PHONY: sdk-wide
+sdk-wide: sdk
+	$(MAKE) -C sdk BUILD="$(abspath $(BUILD))/sdk" wide APP="$(CURDIR)/sdk/examples/wide.c" OUT="$(abspath $(BUILD))/sdk/wide.elf"
+	$(MAKE) -C sdk BUILD="$(abspath $(BUILD))/sdk" dynamic-examples
