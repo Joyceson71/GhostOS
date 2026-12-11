@@ -59,3 +59,20 @@ $(BUILD)/rtlink.o: examples/runtime_link.c $(HEADERS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/rtlink.elf: $(BUILD)/rtlink.o wide.ld
 	$(LD) -m elf_x86_64 -nostdlib --strip-all -z max-page-size=0x1000 -T wide.ld -o $@ $<
+
+.PHONY: isolation-example
+isolation-example: $(BUILD)/isolation.elf
+$(BUILD)/isolation.o: examples/isolation.c $(HEADERS) | $(BUILD)
+	$(CC) $(PICFLAGS) -c $< -o $@
+$(BUILD)/isolation.elf: $(BUILD)/isolation.o shared.ld
+	$(LD) -shared --no-undefined -z now --hash-style=sysv --strip-all -e _start -T shared.ld -o $@ $<
+
+
+# Build a separate PIC archive; the legacy SDK archive stays unchanged.
+.PHONY: pie
+pie:
+	@test -n "$(APP)" -a -n "$(OUT)"
+	$(MAKE) BUILD="$(BUILD)/pic" CFLAGS="$(CFLAGS) -fPIC -fvisibility=hidden" all
+	$(CC) $(CFLAGS) -fPIC -fvisibility=hidden -c "$(APP)" -o "$(OUT).o"
+	$(LD) -shared --no-undefined -z now --hash-style=sysv --gc-sections -u __ghost_stdio_exit --strip-all -e _start -T shared.ld -o "$(OUT)" "$(BUILD)/pic/crt0.o" "$(OUT).o" "$(BUILD)/pic/libghostc.a"
+	@rm -f "$(OUT).o"

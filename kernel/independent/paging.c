@@ -9,6 +9,7 @@
 #define FRAME_MASK 0x000ffffffffff000ULL
 #define ZERO_COW 0x200ULL
 #define CACHED_RX 0x400ULL
+#define REF_PAGE 0x800ULL
 #define HEAP_SLOT 16u
 #define MAP_SLOT 48u
 static const uint8_t zero_page[4096] __attribute__((aligned(4096),used))={0};
@@ -107,15 +108,67 @@ static int cache_put(uintptr_t frame){
     }
     cache_unlock();return 0;
 }
+/* Reference-counted mutable frames. All operations are serialized by
+ * cache_guard; no frame may be freed while a PTE holds a reference. */
+#define REF_MAX 512u
+static struct rx_page refs[REF_MAX];
+static unsigned ref_count;
+static int ref_add(uintptr_t frame,unsigned initial){
+    cache_lock();unsigned empty=REF_MAX;
+    for(unsigned i=0;i<REF_MAX;i++){
+        if(refs[i].refs&&refs[i].frame==frame){refs[i].refs++;ref_count++;cache_unlock();return 1;}
+        if(!refs[i].refs&&empty==REF_MAX)empty=i;
+    }
+    if(!initial||empty==REF_MAX){cache_unlock();return 0;}
+    refs[empty]=(struct rx_page){frame,initial};ref_count+=initial;cache_unlock();return 1;
+}
+static int ref_put(uintptr_t frame){
+    cache_lock();
+    for(unsigned i=0;i<REF_MAX;i++)if(refs[i].refs&&refs[i].frame==frame){
+        ref_count--;int ok=1;
+        if(!--refs[i].refs){refs[i].frame=0;ok=physical_free(frame);}
+        cache_unlock();return ok;
+    }
+    cache_unlock();return 0;
+}
+unsigned paging_ref_stat(void){cache_lock();unsigned n=ref_count;cache_unlock();return n;}
+static int cache_retain(uintptr_t frame){
+    cache_lock();
+    for(unsigned i=0;i<RX_CACHE_MAX;i++)if(rx_cache[i].refs&&rx_cache[i].frame==frame){
+        rx_cache[i].refs++;cache_refs++;cache_hits++;cache_unlock();return 1;
+    }
+    cache_unlock();return 0;
+}
 static int image_drop(uint64_t e){
-    if(!(e&PRESENT)||(e&ZERO_COW))return 1;
+    if(!(e&PRESENT))return 1;
+    if(e&REF_PAGE)return ref_put(e&FRAME_MASK);
+    if(e&ZERO_COW)return 1;
     return e&CACHED_RX?cache_put(e&FRAME_MASK):physical_free(e&FRAME_MASK);
 }
 unsigned paging_cache_stat(unsigned which){
     cache_lock();unsigned v=which==0?cache_live:which==1?cache_refs:cache_hits;cache_unlock();return v;
 }
+#define USER_BASE 0x40000000ULL
+#define USER_END 0x40400000ULL
+static uint64_t *pte(struct user_space *s,unsigned i){
+    if(i<ENTRIES)return s->l1?&((uint64_t *)s->l1)[i]:0;
+    return i<2*ENTRIES&&s->l1_extra?&((uint64_t *)s->l1_extra)[i-ENTRIES]:0;
+}
+static unsigned slot_of(uintptr_t a){return (unsigned)((a-USER_BASE)/PAGE);}
+uintptr_t paging_heap_base(const struct user_space *s){return s->heap_base?s->heap_base:VM_HEAP_BASE;}
+uintptr_t paging_stack_top(const struct user_space *s){return s->stack_top?s->stack_top:0x40003000ULL;}
+static unsigned heap_slot(const struct user_space *s){return slot_of(paging_heap_base(s));}
+static unsigned random_slot(unsigned n){
+    unsigned a,b,c,d;__asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1),"c"(0));
+    if(c&(1u<<30))for(unsigned i=0;i<10;i++){
+        unsigned r;unsigned char ok;
+        __asm__ volatile("rdrand %0; setc %1":"=r"(r),"=qm"(ok)::"cc");
+        if(ok)return r%n;
+    }
+    return 0;
+}
 static int destroy_claimed(struct user_space *s){
-    uintptr_t pages[]={s->root,s->l3,s->l2,s->l1};
+    uintptr_t pages[]={s->root,s->l3,s->l2,s->l1,s->l1_extra};
     int ok=1;
     if(s->l1){
         uint64_t *l1=(uint64_t *)s->l1;
@@ -125,12 +178,17 @@ static int destroy_claimed(struct user_space *s){
             l1[i]=0;
         }
     }
-    for(unsigned i=0;i<4;i++)if(pages[i]){
+    if(s->l1_extra)for(unsigned i=512;i<1024;i++){
+        uint64_t *e=pte(s,i);
+        if(!s->stack_top||i!=slot_of(s->stack_top-PAGE))if(!image_drop(*e))ok=0;
+        *e=0;
+    }
+    for(unsigned i=0;i<5;i++)if(pages[i]){
         volatile uint64_t *p=(volatile uint64_t *)pages[i];
         for(unsigned j=0;j<ENTRIES;j++)p[j]=0;
         if(!physical_free(pages[i]))ok=0;
     }
-    s->root=s->l3=s->l2=s->l1=0;s->heap_pages=0;s->regions=0;release(s);return ok;
+    s->root=s->l3=s->l2=s->l1=s->l1_extra=0;s->heap_base=s->stack_top=s->stack_low=0;s->heap_pages=0;s->regions=s->readonly=s->shared=s->noaccess=0;release(s);return ok;
 }
 int paging_space_destroy(struct user_space *s){
     if(!claim(s,2))return 0;
@@ -158,6 +216,21 @@ int paging_space_create(struct user_space *s,uintptr_t code,uintptr_t stack,uint
     l1[2]=stack|PRESENT|WRITE|4|NX;
     if(data)l1[4]=data|PRESENT|WRITE|4|NX;
     release(s);return 1;
+}
+static int layout_at(struct user_space *s,uintptr_t stack,uintptr_t heap,uintptr_t top){
+    if(!claim(s,2))return 0;
+    if(!valid_frame(s->l1)||s->l1_extra){release(s);return 0;}
+    uintptr_t extra=physical_alloc();
+    if(!extra){release(s);return 0;}
+    s->l1_extra=extra;((uint64_t *)s->l2)[1]=extra|PRESENT|WRITE|4;
+    ((uint64_t *)s->l1)[2]=0;
+    s->heap_base=heap;s->stack_top=top;s->stack_low=top-PAGE;
+    *pte(s,slot_of(top-PAGE))=stack|PRESENT|WRITE|4|NX;
+    release(s);return 1;
+}
+int paging_pie_layout(struct user_space *s,uintptr_t stack){
+    return layout_at(s,stack,0x40300000ULL+random_slot(6)*0x20000ULL,
+                     0x403c0000ULL+random_slot(8)*0x8000ULL+0x7000ULL);
 }
 int paging_space_enter(struct user_space *s){
     if(read_cr3()!=(uintptr_t)pml4||!claim(s,1))return 0;
@@ -293,26 +366,27 @@ static int vm_owner(struct user_space *s){
     return s&&s->root&&read_cr3()==s->root&&__atomic_load_n(&s->busy,__ATOMIC_ACQUIRE)==1;
 }
 static int reserved_slot(struct user_space *s,unsigned slot){
-    if(slot>=HEAP_SLOT&&slot<HEAP_SLOT+VM_HEAP_MAX)return slot-HEAP_SLOT<s->heap_pages;
+    unsigned h=heap_slot(s);
+    if(slot>=h&&slot<h+VM_HEAP_MAX)return slot-h<s->heap_pages;
     if(slot>=MAP_SLOT&&slot<MAP_SLOT+VM_MAP_MAX)return (s->regions>>(slot-MAP_SLOT))&1;
     return 0;
 }
 static int drop_slot(struct user_space *s,unsigned slot){
-    uint64_t *l1=(uint64_t *)s->l1,e=l1[slot];
-    l1[slot]=0;
+    uint64_t *p=pte(s,slot);if(!p)return 0;uint64_t e=*p;
+    *p=0;
     paging_invalidate(0x40000000ULL+(uint64_t)slot*PAGE);
-    return !(e&PRESENT)||(e&ZERO_COW)||physical_free(e&FRAME_MASK);
+    return image_drop(e);
 }
 uint64_t paging_vm_heap(struct user_space *s,uint64_t pages){
     if(!vm_owner(s))return (uint64_t)-13;
-    if(pages==UINT64_MAX)return VM_HEAP_BASE+(uint64_t)s->heap_pages*PAGE;
+    if(pages==UINT64_MAX)return paging_heap_base(s)+(uint64_t)s->heap_pages*PAGE;
     if(pages>VM_HEAP_MAX)return (uint64_t)-22;
     /* UINT64_MAX queries; zero releases the entire heap. */
     {
-        for(unsigned i=(unsigned)pages;i<s->heap_pages;i++)if(!drop_slot(s,HEAP_SLOT+i))return (uint64_t)-5;
+        for(unsigned i=(unsigned)pages;i<s->heap_pages;i++)if(!drop_slot(s,heap_slot(s)+i))return (uint64_t)-5;
         s->heap_pages=(unsigned)pages;
     }
-    return VM_HEAP_BASE+(uint64_t)s->heap_pages*PAGE;
+    return paging_heap_base(s)+(uint64_t)s->heap_pages*PAGE;
 }
 uint64_t paging_vm_map(struct user_space *s,uint64_t pages,uint64_t flags){
     if(!vm_owner(s))return (uint64_t)-13;
@@ -332,39 +406,53 @@ int paging_vm_unmap(struct user_space *s,uint64_t addr,uint64_t pages){
     uint64_t mask=((1ULL<<pages)-1)<<i;
     if((s->regions&mask)!=mask)return -22;
     for(unsigned j=i;j<i+pages;j++)if(!drop_slot(s,MAP_SLOT+j))return -5;
-    s->regions&=~mask;return 0;
+    s->regions&=~mask;s->readonly&=~mask;s->shared&=~mask;s->noaccess&=~mask;return 0;
+}
+static int slot_readonly(struct user_space *s,unsigned slot){
+    return slot>=MAP_SLOT&&slot<MAP_SLOT+VM_MAP_MAX&&((s->readonly>>(slot-MAP_SLOT))&1);
 }
 int paging_vm_fault(struct user_space *s,uintptr_t addr,uint64_t error){
-    /* user read/write only; no instruction fetch, reserved-bit or PK faults */
-    if(!vm_owner(s)||(error&~7ULL)||!(error&4)||addr<VM_HEAP_BASE||addr>=VM_MAP_BASE+VM_MAP_MAX*PAGE)return 0;
+    if(!vm_owner(s)||(error&~7ULL)||!(error&4)||addr<VM_HEAP_BASE||addr>=USER_END)return 0;
     unsigned slot=(unsigned)((addr-0x40000000ULL)/PAGE);
-    if(!reserved_slot(s,slot))return 0;
-    uint64_t *l1=(uint64_t *)s->l1,e=l1[slot];
+    uint64_t *p=pte(s,slot);if(!p)return 0;uint64_t e=*p;
+    if(slot>=MAP_SLOT&&slot<MAP_SLOT+VM_MAP_MAX&&((s->noaccess>>(slot-MAP_SLOT))&1))return 0;
+    if((error&2)&&slot_readonly(s,slot))return 0;
     if(!(error&1)){
-        if(e)return 0;
+        if(e||!reserved_slot(s,slot))return 0;
         if(error&2){
             uintptr_t frame=physical_alloc();if(!frame)return 0;
-            l1[slot]=frame|PRESENT|WRITE|4|NX;
-        }else l1[slot]=(uintptr_t)zero_page|PRESENT|4|NX|ZERO_COW;
+            *p=frame|PRESENT|WRITE|4|NX;
+        }else *p=(uintptr_t)zero_page|PRESENT|4|NX|ZERO_COW;
         s->demand_faults++;
     }else{
-        if(!(error&2)||!(e&ZERO_COW)||(e&FRAME_MASK)!=(uintptr_t)zero_page)return 0;
+        if(!(error&2)||!(e&ZERO_COW)||!(e&NX))return 0;
         uintptr_t frame=physical_alloc();if(!frame)return 0;
-        /* Source is the immutable all-zero frame. Allocation already copied
-           its contents by zeroing, before publishing the writable PTE. */
-        l1[slot]=frame|PRESENT|WRITE|4|NX;
+        if(e&REF_PAGE){
+            const uint8_t *from=(const uint8_t *)(uintptr_t)(e&FRAME_MASK);
+            for(unsigned i=0;i<PAGE;i++)((uint8_t *)frame)[i]=from[i];
+        }else if((e&FRAME_MASK)!=(uintptr_t)zero_page){physical_free(frame);return 0;}
+        *p=frame|PRESENT|WRITE|4|NX;
+        paging_invalidate(addr);
+        if((e&REF_PAGE)&&!ref_put(e&FRAME_MASK))return 0;
         s->cow_faults++;
     }
     paging_invalidate(addr);return 1;
 }
 int paging_vm_access(struct user_space *s,uintptr_t addr,uint64_t len,int write){
-    if(!vm_owner(s)||!len||addr<VM_HEAP_BASE||addr>=VM_MAP_BASE+VM_MAP_MAX*PAGE||
-       len>VM_MAP_BASE+VM_MAP_MAX*PAGE-addr)return 0;
-    unsigned first=(unsigned)((addr-0x40000000ULL)/PAGE),last=(unsigned)((addr+len-1-0x40000000ULL)/PAGE);
-    /* Only resident pages may be copied by kernel syscalls. */
-    uint64_t *l1=(uint64_t *)s->l1;
-    for(unsigned i=first;i<=last;i++)if(!reserved_slot(s,i)||!(l1[i]&PRESENT)||(write&&!(l1[i]&WRITE)))return 0;
+    if(!vm_owner(s)||!len||addr<VM_HEAP_BASE||addr>=USER_END||len>USER_END-addr)return 0;
+    unsigned first=slot_of(addr),last=slot_of(addr+len-1);
+    for(unsigned i=first;i<=last;i++){
+        uint64_t *e=pte(s,i);
+        if(!e||!reserved_slot(s,i)||!(*e&PRESENT)||!(*e&4)||(write&&!(*e&WRITE)))return 0;
+    }
     return 1;
+}
+int paging_stack_fault(struct user_space *s,uintptr_t addr,uint64_t err,uintptr_t rsp){
+    if(!vm_owner(s)||!s->stack_top||err!=6||addr>=s->stack_low||addr<s->stack_low-PAGE||
+       s->stack_low<=s->stack_top-4*PAGE||rsp<addr||rsp-addr>128)return 0;
+    uint64_t *e=pte(s,slot_of(s->stack_low-PAGE));if(!e||*e)return 0;
+    uintptr_t frame=physical_alloc();if(!frame)return 0;
+    s->stack_low-=PAGE;*e=frame|PRESENT|WRITE|4|NX;paging_invalidate(addr);return 1;
 }
 int paging_vm_test(void){
     unsigned before=physical_available();
@@ -436,36 +524,35 @@ int paging_thread_access(struct user_space *s,uintptr_t addr,uint64_t len){
 
 /* Extended image region is disjoint from the original stack/heap/mmap ABI. */
 int paging_image_map(struct user_space *s,uintptr_t addr,const uint8_t *bytes,uint64_t file,uint64_t mem,int write){
-    if(read_cr3()!=(uintptr_t)pml4||addr<0x40080000ULL||addr>=0x40200000ULL||(addr&(PAGE-1))||
-       !mem||mem>32768||file>mem||mem>0x40200000ULL-addr||(file&&!bytes)||!claim(s,2))return 0;
+    if(read_cr3()!=(uintptr_t)pml4||addr<0x40080000ULL||addr>=USER_END||(addr&(PAGE-1))||
+       !mem||mem>32768||file>mem||mem>USER_END-addr||(file&&!bytes)||!claim(s,2))return 0;
     if(!valid_frame(s->l1)){release(s);return 0;}
-    uint64_t *l1=(uint64_t *)s->l1;unsigned slot=(addr-0x40000000ULL)/PAGE,n=(mem+PAGE-1)/PAGE;
-    for(unsigned i=0;i<n;i++)if(l1[slot+i]){release(s);return 0;}
+    unsigned slot=(addr-0x40000000ULL)/PAGE,n=(mem+PAGE-1)/PAGE;
+    for(unsigned i=0;i<n;i++)if(!pte(s,slot+i)||*pte(s,slot+i)){release(s);return 0;}
     for(unsigned i=0;i<n;i++){
         uint64_t off=i*PAGE;
         unsigned nbytes=off<file?(unsigned)(file-off>PAGE?PAGE:file-off):0;
         int cached=!write&&addr>=0x400a0000ULL;
         uintptr_t frame=cached?cache_get(nbytes?bytes+off:0,nbytes):physical_alloc();
         if(!frame){
-            for(unsigned j=0;j<i;j++){uint64_t e=l1[slot+j];l1[slot+j]=0;if(!image_drop(e)){release(s);return 0;}}
+            for(unsigned j=0;j<i;j++){uint64_t *p=pte(s,slot+j),e=*p;*p=0;if(!image_drop(e)){release(s);return 0;}}
             release(s);return 0;
         }
         if(!cached)for(unsigned j=0;j<nbytes;j++)((uint8_t *)frame)[j]=bytes[off+j];
-        l1[slot+i]=frame|PRESENT|4|(write?WRITE|NX:0)|(cached?CACHED_RX:0);
+        *pte(s,slot+i)=frame|PRESENT|4|(write?WRITE|NX:0)|(cached?CACHED_RX:0);
     }
     release(s);return 1;
 }
 int paging_image_access(const struct user_space *s,uintptr_t addr,uint64_t len,int write){
-    if(!s->root||read_cr3()!=s->root||!len||addr<0x40080000ULL||addr>=0x40200000ULL||len>0x40200000ULL-addr)return 0;
-    uint64_t *l1=(uint64_t *)s->l1;
+    if(!s->root||read_cr3()!=s->root||!len||addr<0x40080000ULL||addr>=USER_END||len>USER_END-addr)return 0;
     for(unsigned i=(addr-0x40000000ULL)/PAGE;i<=(addr+len-1-0x40000000ULL)/PAGE;i++)
-        if(!(l1[i]&PRESENT)||!(l1[i]&4)||(write&&!(l1[i]&WRITE)))return 0;
+        if(!pte((struct user_space *)s,i)||!(*pte((struct user_space *)s,i)&PRESENT)||!(*pte((struct user_space *)s,i)&4)||(write&&!(*pte((struct user_space *)s,i)&WRITE)))return 0;
     return 1;
 }
 int paging_image_reloc(struct user_space *s,uintptr_t addr,uint64_t value){
-    if(read_cr3()!=(uintptr_t)pml4||addr<0x40080000ULL||addr>=0x40200000ULL||(addr&7)||!claim(s,2))return 0;
+    if(read_cr3()!=(uintptr_t)pml4||addr<0x40080000ULL||addr>=USER_END||(addr&7)||!claim(s,2))return 0;
     if(!valid_frame(s->l1)){release(s);return 0;}
-    uint64_t e=((uint64_t *)s->l1)[(addr-0x40000000ULL)/PAGE];
+    uint64_t *p=pte(s,slot_of(addr));uint64_t e=p?*p:0;
     if((e&(PRESENT|WRITE|NX|4))!=(PRESENT|WRITE|NX|4)){release(s);return 0;}
     *(uint64_t *)(uintptr_t)((e&FRAME_MASK)+(addr&(PAGE-1)))=value;
     release(s);return 1;
@@ -481,4 +568,85 @@ int paging_library_clear(struct user_space *s){
         uint64_t e=l1[i];l1[i]=0;if(!image_drop(e))ok=0;
     }
     release(s);return ok;
+}
+
+/* Only anonymous/private-file mapping reservations may change protection.
+ * No executable permissions are granted, and COW remains read-only until
+ * a user write fault has produced a private frame. */
+int paging_vm_protect(struct user_space *s,uint64_t addr,uint64_t pages,uint64_t prot){
+    if(!vm_owner(s))return -13;
+    if(!pages||pages>VM_MAP_MAX||(prot!=0&&prot!=1&&prot!=3)||addr<VM_MAP_BASE||
+       addr>=VM_MAP_BASE+VM_MAP_MAX*PAGE||(addr&(PAGE-1)))return -22;
+    unsigned start=(addr-VM_MAP_BASE)/PAGE;
+    if(pages>VM_MAP_MAX-start)return -22;
+    uint64_t mask=((1ULL<<pages)-1)<<start;
+    if((s->regions&mask)!=mask)return -22;
+    if(prot!=3)s->readonly|=mask;else s->readonly&=~mask;
+    if(!prot)s->noaccess|=mask;else s->noaccess&=~mask;
+    uint64_t *l1=(uint64_t *)s->l1;
+    for(unsigned i=start;i<start+pages;i++){
+        uint64_t e=l1[MAP_SLOT+i];
+        if(e&PRESENT){
+            if(prot!=3)e&=~WRITE;else if(!(e&ZERO_COW))e|=WRITE;
+            if(!prot)e&=~4ULL;else e|=4;
+            l1[MAP_SLOT+i]=e;paging_invalidate(VM_MAP_BASE+i*PAGE);
+        }
+    }
+    return 0;
+}
+uint64_t paging_vm_file(struct user_space *s,const uint8_t *bytes,unsigned len){
+    if(!len||len>16384)return (uint64_t)-22;
+    unsigned pages=(len+PAGE-1)/PAGE;
+    uint64_t addr=paging_vm_map(s,pages,3);
+    if((int64_t)addr<0)return addr;
+    uint64_t *l1=(uint64_t *)s->l1;unsigned slot=(addr-0x40000000ULL)/PAGE;
+    for(unsigned i=0;i<pages;i++){
+        uintptr_t frame=physical_alloc();
+        if(!frame){paging_vm_unmap(s,addr,pages);return (uint64_t)-12;}
+        unsigned off=i*PAGE;
+        for(unsigned j=0;j<PAGE&&off+j<len;j++)((uint8_t *)frame)[j]=bytes[off+j];
+        l1[slot+i]=frame|PRESENT|WRITE|4|NX;
+    }
+    return addr;
+}
+uint64_t paging_vm_shared(struct user_space *s,uint64_t pages){
+    uint64_t addr=paging_vm_map(s,pages,3);
+    if((int64_t)addr<0)return addr;
+    uint64_t *l1=(uint64_t *)s->l1;unsigned slot=(addr-0x40000000ULL)/PAGE;
+    for(unsigned i=0;i<pages;i++){
+        uintptr_t frame=physical_alloc();
+        if(!frame){paging_vm_unmap(s,addr,pages);return (uint64_t)-12;}
+        if(!ref_add(frame,1)){physical_free(frame);paging_vm_unmap(s,addr,pages);return (uint64_t)-12;}
+        l1[slot+i]=frame|PRESENT|WRITE|4|NX|REF_PAGE;
+    }
+    s->shared|=((1ULL<<pages)-1)<<(slot-MAP_SLOT);return addr;
+}
+/* Called on kernel CR3 after the parent leaves Ring 3. Both address
+ * spaces are inactive. Parent mappings that were converted to COW may
+ * remain COW on allocation failure; their contents and permissions stay
+ * semantically unchanged. */
+int paging_space_clone(struct user_space *dst,struct user_space *src,uintptr_t code,uintptr_t stack,uintptr_t data){
+    if(read_cr3()!=(uintptr_t)pml4||!claim(src,2))return 0;
+    if(!valid_frame(src->l1)||!paging_space_create(dst,code,stack,data)){release(src);return 0;}
+    if(src->l1_extra&&!layout_at(dst,stack,src->heap_base,src->stack_top)){release(src);return 0;}
+    if(!claim(dst,2)){release(src);return 0;}
+    dst->stack_low=src->stack_low;
+    dst->heap_pages=src->heap_pages;dst->regions=src->regions;dst->readonly=src->readonly;dst->shared=src->shared;dst->noaccess=src->noaccess;
+    int ok=1;
+    for(unsigned i=8;i<(src->l1_extra?1024:512);i++){
+        if(src->stack_top&&i==slot_of(src->stack_top-PAGE))continue;
+        uint64_t *a=pte(src,i),*b=pte(dst,i),e=*a;if(!(e&PRESENT))continue;
+        uintptr_t frame=e&FRAME_MASK;
+        int shared=i>=MAP_SLOT&&i<MAP_SLOT+VM_MAP_MAX&&((src->shared>>(i-MAP_SLOT))&1);
+        if(e&CACHED_RX){if(!cache_retain(frame)){ok=0;break;}}
+        else if((e&ZERO_COW)&&!(e&REF_PAGE)){}
+        else{
+            if(e&REF_PAGE){if(!ref_add(frame,0)){ok=0;break;}}
+            else{if(!ref_add(frame,2)){ok=0;break;}e|=REF_PAGE;}
+            if(!shared&&(e&NX))e=(e&~WRITE)|ZERO_COW;
+            *a=e;
+        }
+        *b=e;
+    }
+    release(dst);release(src);return ok;
 }

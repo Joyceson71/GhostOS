@@ -17,7 +17,8 @@ struct elf_image {
     size_t code_size,data_size;
     uintptr_t entry;
     size_t data_mem_size;
-    unsigned extended,dynamic,linked,reloc_count;
+    unsigned extended,dynamic,linked,reloc_count,pie;
+    uintptr_t bias;
     uintptr_t code_addr,data_addr,dyn_addr;
     size_t dyn_size;
     struct elf_module modules[ELF_MODULES];

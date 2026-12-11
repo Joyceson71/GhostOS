@@ -1,4 +1,4 @@
-# GhostLibC SDK (v0.0.36)
+# GhostLibC SDK (v0.0.37)
 
 A small static C runtime for GhostKernel native AP processes. It is
 not glibc, musl or a Linux compatibility layer.
@@ -159,3 +159,28 @@ Callers must match the resolved symbol's C type.
 The extra build target produces rtlink.elf, chain.so, libextra.so and
 cycle.so (the final file is a negative-test fixture, not an installable
 library). See the kernel README for scope and security constraints.
+
+
+## Position-independent applications (ABI revision 3)
+
+Build a native PIE with a separate PIC GhostLibC archive:
+
+    make -C sdk BUILD="$PWD/build/sdk" pie APP="$PWD/sdk/examples/heap.c" OUT="$PWD/build/sdk/pieheap.elf"
+
+The output uses a bounded relative ET_DYN layout with explicit
+entry point and eager relocations. Import it to /tmp/pieheap
+and run it with smp sdk /tmp/pieheap heap. The kernel chooses
+executable, heap and stack addresses. Existing app/wide targets
+retain fixed layouts. The native ABI constants are in ghost_abi.h.
+
+ghost_fork returns a child PID in the parent and zero in the child.
+ghost_map_file takes a canonical pathname and returns a private
+writable snapshot; ghost_map_shared takes a page count and returns
+a shared anonymous mapping inherited through fork. The caller
+must track the rounded page count for syscall 43 (unmap).
+ghost_mprotect accepts a page-aligned mapping address, count
+and GHOST_PROT_NONE, GHOST_PROT_READ or GHOST_PROT_RW.
+Errors use errno. No executable permission or file writeback
+is available. See the kernel README for the precise limitations.
+
+    python3 -B isolation_smoke.py

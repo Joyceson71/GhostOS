@@ -66,6 +66,7 @@ static uint8_t library_file[ELF_MODULES][16384];
 static struct elf_source libraries[ELF_MODULES];
 static struct elf_image runtime_plan[TASKS];
 static unsigned cache_before,last_cache_hits;
+static uint8_t mapping_bytes[TASKS][16384];
 static uint8_t catalog_code[USER_PAGE],catalog_data[USER_PAGE],catalog_file[16384];
 static uint8_t proc_output[65*256];
 static unsigned proc_output_len;
@@ -462,6 +463,19 @@ int mp_syscall(uint64_t *f){
     if(proc_batch&&((f[14]>=12&&f[14]<=16)||f[14]==19||f[14]==20||f[14]==29||(f[14]>=68&&f[14]<=71))){
         f[14]=(uint64_t)ap_vfs_call(p,&l->current->files,f[14],f[9],f[10],f[11]);return 1;
     }
+    if(proc_batch&&f[14]>=79&&f[14]<=82){
+        struct task *t=l->current;unsigned slot=index_of(t);
+        if(f[14]==79)f[14]=(uint64_t)(int64_t)paging_vm_protect(&p->space,f[9],f[10],f[11]);
+        else if(f[14]==80){
+            int n=ap_vfs_image(p,&t->files,f[9],f[10],mapping_bytes[slot],sizeof mapping_bytes[slot]);
+            f[14]=n<0?(uint64_t)(int64_t)n:paging_vm_file(&p->space,mapping_bytes[slot],(unsigned)n);
+        }else if(f[14]==81)f[14]=paging_vm_shared(&p->space,f[9]);
+        else {
+            for(unsigned i=0;i<20;i++)p->context[i]=f[i];
+            leave(l,8);
+        }
+        return 1;
+    }
     if(f[14]>=76&&f[14]<=78){f[14]=library_call(l,f);return 1;}
     if(f[14]==GHOST_ABI_QUERY&&proc_batch){f[14]=GHOST_ABI_REVISION;return 1;}
     if(f[14]==72&&proc_batch){
@@ -504,7 +518,7 @@ int mp_page_fault(uint64_t *f){
     struct local *l=current();if(!l)return 0;
     if(!frame_ok(l,f,7)||f[0]!=14||f[3]!=0x23||f[6]!=0x1b)return 0;
     uintptr_t addr;__asm__ volatile("mov %%cr2,%0":"=r"(addr));
-    return paging_vm_fault(task_space(l->current),addr,f[1]);
+    return paging_stack_fault(task_space(l->current),addr,f[1],f[5])||paging_vm_fault(task_space(l->current),addr,f[1]);
 }
 void mp_fault(uint64_t *f){
     struct local *l=current();if(!l)return;
@@ -561,7 +575,7 @@ static int prepare(struct task *t,unsigned n){
     if(!paging_mp_space(&t->p.space)){(void)process_release(&t->p);return 0;}
     t->p.pid=proc_batch?t->pid:1000+n;t->p.context[9]=proc_batch?t->argument:generic_batch?batch_arg:t->mode;
     t->p.context[15]=t->p.entry;t->p.context[16]=0x23;
-    t->p.context[17]=0x202;t->p.context[18]=USER_STACK+USER_PAGE;t->p.context[19]=0x1b;
+    t->p.context[17]=0x202;t->p.context[18]=paging_stack_top(&t->p.space);t->p.context[19]=0x1b;
     fx_init(t);t->prepared=1;return 1;
 }
 static void thread_context(unsigned i,uintptr_t entry,uint64_t arg){
@@ -603,8 +617,8 @@ static int replace_image(struct task *t,unsigned image,uint64_t arg){
     if(!process_prepare_image(&replacement,e))return 0;
     if(!paging_mp_space(&replacement.space)){(void)process_release(&replacement);return 0;}
     replacement.pid=t->pid;replacement.preemptions=t->p.preemptions;
-    replacement.context[9]=arg;replacement.context[15]=e->entry;replacement.context[16]=0x23;
-    replacement.context[17]=0x202;replacement.context[18]=USER_STACK+USER_PAGE;replacement.context[19]=0x1b;
+    replacement.context[9]=arg;replacement.context[15]=replacement.entry;replacement.context[16]=0x23;
+    replacement.context[17]=0x202;replacement.context[18]=paging_stack_top(&replacement.space);replacement.context[19]=0x1b;
     t->p.state=PROCESS_READY;
     if(!process_release(&t->p))user_test_fault();
     t->p=replacement;t->tls=0;t->startup=t->pending_startup;remember_modules(t,e);
@@ -687,6 +701,26 @@ int mp_step(unsigned cpu){
     if(result==6&&proc_batch){
         if(replace_image(t,t->image,t->argument))execs++;
         else t->p.context[14]=(uint64_t)-12;
+        result=4;
+    }
+    if(result==8&&proc_batch){
+        t->p.context[14]=(uint64_t)-11;
+        if(spawned<LIFE_CREATES&&next_pid<0x7fffffffu){
+            for(unsigned i=1;i<TASKS;i++)if(!tasks[i].live||tasks[i].joined){
+                struct task *q=&tasks[i];*q=(struct task){0};
+                if(!process_clone(&q->p,&t->p)){t->p.context[14]=(uint64_t)-12;break;}
+                if(!ap_vfs_inherit(&q->files,&t->files))user_test_fault();
+                q->live=1;q->prepared=1;q->pid=next_pid++;q->parent=t->pid;q->p.pid=q->pid;
+                q->startup=t->startup;q->argument=t->argument;q->image=t->image;
+                q->module_mask=t->module_mask;q->randomized=t->randomized;
+                for(unsigned j=0;j<ELF_MODULES;j++)q->modules[j]=t->modules[j];
+                for(unsigned j=0;j<20;j++)q->p.context[j]=t->p.context[j];
+                q->p.context[14]=0;q->tls=t->tls;
+                for(unsigned j=0;j<sizeof q->fx;j++)q->fx[j]=t->fx[j];
+                q->affinity=(1u<<(participants+1))-2;
+                live_count++;spawned++;enqueue(cpu,i);t->p.context[14]=q->pid;break;
+            }
+        }
         result=4;
     }
     if(result==7&&proc_batch){
@@ -813,7 +847,7 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         last_spawned=spawned;last_execs=execs;last_reaped=reaped;last_orphans=orphans;last_signals=signals;
         last_cache_hits=paging_cache_stat(2)-cache_before;
         unsigned ok=ap_vfs_end()&&!root_status&&!orphan_failures&&spawned==reaped&&physical_available()==before&&
-                    !paging_cache_stat(0)&&!paging_cache_stat(1);
+                    !paging_cache_stat(0)&&!paging_cache_stat(1)&&!paging_ref_stat();
         if(ok)proc_runs++;
         mp_status();return ok?0:-5;
     }

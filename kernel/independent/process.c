@@ -45,7 +45,7 @@ int process_prepare(struct process *p,const uint8_t *code,size_t code_size,
     return 1;
 }
 int process_map_libraries(struct process *p,const struct elf_image *e,int runtime){
-    if(!e->linked||!e->module_mask)return 0;
+    if(!e->linked||(!e->module_mask&&!e->pie))return 0;
     for(unsigned i=0;i<ELF_MODULES;i++)if(e->module_mask&(1u<<i)){
         const struct elf_module *m=&e->modules[i];
         if(!paging_image_map(&p->space,m->bias+0x1000,m->code,m->code_size,m->code_size,0)||
@@ -62,12 +62,29 @@ int process_prepare_image(struct process *p,const struct elf_image *e){
     if(p->state!=PROCESS_EMPTY||p->space.root||p->stack||(e->dynamic&&!e->linked))return 0;
     p->stack=physical_alloc();
     if(!p->stack||!paging_space_create(&p->space,0,p->stack,0)||
-       !paging_image_map(&p->space,e->code_addr,e->code,e->code_size,e->code_size,0)||
-       !paging_image_map(&p->space,e->data_addr,e->data,e->data_size,e->data_mem_size,1))goto fail;
+       (e->pie&&!paging_pie_layout(&p->space,p->stack))||
+       !paging_image_map(&p->space,e->bias+e->code_addr,e->code,e->code_size,e->code_size,0)||
+       !paging_image_map(&p->space,e->bias+e->data_addr,e->data,e->data_size,e->data_mem_size,1))goto fail;
     if(e->dynamic&&!process_map_libraries(p,e,0))goto fail;
-    p->entry=e->entry;p->state=PROCESS_READY;return 1;
+    p->entry=e->bias+e->entry;p->state=PROCESS_READY;return 1;
 fail:
     process_release(p);return 0;
+}
+int process_clone(struct process *dst,struct process *src){
+    if(dst->state!=PROCESS_EMPTY||dst->space.root||src->ipc_member||!src->stack)return 0;
+    dst->stack=physical_alloc();
+    if(src->code)dst->code=physical_alloc();
+    if(src->data)dst->data=physical_alloc();
+    if(!dst->stack||(src->code&&!dst->code)||(src->data&&!dst->data))goto fail;
+    for(unsigned i=0;i<USER_PAGE;i++){
+        ((uint8_t *)dst->stack)[i]=((uint8_t *)src->stack)[i];
+        if(src->code)((uint8_t *)dst->code)[i]=((uint8_t *)src->code)[i];
+        if(src->data)((uint8_t *)dst->data)[i]=((uint8_t *)src->data)[i];
+    }
+    if(!paging_space_clone(&dst->space,&src->space,dst->code,dst->stack,dst->data)||!paging_mp_space(&dst->space))goto fail;
+    dst->entry=src->entry;dst->state=PROCESS_READY;return 1;
+fail:
+    process_release(dst);return 0;
 }
 static struct process *find(unsigned pid) {
     if(!pid)return 0;

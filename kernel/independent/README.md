@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.36 is a freestanding x86-64 kernel, separate from the
+Version 0.0.37 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -2598,3 +2598,118 @@ SDK and runtime-linker fixture builds passed. Initial UEFI keyboard
 and USB HID guests timed out before the kernel banner; both suites
 passed on fresh runs. The underlying firmware-stage timeouts remain
 unexplained. No installed-system configuration was changed.
+
+
+## Version 0.0.37: advanced virtual memory and process isolation
+
+The AP process manager accepts native position-independent ET_DYN
+executables with an entry point, two relative PT_LOAD segments and
+a validated dynamic table. Eager relocation applies the selected
+executable bias. A second user page table expands the mapped
+address-space window to 4 MiB. The existing library and legacy
+layouts remain separate.
+
+PIE processes select executable bias from eight 128 KiB slots
+starting at 0x40200000, a 128 KiB heap from six slots starting at
+0x40300000, and a stack from eight 32 KiB slots starting at
+0x403c0000. The selections use RDRAND when available; otherwise
+they fall back to deterministic first slots. This is limited-entropy
+ASLR, not unrestricted process randomization. Legacy executables
+retain fixed layout compatibility, including their original
+one-page stack. Fork preserves the parent's virtual addresses.
+Exec creates a fresh image and independently selects its layout.
+
+PIE stack growth starts with one resident page and permits three
+additional pages, for a total of 16 KiB. A nonpresent user write
+may grow the stack by exactly one adjacent page when its address
+is at most 128 bytes below the saved user RSP. Other faults,
+including attempts to skip a page or exceed the stack limit,
+terminate the process. Unmapped guard space separates stacks and
+other layout regions.
+
+Fork runs on kernel CR3 after the parent leaves userspace. The
+child inherits descriptors, credentials, startup state, registers,
+FPU state and library metadata. Its return value is zero, while
+the parent receives the child PID. Legacy fixed code/data and the
+initial stack page are copied eagerly; extended executable/data
+pages, grown stack pages and populated heap/private mapping pages
+use reference-counted mappings. Private writable pages become
+read-only COW in both address spaces. A write allocates a private
+frame and copies the previous contents before releasing the old
+reference. Immutable RX pages remain read-only; cached library
+pages retain their existing cache references. Unpopulated demand
+reservations are inherited. Explicit shared anonymous pages
+remain shared across fork. The existing process slot, creation
+and scheduling limits remain in effect.
+
+A bounded reference table tracks up to 512 mutable or shared
+frames. Reference changes and final frame reclamation are
+serialized. A failed fork destroys the partially built child;
+the parent's converted COW mappings remain semantically valid.
+CR3 switches and local invalidation prevent stale writable TLB
+entries. This mechanism relies on exclusive address-space
+execution; shared-root thread groups are not supported by fork.
+
+The mapping API creates eager private snapshots of readable VFS
+regular files (nonempty, at most 16 KiB). The final page is
+zero-padded. Changes to a snapshot never write back to the file;
+the mapping remains valid after removal of the original file.
+There is no file page cache, lazy file I/O or shared file writeback.
+Anonymous shared mappings allocate reference-counted resident
+pages, inherited only through fork. They can be unmapped by either
+process without destroying the other's reference. There are no
+named shared-memory objects or independent-process attachment API.
+
+mprotect accepts whole reserved anonymous or private-file mapping
+ranges, with NONE (0), READ (1) and RW (3). NONE removes user
+access while retaining the backing frame and ownership. Read-only
+permissions apply even to unpopulated demand reservations and COW
+faults. Existing COW mappings retain read-only PTEs when restored
+to RW until a user write resolves the COW fault. Permissions never
+grant executable access. Protection changes are local to the
+calling address space, and neither code, heap nor stack permissions
+are exposed through this API.
+
+Kernel copy-in/out validates resident user PTEs, including their
+user and write bits. Kernel copy-out does not automatically resolve
+COW or demand faults: applications must make destination pages
+resident and writable before passing them to a syscall.
+
+Native AP process ABI revision 3:
+    79: protect mapping (RDI address, RSI page count, RDX protection)
+    80: map private file snapshot (RDI path, RSI path length)
+    81: map shared anonymous pages (RDI page count)
+    82: fork (parent receives PID; child receives zero)
+
+The SDK supplies ghost_mprotect, ghost_map_file, ghost_map_shared
+and ghost_fork. The allocator obtains its heap base from the
+kernel on first use. A separate PIC library build supports
+position-independent GhostLibC applications. The SDK produces
+a native ET_DYN executable with GNU ld shared-object output,
+an explicit entry point and no host interpreter or runtime.
+
+    cd kernel/independent
+    python3 -B isolation_smoke.py
+
+Five strengthened acceptance cases passed under BIOS/UEFI with
+two and four CPUs, plus BIOS with eight CPUs. Each guest repeatedly
+loads a relocated native C executable and verifies differing
+executable, heap and stack addresses; relative relocation; stack
+growth and overflow; simultaneous parent/child private writes;
+shared memory visibility; read-only and no-access protection;
+private file snapshot retention after unlink; fork return values
+and wait status; and exact physical-page reclamation. The runner
+also builds and executes a PIC GhostLibC heap/string example.
+No physical hardware or installed-system configuration is changed.
+
+Limits: legacy fixed pages remain eagerly copied; ASLR has small
+bounded slot counts and applies to opt-in PIE images; file maps are
+private eager snapshots; shared memory is inherited only by fork;
+mprotect does not cover arbitrary image/heap/stack mappings; no
+shared-root multithreaded fork, file-backed demand paging, swap,
+general userfault handling or production security qualification.
+
+All 119 final VM acceptance/regression cases passed (five new
+isolation cases and 114 existing cases). Clean kernel, graphical
+ISO, SDK and PIC SDK builds passed. Complete regression logs
+were recovered after a remote connection delay.

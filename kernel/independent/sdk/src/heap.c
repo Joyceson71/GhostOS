@@ -2,7 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
-#define BASE 0x40010000UL
+static uintptr_t heap_base;
+#define BASE heap_base
 #define CAP (32UL*4096)
 struct block {size_t size,used;};
 _Static_assert(sizeof(struct block)==16,"alignment");
@@ -13,6 +14,7 @@ static struct block *find(void *p){
     return 0;
 }
 void *malloc(size_t n){
+    if(!heap_base){long r=ghost_syscall(41,0,0,0);if(r<0){errno=ENOMEM;return 0;}heap_base=(uintptr_t)r;}
     if(!n)n=1;
     if(n>CAP-sizeof(struct block)){errno=ENOMEM;return 0;}
     n=(n+15)&~(size_t)15;

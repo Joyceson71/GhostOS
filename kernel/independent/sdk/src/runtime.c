@@ -82,3 +82,12 @@ void *ghost_dlsym(unsigned handle,const char *name){
     long r=result(ghost_syscall(GHOST_ABI_DLSYM,handle,(uintptr_t)name,strlen(name)));
     return r<0?0:(void *)(uintptr_t)r;
 }
+
+int ghost_mprotect(void *p,size_t pages,unsigned prot){return (int)result(ghost_syscall(GHOST_ABI_MPROTECT,(uintptr_t)p,pages,prot));}
+void *ghost_map_file(const char *path){
+    long r=result(ghost_syscall(GHOST_ABI_MAP_FILE,(uintptr_t)path,strlen(path),0));return r<0?0:(void *)(uintptr_t)r;
+}
+void *ghost_map_shared(size_t pages){
+    long r=result(ghost_syscall(GHOST_ABI_MAP_SHARED,pages,0,0));return r<0?0:(void *)(uintptr_t)r;
+}
+long ghost_fork(void){return result(ghost_syscall(GHOST_ABI_FORK,0,0,0));}

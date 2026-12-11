@@ -21,10 +21,10 @@ static int parse(const uint8_t *bytes,size_t size,struct elf_image *out,int libr
     struct ehdr h;copy(&h,bytes,sizeof h);
     if(h.ident[0]!=0x7f||h.ident[1]!='E'||h.ident[2]!='L'||h.ident[3]!='F'||
        h.ident[4]!=2||h.ident[5]!=1||h.ident[6]!=1||h.ident[7]!=0||
-       h.type!=(library?3:2)||h.machine!=62||h.version!=1||h.flags||h.ehsize!=sizeof h||
+       (library?h.type!=3:(h.type!=2&&h.type!=3))||h.machine!=62||h.version!=1||h.flags||h.ehsize!=sizeof h||
        h.phentsize!=sizeof(struct phdr)||h.phnum<2||h.phnum>3||h.phoff<sizeof h||
        h.phoff>size||h.phnum*sizeof(struct phdr)>size-h.phoff)return 0;
-    struct elf_image e={0};
+    struct elf_image e={0};e.pie=!library&&h.type==3;
     struct phdr dyn={0};
     uint64_t offsets[2],ends[2];unsigned loads=0;
     for(unsigned i=0;i<h.phnum;i++){
@@ -39,7 +39,7 @@ static int parse(const uint8_t *bytes,size_t size,struct elf_image *out,int libr
         offsets[loads]=p.offset;ends[loads++]=p.offset+p.filesz;
         if(p.flags==5&&!e.code&&p.filesz){
             if(p.memsz!=p.filesz)return 0;
-            if(library?p.vaddr!=0x1000:(p.vaddr!=USER_CODE&&p.vaddr!=ELF_RX_BASE))return 0;
+            if((library||e.pie)?p.vaddr!=0x1000:(p.vaddr!=USER_CODE&&p.vaddr!=ELF_RX_BASE))return 0;
             if(!library&&(h.entry<p.vaddr||h.entry-p.vaddr>=p.filesz))return 0;
             e.code=bytes+p.offset;e.code_size=p.filesz;e.code_addr=p.vaddr;e.entry=h.entry;
         }else if(p.flags==6&&!e.data){
@@ -47,10 +47,11 @@ static int parse(const uint8_t *bytes,size_t size,struct elf_image *out,int libr
         }else return 0;
     }
     if(loads!=2||!e.code||!e.data||(offsets[0]<ends[1]&&offsets[1]<ends[0]))return 0;
-    e.extended=library||e.code_addr==ELF_RX_BASE;
-    if(e.data_addr!=(library?0x10000:e.extended?ELF_RW_BASE:USER_DATA))return 0;
+    e.extended=library||e.pie||e.code_addr==ELF_RX_BASE;
+    if(e.data_addr!=((library||e.pie)?0x10000:e.extended?ELF_RW_BASE:USER_DATA))return 0;
     if(!e.extended&&(e.code_size>USER_PAGE||e.data_mem_size>USER_PAGE||dyn.type))return 0;
     if(library&&(!dyn.type||h.entry))return 0;
+    if(e.pie&&!dyn.type)return 0;
     if(dyn.type){
         if(dyn.vaddr<e.data_addr||dyn.vaddr-e.data_addr>e.data_size||
            dyn.filesz>e.data_size-(dyn.vaddr-e.data_addr)||
@@ -122,7 +123,7 @@ static int info(const struct elf_image *e,struct dyninfo *d,unsigned *count,int 
         if(id<0||(d->deps&(1u<<id)))return 0;
         d->deps|=1u<<id;
     }
-    if(!library&&!d->deps)return 0;
+    if(!library&&!e->pie&&!d->deps)return 0;
     for(unsigned i=0;i<n;i++){struct symbol sym;copy(&sym,rx(e,d->sym+24ULL*i,24),24);if(!name_at(e,d,sym.name))return 0;}
     *count=n;return 1;
 }
@@ -247,12 +248,14 @@ static int graph_plan(struct elf_image *out,const struct elf_source *src,unsigne
         if(!relocations(out,e,&g.dyn[i],g.count[i],g.bias[i],&g,g.closure[i]))return 0;
         out->modules[i]=(struct elf_module){e->code,e->data,e->code_size,e->data_size,e->data_mem_size,g.bias[i]};
     }
-    if(md&&!relocations(out,out,md,mn,0,&g,g.loaded))return 0;
-    out->module_mask=g.loaded;out->randomized=g.randomized;out->linked=1;return 1;
+    if(md&&!relocations(out,out,md,mn,out->bias,&g,g.loaded))return 0;
+    out->module_mask=g.loaded;out->randomized=g.randomized&&g.loaded;out->linked=1;return 1;
 }
 int elf_link(struct elf_image *e,const struct elf_source *src){
     struct dyninfo md;unsigned mn;
     if(!e->dynamic||!e->extended||!info(e,&md,&mn,0))return 0;
+    uint32_t r;
+    e->bias=e->pie?0x40200000ULL+(entropy(&r)?r%8:0)*0x20000ULL:0;
     return graph_plan(e,src,md.deps,&md,mn);
 }
 int elf_library_plan(struct elf_image *e,const struct elf_source *src,unsigned id){

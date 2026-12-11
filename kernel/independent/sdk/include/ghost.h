@@ -17,4 +17,11 @@ int ghost_getuid(void);
 int ghost_setuid(unsigned);
 long ghost_dlopen(const char *);
 void *ghost_dlsym(unsigned,const char *);
+#define GHOST_PROT_NONE 0u
+#define GHOST_PROT_READ 1u
+#define GHOST_PROT_RW 3u
+int ghost_mprotect(void *,size_t,unsigned);
+void *ghost_map_file(const char *);
+void *ghost_map_shared(size_t);
+long ghost_fork(void);
 #endif

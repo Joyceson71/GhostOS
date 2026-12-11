@@ -23,7 +23,8 @@ jobs:
       - name: Build freestanding GhostOS independent kernel
         run: |
           make -C kernel/independent check sdk-examples sdk-wide
-          make -C kernel/independent/sdk BUILD="$PWD/kernel/independent/build/sdk" runtime-link-examples
+          make -C kernel/independent/sdk BUILD="$PWD/kernel/independent/build/sdk" runtime-link-examples isolation-example
+          make -C kernel/independent/sdk BUILD="$PWD/kernel/independent/build/sdk" pie APP="$PWD/kernel/independent/sdk/examples/heap.c" OUT="$PWD/kernel/independent/build/sdk/pieheap.elf"
       - name: Verify checkout was not modified
         run: git diff --exit-code
   kernel-package-fixtures:
