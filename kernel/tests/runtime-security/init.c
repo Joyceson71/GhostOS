@@ -14,6 +14,8 @@
 #include <sys/ptrace.h>
 #include <sys/socket.h>
 #include <sys/mman.h>
+#include <sys/ipc.h>
+#include <sys/msg.h>
 #include <sys/sysmacros.h>
 #include <stdlib.h>
 #include <time.h>
@@ -196,6 +198,42 @@ static int network_namespace_test(void) {
     int ok=child_ok(pid);
     close(fd);
     return ok;
+}
+/* Same SysV IPC key in two namespaces must resolve to independent queues. */
+static int ipc_namespace_test(void) {
+    const key_t key=0x47484f53;
+    struct { long type; char text[8]; } msg={.type=1,.text="parent"};
+    int queue=msgget(key,IPC_CREAT|IPC_EXCL|0600);
+    if(queue<0)return 0;
+    if(msgsnd(queue,&msg,sizeof(msg.text),IPC_NOWAIT)){
+        msgctl(queue,IPC_RMID,NULL);return 0;
+    }
+    pid_t pid=fork();
+    if(pid==0){
+        if(msgget(key,0)!=queue)_exit(1);
+        struct stat before,after;
+        if(stat("/proc/self/ns/ipc",&before)||unshare(CLONE_NEWIPC)||
+           stat("/proc/self/ns/ipc",&after)||before.st_ino==after.st_ino)_exit(2);
+        errno=0;
+        if(msgget(key,0)!=-1||errno!=ENOENT)_exit(3);
+        int local=msgget(key,IPC_CREAT|IPC_EXCL|0600);
+        if(local<0)_exit(4);
+        memcpy(msg.text,"child",6);
+        if(msgsnd(local,&msg,sizeof(msg.text),IPC_NOWAIT))_exit(5);
+        memset(msg.text,0,sizeof(msg.text));
+        if(msgrcv(local,&msg,sizeof(msg.text),1,IPC_NOWAIT)!=(ssize_t)sizeof(msg.text)||
+           strcmp(msg.text,"child")||msgctl(local,IPC_RMID,NULL))_exit(6);
+        _exit(0);
+    }
+    int ok=child_ok(pid);
+    memset(msg.text,0,sizeof(msg.text));
+    int preserved=msgget(key,0)==queue &&
+        msgrcv(queue,&msg,sizeof(msg.text),1,IPC_NOWAIT)==(ssize_t)sizeof(msg.text) &&
+        strcmp(msg.text,"parent")==0;
+    errno=0;
+    int empty=msgrcv(queue,&msg,sizeof(msg.text),1,IPC_NOWAIT)==-1 && errno==ENOMSG;
+    int removed=msgctl(queue,IPC_RMID,NULL)==0;
+    return ok&&preserved&&empty&&removed;
 }
 /* All resource limits apply to disposable cgroups inside the guest only. */
 static int counter_positive(const char *path,const char *key) {
@@ -439,6 +477,8 @@ int main(void) {
     puts("GHOST_POLICY_MOUNT_ISOLATED");fflush(stdout);
     if(!network_namespace_test())return 27;
     puts("GHOST_POLICY_NET_ISOLATED");fflush(stdout);
+    if(!ipc_namespace_test())return 35;
+    puts("GHOST_POLICY_IPC_ISOLATED");fflush(stdout);
     if(!cgroup_setup())return 28;
     if(!pids_limit_test())return 29;
     puts("GHOST_POLICY_CGROUP_PIDS");fflush(stdout);

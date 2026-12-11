@@ -1601,3 +1601,18 @@ systemd delegation or service configuration. Both BIOS and UEFI KVM
 runs passed all 18 runtime markers on the pinned 1.2 image; four
 valid and 52 rejected transcript fixtures passed. No host cgroups or
 service policies were changed. The 1.3 build is still incomplete.
+
+### System V IPC namespace isolation
+
+The runtime policy guest creates a private fixture message queue
+under a fixed System V IPC key. A child confirms that the original
+queue is visible before unsharing its IPC namespace, and that the
+same key is absent after unsharing. The child creates an independent
+queue under that key and sends/receives its own message. The parent
+checks that its original message is unchanged and that no additional
+messages appeared. Both queues are removed; all operations occur
+inside the disposable guest. This verifies System V message queue
+isolation, not every IPC mechanism or user-namespace configuration.
+All 19 ordered runtime security markers passed under BIOS and UEFI
+on the pinned GhostKernel 1.2 image; four valid and 54 rejected
+transcript fixtures passed. No host IPC objects were created.
