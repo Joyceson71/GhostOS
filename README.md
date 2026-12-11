@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.10 boots in BIOS and UEFI QEMU guests, with protected memory, preemptible kernel threads and Ring 3 processes, restricted ELF64 loading, sleep/wakeup and initial bounded IPC and synchronization. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.11 adds a native VFS, bounded RAM filesystem and file descriptors to the independent x86-64 kernel, alongside preemptible Ring 3 processes and IPC. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

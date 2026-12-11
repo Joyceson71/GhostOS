@@ -15,6 +15,7 @@ static int release_page(uintptr_t page) {
 }
 int process_release(struct process *p) {
     if(p->ipc_member||p->state==PROCESS_RUNNING||p->state==PROCESS_SLEEPING||p->state==PROCESS_BLOCKED)return 0;
+    for(unsigned i=0;i<VFS_FDS;i++)if(p->fds[i].node)return 0;
     int ok=paging_space_destroy(&p->space);
     if(!release_page(p->code))ok=0;
     if(!release_page(p->stack))ok=0;
@@ -74,7 +75,7 @@ int process_test(void) {
     struct elf_image e;
     if(size>sizeof malformed||!elf_validate(user_elf_start,size,&e))return 0;
     /* Corrupt actual linked ELF fields; rejected images must allocate nothing. */
-    const unsigned offsets[]={0,4,5,16,18,25,32,54,56,64,68,72,80,98,105,112};
+    const unsigned offsets[]={0,4,5,16,18,26,32,54,56,64,68,72,80,98,105,112};
     for(unsigned i=0;i<sizeof offsets/sizeof offsets[0];i++){
         copy_image(size);malformed[offsets[i]]^=0xff;
         if(process_spawn_elf(malformed,size)||physical_available()!=before)return 0;
@@ -224,4 +225,22 @@ int ipc_test(void) {
        b->state!=PROCESS_EXITED||b->status||!b->ipc_blocks||b->ipc_blocks!=b->ipc_wakes||
        shared[0]!=0x99)return 0;
     return process_reap(ids[0])&&process_reap(ids[1])&&ipc_close()&&physical_available()==before;
+}
+
+int vfs_test(void) {
+    size_t size=(uintptr_t)user_elf_end-(uintptr_t)user_elf_start;
+    unsigned before=physical_available();
+    if(!vfs_init()||vfs_init()||!vfs_clean())return 0;
+    unsigned a=process_spawn_elf(user_elf_start,size);
+    if(!a||!process_run(a,0x300)||process_lookup(a)->state!=PROCESS_EXITED||
+       process_lookup(a)->status||!process_reap(a))return 0;
+    unsigned ids[2]={process_spawn_elf(user_elf_start,size),process_spawn_elf(user_elf_start,size)};
+    const uint64_t args[]={0x301,0x302};
+    if(!ids[0]||!ids[1]||!schedule_batch(ids,args,2))return 0;
+    const struct process *p=process_lookup(ids[0]),*q=process_lookup(ids[1]);
+    if(!p||!q||p->state!=PROCESS_FAULTED||p->fault_vector!=13||p->fault_error||
+       q->state!=PROCESS_EXITED||q->status||!process_reap(ids[0])||!process_reap(ids[1]))return 0;
+    a=process_spawn_elf(user_elf_start,size);
+    return a&&process_run(a,0x303)&&process_lookup(a)->state==PROCESS_EXITED&&
+        !process_lookup(a)->status&&process_reap(a)&&vfs_clean()&&physical_available()==before;
 }

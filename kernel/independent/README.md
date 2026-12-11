@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.10 is a freestanding x86-64 kernel, separate from the
+Version 0.0.11 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -60,7 +60,7 @@ and does not yet manage RAM above 1 GiB. Exception paths other than
 INT3, invalid opcode and the four page fault controls have not been exercised; no TSS or dedicated
 double-fault stack exists. The timer self-test temporarily enables interrupts
 and unmasks IRQ0; all PIC lines are masked and IF is cleared afterward.
-There is no APIC/IOAPIC routing, SMP, filesystem, general device drivers,
+There is no APIC/IOAPIC routing, SMP, persistent storage, general device drivers,
 userspace, Linux ABI, or Secure Boot qualification exist yet.
 The kernel halts after initialization. Do not install it over a
 working kernel or use it for sensitive workloads.
@@ -258,3 +258,49 @@ recovery, arbitrary byte-message transfer, shared-memory discovery,
 multiple mutexes/semaphores, SMP or hostile-code qualification.
 The existing bounded dispatcher fails closed on a prolonged blocked
 batch rather than providing a production deadlock policy.
+
+## Version 0.0.11: VFS and RAMFS
+
+The VFS dispatches namespace and file operations through a backend
+operation table. Its initial RAMFS has a root directory, 15 additional
+node slots, 512-byte file capacity and four descriptors per PCB.
+Each descriptor has independent access flags and an offset. Absolute
+paths are bounded to 63 bytes and canonical ASCII components to 30
+bytes. Dot/dot-dot, empty components and non-directory traversal are
+rejected. Files and directories can be created, opened, read, written,
+listed and removed. Removal requires a closed file or empty closed
+directory; this deliberately differs from POSIX unlink semantics.
+Create is exclusive (flag 4); flags 1 and 2 permit read and write.
+All writes beyond current length zero-fill the gap. No sparse disk
+allocation is involved. The filesystem is volatile, single-backend,
+single-CPU and globally accessible to the test processes.
+
+Syscalls 12–20: open(path,len,flags), close(fd), read(fd,buf,len),
+write(fd,buf,len), seek(fd,absolute_offset), mkdir(path,len),
+readdir(fd,buf,32), remove(path,len), type(fd). Read/write transfer
+at most 256 bytes per call; directory records are 32 bytes (type
+1=file or 2=directory, then a NUL-terminated 31-byte name field).
+User buffers must fit a single private mapped page. RX code can
+be a source but not a destination; kernel, guard and unmapped
+addresses are rejected. Directory cursor advancement and file offsets
+are committed only after valid operations. All operations are bounded
+and run with interrupts disabled. Exit and fault close descriptors
+before PCB reclamation. No ownership/ACLs, mounts, links, rename,
+file-backed exec, persistent data, cwd or standard POSIX compatibility
+are provided.
+
+The guest test builds nested directories, writes and reads file
+contents, checks EOF and zero-filled gaps, tests malformed paths,
+read-only buffers, oversized writes and descriptor exhaustion,
+checks directory records and busy/nonempty removal errors, and
+leaves descriptors open across normal exit and a deliberate user
+fault. Two scheduled processes verify independent descriptor tables
+and offsets. Final removal must restore an empty root and physical
+page accounting. The earlier ELF mutation fixture now corrupts a
+higher entry-address byte so it remains invalid as the test grows.
+
+All twelve BIOS/UEFI boot and fault cases passed on a complete
+rerun; all six test ISO checksums were unchanged. An earlier run
+passed eleven cases but the final UEFI guest timed out before the
+kernel banner. The cause of that firmware-stage timeout is not
+established. No physical hardware validation is claimed.

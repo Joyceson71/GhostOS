@@ -4,6 +4,7 @@
 #include "memory.h"
 #include "timer.h"
 #include "ipc.h"
+#include "vfs.h"
 #include <stddef.h>
 
 /* 64-bit TSS: no I/O bitmap present (offset beyond descriptor limit). */
@@ -43,13 +44,16 @@ static int tss_init(void) {
 static int entry_frame(const uint64_t *frame,unsigned count) {
     return active && (uintptr_t)frame==(uintptr_t)entry_stack+sizeof entry_stack-count*8;
 }
-/* The only readable user ranges are the RX code and RW/NX stack pages.
- * Validate entire range without overflow before dereferencing. */
-static int user_range(uint64_t ptr,uint64_t len) {
-    if(!len||len>64)return 0;
-    return (ptr>=USER_CODE&&ptr<USER_CODE+USER_PAGE&&len<=USER_CODE+USER_PAGE-ptr)||
+/* Validate an entire range in one known mapped page before copying.
+ * Kernel mappings and the RX code page are never writable destinations. */
+int user_access(const struct process *p,uint64_t ptr,uint64_t len,int write) {
+    if(!p||!len)return 0;
+    return (!write&&ptr>=USER_CODE&&ptr<USER_CODE+USER_PAGE&&len<=USER_CODE+USER_PAGE-ptr)||
            (ptr>=USER_STACK&&ptr<USER_STACK+USER_PAGE&&len<=USER_STACK+USER_PAGE-ptr)||
-           (active->data&&ptr>=USER_DATA&&ptr<USER_DATA+USER_PAGE&&len<=USER_DATA+USER_PAGE-ptr);
+           (p->data&&ptr>=USER_DATA&&ptr<USER_DATA+USER_PAGE&&len<=USER_DATA+USER_PAGE-ptr);
+}
+static int user_range(uint64_t ptr,uint64_t len) {
+    return len<=64&&user_access(active,ptr,len,0);
 }
 static void save_context(const uint64_t *f) {
     if(!entry_frame(f,20)||f[16]!=0x23||f[19]!=0x1b)user_test_fault();
@@ -93,7 +97,8 @@ void user_syscall_dispatch(uint64_t *f) {
                 uint64_t result;
                 if(ipc_call(active,number,ptr,&result))user_leave(2);
                 f[14]=result;
-            }else f[14]=(uint64_t)-38;
+            }else if(number>=VFS_FIRST&&number<=VFS_LAST)f[14]=(uint64_t)vfs_call(active,number,ptr,len,f[11]);
+            else f[14]=(uint64_t)-38;
             break;
     }
 }
@@ -115,6 +120,7 @@ int user_execute(struct process *p,uint64_t arg) {
     paging_user_leave();
     if(result>1)user_test_fault();
     p->state=result?PROCESS_FAULTED:PROCESS_EXITED;
+    vfs_finish(p);
     return 1;
 }
 int user_resume_process(struct process *p) {
@@ -129,6 +135,7 @@ int user_resume_process(struct process *p) {
     if(result==0)p->state=PROCESS_EXITED;
     else if(result==1)p->state=PROCESS_FAULTED;
     else if(result!=2||(p->state!=PROCESS_READY&&p->state!=PROCESS_SLEEPING&&p->state!=PROCESS_BLOCKED))user_test_fault();
+    if(result<2)vfs_finish(p);
     return 1;
 }
 int user_test(void) {
