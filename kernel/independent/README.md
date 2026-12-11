@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.2 is a freestanding x86-64 kernel, separate from the
+Version 0.0.3 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -21,7 +21,7 @@ files in /usr/share/edk2/x64. It runs BIOS and UEFI in separate
 disposable guests without host disk or network passthrough.
 The test-only ISO exits through QEMU's debug device; a separate panic
 ISO deliberately triggers an invalid opcode and must exit with the
-expected fault transcript. The normal ISO prints boot status and halts. Test and regular kernel builds are
+expected fault transcript. The normal ISO prints boot status and halts. Separate write, rodata, NX and null-page test images deliberately trigger page faults. The smoke runner requires the exact fault address, vector and error code. Test and regular kernel builds are
 separate. Generated outputs live in ignored build/.
 
 For a serial console on the normal image:
@@ -47,11 +47,10 @@ Terminate QEMU with Ctrl+C after observing the boot message.
   controls, with exact expected transcripts and exit codes.
 
 UEFI may print a GRUB video-mode warning on a headless guest; serial
-output is available. No framebuffer driver exists. The bootstrap
-identity map uses writable/executable large pages, not enforced W^X.
+output is available. No framebuffer driver exists. The early bootstrap temporarily uses writable/executable large pages. The kernel then installs its own protected identity map, enabling EFER.NXE and CR0.WP. The first 16 MiB uses 4 KiB pages with RX code, RO/NX constant data, RW/NX data and an unmapped null page; the remainder below 1 GiB uses RW/NX 2 MiB pages. This enforces W^X for these mappings, not a complete physical-address policy. Reserved physical holes are still mapped; no userspace or dynamic virtual mapping API exists.
 The allocator is single-CPU bootstrap code, supports no boot modules,
 and does not yet manage RAM above 1 GiB. Exception paths other than
-INT3 and invalid opcode have not been exercised; no TSS or dedicated
+INT3, invalid opcode and the four page fault controls have not been exercised; no TSS or dedicated
 double-fault stack exists. Maskable interrupts remain disabled; no
 interrupt controller, scheduler, syscalls, process isolation, filesystem, drivers,
 userspace, Linux ABI, or Secure Boot qualification exist yet.
@@ -62,7 +61,7 @@ working kernel or use it for sensitive workloads.
 
 1. Completed bootstrap IDT, exception diagnostics and physical page allocator.
 2. Add parser edge-case tests, robust exception stacks and full memory discovery.
-3. Separate virtual memory permissions and enforce W^X.
+3. Completed bootstrap virtual memory permissions and W^X; add guard stacks and sparse RAM mappings.
 4. Interrupt controller and timer; scheduling and kernel threads.
 5. User mode, syscalls, process isolation and initial userspace.
 6. Storage, filesystems, input, display and network drivers.
@@ -70,3 +69,7 @@ working kernel or use it for sensitive workloads.
 Keep this project separate from the current GhostKernel packages.
 Production replacement will require a working userspace and driver
 ecosystem; Linux applications will not run on this kernel automatically.
+
+## Version 0.0.3 validation
+
+All twelve BIOS/UEFI KVM cases passed: normal boot, invalid opcode, text write, constant-data write, NX instruction fetch and null read. The smoke runner checks the expected fault vector/error code, CR2 and target address, and verifies all six ISO digests. The allocator self-test is repeated after the protected page-table switch. These are single-vCPU guest tests, not physical hardware qualification. CI compiles and checks all kernel variants.

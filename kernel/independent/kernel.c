@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "memory.h"
+#include "paging.h"
 
 static void out8(uint16_t port, uint8_t value) {
     __asm__ volatile("outb %0,%1" :: "a"(value),"Nd"(port));
@@ -58,7 +59,13 @@ static void idt_init(void) {
 }
 _Noreturn void exception_panic(uint64_t vector,uint64_t error,uint64_t rip) {
     serial("GHOST_NATIVE_PANIC vector=");hex(vector);
-    serial(" error=");hex(error);serial(" rip=");hex(rip);serial("\r\n");
+    serial(" error=");hex(error);serial(" rip=");hex(rip);
+    if(vector==14){
+        uintptr_t address;
+        __asm__ volatile("mov %%cr2,%0":"=r"(address));
+        serial(" cr2=");hex(address);
+    }
+    serial("\r\n");
     stop(0x11);
 }
 static int memory_test(void) {
@@ -93,7 +100,7 @@ static int boot_info_valid(uint32_t address) {
 }
 _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial_init();
-    serial("GhostOS independent kernel 0.0.2\r\n");
+    serial("GhostOS independent kernel 0.0.3\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -117,10 +124,39 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
         serial("GHOST_NATIVE_MEMORY_INVALID\r\n");stop(0x11);
     }
     serial("GHOST_NATIVE_MEMORY_OK\r\n");
+    if(!paging_protect()||!memory_test()){
+        serial("GHOST_NATIVE_PAGING_INVALID\r\n");stop(0x11);
+    }
+    serial("GHOST_NATIVE_PAGING_OK\r\n");
+#if defined(GHOST_TEST_WRITE) || defined(GHOST_TEST_NX) || defined(GHOST_TEST_NULL) || defined(GHOST_TEST_RODATA)
+    uintptr_t target;
+#if defined(GHOST_TEST_WRITE)
+    extern char __text_start[];
+    target=(uintptr_t)__text_start;
+#elif defined(GHOST_TEST_RODATA)
+    extern char __ro_start[];
+    target=(uintptr_t)__ro_start;
+#elif defined(GHOST_TEST_NX)
+    target=physical_alloc();
+    if(!target)stop(0x12);
+    *(volatile uint8_t *)target=0xc3; /* RET, if NX unexpectedly fails. */
+#else
+    target=0;
+#endif
+    serial("GHOST_NATIVE_FAULT_TARGET address=");hex(target);serial("\r\n");
+#if defined(GHOST_TEST_NX)
+    __asm__ volatile("call *%0"::"r"(target):"memory");
+#elif defined(GHOST_TEST_NULL)
+    __asm__ volatile("movb (%0),%%al"::"r"(target):"rax","memory");
+#else
+    __asm__ volatile("movb $0,(%0)"::"r"(target):"memory");
+#endif
+    stop(0x12);
+#endif
 #ifdef GHOST_TEST_PANIC
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.2 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.3 arch=x86_64\r\n");
     stop(0x10);
 }
