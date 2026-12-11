@@ -3,6 +3,7 @@
 #include "memory.h"
 #include "user.h"
 #include "timer.h"
+#include "ipc.h"
 static struct process table[PROCESS_MAX];
 static unsigned next_pid=1;
 static void zero_page(uintptr_t page) {
@@ -13,7 +14,7 @@ static int release_page(uintptr_t page) {
     zero_page(page);return physical_free(page);
 }
 int process_release(struct process *p) {
-    if(p->state==PROCESS_RUNNING||p->state==PROCESS_SLEEPING)return 0;
+    if(p->ipc_member||p->state==PROCESS_RUNNING||p->state==PROCESS_SLEEPING||p->state==PROCESS_BLOCKED)return 0;
     int ok=paging_space_destroy(&p->space);
     if(!release_page(p->code))ok=0;
     if(!release_page(p->stack))ok=0;
@@ -132,7 +133,7 @@ static int schedule_batch(const unsigned *ids,const uint64_t *args,unsigned coun
             if(p->state==PROCESS_SLEEPING&&now-p->sleep_start>=p->wake_tick-p->sleep_start){
                 p->sleep_elapsed=now-p->sleep_start;p->state=PROCESS_READY;
             }
-            if(p->state==PROCESS_READY||p->state==PROCESS_SLEEPING)live++;
+            if(p->state==PROCESS_READY||p->state==PROCESS_SLEEPING||p->state==PROCESS_BLOCKED)live++;
         }
         if(!live)break;
         if(now-start>500)user_test_fault();
@@ -147,6 +148,7 @@ static int schedule_batch(const unsigned *ids,const uint64_t *args,unsigned coun
         }
         cursor=next;
         if(!user_resume_process(batch[next]))user_test_fault();
+        if(batch[next]->state==PROCESS_EXITED||batch[next]->state==PROCESS_FAULTED)ipc_finish(batch[next]);
     }
     return timer_schedule_disable();
 }
@@ -182,4 +184,44 @@ int process_schedule_test(void) {
            !process_reap(ids[i]))return 0;
     }
     return physical_available()==before;
+}
+
+/* Explicitly provision one group; no user can attach itself. */
+int ipc_test(void) {
+    size_t size=(uintptr_t)user_elf_end-(uintptr_t)user_elf_start;
+    unsigned before=physical_available(),ids[4];
+    const uint64_t args[]={0x200,0x201,0x202,0x203};
+    if(!ipc_open()||ipc_open())return 0;
+    for(unsigned i=0;i<4;i++){
+        ids[i]=process_spawn_elf(user_elf_start,size);
+        if(!ids[i]||(i<3&&!ipc_join(find(ids[i]))))return 0;
+    }
+    if(ipc_join(find(ids[0]))||ipc_close()||!schedule_batch(ids,args,4))return 0;
+    volatile uint64_t *shared=(volatile uint64_t *)ipc_frame();
+    if(shared[0]!=3||shared[1]!=0x4748)return 0;
+    for(unsigned i=0;i<4;i++){
+        const struct process *p=process_lookup(ids[i]);
+        if(!p||p->ipc_member)return 0;
+        if(i==3){
+            if(p->state!=PROCESS_FAULTED||p->fault_vector!=14||p->fault_error!=4||
+               p->fault_address!=IPC_SHARED)return 0;
+        }else if(p->state!=PROCESS_EXITED||p->status||!p->ipc_blocks||p->ipc_blocks!=p->ipc_wakes)return 0;
+        if(!process_reap(ids[i]))return 0;
+    }
+    if(!ipc_close()||physical_available()!=before)return 0;
+    /* Owner death, FIFO handoff, and group memory reset. */
+    const uint64_t death_args[]={0x204,0x205};
+    if(!ipc_open())return 0;
+    shared=(volatile uint64_t *)ipc_frame();
+    if(shared[0]||shared[1])return 0;
+    for(unsigned i=0;i<2;i++){
+        ids[i]=process_spawn_elf(user_elf_start,size);
+        if(!ids[i]||!ipc_join(find(ids[i])))return 0;
+    }
+    if(!schedule_batch(ids,death_args,2))return 0;
+    const struct process *a=process_lookup(ids[0]),*b=process_lookup(ids[1]);
+    if(!a||!b||a->state!=PROCESS_FAULTED||a->fault_vector!=13||a->fault_error||
+       b->state!=PROCESS_EXITED||b->status||!b->ipc_blocks||b->ipc_blocks!=b->ipc_wakes||
+       shared[0]!=0x99)return 0;
+    return process_reap(ids[0])&&process_reap(ids[1])&&ipc_close()&&physical_available()==before;
 }

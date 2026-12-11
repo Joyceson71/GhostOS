@@ -5,7 +5,7 @@
 #include "paging.h"
 #define PROCESS_MAX 4
 #define USER_DATA 0x40004000ULL
-enum process_state { PROCESS_EMPTY, PROCESS_READY, PROCESS_RUNNING, PROCESS_SLEEPING, PROCESS_EXITED, PROCESS_FAULTED };
+enum process_state { PROCESS_EMPTY, PROCESS_READY, PROCESS_RUNNING, PROCESS_SLEEPING, PROCESS_BLOCKED, PROCESS_EXITED, PROCESS_FAULTED };
 struct process {
     unsigned pid;
     enum process_state state;
@@ -15,6 +15,7 @@ struct process {
     unsigned syscalls;
     uint64_t context[20],wake_tick,sleep_start,sleep_elapsed,preemptions;
     unsigned context_ready,sleeps;
+    unsigned ipc_member,ipc_blocks,ipc_wakes;
 };
 int process_prepare(struct process *p,const uint8_t *code,size_t code_size,
                     const uint8_t *data,size_t data_size,uintptr_t entry);

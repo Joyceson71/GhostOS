@@ -97,3 +97,12 @@ int paging_space_enter(const struct user_space *s) {
 void paging_user_leave(void) {
     __asm__ volatile("mov %0,%%cr3"::"r"((uintptr_t)pml4):"memory");
 }
+
+/* Only supervisor can attach/detach this one explicitly shared RW/NX page. */
+int paging_space_shared(struct user_space *s,uintptr_t frame) {
+    if(read_cr3()!=(uintptr_t)pml4||!valid_frame(s->l1)||(frame&&!valid_frame(frame)))return 0;
+    uint64_t *l1=(uint64_t *)s->l1;
+    if(frame?l1[6]!=0:l1[6]==0)return 0;
+    l1[6]=frame?(frame|PRESENT|WRITE|4|NX):0;
+    return 1;
+}

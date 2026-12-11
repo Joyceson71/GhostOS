@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.9 is a freestanding x86-64 kernel, separate from the
+Version 0.0.10 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -71,7 +71,7 @@ working kernel or use it for sensitive workloads.
 2. Add parser edge-case tests, robust exception stacks and full memory discovery.
 3. Completed bootstrap virtual memory permissions and W^X; add guard stacks and sparse RAM mappings.
 4. Completed legacy interrupts, timer, cooperative threads and bootstrap preemption.
-5. Completed initial Ring 3, syscall boundary, resident process lifecycle, restricted ELF loader and timer-driven userspace scheduling; next: general executable source and IPC.
+5. Completed initial Ring 3, syscall boundary, resident process lifecycle, restricted ELF loader and timer-driven userspace scheduling; next: general executable source and a persistent process manager.
 6. Storage, filesystems, input, display and network drivers.
 
 Keep this project separate from the current GhostKernel packages.
@@ -220,3 +220,41 @@ process scheduler. There is no priority, general wait queue, IPC,
 multicore, FPU/SIMD or per-process FS/GS context, filesystem-backed
 loader or arbitrary hostile-code qualification. The normal kernel
 still halts after self-tests; IRQ0 is masked afterward.
+
+## Version 0.0.10 validation
+
+Native IPC is implemented as one kernel-provisioned group. Explicit
+member attachment installs a shared 4 KiB RW/NX page at 0x40006000;
+nonmembers have no mapping and cannot use group syscalls. The
+page remains group-owned until all members exit and the group is closed.
+The two-entry FIFO queue transfers unsigned 32-bit scalar messages;
+full sends and empty receives block on separate FIFO wait queues.
+An owner-checked nonrecursive mutex rejects recursive locking (-35)
+and nonowner unlock (-1). A counting semaphore starts at zero and
+is capped at two; excess posts return -75. Syscalls 6–11 implement
+send, receive, lock, unlock, semaphore wait and semaphore post.
+Nonmembers return -13. Calls require scheduled user execution.
+Waiters retain a saved syscall context in their PCB while BLOCKED;
+wakeups supply RAX and mark READY. All group changes occur with
+interrupts disabled on one CPU. Exit/fault detaches the member;
+mutex owner death hands ownership to the next waiter with -130
+(or reports it on the next acquisition if no waiter exists). This
+is a simple owner-death notification, not full POSIX robust mutex
+consistency or priority inheritance. The group is not a general
+user-created IPC namespace or handle API.
+
+The first boot batch runs a producer, semaphore waiter, consumer
+and nonmember. It checks FIFO messages, full/empty queue blocking,
+mutex contention and permission errors, serialized shared writes,
+semaphore capacity and wakeup, and the nonmember's page fault. A
+second batch faults a mutex owner while a waiter is blocked, checks
+owner-death handoff and shared memory recovery, then closes the
+group. Tests require matching block/wake counts and exact restored
+physical page accounting. All twelve BIOS/UEFI VM regression cases
+passed; test ISO hashes remained unchanged. No host changes were
+made. Scope remains bounded boot batches, trusted test executables,
+one CPU and one IPC group; no general timeout/cancellation, deadlock
+recovery, arbitrary byte-message transfer, shared-memory discovery,
+multiple mutexes/semaphores, SMP or hostile-code qualification.
+The existing bounded dispatcher fails closed on a prolonged blocked
+batch rather than providing a production deadlock policy.

@@ -3,6 +3,7 @@
 #include "paging.h"
 #include "memory.h"
 #include "timer.h"
+#include "ipc.h"
 #include <stddef.h>
 
 /* 64-bit TSS: no I/O bitmap present (offset beyond descriptor limit). */
@@ -85,7 +86,15 @@ void user_syscall_dispatch(uint64_t *f) {
             active->sleeps++;
             active->state=PROCESS_SLEEPING;
             user_leave(2);
-        default:f[14]=(uint64_t)-38;break;
+        default:
+            if(number>=IPC_FIRST&&number<=IPC_LAST){
+                if(!scheduled){f[14]=(uint64_t)-22;break;}
+                save_context(f);
+                uint64_t result;
+                if(ipc_call(active,number,ptr,&result))user_leave(2);
+                f[14]=result;
+            }else f[14]=(uint64_t)-38;
+            break;
     }
 }
 _Noreturn void user_fault_dispatch(uint64_t *f) {
@@ -119,7 +128,7 @@ int user_resume_process(struct process *p) {
     paging_user_leave();
     if(result==0)p->state=PROCESS_EXITED;
     else if(result==1)p->state=PROCESS_FAULTED;
-    else if(result!=2||(p->state!=PROCESS_READY&&p->state!=PROCESS_SLEEPING))user_test_fault();
+    else if(result!=2||(p->state!=PROCESS_READY&&p->state!=PROCESS_SLEEPING&&p->state!=PROCESS_BLOCKED))user_test_fault();
     return 1;
 }
 int user_test(void) {
