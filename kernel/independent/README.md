@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.3 is a freestanding x86-64 kernel, separate from the
+Version 0.0.4 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -43,6 +43,8 @@ Terminate QEMU with Ctrl+C after observing the boot message.
   information block and pages overlapping reserved regions.
 - Allocation/free/reuse self-test, including zeroing, independent
   writes, invalid free and double-free rejection.
+- Legacy 8259 PIC remapping and IRQ0 handler, 100 Hz nominal PIT
+  channel 0, interrupt acknowledgement and timer mask/unmask self-test.
 - Actual BIOS and UEFI test boots and separate invalid-opcode panic
   controls, with exact expected transcripts and exit codes.
 
@@ -51,8 +53,9 @@ output is available. No framebuffer driver exists. The early bootstrap temporari
 The allocator is single-CPU bootstrap code, supports no boot modules,
 and does not yet manage RAM above 1 GiB. Exception paths other than
 INT3, invalid opcode and the four page fault controls have not been exercised; no TSS or dedicated
-double-fault stack exists. Maskable interrupts remain disabled; no
-interrupt controller, scheduler, syscalls, process isolation, filesystem, drivers,
+double-fault stack exists. The timer self-test temporarily enables interrupts
+and unmasks IRQ0; all PIC lines are masked and IF is cleared afterward.
+There is no APIC/IOAPIC routing, SMP, scheduler, syscalls, process isolation, filesystem, general device drivers,
 userspace, Linux ABI, or Secure Boot qualification exist yet.
 The kernel halts after initialization. Do not install it over a
 working kernel or use it for sensitive workloads.
@@ -62,7 +65,7 @@ working kernel or use it for sensitive workloads.
 1. Completed bootstrap IDT, exception diagnostics and physical page allocator.
 2. Add parser edge-case tests, robust exception stacks and full memory discovery.
 3. Completed bootstrap virtual memory permissions and W^X; add guard stacks and sparse RAM mappings.
-4. Interrupt controller and timer; scheduling and kernel threads.
+4. Completed legacy interrupt controller and timer; next: scheduling and kernel threads.
 5. User mode, syscalls, process isolation and initial userspace.
 6. Storage, filesystems, input, display and network drivers.
 
@@ -73,3 +76,17 @@ ecosystem; Linux applications will not run on this kernel automatically.
 ## Version 0.0.3 validation
 
 All twelve BIOS/UEFI KVM cases passed: normal boot, invalid opcode, text write, constant-data write, NX instruction fetch and null read. The smoke runner checks the expected fault vector/error code, CR2 and target address, and verifies all six ISO digests. The allocator self-test is repeated after the protected page-table switch. These are single-vCPU guest tests, not physical hardware qualification. CI compiles and checks all kernel variants.
+
+## Version 0.0.4 validation
+
+The 8259 controller is remapped to vectors 32–47. A minimal assembly IRQ0
+handler preserves RAX, increments a tick counter, acknowledges the PIC and
+returns with IRETQ. IRQ7/15 spurious interrupt handling is provided but not
+independently exercised. The PIT is programmed for a nominal 100 Hz rate.
+The self-test receives eight ticks, masks IRQ0, uses PIT channel 2 as an
+independent approximately 40 ms observation window with interrupts enabled,
+checks that the tick counter stays unchanged, then unmasks IRQ0 and receives
+eight more ticks. It checks final masks and IRQ0 in-service state. This is
+a functional timer test, not a precise clock calibration. All twelve BIOS/UEFI
+KVM boot and fault cases passed with the timer self-test enabled. No physical
+hardware, APIC, scheduling or timer accuracy qualification is claimed.

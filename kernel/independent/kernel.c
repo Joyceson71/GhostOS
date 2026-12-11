@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include "memory.h"
 #include "paging.h"
+#include "timer.h"
 
 static void out8(uint16_t port, uint8_t value) {
     __asm__ volatile("outb %0,%1" :: "a"(value),"Nd"(port));
@@ -51,6 +52,9 @@ extern const uintptr_t exception_entries[33];
 static void idt_init(void) {
     for(unsigned i=0;i<256;i++){
         uintptr_t addr=exception_entries[i<32?i:32];
+        if(i==32)addr=(uintptr_t)timer_irq_entry;
+        if(i==39)addr=(uintptr_t)pic_spurious7_entry;
+        if(i==47)addr=(uintptr_t)pic_spurious15_entry;
         idt[i]=(struct idt_gate){(uint16_t)addr,8,0,0x8e,
             (uint16_t)(addr>>16),(uint32_t)(addr>>32),0};
     }
@@ -100,7 +104,7 @@ static int boot_info_valid(uint32_t address) {
 }
 _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial_init();
-    serial("GhostOS independent kernel 0.0.3\r\n");
+    serial("GhostOS independent kernel 0.0.4\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -128,6 +132,10 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
         serial("GHOST_NATIVE_PAGING_INVALID\r\n");stop(0x11);
     }
     serial("GHOST_NATIVE_PAGING_OK\r\n");
+    if(!timer_test()){
+        serial("GHOST_NATIVE_TIMER_INVALID\r\n");stop(0x11);
+    }
+    serial("GHOST_NATIVE_TIMER_OK\r\n");
 #if defined(GHOST_TEST_WRITE) || defined(GHOST_TEST_NX) || defined(GHOST_TEST_NULL) || defined(GHOST_TEST_RODATA)
     uintptr_t target;
 #if defined(GHOST_TEST_WRITE)
@@ -157,6 +165,6 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.3 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.4 arch=x86_64\r\n");
     stop(0x10);
 }

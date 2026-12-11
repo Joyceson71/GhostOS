@@ -1,0 +1,10 @@
+#ifndef GHOST_TIMER_H
+#define GHOST_TIMER_H
+#include <stdint.h>
+/* Bootstrap single-CPU 8259/PIT support; IRQ0 only. */
+int timer_test(void);
+extern void timer_irq_entry(void);
+extern void pic_spurious7_entry(void);
+extern void pic_spurious15_entry(void);
+extern volatile uint64_t timer_ticks;
+#endif
