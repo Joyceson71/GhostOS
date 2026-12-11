@@ -76,3 +76,9 @@ int ghost_mkfifo(const char *p){return (int)result(ghost_syscall(69,(uintptr_t)p
 int ghost_signal(unsigned p,unsigned s){return (int)result(ghost_syscall(62,p,s,0));}
 int ghost_getuid(void){return (int)result(ghost_syscall(70,0,0,0));}
 int ghost_setuid(unsigned u){return (int)result(ghost_syscall(71,u,0,0));}
+
+long ghost_dlopen(const char *name){return result(ghost_syscall(GHOST_ABI_DLOPEN,(uintptr_t)name,strlen(name),0));}
+void *ghost_dlsym(unsigned handle,const char *name){
+    long r=result(ghost_syscall(GHOST_ABI_DLSYM,handle,(uintptr_t)name,strlen(name)));
+    return r<0?0:(void *)(uintptr_t)r;
+}

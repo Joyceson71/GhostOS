@@ -26,7 +26,7 @@ __attribute__((force_align_arg_pointer)) void _start(long arg){
         long status=sys(61,pid,0,0);
         if((status>>32)!=pid||(uint32_t)status||counter!=9||ghost_local()!=13)stop(3);
     }
-    if(arg==3){*(volatile unsigned char *)(uintptr_t)0x400a1000=0;stop(4);}
+    if(arg==3){*(volatile unsigned char *)(uintptr_t)call_add=0;stop(4);}
     if(arg==4){((void(*)(void))(uintptr_t)&counter)();stop(5);}
     static const char msg[]="Native dynamic ELF symbols relocations PASS\n";
     if(sys(21,(long)msg,sizeof msg-1,0)!=sizeof msg-1)stop(6);

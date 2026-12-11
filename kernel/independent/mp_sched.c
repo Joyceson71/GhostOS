@@ -30,6 +30,8 @@ struct task {
     unsigned pid,parent,image,signal_pending,terminate_signal;
     uint64_t argument;
     struct ap_files files;
+    struct elf_module modules[ELF_MODULES];
+    unsigned module_mask,randomized,pending_library;
     struct ghost_startup startup,pending_startup;
     uint8_t fx[512] __attribute__((aligned(16)));
     uint8_t output[256];
@@ -60,8 +62,10 @@ static unsigned proc_batch,proc_runs,next_pid=10000,spawned,execs,reaped,orphans
 static unsigned last_spawned,last_execs,last_reaped,last_orphans,last_signals;
 static struct elf_image catalog[2],path_image[TASKS];
 static uint8_t path_bytes[TASKS][16384];
-static uint8_t library_file[16384];
-static unsigned library_size;
+static uint8_t library_file[ELF_MODULES][16384];
+static struct elf_source libraries[ELF_MODULES];
+static struct elf_image runtime_plan[TASKS];
+static unsigned cache_before,last_cache_hits;
 static uint8_t catalog_code[USER_PAGE],catalog_data[USER_PAGE],catalog_file[16384];
 static uint8_t proc_output[65*256];
 static unsigned proc_output_len;
@@ -297,7 +301,7 @@ static void reap_process(unsigned i){
 static int load_path(struct task *t,unsigned slot,uint64_t ptr,uint64_t len){
     int n=ap_vfs_image(&t->p,&t->files,ptr,len,path_bytes[slot],sizeof path_bytes[slot]);
     if(n<0)return n;
-    return elf_validate(path_bytes[slot],(unsigned)n,&path_image[slot])&&(!path_image[slot].dynamic||elf_link(&path_image[slot],library_file,library_size))?0:-8;
+    return elf_validate(path_bytes[slot],(unsigned)n,&path_image[slot])&&(!path_image[slot].dynamic||elf_link(&path_image[slot],libraries))?0:-8;
 }
 static int startup_valid(const struct ghost_startup *s){
     if(!s->argc||s->argc>GHOST_ARG_MAX||s->envc>GHOST_ENV_MAX||s->argv[0][0]!='/')return 0;
@@ -330,7 +334,41 @@ static unsigned path_len(const char *p){unsigned n=0;while(p[n])n++;return n;}
 static int load_start_path(struct task *t,unsigned slot,const struct ghost_startup *s){
     int n=ap_vfs_kimage(&t->files,s->argv[0],path_len(s->argv[0]),path_bytes[slot],sizeof path_bytes[slot]);
     if(n<0)return n;
-    return elf_validate(path_bytes[slot],(unsigned)n,&path_image[slot])&&(!path_image[slot].dynamic||elf_link(&path_image[slot],library_file,library_size))?0:-8;
+    return elf_validate(path_bytes[slot],(unsigned)n,&path_image[slot])&&(!path_image[slot].dynamic||elf_link(&path_image[slot],libraries))?0:-8;
+}
+static int copy_library_name(struct task *t,uint64_t ptr,uint64_t n,char *name){
+    if(!n||n>63)return -22;
+    if(!task_access(t,ptr,n))return -14;
+    for(unsigned i=0;i<n;i++){
+        char c=((volatile const char *)(uintptr_t)ptr)[i];
+        if(c<33||c>126)return -22;
+        name[i]=c;
+    }
+    name[n]=0;return 0;
+}
+static void remember_modules(struct task *t,const struct elf_image *e){
+    t->module_mask=e->module_mask;t->randomized=e->randomized;
+    for(unsigned i=0;i<ELF_MODULES;i++)t->modules[i]=e->modules[i];
+}
+static uint64_t library_call(struct local *l,uint64_t *f){
+    if(!proc_batch)return (uint64_t)-38;
+    struct task *t=l->current;unsigned slot=index_of(t);
+    char name[64];int rc;
+    if(f[14]==78)return t->randomized;
+    if(f[14]==77){
+        if(!f[9]||f[9]>ELF_MODULES||!(t->module_mask&(1u<<(f[9]-1))))return (uint64_t)-9;
+        rc=copy_library_name(t,f[10],f[11],name);if(rc)return (uint64_t)(int64_t)rc;
+        unsigned id=(unsigned)f[9]-1;
+        uint64_t v=elf_library_symbol(libraries,&t->modules[id],id,name);
+        return v?v:(uint64_t)-2;
+    }
+    rc=copy_library_name(t,f[9],f[10],name);if(rc)return (uint64_t)(int64_t)rc;
+    int id=elf_library_id(name);if(id<0)return (uint64_t)-2;
+    if(t->module_mask&(1u<<id))return (unsigned)id+1;
+    if(t->module_mask)return (uint64_t)-16;
+    if(!elf_library_plan(&runtime_plan[slot],libraries,(unsigned)id))return (uint64_t)-8;
+    for(unsigned i=0;i<20;i++)t->p.context[i]=f[i];
+    t->pending_library=(unsigned)id;leave(l,7);
 }
 static uint64_t proc_call(struct local *l,uint64_t *f){
     if(!proc_batch)return (uint64_t)-38;
@@ -424,6 +462,7 @@ int mp_syscall(uint64_t *f){
     if(proc_batch&&((f[14]>=12&&f[14]<=16)||f[14]==19||f[14]==20||f[14]==29||(f[14]>=68&&f[14]<=71))){
         f[14]=(uint64_t)ap_vfs_call(p,&l->current->files,f[14],f[9],f[10],f[11]);return 1;
     }
+    if(f[14]>=76&&f[14]<=78){f[14]=library_call(l,f);return 1;}
     if(f[14]==GHOST_ABI_QUERY&&proc_batch){f[14]=GHOST_ABI_REVISION;return 1;}
     if(f[14]==72&&proc_batch){
         struct task *t=l->current;
@@ -515,7 +554,10 @@ static unsigned migrate(unsigned cpu,struct task *t){
 }
 static int prepare(struct task *t,unsigned n){
     const struct elf_image *e=proc_batch?(t->image==2?&path_image[n]:&catalog[t->image]):&batch_image;
+    struct elf_image linked;
+    if(e->dynamic){linked=*e;if(!elf_link(&linked,libraries))return 0;e=&linked;}
     if(!process_prepare_image(&t->p,e))return 0;
+    if(proc_batch)remember_modules(t,e);
     if(!paging_mp_space(&t->p.space)){(void)process_release(&t->p);return 0;}
     t->p.pid=proc_batch?t->pid:1000+n;t->p.context[9]=proc_batch?t->argument:generic_batch?batch_arg:t->mode;
     t->p.context[15]=t->p.entry;t->p.context[16]=0x23;
@@ -556,6 +598,8 @@ static void finish_thread(unsigned i){
 static int replace_image(struct task *t,unsigned image,uint64_t arg){
     struct process replacement={0};
     const struct elf_image *e=image==2?&path_image[index_of(t)]:&catalog[image];
+    struct elf_image linked;
+    if(e->dynamic){linked=*e;if(!elf_link(&linked,libraries))return 0;e=&linked;}
     if(!process_prepare_image(&replacement,e))return 0;
     if(!paging_mp_space(&replacement.space)){(void)process_release(&replacement);return 0;}
     replacement.pid=t->pid;replacement.preemptions=t->p.preemptions;
@@ -563,7 +607,7 @@ static int replace_image(struct task *t,unsigned image,uint64_t arg){
     replacement.context[17]=0x202;replacement.context[18]=USER_STACK+USER_PAGE;replacement.context[19]=0x1b;
     t->p.state=PROCESS_READY;
     if(!process_release(&t->p))user_test_fault();
-    t->p=replacement;t->tls=0;t->startup=t->pending_startup;
+    t->p=replacement;t->tls=0;t->startup=t->pending_startup;remember_modules(t,e);
     for(unsigned i=0;i<sizeof t->fx;i++)t->fx[i]=0;
     fx_init(t);return 1;
 }
@@ -645,6 +689,13 @@ int mp_step(unsigned cpu){
         else t->p.context[14]=(uint64_t)-12;
         result=4;
     }
+    if(result==7&&proc_batch){
+        struct elf_image *plan=&runtime_plan[n];
+        if(process_map_libraries(&t->p,plan,1)){
+            remember_modules(t,plan);t->p.context[14]=t->pending_library+1;
+        }else t->p.context[14]=(uint64_t)-12;
+        result=4;
+    }
     if(result==3&&managed()){
         t->p.state=PROCESS_BLOCKED;
         store(&t->owned,0);
@@ -721,6 +772,7 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         spawned=execs=reaped=orphans=signals=root_status=orphan_failures=proc_output_len=0;
         if(next_pid>=0x7fffffffu){unlock();return -11;}
         if(!ap_vfs_begin()){unlock();return -16;}
+        cache_before=paging_cache_stat(2);
         tasks[0].files.uid=1000;
         tasks[0].pid=next_pid++;tasks[0].argument=arg;
         if(launch)tasks[0].startup=*launch;
@@ -759,7 +811,9 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         serial("Process root status: ");console_number(root_status);serial("\r\n");
         last_peak=peak;last_steals=steals;last_moves=moves;
         last_spawned=spawned;last_execs=execs;last_reaped=reaped;last_orphans=orphans;last_signals=signals;
-        unsigned ok=ap_vfs_end()&&!root_status&&!orphan_failures&&spawned==reaped&&physical_available()==before;
+        last_cache_hits=paging_cache_stat(2)-cache_before;
+        unsigned ok=ap_vfs_end()&&!root_status&&!orphan_failures&&spawned==reaped&&physical_available()==before&&
+                    !paging_cache_stat(0)&&!paging_cache_stat(1);
         if(ok)proc_runs++;
         mp_status();return ok?0:-5;
     }
@@ -823,9 +877,12 @@ static int run_processes(const uint8_t *image,unsigned size,uint64_t arg,const s
     struct elf_image e,child;
     if(!mp_idle())return -16;
     if(!elf_validate(image,size,&e))return -8;
-    int lib=vfs_kread("/tmp/libghost.so",library_file,sizeof library_file);
-    library_size=lib>0?(unsigned)lib:0;
-    if(e.dynamic&&!elf_link(&e,library_file,library_size))return -8;
+    const char *names[]={"/tmp/libghost.so","/tmp/libextra.so"};
+    for(unsigned i=0;i<ELF_MODULES;i++){
+        int lib=vfs_kread(names[i],library_file[i],sizeof library_file[i]);
+        libraries[i]=(struct elf_source){library_file[i],lib>0?(unsigned)lib:0};
+    }
+    if(e.dynamic&&!elf_link(&e,libraries))return -8;
     int n=vfs_kread("/bin/hello",catalog_file,sizeof catalog_file);
     if(n<0||!elf_validate(catalog_file,(unsigned)n,&child)||child.extended)return -8;
     for(unsigned i=0;i<child.code_size;i++)catalog_code[i]=child.code[i];
@@ -854,6 +911,9 @@ void mp_status(void){
     serial("\r\nProcesses reaped: ");console_number(last_reaped);
     serial("\r\nProcesses orphaned: ");console_number(last_orphans);
     serial("\r\nProcess signals: ");console_number(last_signals);
+    serial("\r\nRX cache hits: ");console_number(last_cache_hits);
+    serial("\r\nRX cache frames: ");console_number(paging_cache_stat(0));
+    serial("\r\nRX cache references: ");console_number(paging_cache_stat(1));
     serial("\r\nMP AP userspace (restricted ABI)\r\n");
 }
 int mp_test(void){

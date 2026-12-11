@@ -40,3 +40,22 @@ $(BUILD)/libghost.so: $(BUILD)/shared.o shared.ld
 	$(LD) -shared -z now --hash-style=sysv --strip-all -soname libghost.so -T shared.ld -o $@ $<
 $(BUILD)/dynamic.elf: $(BUILD)/dynamic.o $(BUILD)/libghost.so dynamic.ld
 	$(LD) -pie --no-dynamic-linker -z now --hash-style=sysv --strip-all -e _start -T dynamic.ld -o $@ $< -L"$(BUILD)" -lghost
+
+.PHONY: runtime-link-examples
+runtime-link-examples: $(BUILD)/rtlink.elf $(BUILD)/libextra.so $(BUILD)/chain.so $(BUILD)/cycle.so
+$(BUILD)/extra.o: examples/extra.c | $(BUILD)
+	$(CC) $(PICFLAGS) -c $< -o $@
+$(BUILD)/chain.o: examples/chain.c | $(BUILD)
+	$(CC) $(PICFLAGS) -c $< -o $@
+$(BUILD)/cycle.o: examples/cycle.c | $(BUILD)
+	$(CC) $(PICFLAGS) -c $< -o $@
+$(BUILD)/libextra.so: $(BUILD)/extra.o shared.ld
+	$(LD) -shared -z now --hash-style=sysv --strip-all -soname libextra.so -T shared.ld -o $@ $<
+$(BUILD)/chain.so: $(BUILD)/chain.o $(BUILD)/libextra.so shared.ld
+	$(LD) -shared -z now --hash-style=sysv --strip-all -soname libghost.so -T shared.ld -o $@ $< -L"$(BUILD)" -lextra
+$(BUILD)/cycle.so: $(BUILD)/cycle.o $(BUILD)/chain.so shared.ld
+	$(LD) -shared -z now --hash-style=sysv --strip-all -soname libextra.so -T shared.ld -o $@ $< "$(BUILD)/chain.so"
+$(BUILD)/rtlink.o: examples/runtime_link.c $(HEADERS) | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD)/rtlink.elf: $(BUILD)/rtlink.o wide.ld
+	$(LD) -m elf_x86_64 -nostdlib --strip-all -z max-page-size=0x1000 -T wide.ld -o $@ $<

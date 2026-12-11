@@ -44,6 +44,19 @@ int process_prepare(struct process *p,const uint8_t *code,size_t code_size,
     p->entry=entry;p->state=PROCESS_READY;
     return 1;
 }
+int process_map_libraries(struct process *p,const struct elf_image *e,int runtime){
+    if(!e->linked||!e->module_mask)return 0;
+    for(unsigned i=0;i<ELF_MODULES;i++)if(e->module_mask&(1u<<i)){
+        const struct elf_module *m=&e->modules[i];
+        if(!paging_image_map(&p->space,m->bias+0x1000,m->code,m->code_size,m->code_size,0)||
+           !paging_image_map(&p->space,m->bias+0x10000,m->data,m->data_size,m->mem_size,1))goto fail;
+    }
+    for(unsigned i=0;i<e->reloc_count;i++)if(!paging_image_reloc(&p->space,e->reloc[i].address,e->reloc[i].value))goto fail;
+    return 1;
+fail:
+    if(runtime&&!paging_library_clear(&p->space))user_test_fault();
+    return 0;
+}
 int process_prepare_image(struct process *p,const struct elf_image *e){
     if(!e->extended)return process_prepare(p,e->code,e->code_size,e->data,e->data_size,e->entry);
     if(p->state!=PROCESS_EMPTY||p->space.root||p->stack||(e->dynamic&&!e->linked))return 0;
@@ -51,11 +64,7 @@ int process_prepare_image(struct process *p,const struct elf_image *e){
     if(!p->stack||!paging_space_create(&p->space,0,p->stack,0)||
        !paging_image_map(&p->space,e->code_addr,e->code,e->code_size,e->code_size,0)||
        !paging_image_map(&p->space,e->data_addr,e->data,e->data_size,e->data_mem_size,1))goto fail;
-    if(e->dynamic){
-        if(!paging_image_map(&p->space,ELF_LIB_BIAS+0x1000,e->lib_code,e->lib_code_size,e->lib_code_size,0)||
-           !paging_image_map(&p->space,ELF_LIB_BIAS+0x10000,e->lib_data,e->lib_data_size,e->lib_mem_size,1))goto fail;
-        for(unsigned i=0;i<e->reloc_count;i++)if(!paging_image_reloc(&p->space,e->reloc[i].address,e->reloc[i].value))goto fail;
-    }
+    if(e->dynamic&&!process_map_libraries(p,e,0))goto fail;
     p->entry=e->entry;p->state=PROCESS_READY;return 1;
 fail:
     process_release(p);return 0;

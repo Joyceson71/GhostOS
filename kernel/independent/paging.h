@@ -35,4 +35,6 @@ int paging_thread_access(struct user_space *,uintptr_t,uint64_t);
 int paging_image_map(struct user_space *,uintptr_t,const uint8_t *,uint64_t,uint64_t,int);
 int paging_image_access(const struct user_space *,uintptr_t,uint64_t,int);
 int paging_image_reloc(struct user_space *,uintptr_t,uint64_t);
+int paging_library_clear(struct user_space *);
+unsigned paging_cache_stat(unsigned);
 #endif

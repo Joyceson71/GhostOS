@@ -1,7 +1,7 @@
 #ifndef GHOST_ABI_H
 #define GHOST_ABI_H
-/* Native AP process ABI revision 1, x86-64 little endian. */
-#define GHOST_ABI_REVISION 1u
+/* Native AP process ABI revision 2, x86-64 little endian. */
+#define GHOST_ABI_REVISION 2u
 #define GHOST_ABI_QUERY 75u
 #define GHOST_ABI_PAGE_SIZE 4096u
 #define GHOST_ABI_LEGACY_RX 0x40000000ULL
@@ -12,6 +12,12 @@
 #define GHOST_ABI_WIDE_RX 0x40080000ULL
 #define GHOST_ABI_WIDE_RW 0x40090000ULL
 #define GHOST_ABI_LIBRARY_BIAS 0x400a0000ULL
+#define GHOST_ABI_LIBRARY_SLOTS 11u
+#define GHOST_ABI_LIBRARY_STRIDE 0x20000ULL
+#define GHOST_ABI_DLOPEN 76u
+#define GHOST_ABI_DLSYM 77u
+#define GHOST_ABI_ASLR_QUERY 78u
+/* RX/RW below describe the first slot, not a fixed load address. */
 #define GHOST_ABI_LIBRARY_RX (GHOST_ABI_LIBRARY_BIAS+0x1000ULL)
 #define GHOST_ABI_LIBRARY_RW (GHOST_ABI_LIBRARY_BIAS+0x10000ULL)
 #define GHOST_ABI_SEGMENT_MAX 32768u

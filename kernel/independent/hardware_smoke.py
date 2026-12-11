@@ -80,9 +80,9 @@ def test(mode):
             count0=int(re.search(rb"keyboard IRQs: (\d+)",initial)[1])
             assert b"keyboard drops: 0\r\n" in initial,initial
             if mode=="BIOS":assert b"VGA text: active\r\n" in initial,initial
-            keyboard_command("uname",b"GhostOS 0.0.35 x86_64\r\n")
+            keyboard_command("uname",b"GhostOS 0.0.36 x86_64\r\n")
             type_keys("unamx");key("backspace");key("e");key("ret")
-            assert b"GhostOS 0.0.35 x86_64\r\n" in receive(PROMPT)
+            assert b"GhostOS 0.0.36 x86_64\r\n" in receive(PROMPT)
             type_keys("garbage");key("ctrl","c")
             assert b"^C\r\n" in receive(PROMPT)
             keyboard_command("write /tmp/key Ghost",b"\r\nok\r\n")

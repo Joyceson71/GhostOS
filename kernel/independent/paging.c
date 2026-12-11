@@ -8,6 +8,7 @@
 #define NX (1ULL<<63)
 #define FRAME_MASK 0x000ffffffffff000ULL
 #define ZERO_COW 0x200ULL
+#define CACHED_RX 0x400ULL
 #define HEAP_SLOT 16u
 #define MAP_SLOT 48u
 static const uint8_t zero_page[4096] __attribute__((aligned(4096),used))={0};
@@ -69,6 +70,50 @@ static int claim(struct user_space *s,unsigned mode){
     return __atomic_compare_exchange_n(&s->busy,&idle,mode,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED);
 }
 static void release(struct user_space *s){__atomic_store_n(&s->busy,0,__ATOMIC_RELEASE);}
+/* Content-addressed immutable library pages. The cache holds no
+ * reference of its own: last unmap immediately returns the frame. */
+#define RX_CACHE_MAX 64u
+struct rx_page {uintptr_t frame;unsigned refs;};
+static struct rx_page rx_cache[RX_CACHE_MAX];
+static unsigned cache_guard,cache_hits,cache_live,cache_refs;
+static void cache_lock(void){
+    while(__atomic_exchange_n(&cache_guard,1,__ATOMIC_ACQUIRE))
+        while(__atomic_load_n(&cache_guard,__ATOMIC_RELAXED))__asm__ volatile("pause");
+}
+static void cache_unlock(void){__atomic_store_n(&cache_guard,0,__ATOMIC_RELEASE);}
+static uintptr_t cache_get(const uint8_t *bytes,unsigned n){
+    cache_lock();unsigned empty=RX_CACHE_MAX;
+    for(unsigned i=0;i<RX_CACHE_MAX;i++){
+        struct rx_page *p=&rx_cache[i];
+        if(!p->refs){if(empty==RX_CACHE_MAX)empty=i;continue;}
+        const uint8_t *frame=(const uint8_t *)p->frame;unsigned j=0;
+        for(;j<PAGE;j++)if(frame[j]!=(j<n?bytes[j]:0))break;
+        if(j==PAGE){p->refs++;cache_refs++;cache_hits++;uintptr_t f=p->frame;cache_unlock();return f;}
+    }
+    if(empty==RX_CACHE_MAX){cache_unlock();return 0;}
+    uintptr_t frame=physical_alloc();
+    if(frame){
+        for(unsigned i=0;i<n;i++)((uint8_t *)frame)[i]=bytes[i];
+        rx_cache[empty]=(struct rx_page){frame,1};cache_live++;cache_refs++;
+    }
+    cache_unlock();return frame;
+}
+static int cache_put(uintptr_t frame){
+    cache_lock();
+    for(unsigned i=0;i<RX_CACHE_MAX;i++)if(rx_cache[i].refs&&rx_cache[i].frame==frame){
+        cache_refs--;int ok=1;
+        if(!--rx_cache[i].refs){rx_cache[i].frame=0;cache_live--;ok=physical_free(frame);}
+        cache_unlock();return ok;
+    }
+    cache_unlock();return 0;
+}
+static int image_drop(uint64_t e){
+    if(!(e&PRESENT)||(e&ZERO_COW))return 1;
+    return e&CACHED_RX?cache_put(e&FRAME_MASK):physical_free(e&FRAME_MASK);
+}
+unsigned paging_cache_stat(unsigned which){
+    cache_lock();unsigned v=which==0?cache_live:which==1?cache_refs:cache_hits;cache_unlock();return v;
+}
 static int destroy_claimed(struct user_space *s){
     uintptr_t pages[]={s->root,s->l3,s->l2,s->l1};
     int ok=1;
@@ -76,7 +121,7 @@ static int destroy_claimed(struct user_space *s){
         uint64_t *l1=(uint64_t *)s->l1;
         for(unsigned i=8;i<ENTRIES;i++){
             uint64_t e=l1[i];
-            if((e&PRESENT)&&!(e&ZERO_COW)&&!physical_free(e&FRAME_MASK))ok=0;
+            if(!image_drop(e))ok=0;
             l1[i]=0;
         }
     }
@@ -391,31 +436,49 @@ int paging_thread_access(struct user_space *s,uintptr_t addr,uint64_t len){
 
 /* Extended image region is disjoint from the original stack/heap/mmap ABI. */
 int paging_image_map(struct user_space *s,uintptr_t addr,const uint8_t *bytes,uint64_t file,uint64_t mem,int write){
-    if(read_cr3()!=(uintptr_t)pml4||addr<0x40080000ULL||addr>=0x400c0000ULL||(addr&(PAGE-1))||
-       !mem||mem>32768||file>mem||mem>0x400c0000ULL-addr||(file&&!bytes)||!claim(s,2))return 0;
+    if(read_cr3()!=(uintptr_t)pml4||addr<0x40080000ULL||addr>=0x40200000ULL||(addr&(PAGE-1))||
+       !mem||mem>32768||file>mem||mem>0x40200000ULL-addr||(file&&!bytes)||!claim(s,2))return 0;
     if(!valid_frame(s->l1)){release(s);return 0;}
     uint64_t *l1=(uint64_t *)s->l1;unsigned slot=(addr-0x40000000ULL)/PAGE,n=(mem+PAGE-1)/PAGE;
     for(unsigned i=0;i<n;i++)if(l1[slot+i]){release(s);return 0;}
     for(unsigned i=0;i<n;i++){
-        uintptr_t frame=physical_alloc();if(!frame){release(s);return 0;}
         uint64_t off=i*PAGE;
-        for(unsigned j=0;j<PAGE&&off+j<file;j++)((uint8_t *)frame)[j]=bytes[off+j];
-        l1[slot+i]=frame|PRESENT|4|(write?WRITE|NX:0);
+        unsigned nbytes=off<file?(unsigned)(file-off>PAGE?PAGE:file-off):0;
+        int cached=!write&&addr>=0x400a0000ULL;
+        uintptr_t frame=cached?cache_get(nbytes?bytes+off:0,nbytes):physical_alloc();
+        if(!frame){
+            for(unsigned j=0;j<i;j++){uint64_t e=l1[slot+j];l1[slot+j]=0;if(!image_drop(e)){release(s);return 0;}}
+            release(s);return 0;
+        }
+        if(!cached)for(unsigned j=0;j<nbytes;j++)((uint8_t *)frame)[j]=bytes[off+j];
+        l1[slot+i]=frame|PRESENT|4|(write?WRITE|NX:0)|(cached?CACHED_RX:0);
     }
     release(s);return 1;
 }
 int paging_image_access(const struct user_space *s,uintptr_t addr,uint64_t len,int write){
-    if(!s->root||read_cr3()!=s->root||!len||addr<0x40080000ULL||addr>=0x400c0000ULL||len>0x400c0000ULL-addr)return 0;
+    if(!s->root||read_cr3()!=s->root||!len||addr<0x40080000ULL||addr>=0x40200000ULL||len>0x40200000ULL-addr)return 0;
     uint64_t *l1=(uint64_t *)s->l1;
     for(unsigned i=(addr-0x40000000ULL)/PAGE;i<=(addr+len-1-0x40000000ULL)/PAGE;i++)
         if(!(l1[i]&PRESENT)||!(l1[i]&4)||(write&&!(l1[i]&WRITE)))return 0;
     return 1;
 }
 int paging_image_reloc(struct user_space *s,uintptr_t addr,uint64_t value){
-    if(read_cr3()!=(uintptr_t)pml4||addr<0x40080000ULL||addr>=0x400c0000ULL||(addr&7)||!claim(s,2))return 0;
+    if(read_cr3()!=(uintptr_t)pml4||addr<0x40080000ULL||addr>=0x40200000ULL||(addr&7)||!claim(s,2))return 0;
     if(!valid_frame(s->l1)){release(s);return 0;}
     uint64_t e=((uint64_t *)s->l1)[(addr-0x40000000ULL)/PAGE];
     if((e&(PRESENT|WRITE|NX|4))!=(PRESENT|WRITE|NX|4)){release(s);return 0;}
     *(uint64_t *)(uintptr_t)((e&FRAME_MASK)+(addr&(PAGE-1)))=value;
     release(s);return 1;
+}
+
+/* Only the inactive, exclusively owned process can roll back library maps.
+ * The executable, heap and stack regions are untouched. */
+int paging_library_clear(struct user_space *s){
+    if(read_cr3()!=(uintptr_t)pml4||!claim(s,2))return 0;
+    if(!valid_frame(s->l1)){release(s);return 0;}
+    uint64_t *l1=(uint64_t *)s->l1;int ok=1;
+    for(unsigned i=160;i<ENTRIES;i++){
+        uint64_t e=l1[i];l1[i]=0;if(!image_drop(e))ok=0;
+    }
+    release(s);return ok;
 }

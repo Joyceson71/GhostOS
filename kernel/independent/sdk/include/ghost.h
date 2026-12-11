@@ -15,4 +15,6 @@ int ghost_mkfifo(const char *);
 int ghost_signal(unsigned,unsigned);
 int ghost_getuid(void);
 int ghost_setuid(unsigned);
+long ghost_dlopen(const char *);
+void *ghost_dlsym(unsigned,const char *);
 #endif

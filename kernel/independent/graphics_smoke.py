@@ -42,7 +42,7 @@ def test(mode):
             end=pending.index(marker)+len(marker);result=bytes(pending[:end]);del pending[:end];return result
         try:
             boot=receive(PROMPT,45)
-            assert b"GHOST_NATIVE_BOOT_OK version=0.0.35 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_BOOT_OK version=0.0.36 arch=x86_64" in boot,boot
             assert b"GHOST_NATIVE_MOUSE_DECODER_OK" in boot,boot
             sock.settimeout(5);sock.connect(str(path/"qmp"))
             qmp=sock.makefile("rwb")

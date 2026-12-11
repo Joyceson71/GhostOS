@@ -70,7 +70,7 @@ def test(mode,cpus):
             return int(re.search(rb"free pages: (\d+)",command(b"mem",b"free pages: "))[1])
         try:
             boot=receive(PROMPT,60)
-            assert b"version=0.0.35 arch=x86_64" in boot and b"GHOST_NATIVE_VM_OK" in boot,boot
+            assert b"version=0.0.36 arch=x86_64" in boot and b"GHOST_NATIVE_VM_OK" in boot,boot
             command(b"smp tlb",b"error -19\r\n")
             command(b"smp elf /bin/hello",b"error -19\r\n")
             command(b"smp start",b"\r\nok\r\n")

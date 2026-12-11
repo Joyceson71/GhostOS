@@ -1,4 +1,4 @@
-# GhostLibC SDK (v0.0.35)
+# GhostLibC SDK (v0.0.36)
 
 A small static C runtime for GhostKernel native AP processes. It is
 not glibc, musl or a Linux compatibility layer.
@@ -125,13 +125,37 @@ Import dynamic.elf to /tmp/dynapp and libghost.so to
     smp proc /tmp/dynapp 1
 
 The library snapshot is taken at the start of each process batch.
-Its code and data pages are privately mapped; each process receives
-independent writable state. Spawn and exec use the same snapshot.
+Its writable pages remain private; revision 2 shares immutable RX pages. Spawn and exec use the same snapshot.
 The supported relocation subset and dependency limits are described
 in the independent kernel README. This is not general-purpose ELF
 dynamic loading, and arbitrary host-built Linux libraries will not
 work.
 
-ABI revision 1 is defined in ghost_abi.h. The process-mode
+The original ABI revision 1 was defined in ghost_abi.h. The process-mode
 ghost_syscall(GHOST_ABI_QUERY,0,0,0) returns GHOST_ABI_REVISION
 on this kernel. Legacy syscall numbers and layouts are unchanged.
+
+
+## Runtime linking (ABI revision 2)
+
+The current loader supports libghost.so and libextra.so, with bounded
+recursive dependencies. Library RX pages can share physical backing;
+writable data remains private. Library addresses may differ between
+processes. Do not rely on the original fixed library RX/RW addresses.
+The executable and legacy address layout remain fixed.
+
+    long h = ghost_dlopen("libghost.so");
+    void *symbol = h > 0 ? ghost_dlsym((unsigned)h, "chain") : 0;
+
+The wrappers set errno on failure. The library snapshot must already
+exist under /tmp at batch startup. Only one dependency graph can be
+loaded in an isolated process, with repeated opens of its modules
+permitted. No dlclose or arbitrary library paths are supported.
+Callers must match the resolved symbol's C type.
+
+    make -C sdk BUILD="$PWD/build/sdk" runtime-link-examples
+    python3 -B link_smoke.py
+
+The extra build target produces rtlink.elf, chain.so, libextra.so and
+cycle.so (the final file is a negative-test fixture, not an installable
+library). See the kernel README for scope and security constraints.

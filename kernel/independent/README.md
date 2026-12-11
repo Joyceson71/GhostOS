@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.35 is a freestanding x86-64 kernel, separate from the
+Version 0.0.36 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -2511,3 +2511,90 @@ banner; fresh firmware state passed all five final cases. The
 remote connection temporarily stopped returning results, but the
 complete saved regression logs were subsequently recovered and
 verified. No installed-system configuration was changed.
+
+
+## Version 0.0.36: shared library pages and runtime linking
+
+Native library executable pages now use a bounded, content-addressed
+cache of up to 64 physical frames. A cache lookup compares the entire
+page including zero padding, not just a hash. Matching immutable RX
+pages share a frame; writable/NX data pages remain private. Each cached
+PTE carries a software ownership bit and holds a reference. The cache
+has no independent retention reference: the last unmap frees the frame.
+The cache lock serializes reference counts and physical allocation.
+Inactive address-space teardown and failed mapping rollback release
+these references. The process batch checks that no cache frames or
+references remain at completion.
+
+The loader supports two named library snapshots, /tmp/libghost.so and
+/tmp/libextra.so. The ELF dependency graph is recursively validated,
+with visiting and loaded masks to reject cycles and missing libraries.
+SONAME must match the expected identity. A library may reference
+exports of its transitive dependencies. The combined relocation plan
+is bounded to 128 entries. Relocations into PT_DYNAMIC metadata are
+rejected in addition to the previous target, permission and bounds
+checks. The executable remains a fixed-address ET_EXEC image.
+
+Library bias selection uses RDRAND when available and successful.
+There are eleven slots separated by 128 KiB, starting at 0x400a0000.
+Two modules receive distinct slots. Each slot has relative RX at
+0x1000 and RW/NX at 0x10000, with up to 32 KiB per segment. If hardware
+randomness is unavailable, placement falls back to fixed slots and
+the ABI reports that randomization is inactive. The small slot count
+is experimental library-only ASLR, not a strong mitigation or full
+process address randomization.
+
+An isolated native process can request one dependency graph at runtime.
+Library loading returns to kernel CR3, maps and relocates the graph
+while the address space is inactive, and then resumes the caller.
+A failed mapping rolls back only the library region. Opening an
+already loaded module returns its handle; loading a separate graph
+after one is installed is rejected. Runtime symbol lookup resolves
+a named export in the requested loaded module. Shared-root thread
+groups do not support these operations. There is no runtime unloading;
+process exit or exec releases all references.
+
+Native AP process ABI revision 2:
+
+    75: ABI revision (returns 2)
+    76: library open (RDI name pointer, RSI byte length)
+    77: symbol lookup (RDI handle, RSI name pointer, RDX byte length)
+    78: library randomization status (0 inactive, 1 active)
+
+Handles are 1 for libghost.so and 2 for libextra.so. Positive symbol
+results are userspace virtual addresses. Negative results are native
+errors. Existing static executable layouts and syscall numbers are
+preserved; applications requiring the ABI query should accept or
+explicitly target revision 2. The SDK includes ghost_dlopen and
+ghost_dlsym wrappers. Library snapshots are taken before dispatch;
+this is not a general filesystem-based runtime loader.
+
+    cd kernel/independent
+    make sdk-wide
+    make -C sdk BUILD="$PWD/build/sdk" runtime-link-examples
+    python3 -B link_smoke.py
+
+The dedicated runner builds an independent executable and real
+GNU-linked shared objects with a transitive dependency and a deliberately
+cyclic variant. Five VM cases passed: BIOS/UEFI at two and four CPUs,
+plus BIOS at eight CPUs. Each guest verifies missing and cyclic
+dependency rejection, runtime loading and symbol lookup, invalid
+handles/pointers, private writable library state, two or more shared
+RX cache hits during parent/child execution, and zero outstanding
+cache frames/references after exit. The suite checks page accounting
+and unchanged disposable media/ISO hashes. Across the five recorded
+guest configurations, 60 samples reported hardware randomization.
+The prior extended-ELF acceptance suite also passed all five cases.
+
+Limitations: two allowlisted libraries, one runtime graph per isolated
+process, no dlclose, no general library search path, no full process
+ASLR, no lazy binding, no native thread-group dynamic loading, no
+persistent page cache, and no physical hardware qualification.
+The existing installed Linux-based GhostOS system is unchanged.
+
+All 114 final VM acceptance/regression cases passed (five new runtime
+linker cases and 109 existing cases). Clean kernel, graphical ISO,
+SDK and runtime-linker fixture builds passed. Initial UEFI keyboard
+and USB HID guests timed out before the kernel banner; both suites
+passed on fresh runs. The underlying firmware-stage timeouts remain
+unexplained. No installed-system configuration was changed.

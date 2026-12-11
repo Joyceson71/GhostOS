@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.35 adds multi-page native ELF segments, bounded eager dynamic linking, shared-object symbol resolution, relocation processing and a versioned native process ABI to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.36 adds reference-counted shared library RX pages, bounded recursive dependencies, hardware-randomized library placement and runtime symbol lookup to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

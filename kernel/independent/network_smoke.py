@@ -112,7 +112,7 @@ def test(mode):
                 n=struct.unpack("!H",h[2:4])[0];assert 20<=n<=len(f)-14
                 return f[34:14+n]
             boot=receive(PROMPT,45)
-            assert b"GHOST_NATIVE_NET_OK" in boot and b"version=0.0.35 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_NET_OK" in boot and b"version=0.0.36 arch=x86_64" in boot,boot
             command(b"net",b"VirtIO network: active\r\n")
             command(b"devices",b"PCI drivers bound: 1\r\n")
             p.stdin.write(b"ping\r")
