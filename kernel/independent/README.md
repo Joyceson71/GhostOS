@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.30 is a freestanding x86-64 kernel, separate from the
+Version 0.0.31 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -1909,3 +1909,129 @@ and graphical ISO builds passed. An initial UEFI acceptance guest
 timed out before the kernel banner; a fresh run passed all five
 cases. The underlying firmware-stage timeout remains unexplained.
 No installed-system or physical hardware configuration was changed.
+
+
+## Version 0.0.31: dynamic native thread lifecycle and synchronization
+
+The new smp life command loads one compatible ELF and initially
+starts only its leader. Three additional stack mappings and
+four 64-byte TLS areas are reserved in advance. A user syscall
+may create another context at an executable address within the
+validated ELF text segment, pass an integer argument in RDI,
+and receive the thread slot index in RSI on entry. The ELF's
+entire declared data memory size (including BSS) must fit below
+offset 0xe00, which reserves the TLS areas. Thread stack and TLS
+storage are zeroed on slot reuse. The shared-root page tables
+remain fixed during execution.
+
+The scheduler manages live, ready, running, blocked, exited,
+faulted and joined states. Handles encode a slot and generation
+and cannot be reused after a successful join. Joining is
+single-consumer and returns the target's exit status; self-join,
+joining the leader, join cycles, stale handles and conflicting
+joiners are rejected. The leader may exit before other threads;
+the group is not reclaimed until every live context terminates.
+Normal exit status is an unsigned byte, user exceptions return
+128 plus the exception vector, slice/dispatch exhaustion returns
+124, deferred cancellation returns 125, and an entirely blocked
+group with no remaining runnable producer is terminated with
+deadlock status 35. Joined child failures are observable by their
+joiner; an unjoined failing child makes the batch fail.
+
+The existing scheduler lock serializes lifecycle metadata,
+wait queues, mutex ownership and wakeup publication. A blocking
+syscall saves the complete userspace frame before leaving the
+CPU. Wakeups that race this transition are recorded in the
+context until its previous CPU has left the address space and
+released ownership. This prevents two CPUs from dispatching
+the same thread concurrently. Waiters are removed on termination.
+A canceled blocked joiner releases its join reservation if the
+join has not already been fulfilled. Cancellation is deferred to
+a scheduler boundary, not asynchronous unwinding of kernel code.
+
+Futex wait compares an aligned 32-bit shared data word against
+an expected value under the scheduler lock and blocks only on a
+match. Wake targets a bounded number of matching waiters. Userspace
+must use atomic predicate updates and recheck the predicate.
+There are eight kernel-managed mutex keys per group; a mutex
+cannot be recursively locked or unlocked by a non-owner.
+Condition wait atomically releases an owned mutex and publishes
+a wait; signaling transfers the waiter to mutex acquisition
+before it can return. Conditions must be used with a predicate
+loop. Mutexes owned by a terminating thread are released and
+handed off automatically. These are non-robust mutexes: no
+owner-death consistency recovery is provided. Fair ordering
+and priority inheritance are not guaranteed.
+
+TLS uses the FS-base MSR, set only through the lifecycle syscall
+to zero or the current thread's assigned 64-byte data region.
+The base is restored before every Ring 3 dispatch, including
+after migration, and reset on return to the AP kernel. Direct
+FSGSBASE instructions are disabled. Thread contexts retain their
+existing independent stacks and x87/SSE state. As with the
+previous shared-root mode, all group members can access each
+other's mapped memory; TLS is a convenience, not an isolation
+boundary.
+
+AP lifecycle syscall ABI (INT 0x80, RAX number, RDI and RSI
+arguments, RAX result; negative values are errors):
+
+| Number | Name | Arguments / result |
+| --- | --- | --- |
+| 46 | thread_create | entry, argument / handle |
+| 47 | thread_join | handle / exit status |
+| 48 | futex_wait | aligned data address, expected u32 / 0 or -11 |
+| 49 | futex_wake | address, maximum 1..4 / awakened count |
+| 50 | mutex_lock | data key / 0 |
+| 51 | mutex_unlock | data key / 0 |
+| 52 | cond_wait | condition key, mutex key / 0 with mutex held |
+| 53 | cond_signal | condition key, maximum 1..4 / signaled count |
+| 54 | tls_set | zero or assigned TLS base / 0 |
+| 55 | tls_get | current configured FS base |
+| 56 | thread_self | current generation-tagged handle |
+| 57 | yield | 0 after reschedule |
+| 58 | thread_cancel | non-leader child handle / request status |
+
+Synchronization keys must be aligned words wholly within the
+shared data page below the reserved TLS region. Lifecycle
+syscalls are available only in smp life batches. Shared-root
+live page-table mutations and unrestricted driver syscalls
+remain disabled. There are at most four simultaneous contexts,
+64 child creations per batch, 256 dispatches and 20 timer
+preemptions per context. A supervisor timeout retains potentially
+active resources and disables further batches.
+
+    smp start
+    smp life /tmp/mpcheck 42
+    smp sched
+
+### Acceptance
+
+    cd kernel/independent
+    python3 -B life_smoke.py
+
+The runner compiles an independent ELF using user_app.ld and
+imports it from a disposable FAT32 USB image. Five final cases
+passed: BIOS and UEFI with two and four logical CPUs, and BIOS
+with eight CPUs. Each guest repeats creation, three simultaneous
+child threads, condition waits and signaling, futex predicate
+checks, mutex-protected counter updates, join status delivery,
+stale-handle rejection, slot reuse and TLS checks. It also tests
+deadlock termination, children surviving leader exit, mutex
+release on owner exit, joining a deliberate page fault, deferred
+cancellation and yield-budget termination. Every batch restores
+the physical free-page count. The USB image and ISO remain
+unchanged; original TLB and BSP ELF commands still work.
+
+Limitations: bounded foreground thread groups only, no general
+process spawn/exec/waitpid service across groups, no kernel-wide
+SMP-safe filesystem/network/GUI syscalls, no timed waits,
+priority inheritance, robust mutex recovery, POSIX compatibility,
+dynamic shared-root page-table edits or physical hardware
+qualification. These are native experimental interfaces, not
+a pthreads implementation or production security boundary.
+
+All 89 final VM acceptance/regression cases passed (five new
+lifecycle cases and 84 existing cases). Clean kernel and graphical
+ISO builds passed. No installed-system or physical hardware
+configuration was changed.

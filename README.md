@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.30 adds bounded anonymous virtual memory, recoverable demand faults, zero-page copy-on-write and fixed-layout native shared-address-space thread groups to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.31 adds dynamic native thread creation, joining, cancellation, blocking synchronization and FS-based thread-local storage within bounded shared-address-space groups to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

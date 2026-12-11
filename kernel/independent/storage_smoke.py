@@ -46,7 +46,7 @@ def guest(mode,disk,steps,boot_marker,readonly=False):
             return result
         try:
             boot=receive(PROMPT,45)
-            assert b"GHOST_NATIVE_BOOT_OK version=0.0.30 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_BOOT_OK version=0.0.31 arch=x86_64" in boot,boot
             assert boot_marker in boot,boot
             for line,expected in steps:
                 p.stdin.write(line+b"\r")

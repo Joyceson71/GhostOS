@@ -37,7 +37,7 @@ int elf_validate(const uint8_t *bytes,size_t size,struct elf_image *out) {
             if(h.entry<p.vaddr||h.entry-p.vaddr>=p.filesz)return 0;
             result.code=bytes+p.offset;result.code_size=p.filesz;result.entry=h.entry;
         }else if(p.vaddr==USER_DATA&&p.flags==6&&!result.data){
-            result.data=bytes+p.offset;result.data_size=p.filesz;
+            result.data=bytes+p.offset;result.data_size=p.filesz;result.data_mem_size=p.memsz;
         }else return 0;
     }
     if(!result.code||!result.data||(offsets[0]<ends[1]&&offsets[1]<ends[0]))return 0;
