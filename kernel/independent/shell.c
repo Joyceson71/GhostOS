@@ -66,7 +66,7 @@ static void run(const char *path,uint64_t arg,int network){
     unsigned before=physical_available();
     unsigned pid=process_spawn_elf(file_buffer,(size_t)n);
     if(!pid){serial("error: invalid ELF or process limit\r\n");return;}
-    if(network&&!process_net_allow(pid))user_test_fault();
+    if(network&&!process_net_allow(pid,(unsigned)network))user_test_fault();
     int result=process_foreground(pid,arg);
     const struct process *p=process_lookup(pid);
     if(!result||!p)user_test_fault();
@@ -105,15 +105,15 @@ int shell_run(void){
     }
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.20\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.21\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
         char *cursor=line,*cmd=word(&cursor);
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
-        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.20 x86_64\r\n");
+        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall halt\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.21 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
         else if(equal(cmd,"devices")&&!*path){
@@ -151,6 +151,18 @@ int shell_run(void){
         else if(equal(cmd,"dns")&&!*path)net_dns();
         else if(equal(cmd,"http")&&!*path)net_http();
         else if(equal(cmd,"socket")&&!*path)run("/bin/hello",3,1);
+        else if(equal(cmd,"tcp")&&!*tail){
+            if(!*path)run("/bin/hello",5,2);
+            else if(equal(path,"fault"))run("/bin/hello",6,2);
+            else if(equal(path,"timeout"))run("/bin/hello",7,2);
+            else serial("error: tcp option\r\n");
+        }
+        else if(equal(cmd,"firewall")&&!*tail){
+            if(!*path)net_firewall(2);
+            else if(equal(path,"echo-on"))net_firewall(1);
+            else if(equal(path,"echo-off"))net_firewall(0);
+            else serial("error: firewall option\r\n");
+        }
         else if(equal(cmd,"disk")&&!*path){
             serial("PCI functions: ");console_number(block_pci_count());
             serial("\r\nblock sectors: ");console_number(block_capacity());

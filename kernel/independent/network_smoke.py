@@ -112,7 +112,7 @@ def test(mode):
                 n=struct.unpack("!H",h[2:4])[0];assert 20<=n<=len(f)-14
                 return f[34:14+n]
             boot=receive(PROMPT,45)
-            assert b"GHOST_NATIVE_NET_OK" in boot and b"version=0.0.20 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_NET_OK" in boot and b"version=0.0.21 arch=x86_64" in boot,boot
             command(b"net",b"VirtIO network: active\r\n")
             command(b"devices",b"PCI drivers bound: 1\r\n")
             p.stdin.write(b"ping\r")
@@ -141,6 +141,18 @@ def test(mode):
             send(ip(bytes(bad),17))
             send(ip(udp(9000,40000,l[8:]),17))
             assert b"UDP echo reply: ghost-udp\r\n" in receive(PROMPT)
+            # Default deny: unsolicited echo, closed ports, and unsupported
+            # protocols must not cause a transmitted frame.
+            command(b"firewall",b"firewall: default deny; lab echo disabled")
+            send(ip(icmp(8,123,456,b"blocked"),1))
+            send(ip(udp(32123,9001,b"blocked"),17))
+            send(ip(udp(32123,9999,b"blocked"),17))
+            send(ip(b"unsupported",99))
+            time.sleep(.15)
+            status=command(b"firewall",b"lab echo disabled")
+            assert int(re.search(rb"Filtered inbound: (\d+)",status)[1])>=4,status
+            assert not select.select([sock],[],[],.2)[0]
+            command(b"firewall echo-on",b"lab echo enabled")
             # Verify receive-side ARP, ICMP and UDP services at idle prompt.
             send(arp(1,BROADCAST,PEER,PIP,b"\0"*6,GIP))
             f=get(0x806);assert f[20:22]==b"\0\2" and f[22:28]==GUEST and f[32:38]==PEER
@@ -207,15 +219,15 @@ def test(mode):
                 result=receive(PROMPT)
                 assert b"Ring 3 UDP socket PASS\r\nexit 0\r\n" in result,result
             # Bounded TCP connection, checksum, retransmitted SYN, HTTP and FIN.
-            def tcp(segport,seq,ack,flags,data=b""):
-                h=struct.pack("!HHIIBBHHH",80,segport,seq,ack,0x50,flags,512,0,0)+data
+            def tcp(segport,seq,ack,flags,data=b"",remote=80):
+                h=struct.pack("!HHIIBBHHH",remote,segport,seq,ack,0x50,flags,512,0,0)+data
                 c=check(PIP+GIP+struct.pack("!BBH",0,6,len(h))+h)
                 return ip(h[:16]+struct.pack("!H",c)+h[18:],6)
             def get_tcp():
                 l=ipv(get(0x800,6),6)
                 assert check(GIP+PIP+struct.pack("!BBH",0,6,len(l))+l)==0
                 sp,dp,seq,ack,off,flags,window,_,_=struct.unpack("!HHIIBBHHH",l[:20])
-                assert dp==80 and off==0x50
+                assert dp in (80,8080) and off==0x50
                 return sp,seq,ack,flags,l[20:]
             p.stdin.write(b"http\r")
             sp,seq,ack,flags,data=get_tcp()
@@ -252,9 +264,59 @@ def test(mode):
             get(0x800,17)
             assert b"DHCP timeout or unsupported lease\r\n" in receive(PROMPT)
             command(b"net",b"IPv4: 10.0.2.16/24 peer 10.0.2.2\r\n")
+            command(b"firewall echo-off",b"lab echo disabled")
+            # Unsolicited or wrong-L2 TCP, stale UDP, and malformed TCP.
+            stale=ip(udp(9000,41000,b"stale"),17)
+            send(stale)
+            send(tcp(43000,1,1,2,remote=8080))
+            send(ip(b"short",6))
+            forged=bytearray(ip(icmp(8,1,1,b"spoof"),1));forged[6:12]=bytes.fromhex("025047484f54")
+            send(bytes(forged))
+            time.sleep(.15)
+            assert not select.select([sock],[],[],.2)[0]
+            # Fault and deadline cancellation must release every socket slot.
+            mem=command(b"mem",b"free pages: ")
+            pages=re.search(rb"free pages: (\d+)",mem)[1]
+            command(b"tcp fault",b"process fault vector 13\r\n")
+            command(b"tcp timeout",b"process timeout\r\n")
+            command(b"mem",b"free pages: "+pages+b"\r\n")
+            # Native TCP application on a different permitted destination port.
+            # Verify retransmission of unacknowledged data, segmented receive,
+            # EOF, graceful close and re-use with fresh source ports.
+            for _ in range(5):
+                p.stdin.write(b"tcp\r")
+                sport,seq,ack,flags,data=get_tcp()
+                assert sport>=43000 and flags==2 and not data
+                peer_seq=3000
+                send(tcp(sport,peer_seq,seq+1,0x12,remote=8080))
+                assert get_tcp()==(sport,seq+1,peer_seq+1,0x10,b"")
+                sport,seq,ack,flags,data=get_tcp()
+                assert flags==0x18 and data==b"ring3-tcp"
+                # Ignore first segment, exercise retransmission.
+                assert get_tcp()==(sport,seq,ack,flags,data)
+                client_next=seq+len(data);peer_next=peer_seq+1
+                send(tcp(sport,peer_next,client_next,0x18,data[:4],remote=8080))
+                peer_next+=4
+                send(tcp(sport,peer_next,client_next,0x19,data[4:],remote=8080))
+                peer_next+=len(data)-4+1
+                # Reading may send extra window-update ACKs.
+                for i in range(20):
+                    sp,ss,aa,fl,dd=get_tcp()
+                    assert sp==sport and ss==client_next and not dd
+                    if fl==0x11:
+                        assert aa==peer_next
+                        break
+                    assert fl==0x10 and aa<=peer_next
+                else:raise AssertionError("missing FIN")
+                send(tcp(sport,peer_next,client_next+1,0x10,remote=8080))
+                r=receive(PROMPT)
+                assert b"Ring 3 TCP socket PASS\r\nexit 0\r\n" in r,r
+            command(b"mem",b"free pages: "+pages+b"\r\n")
+            status=command(b"firewall",b"lab echo disabled")
+            assert int(re.search(rb"Filtered outbound: (\d+)",status)[1])>=5,status
             p.stdin.write(b"halt\r");receive(b"GhostOS halted\r\n")
             assert b"GHOST_NATIVE_PANIC" not in transcript and b"GHOST_NATIVE_USER_INVALID" not in transcript
-            print(f"{mode}: PCI/VirtIO RX/TX, ARP timeout/reply, ICMP/UDP bidirectional, 270 ring-reuse exchanges, checksums, DHCP, DNS, Ring 3 sockets, TCP/HTTP PASS",flush=True)
+            print(f"{mode}: PCI/VirtIO RX/TX, ARP timeout/reply, ICMP/UDP bidirectional, 270 ring-reuse exchanges, checksums, DHCP, DNS, Ring 3 sockets, TCP/HTTP, firewall, Ring 3 TCP PASS",flush=True)
         finally:
             if sock:sock.close()
             p.terminate()

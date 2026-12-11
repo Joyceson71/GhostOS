@@ -111,7 +111,7 @@ void user_syscall_dispatch(uint64_t *f) {
                 if(r)f[14]=(uint64_t)(int64_t)r;
                 else{save_context(f);active->state=PROCESS_READY;user_leave(2);}
             }else if(number==29)f[14]=(uint64_t)vfs_call(active,number,ptr,len,f[11]);
-            else if(number>=30&&number<=33)f[14]=(uint64_t)net_call(active,number,ptr,len,f[11]);
+            else if(number>=30&&number<=39)f[14]=(uint64_t)net_call(active,number,ptr,len,f[11]);
             else f[14]=(uint64_t)-38;
             break;
     }

@@ -14,4 +14,5 @@ struct process;
 int64_t net_call(struct process *,uint64_t n,uint64_t a,uint64_t b,uint64_t c);
 void net_finish(struct process *);
 int net_socket_test(void);
+void net_firewall(unsigned mode);
 #endif

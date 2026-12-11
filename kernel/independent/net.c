@@ -19,11 +19,11 @@ static uint8_t peer_mac[6],rx[NET_FRAME_MAX],tx[NET_FRAME_MAX],expected[MAX_MSG]
 static unsigned expected_len;
 static uint16_t seq,ip_id;
 #define SOCKS 4u
-#define TCP_PORT (42000u+(tcp_serial%1000u))
+
 #define DNS_PORT 40001u
 #define DHCP_XID 0x47484f53u
 static const uint8_t broadcast[6]={255,255,255,255,255,255};
-struct socket_slot {unsigned owner,handle,port,length,full;uint8_t data[MAX_MSG];};
+struct socket_slot {unsigned owner,handle,port,length,full,armed;uint8_t data[MAX_MSG];};
 static struct socket_slot sockets[SOCKS];
 static unsigned next_socket=1;
 static uint64_t socket_arp_tick;
@@ -31,13 +31,27 @@ static unsigned dhcp_state,dns_ok;
 static uint32_t dhcp_offer,dns_address,dhcp_xid=DHCP_XID;
 static uint16_t dns_id;
 enum {TCP_IDLE,TCP_SYN,TCP_EST,TCP_FIN,TCP_DONE,TCP_ERROR};
-static struct {
-    unsigned state,acked,peer_fin,local_fin;
+struct tcp_conn {
+    unsigned state,peer_fin,local_fin,port,remote,owner,handle;
     uint32_t snd,una,rcv;
     unsigned size;
     uint8_t response[512];
-} tcp;
+    uint32_t retry_seq;
+    uint64_t deadline;
+    unsigned retry_len,retries,window;
+    uint8_t retry[96];
+};
+static struct tcp_conn http_conn,streams[4];
 static unsigned tcp_serial;
+static unsigned echo_enabled;
+static uint64_t filtered_in,filtered_out;
+static int tcp_allowed(unsigned port){return port==80||port==8080;}
+static struct tcp_conn *tcp_find(unsigned port,unsigned remote){
+    if(http_conn.state&&http_conn.state!=TCP_DONE&&http_conn.state!=TCP_ERROR&&http_conn.port==port&&http_conn.remote==remote)return &http_conn;
+    for(unsigned i=0;i<4;i++)if(streams[i].owner&&streams[i].state!=TCP_IDLE&&streams[i].state!=TCP_DONE&&streams[i].state!=TCP_ERROR&&streams[i].port==port&&streams[i].remote==remote)return &streams[i];
+    return 0;
+}
+
 
 static uint64_t arp_tick,rx_count,tx_count,drops;
 static uint16_t get16(const uint8_t *p){return (uint16_t)((p[0]<<8)|p[1]);}
@@ -60,7 +74,25 @@ static uint16_t transport_sum(uint32_t src,uint32_t dst,unsigned proto,const uin
 static uint16_t udp_sum(uint32_t src,uint32_t dst,const uint8_t *p,unsigned n){
     return transport_sum(src,dst,17,p,n);
 }
+static int outbound(unsigned n){
+    if(n<42)return 0;
+    unsigned type=get16(tx+12);
+    if(type==0x806)return get32(tx+28)==LOCAL&&get32(tx+38)==PEER;
+    if(type!=0x800||tx[14]!=0x45)return 0;
+    unsigned proto=tx[23],src=get16(tx+34),dst=get16(tx+36);
+    if(proto==17&&src==68&&dst==67)return waiting==5&&get32(tx+26)==0&&get32(tx+30)==0xffffffffu;
+    if(get32(tx+26)!=LOCAL||get32(tx+30)!=PEER)return 0;
+    if(proto==1)return tx[34]==8?waiting==2:tx[34]==0&&echo_enabled;
+    if(proto==6)return tcp_allowed(dst)&&tcp_find(src,dst)!=0;
+    if(proto!=17)return 0;
+    if(src==UDP_ECHO)return echo_enabled;
+    if(src==UDP_LOCAL)return waiting==3&&dst==UDP_PEER;
+    if(src==DNS_PORT)return waiting==4&&dst==53;
+    for(unsigned i=0;i<SOCKS;i++)if(sockets[i].owner&&sockets[i].port==src&&dst==UDP_PEER)return 1;
+    return 0;
+}
 static int send(unsigned n){
+    if(!outbound(n)){filtered_out++;return 0;}
     if(!dev.send(tx,n)){ready=0;return 0;}tx_count++;return 1;
 }
 static void eth(const uint8_t *dst,uint16_t type){
@@ -94,43 +126,43 @@ static int udp_to(const uint8_t *dst,unsigned src,unsigned dest,const uint8_t *d
 static int udp(const uint8_t *dst,unsigned src,unsigned dest,const uint8_t *data,unsigned n){
     return udp_to(dst,src,dest,data,n,LOCAL,PEER);
 }
-static int tcp_send(unsigned flags,const uint8_t *data,unsigned n,uint32_t sequence){
+static int tcp_send(struct tcp_conn *t,unsigned flags,const uint8_t *data,unsigned n,uint32_t sequence){
     uint8_t *p=ipv4(peer_mac,6,20+n);
     for(unsigned i=0;i<20;i++)p[i]=0;
-    put16(p,TCP_PORT);put16(p+2,80);put32(p+4,sequence);put32(p+8,tcp.rcv);
-    p[12]=0x50;p[13]=(uint8_t)flags;put16(p+14,512);
+    put16(p,t->port);put16(p+2,(uint16_t)t->remote);put32(p+4,sequence);put32(p+8,t->rcv);
+    p[12]=0x50;p[13]=(uint8_t)flags;put16(p+14,(uint16_t)(sizeof t->response-t->size));
     copy(p+20,data,n);
     put16(p+16,transport_sum(LOCAL,PEER,6,p,20+n));
     return send(54+n);
 }
-static int tcp_receive(const uint8_t *l,unsigned n){
-    if(tcp.state==TCP_IDLE||tcp.state==TCP_DONE||tcp.state==TCP_ERROR||
-       n<20||get16(l)!=80||get16(l+2)!=TCP_PORT||
+static int tcp_receive(struct tcp_conn *t,const uint8_t *l,unsigned n){
+    if(t->state==TCP_IDLE||t->state==TCP_DONE||t->state==TCP_ERROR||
+       n<20||get16(l)!=t->remote||get16(l+2)!=t->port||
        transport_sum(PEER,LOCAL,6,l,n))return 0;
     unsigned h=(l[12]>>4)*4,flags=l[13];
     if(h<20||h>n||(l[12]&15)||(flags&0xe0))return 0;
     unsigned payload=n-h;uint32_t s=get32(l+4),ack=get32(l+8);
-    if(tcp.state==TCP_SYN){
-        if(flags==0x14&&ack==tcp.snd){tcp.state=TCP_ERROR;return 1;}
-        if(flags!=0x12||ack!=tcp.snd||payload)return 0;
-        tcp.rcv=s+1;tcp.una=ack;tcp.state=TCP_EST;
-        if(!tcp_send(0x10,0,0,tcp.snd))tcp.state=TCP_ERROR;
+    if(t->state==TCP_SYN){
+        if(flags==0x14&&ack==t->snd){t->state=TCP_ERROR;return 1;}
+        if(flags!=0x12||ack!=t->snd||payload)return 0;
+        t->rcv=s+1;t->una=ack;t->state=TCP_EST;t->window=get16(l+14);
+        if(!tcp_send(t,0x10,0,0,t->snd))t->state=TCP_ERROR;
         return 1;
     }
-    if(s!=tcp.rcv){
+    if(s!=t->rcv){
         /* Duplicate/out-of-order data are not accepted; re-ACK expected sequence. */
-        if(!(flags&4))(void)tcp_send(0x10,0,0,tcp.snd);
+        if(!(flags&4))(void)tcp_send(t,0x10,0,0,t->snd);
         return 0;
     }
-    if(flags&4){tcp.state=TCP_ERROR;return 1;}
-    if(!(flags&16)||(flags&2)||(uint32_t)(ack-tcp.una)>(uint32_t)(tcp.snd-tcp.una))return 0;
-    tcp.una=ack;
-    if(tcp.peer_fin&&(payload||(flags&1)))return 0;
-    if(payload>sizeof tcp.response-tcp.size){tcp.state=TCP_ERROR;return 1;}
-    copy(tcp.response+tcp.size,l+h,payload);tcp.size+=payload;tcp.rcv+=payload;
-    if(flags&1){tcp.rcv++;tcp.peer_fin=1;}
-    if(payload||(flags&1))(void)tcp_send(0x10,0,0,tcp.snd);
-    if(tcp.local_fin&&tcp.peer_fin&&tcp.una==tcp.snd)tcp.state=TCP_DONE;
+    if(flags&4){t->state=TCP_ERROR;return 1;}
+    if(!(flags&16)||(flags&2)||(uint32_t)(ack-t->una)>(uint32_t)(t->snd-t->una))return 0;
+    t->una=ack;t->window=get16(l+14);
+    if(t->peer_fin&&(payload||(flags&1)))return 0;
+    if(payload>sizeof t->response-t->size){(void)tcp_send(t,0x10,0,0,t->snd);return 0;}
+    copy(t->response+t->size,l+h,payload);t->size+=payload;t->rcv+=payload;
+    if(flags&1){t->rcv++;t->peer_fin=1;}
+    if(payload||(flags&1))(void)tcp_send(t,0x10,0,0,t->snd);
+    if(t->local_fin&&t->peer_fin&&t->una==t->snd)t->state=TCP_DONE;
     return 1;
 }
 static const uint8_t dns_question[]={5,'g','h','o','s','t',4,'t','e','s','t',0,0,1,0,1};
@@ -175,12 +207,24 @@ static int dhcp_receive(const uint8_t *p,unsigned n){
     return 0;
 }
 static int socket_receive(const uint8_t *l,unsigned n){
-    if(get16(l)!=UDP_PEER||n<8||n-8>MAX_MSG)return 0;
+    if(get16(l)!=UDP_PEER||n<=8||n-8>MAX_MSG)return 0;
     for(unsigned i=0;i<SOCKS;i++)if(sockets[i].owner&&sockets[i].port==get16(l+2)){
         struct socket_slot *s=&sockets[i];
-        if(s->full)return 0;
+        if(s->full||!s->armed)return 0;
+        s->armed=0;
         s->length=n-8;copy(s->data,l+8,s->length);s->full=1;return 1;
     }
+    return 0;
+}
+static int inbound(unsigned proto,const uint8_t *l,unsigned n){
+    if(proto==1)return n>=8&&((l[0]==8&&echo_enabled)||(l[0]==0&&waiting==2));
+    if(proto==6)return n>=20&&tcp_find(get16(l+2),get16(l))!=0;
+    if(proto!=17||n<8)return 0;
+    unsigned src=get16(l),dst=get16(l+2);
+    if(dst==UDP_ECHO)return echo_enabled;
+    if(dst==DNS_PORT)return waiting==4&&src==53;
+    if(dst==UDP_LOCAL)return waiting==3&&src==UDP_PEER;
+    for(unsigned i=0;i<SOCKS;i++)if(sockets[i].owner&&sockets[i].armed&&!sockets[i].full&&sockets[i].port==dst&&src==UDP_PEER)return 1;
     return 0;
 }
 static void frame(const uint8_t *f,unsigned n){
@@ -193,8 +237,10 @@ static void frame(const uint8_t *f,unsigned n){
         if(get16(a)!=1||get16(a+2)!=0x800||a[4]!=6||a[5]!=4||
            get32(a+14)!=PEER||get32(a+24)!=LOCAL||!equal(a+8,f+6,6)||
            (op!=1&&op!=2)||(op==2&&(!equal(f,dev.mac,6)||!equal(a+18,dev.mac,6)))){drops++;return;}
+        if(arp_known&&!equal(f+6,peer_mac,6)){filtered_in++;return;}
         if(op==1){(void)arp(2,f+6);}
         else if(waiting==1){copy(peer_mac,f+6,6);arp_known=1;arp_tick=timer_ticks;matched=1;}
+        else filtered_in++;
         return;
     }
     if(type!=0x800||(!equal(f,dev.mac,6)&&!(waiting==5&&equal(f,broadcast,6)))||n<34){drops++;return;}
@@ -208,6 +254,7 @@ static void frame(const uint8_t *f,unsigned n){
         return;
     }
     if(!equal(f,dev.mac,6)||get32(p+16)!=LOCAL){drops++;return;}
+    if((arp_known&&!equal(f+6,peer_mac,6))||!inbound(p[9],l,size)){filtered_in++;drops++;return;}
     if(p[9]==1){
         if(size<8||size>8+MAX_MSG||l[1]||checksum(l,size)){drops++;return;}
         if(l[0]==8)(void)icmp(f+6,l,size,0);
@@ -224,7 +271,7 @@ static void frame(const uint8_t *f,unsigned n){
         else if(waiting==3&&equal(f+6,peer_mac,6)&&get16(l)==UDP_PEER&&get16(l+2)==UDP_LOCAL&&
                 size==8+expected_len&&equal(l+8,expected,expected_len))matched=1;
         else drops++;
-    }else if(p[9]==6&&equal(f+6,peer_mac,6)){if(!tcp_receive(l,size))drops++;}
+    }else if(p[9]==6&&equal(f+6,peer_mac,6)){struct tcp_conn *t=size>=20?tcp_find(get16(l+2),get16(l)):0;if(!t||!tcp_receive(t,l,size))drops++;}
     else drops++;
 }
 int net_init(void){int r=virtio_net_init(&dev);ready=r==1;return r;}
@@ -321,10 +368,10 @@ void net_dns(void){
 }
 static int tcp_wait(unsigned phase,unsigned ticks){
     uint64_t start=timer_ticks;
-    while(ready&&tcp.state!=TCP_ERROR&&timer_ticks-start<ticks){
-        if(phase==0&&tcp.state==TCP_EST)return 1;
-        if(phase==1&&tcp.peer_fin&&tcp.una==tcp.snd)return 1;
-        if(phase==2&&tcp.state==TCP_DONE)return 1;
+    while(ready&&http_conn.state!=TCP_ERROR&&timer_ticks-start<ticks){
+        if(phase==0&&http_conn.state==TCP_EST)return 1;
+        if(phase==1&&http_conn.peer_fin&&http_conn.una==http_conn.snd)return 1;
+        if(phase==2&&http_conn.state==TCP_DONE)return 1;
         net_poll();hal_irq_window();
     }
     return 0;
@@ -333,23 +380,24 @@ void net_http(void){
     static const uint8_t request[]="GET / HTTP/1.0\r\nHost: ghost.test\r\nConnection: close\r\n\r\n";
     if(!begin())return;
     if(!resolve()){serial("ARP timeout\r\n");end();return;}
-    tcp=(__typeof__(tcp)){0};tcp.state=TCP_SYN;
-    tcp.snd=0x47480000u+(++tcp_serial)*1024u+(uint32_t)timer_ticks;tcp.una=tcp.snd;tcp.snd++;
-    int ok=tcp_send(2,0,0,tcp.una)&&tcp_wait(0,50);
-    if(!ok&&ready&&tcp.state==TCP_SYN)ok=tcp_send(2,0,0,tcp.una)&&tcp_wait(0,50);
+    http_conn=(struct tcp_conn){0};http_conn.state=TCP_SYN;http_conn.port=42000+(tcp_serial+1)%1000;http_conn.remote=80;
+    http_conn.snd=0x47480000u+(++tcp_serial)*1024u+(uint32_t)timer_ticks;http_conn.una=http_conn.snd;http_conn.snd++;
+    int ok=tcp_send(&http_conn,2,0,0,http_conn.una)&&tcp_wait(0,50);
+    if(!ok&&ready&&http_conn.state==TCP_SYN)ok=tcp_send(&http_conn,2,0,0,http_conn.una)&&tcp_wait(0,50);
     if(ok){
-        uint32_t first=tcp.snd;tcp.snd+=sizeof request-1;
-        ok=tcp_send(0x18,request,sizeof request-1,first)&&tcp_wait(1,100);
+        uint32_t first=http_conn.snd;http_conn.snd+=sizeof request-1;
+        ok=tcp_send(&http_conn,0x18,request,sizeof request-1,first)&&tcp_wait(1,100);
     }
-    if(ok){uint32_t first=tcp.snd++;tcp.local_fin=1;tcp.state=TCP_FIN;ok=tcp_send(0x11,0,0,first)&&tcp_wait(2,100);}
-    if(ok&&tcp.size>=12&&equal(tcp.response,(const uint8_t *)"HTTP/1.",7)){
-        serial("HTTP response:\r\n");console_text(tcp.response,tcp.size);serial("\r\n");
+    if(ok){uint32_t first=http_conn.snd++;http_conn.local_fin=1;http_conn.state=TCP_FIN;ok=tcp_send(&http_conn,0x11,0,0,first)&&tcp_wait(2,100);}
+    if(ok&&http_conn.size>=12&&equal(http_conn.response,(const uint8_t *)"HTTP/1.",7)){
+        serial("HTTP response:\r\n");console_text(http_conn.response,http_conn.size);serial("\r\n");
     }else serial("HTTP connection failed or timed out\r\n");
-    tcp=(__typeof__(tcp)){0};end();
+    http_conn=(struct tcp_conn){0};end();
 }
+static unsigned socket_count(void){unsigned n=0;for(unsigned i=0;i<4;i++)n+=!!streams[i].owner+!!sockets[i].owner;return n;}
 static int socket_open(struct process *p){
-    if(!p->net_allowed||!p->pid)return -13;
-    if(next_socket>1000u)return -28;
+    if(!(p->net_allowed&1)||!p->pid)return -13;
+    if(next_socket>1000u||socket_count()>=4)return -28;
     for(unsigned i=0;i<SOCKS;i++)if(!sockets[i].owner){
         unsigned handle=next_socket++;
         sockets[i]=(struct socket_slot){.owner=p->pid,.handle=handle,.port=41000+((handle-1)%1000u)};
@@ -357,19 +405,118 @@ static int socket_open(struct process *p){
     }
     return -28;
 }
+/* Stream sockets: nonblocking connect/send/receive/shutdown. Only
+ * approved peer ports, one unacknowledged segment, bounded retransmits. */
+static int stream_open(struct process *p){
+    if(!(p->net_allowed&2)||!p->pid)return -13;
+    if(next_socket>1000||socket_count()>=4)return -28;
+    for(unsigned i=0;i<4;i++)if(!streams[i].owner){
+        unsigned h=next_socket++;
+        streams[i]=(struct tcp_conn){.owner=p->pid,.handle=h,.port=43000+h};
+        return (int)h;
+    }
+    return -28;
+}
+static int ensure_arp(void){
+    if(arp_known&&timer_ticks-arp_tick<6000){waiting=0;return 1;}
+    if(waiting!=1||timer_ticks-socket_arp_tick>=20){
+        arp_known=0;waiting=1;matched=0;socket_arp_tick=timer_ticks;
+        if(!arp(1,broadcast))return -5;
+    }
+    return -11;
+}
+static void stream_tick(struct tcp_conn *t){
+    if(t->state==TCP_SYN||((t->state==TCP_EST||t->state==TCP_FIN)&&t->una!=t->snd)){
+        if((int64_t)(timer_ticks-t->deadline)<0)return;
+        if(t->retries++>=2){t->state=TCP_ERROR;return;}
+        unsigned flags=t->state==TCP_SYN?2:t->state==TCP_FIN?0x11:0x18;
+        unsigned len=flags==0x18?t->retry_len:0;
+        uint32_t seq=flags==2||flags==0x11?t->snd-1:t->retry_seq;
+        unsigned offset=0;
+        if(flags==0x18){offset=(unsigned)(t->una-t->retry_seq);if(offset>len){t->state=TCP_ERROR;return;}len-=offset;seq=t->una;}
+        if(!tcp_send(t,flags,t->retry+offset,len,seq))t->state=TCP_ERROR;
+        t->deadline=timer_ticks+20;
+    }
+}
+static int64_t stream_call(struct process *p,uint64_t n,uint64_t a,uint64_t b,uint64_t c){
+    if(!(p->net_allowed&2))return -13;
+    if(n==34)return ready?stream_open(p):-19;
+    struct tcp_conn *t=0;
+    for(unsigned i=0;i<4;i++)if(streams[i].owner&&streams[i].handle==a){t=&streams[i];break;}
+    if(!t)return -9;
+    if(t->owner!=p->pid)return -13;
+    if(n==39){*t=(struct tcp_conn){0};return 0;}
+    if(!ready)return -19;
+    if(n==35&&(!tcp_allowed((unsigned)b)||b>65535)){filtered_out++;return -13;}
+    if((n==36||n==37)&&(!c||c>96))return -22;
+    if((n==36||n==37)&&!user_access(p,b,c,n==37))return -14;
+    net_poll();if(!ready)return -19;stream_tick(t);
+    if(t->state==TCP_ERROR)return -104;
+    if(n==35){
+        if(t->state==TCP_EST)return t->remote==b?0:-22;
+        if(t->state==TCP_SYN)return t->remote==b?-11:-22;
+        if(t->state!=TCP_IDLE)return -22;
+        int r=ensure_arp();if(r!=1)return r;
+        t->remote=(unsigned)b;t->state=TCP_SYN;
+        t->snd=0x47500000u+t->handle*1024u+(uint32_t)timer_ticks;t->una=t->snd++;
+        t->deadline=timer_ticks+20;t->retries=0;
+        if(!tcp_send(t,2,0,0,t->una)){t->state=TCP_ERROR;return -5;}
+        return -11;
+    }
+    if(n==37){
+        if(t->size){
+            unsigned count=t->size<c?t->size:(unsigned)c;
+            copy((uint8_t *)(uintptr_t)b,t->response,count);
+            for(unsigned i=count;i<t->size;i++)t->response[i-count]=t->response[i];
+            t->size-=count;
+            if(t->state!=TCP_DONE)(void)tcp_send(t,0x10,0,0,t->snd);
+            return count;
+        }
+        return t->peer_fin?0:-11;
+    }
+    if(n==38){
+        if(t->state==TCP_DONE)return 0;
+        if(t->state==TCP_FIN)return -11;
+        if(t->state!=TCP_EST)return -107;
+        if(t->una!=t->snd)return -11;
+        t->state=TCP_FIN;t->local_fin=1;t->retries=0;t->deadline=timer_ticks+20;
+        uint32_t seq=t->snd++;
+        if(!tcp_send(t,0x11,0,0,seq)){t->state=TCP_ERROR;return -5;}
+        return -11;
+    }
+    if(n==36){
+        if(t->state!=TCP_EST)return -107;
+        if(t->una!=t->snd||c>t->window)return -11;
+        copy(t->retry,(const uint8_t *)(uintptr_t)b,(unsigned)c);
+        t->retry_seq=t->snd;t->retry_len=(unsigned)c;t->snd+=(unsigned)c;
+        t->deadline=timer_ticks+20;t->retries=0;
+        if(!tcp_send(t,0x18,t->retry,(unsigned)c,t->retry_seq)){t->state=TCP_ERROR;return -5;}
+        return (int64_t)c;
+    }
+    return -38;
+}
+void net_firewall(unsigned mode){
+    if(mode<2)echo_enabled=mode;
+    serial(echo_enabled?"firewall: default deny; lab echo enabled\r\n":"firewall: default deny; lab echo disabled\r\n");
+    serial("Filtered inbound: ");console_number(filtered_in);
+    serial("\r\nFiltered outbound: ");console_number(filtered_out);serial("\r\n");
+}
 void net_finish(struct process *p){
     if(!p->pid)return;
+    for(unsigned i=0;i<4;i++)if(streams[i].owner==p->pid)streams[i]=(struct tcp_conn){0};
     for(unsigned i=0;i<SOCKS;i++)if(sockets[i].owner==p->pid)sockets[i]=(struct socket_slot){0};
+    if(!socket_count()&&waiting==1)waiting=0;
 }
 int64_t net_call(struct process *p,uint64_t n,uint64_t a,uint64_t b,uint64_t c){
-    if(!p->net_allowed)return -13;
-    if(!ready)return -19;
-    if(n==30)return socket_open(p);
+    if(n>=34&&n<=39)return stream_call(p,n,a,b,c);
+    if(!(p->net_allowed&1))return -13;
+    if(n==30)return ready?socket_open(p):-19;
     struct socket_slot *s=0;
     for(unsigned i=0;i<SOCKS;i++)if(sockets[i].owner&&sockets[i].handle==a){s=&sockets[i];break;}
     if(!s)return -9;
     if(s->owner!=p->pid)return -13;
     if(n==33){*s=(struct socket_slot){0};return 0;}
+    if(!ready)return -19;
     if(!c||c>MAX_MSG)return -22;
     if(!user_access(p,b,c,n==32))return -14;
     net_poll();
@@ -383,7 +530,9 @@ int64_t net_call(struct process *p,uint64_t n,uint64_t a,uint64_t b,uint64_t c){
             return -11;
         }
         waiting=0;
-        return udp(peer_mac,s->port,UDP_PEER,(const uint8_t *)(uintptr_t)b,(unsigned)c)?(int64_t)c:-5;
+        if(s->armed||s->full)return -11;
+        if(!udp(peer_mac,s->port,UDP_PEER,(const uint8_t *)(uintptr_t)b,(unsigned)c))return -5;
+        s->armed=1;return (int64_t)c;
     }
     if(n==32){
         if(!s->full)return -11;
@@ -414,5 +563,17 @@ int net_socket_test(void){
     if(sockets[0].owner||sockets[1].owner!=222||sockets[2].owner||sockets[3].owner!=222)return 0;
     net_finish(&b);ready=old;
     for(unsigned i=0;i<SOCKS;i++)if(sockets[i].owner)return 0;
+    next_socket=1;
+    if(inbound(1,(const uint8_t[]){8,0,0,0,0,0,0,0},8))return 0;
+    if(inbound(17,(const uint8_t[]){0,1,0x23,0x29,0,8,0,0},8))return 0;
+    a.net_allowed=3;
+    int stream=stream_open(&a);
+    if(stream<=0||stream_call(&b,39,(uint64_t)stream,0,0)!=-13)return 0;
+    int u=socket_open(&a),v=socket_open(&a),w2=stream_open(&a);
+    if(u<=stream||v<=u||w2<=v||socket_open(&a)!=-28||stream_open(&a)!=-28)return 0;
+    b.net_allowed=2;
+    if(stream_call(&b,39,(uint64_t)stream,0,0)!=-13)return 0;
+    net_finish(&a);
+    if(stream_call(&a,39,(uint64_t)stream,0,0)!=-9)return 0;
     next_socket=1;return 1;
 }

@@ -25,7 +25,7 @@ int process_prepare(struct process *p,const uint8_t *code,size_t code_size,
 int process_release(struct process *p);
 unsigned process_spawn_elf(const uint8_t *image,size_t size);
 const struct process *process_lookup(unsigned pid);
-int process_net_allow(unsigned pid);
+int process_net_allow(unsigned pid,unsigned caps);
 int process_run(unsigned pid,uint64_t arg);
 int process_foreground(unsigned pid,uint64_t arg);
 int process_reap(unsigned pid);

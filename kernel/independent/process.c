@@ -59,10 +59,11 @@ unsigned process_spawn_elf(const uint8_t *image,size_t size) {
     }
     return 0;
 }
-int process_net_allow(unsigned pid){
+int process_net_allow(unsigned pid,unsigned caps){
     struct process *p=find(pid);
     if(!p||p->state!=PROCESS_READY||p->context_ready)return 0;
-    p->net_allowed=1;return 1;
+    if(!caps||(caps&~3u))return 0;
+    p->net_allowed=caps;return 1;
 }
 int process_run(unsigned pid,uint64_t arg) {
     struct process *p=find(pid);

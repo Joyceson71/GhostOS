@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.20 is a freestanding x86-64 kernel, separate from the
+Version 0.0.21 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -979,3 +979,98 @@ All 32 final VM cases passed (two network, twelve boot/fault, two
 serial shell, two keyboard/VGA, twelve storage and two graphics).
 Both clean kernel builds and graphical ISO generation passed.
 No host network, physical storage or installed-system changes were made.
+
+
+## Version 0.0.21: firewall and process-owned TCP streams
+
+The firewall applies an explicit default-deny policy at the validated
+IPv4 receive boundary and at the generated Ethernet transmit boundary.
+ARP is limited to the configured peer; unsolicited ARP replies and
+MAC changes while an entry is known are rejected. DHCP is permitted
+only during configuration, and DNS, ICMP and supervisor UDP responses
+only during the matching transaction. UDP socket replies require a
+live owner, matching port and outstanding send. TCP requires a live
+connection tuple; the stream API allows only the configured peer
+10.0.2.2 on TCP ports 80 and 8080. Unsolicited ICMP and UDP echo
+services are disabled at boot. The trusted shell can enable or disable
+them explicitly. Filter counters distinguish policy rejections from
+protocol validation failures, although malformed packets rejected
+earlier need not increment the policy counter.
+
+    firewall
+    firewall echo-on
+    firewall echo-off
+    tcp
+    tcp fault
+    tcp timeout
+
+The last two TCP commands are deliberate local resource-cleanup tests.
+The supervisor grants separate UDP and TCP capabilities to the explicit
+socket and tcp commands. Normal applications receive neither. All
+socket operations validate ownership and user buffers. The two socket
+types share four simultaneous slots and 1000 monotonically allocated
+handles per boot. Process exit, fault or foreground cancellation
+reclaims every owned socket. UDP has one outstanding datagram and one
+queued reply. TCP streams are independent connection records with
+512-byte receive storage and one outstanding 96-byte send segment.
+
+New int 0x80 syscalls (RAX number/result, RDI/RSI/RDX arguments):
+
+| ID | Operation | Arguments |
+| --- | --- | --- |
+| 34 | TCP open | none |
+| 35 | TCP connect | handle, allowed remote port |
+| 36 | TCP send | handle, readable pointer, length (1–96) |
+| 37 | TCP receive | handle, writable pointer, capacity (1–96) |
+| 38 | TCP shutdown | handle |
+| 39 | TCP close | handle |
+
+Connect and shutdown return -11 while pending, then zero on success.
+Send returns the accepted byte count, not a remote-delivery guarantee.
+Receive returns available stream bytes (possibly fewer than requested),
+-11 when empty, and zero after peer FIN and buffer drain. An error or
+reset returns -104; disallowed port or capability/ownership returns
+-13, invalid buffer -14, invalid handle -9, and resource exhaustion
+-28. Close releases the local slot immediately; use shutdown first
+for graceful closure. The TCP client supports a SYN handshake,
+sequence/ACK validation, bounded receive window, partial reads,
+one outstanding data segment with up to two retransmissions,
+FIN exchange and reset handling. Retransmission is driven by
+application socket polling and PIT ticks, not a background timer.
+The HTTP client retains its separate bounded connection.
+
+### Security acceptance
+
+    python3 -B network_smoke.py
+
+The loopback-only test peer verifies the existing ARP/ICMP/UDP,
+DHCP/DNS/HTTP and malformed-packet tests, default-deny echo and closed
+ports, explicit echo enable/disable, unsupported protocol rejection,
+stale UDP and unsolicited/truncated TCP, source MAC mismatch,
+forbidden outbound port, five native TCP sessions on port 8080,
+lost data segment retransmission, segmented reception with three-byte
+reads, EOF, FIN closure, stale handles and page accounting.
+The fault and timeout cases allocate all four stream slots, verify
+capacity rejection and terminate before close; subsequent native
+TCP sessions prove slot reclamation. Boot tests also check mixed
+UDP/TCP quota and cross-PID ownership.
+
+This is a reusable outbound stream API within a bounded lab network,
+not a complete general-purpose Internet TCP implementation. There
+is no listen/accept, arbitrary destination IP, configurable ruleset,
+connection tracking for routed traffic, full TCP options negotiation,
+congestion control, TIME_WAIT, asynchronous network service, TLS,
+cryptographic peer authentication or production firewall qualification.
+Capabilities are supervisor-granted, not an executable signing policy.
+ARP identity is not cryptographically verified. Testing uses only
+disposable QEMU guests connected to a host loopback listener.
+
+Both firmware network-security cases passed. All twelve boot/fault
+cases, both shell, both keyboard/VGA, twelve storage and two graphics
+cases passed on the final accepted runs (32 cases total). Clean builds
+and graphical ISO generation passed. Two initial UEFI NX guests timed
+out before the kernel banner. A separately rebuilt clean NX image
+passed the exact page-fault assertion, and regenerating the standard
+fault images was followed by a successful complete boot regression.
+The cause of the earlier pre-kernel timeouts is not established.
+No physical network, disks or installed-system configuration were changed.
