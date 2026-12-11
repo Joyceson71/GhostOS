@@ -13,6 +13,7 @@
 #include "graphics.h"
 #include "mouse.h"
 #include "net.h"
+#include "usb.h"
 static uint8_t file_buffer[RAMFS_FILE_MAX];
 extern const uint8_t shell_elf_start[],shell_elf_end[],gui_elf_start[],gui_elf_end[];
 extern const uint8_t desktop_elf_start[],desktop_elf_end[],files_elf_start[],files_elf_end[],editor_elf_start[],editor_elf_end[];
@@ -90,6 +91,7 @@ int shell_run(void){
     if(graphics_ready())(void)mouse_init();
     int storage=block_init();
     (void)net_init();
+    (void)usb_init();
     int volume=storage==1?diskfs_mount():0;
     if(volume!=2&&(n>sizeof file_buffer||vfs_kmkdir("/bin")||vfs_kmkdir("/tmp")||
        vfs_kcreate("/bin/hello",shell_elf_start,(unsigned)n)||
@@ -105,15 +107,15 @@ int shell_run(void){
     }
     if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
-    serial("GhostOS native serial shell 0.0.21\r\nType help for commands.\r\n");
+    serial("GhostOS native serial shell 0.0.22\r\nType help for commands.\r\n");
     for(;;){
         char line[128];serial("ghost> ");
         if(!line_read(line)){serial("error: line too long\r\n");continue;}
         char *cursor=line,*cmd=word(&cursor);
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
-        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall halt\r\n");
-        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.21 x86_64\r\n");
+        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb halt\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.22 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
         else if(equal(cmd,"devices")&&!*path){
@@ -163,6 +165,7 @@ int shell_run(void){
             else if(equal(path,"echo-off"))net_firewall(0);
             else serial("error: firewall option\r\n");
         }
+        else if(equal(cmd,"usb")&&!*path)usb_status();
         else if(equal(cmd,"disk")&&!*path){
             serial("PCI functions: ");console_number(block_pci_count());
             serial("\r\nblock sectors: ");console_number(block_capacity());

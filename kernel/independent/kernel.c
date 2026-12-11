@@ -16,6 +16,7 @@
 #include "wm.h"
 #include "gui.h"
 #include "net.h"
+#include "usb.h"
 
 static _Noreturn void stop(unsigned code) {
 #ifdef GHOST_TEST_EXIT
@@ -104,7 +105,7 @@ static int boot_info_valid(uint32_t address) {
 }
 _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial_init();
-    serial("GhostOS independent kernel 0.0.21\r\n");
+    serial("GhostOS independent kernel 0.0.22\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -160,6 +161,8 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial("GHOST_NATIVE_GUI_OK\r\n");
     if(!net_test()||!net_socket_test())user_test_fault();
     serial("GHOST_NATIVE_NET_OK\r\n");
+    if(!usb_test())user_test_fault();
+    serial("GHOST_NATIVE_USB_OK\r\n");
 #if defined(GHOST_TEST_WRITE) || defined(GHOST_TEST_NX) || defined(GHOST_TEST_NULL) || defined(GHOST_TEST_RODATA)
     uintptr_t target;
 #if defined(GHOST_TEST_WRITE)
@@ -189,7 +192,7 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.21 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.22 arch=x86_64\r\n");
 #ifndef GHOST_TEST_EXIT
     (void)graphics_init(info);
     if(!shell_run())user_test_fault();

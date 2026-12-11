@@ -11,6 +11,7 @@ static void address(struct pci_device d,unsigned off){
 }
 uint32_t pci_read(struct pci_device d,unsigned off){address(d,off);return hal_in32(0xcfc);}
 void pci_command(struct pci_device d,uint16_t value){address(d,4);hal_out16(0xcfc,value);}
+void pci_write(struct pci_device d,unsigned off,uint32_t value){address(d,off);hal_out32(0xcfc,value);}
 int pci_scan(void){
     if(scanned)return !overflow;
     scanned=1;

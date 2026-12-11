@@ -14,4 +14,5 @@ uint64_t mouse_irqs(void);
 int mouse_next_event(struct mouse_state *event);
 void mouse_discard_events(void);
 unsigned mouse_event_drops(void);
+void mouse_move(int dx,int dy,unsigned buttons);
 #endif

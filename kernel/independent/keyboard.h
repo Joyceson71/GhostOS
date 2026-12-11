@@ -9,4 +9,8 @@ uint64_t keyboard_irqs(void);
 unsigned keyboard_drops(void);
 int keyboard_ready(void);
 int keyboard_test(void);
+void keyboard_usb_active(unsigned active);
+void keyboard_usb_mouse_active(unsigned active);
+void keyboard_usb_report(const uint8_t *p,unsigned n);
+int keyboard_usb_test(void);
 #endif

@@ -7,6 +7,7 @@ static uint8_t queue[QUEUE];
 static unsigned head,tail,drops,enabled;
 static uint64_t irqs,aux_irqs;
 static unsigned aux_enabled;
+static unsigned usb_active,usb_mouse_active;
 static unsigned shift,ctrl,caps,caps_down,extended,skip;
 static const char normal[128]={
     [1]=27,[2]='1',[3]='2',[4]='3',[5]='4',[6]='5',[7]='6',[8]='7',[9]='8',[10]='9',[11]='0',
@@ -93,8 +94,8 @@ static void drain(void){
         if(!(s&1))break;
         uint8_t c=hal_in8(0x60);
         if(s&0xc0)continue;
-        if(s&0x20){if(aux_enabled)mouse_decode(c);}
-        else if(enabled)decode(c);
+        if(s&0x20){if(aux_enabled&&!usb_mouse_active)mouse_decode(c);}
+        else if(enabled&&!usb_active)decode(c);
     }
 }
 void keyboard_interrupt(void){irqs++;drain();hal_out8(0x20,0x20);}
@@ -144,3 +145,47 @@ int keyboard_test(void){
     head=tail=drops=shift=ctrl=caps=caps_down=extended=skip=0;
     return 1;
 }
+
+static uint8_t usb_previous[6];
+static unsigned usb_caps;
+void keyboard_usb_active(unsigned active){
+    usb_active=active;usb_caps=0;
+    shift=ctrl=caps_down=extended=skip=0;
+    for(unsigned i=0;i<6;i++)usb_previous[i]=0;
+}
+static const uint8_t hid_scan[104]={
+ [4]=30,[5]=48,[6]=46,[7]=32,[8]=18,[9]=33,[10]=34,[11]=35,[12]=23,[13]=36,[14]=37,[15]=38,[16]=50,
+ [17]=49,[18]=24,[19]=25,[20]=16,[21]=19,[22]=31,[23]=20,[24]=22,[25]=47,[26]=17,[27]=45,[28]=21,[29]=44,
+ [30]=2,[31]=3,[32]=4,[33]=5,[34]=6,[35]=7,[36]=8,[37]=9,[38]=10,[39]=11,
+ [40]=28,[41]=1,[42]=14,[43]=15,[44]=57,[45]=12,[46]=13,[47]=26,[48]=27,[49]=43,
+ [51]=39,[52]=40,[53]=41,[54]=51,[55]=52,[56]=53,[57]=58,[88]=28
+};
+void keyboard_usb_report(const uint8_t *p,unsigned n){
+    if(n!=8||p[1])return;
+    for(unsigned i=2;i<8;i++)if(p[i]&&p[i]<4)return; /* rollover */
+    for(unsigned i=2;i<8;i++){
+        unsigned k=p[i],known=0;
+        if(k>=sizeof hid_scan||!hid_scan[k])continue;
+        for(unsigned j=0;j<6;j++)if(usb_previous[j]==k)known=1;
+        for(unsigned j=2;j<i;j++)if(p[j]==k)known=1;
+        if(known)continue;
+        if(k==57){usb_caps^=1;continue;}
+        unsigned scan=hid_scan[k],c=(uint8_t)normal[scan];
+        if(c>='a'&&c<='z'){
+            if(p[0]&0x11)c=c-'a'+1;
+            else if(!!(p[0]&0x22)!=usb_caps)c=c-'a'+'A';
+        }else if((p[0]&0x22)&&upper[scan])c=(uint8_t)upper[scan];
+        if(c)enqueue((uint8_t)c);
+    }
+    for(unsigned i=0;i<6;i++)usb_previous[i]=p[i+2];
+}
+int keyboard_usb_test(void){
+    uint8_t a[8]={0,0,4},up[8]={0},b[8]={2,0,5},c[8]={1,0,6};
+    keyboard_usb_active(1);
+    keyboard_usb_report(a,8);keyboard_usb_report(a,8);
+    keyboard_usb_report(up,8);keyboard_usb_report(b,8);keyboard_usb_report(c,8);
+    uint8_t key;
+    if(!keyboard_get(&key)||key!='a'||!keyboard_get(&key)||key!='B'||!keyboard_get(&key)||key!=3||keyboard_get(&key))return 0;
+    keyboard_usb_active(0);return 1;
+}
+void keyboard_usb_mouse_active(unsigned active){usb_mouse_active=active;}

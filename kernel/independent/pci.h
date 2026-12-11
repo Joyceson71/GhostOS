@@ -8,6 +8,7 @@ struct pci_driver {
 };
 uint32_t pci_read(struct pci_device d,unsigned off);
 void pci_command(struct pci_device d,uint16_t value);
+void pci_write(struct pci_device d,unsigned off,uint32_t value);
 int pci_scan(void);
 unsigned pci_count(void);
 int pci_has_vga(void);

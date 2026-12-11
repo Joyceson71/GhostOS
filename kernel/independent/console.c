@@ -4,6 +4,7 @@
 #include "vga.h"
 #include "graphics.h"
 #include "net.h"
+#include "usb.h"
 void serial_init(void){
     hal_out8(0x3f9,0);hal_out8(0x3fb,0x80);
     hal_out8(0x3f8,1);hal_out8(0x3f9,0);
@@ -18,6 +19,7 @@ void console_byte(uint8_t c){
 }
 void serial(const char *s){while(*s)console_byte((uint8_t)*s++);}
 int console_try_get(uint8_t *key){
+    usb_poll();
     if(keyboard_get(key))return 1;
     uint8_t status=hal_in8(0x3fd);
     if(status&1){uint8_t c=hal_in8(0x3f8);if(!(status&0x1e)){*key=c;return 1;}}

@@ -25,8 +25,12 @@ void mouse_decode(uint8_t byte){
     if(packet[0]&0xc0)return;
     int dx=(int)packet[1]-((packet[0]&0x10)?256:0);
     int dy=(int)packet[2]-((packet[0]&0x20)?256:0);
-    state.x=clamp(state.x+dx,width);state.y=clamp(state.y-dy,height);
-    state.buttons=packet[0]&7;state.packets++;
+    mouse_move(dx,-dy,packet[0]&7);
+}
+void mouse_move(int dx,int dy,unsigned buttons){
+    if(!width||!height)return;
+    state.x=clamp(state.x+dx,width);state.y=clamp(state.y+dy,height);
+    state.buttons=buttons&7;state.packets++;
     unsigned next=(head+1)%EVENTS;
     if(next==tail)drops++;
     else{events[head]=state;head=next;}

@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.21 is a freestanding x86-64 kernel, separate from the
+Version 0.0.22 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -1074,3 +1074,90 @@ passed the exact page-fault assertion, and regenerating the standard
 fault images was followed by a successful complete boot regression.
 The cause of the earlier pre-kernel timeouts is not established.
 No physical network, disks or installed-system configuration were changed.
+
+
+## Version 0.0.22: native USB xHCI and boot HID
+
+The first USB host controller driver is intentionally restricted to the
+QEMU xHCI model (PCI 1b36:000d, class 0c0330), registered through the
+native PCI driver framework. It measures the 64-bit BAR with decoding
+and bus mastering disabled, restores the original BAR, validates the
+aperture and maps a dedicated supervisor-only NX, cache-disabled MMIO
+window at 0xc0000000. It declines firmware-owned legacy controllers,
+unsupported scratchpad requirements, invalid register ranges and
+unusable port/controller configurations. No physical USB controller
+takeover is attempted.
+
+The driver resets the controller, initializes the device-context base
+array, command ring, event-ring segment table and event dequeue pointer,
+and starts the controller. It uses aligned low-memory DMA storage,
+cycle-bit producer/consumer accounting, link TRBs, bounded completion
+waits, completion pointer/slot/endpoint validation and polling (no xHCI
+interrupts). It handles up to four directly connected low/full/high
+speed devices examined at boot. Port resets, slot enable, device
+addressing, EP0 packet-size evaluation, exact-length device/configuration
+descriptor transfers, configuration selection, endpoint configuration
+and HID SET_PROTOCOL are implemented. Unsupported configurations are
+ignored and their slots disabled; malformed controller events or
+transfer errors stop the controller and disable PCI bus mastering.
+
+The bounded USB descriptor parser requires a single boot-HID interface
+and interrupt-IN endpoint; it rejects inconsistent lengths, invalid
+endpoint directions, unsupported protocols, alternate interfaces and
+out-of-range packet sizes. A USB keyboard translates boot reports to
+the existing ASCII keyboard queue, handles Shift, Ctrl, Caps Lock,
+key release and duplicate reports, and ignores rollover reports.
+The USB mouse publishes relative movement and button state into the
+existing bounded graphical mouse queue. Only one keyboard and one
+mouse are accepted. While active, the corresponding USB device takes
+precedence over PS/2 input. Disconnect releases input ownership and
+restores PS/2 handling without reusing DMA buffers. Newly connected
+devices are not enumerated until the next boot.
+
+The shell and graphical session poll USB completions as part of the
+existing console input loop. USB input is not serviced continuously
+while arbitrary foreground applications or network commands run.
+Serial remains available regardless of USB presence.
+
+### Try USB input
+
+    cd kernel/independent
+    make graphics-iso
+    qemu-system-x86_64 -machine q35 -accel kvm -m 128 \
+      -cdrom build/ghost-graphics.iso -boot d \
+      -vga std -serial stdio -monitor none -nic none \
+      -device qemu-xhci,id=xhci \
+      -device usb-kbd,bus=xhci.0,port=1 \
+      -device usb-mouse,bus=xhci.0,port=2
+
+At the prompt, usb displays controller status, enumerated/ignored
+device counts, active HID devices, transfer/report counts and errors.
+Use desktop or workspace to interact with the graphical desktop.
+
+### Acceptance
+
+    python3 -B usb_smoke.py
+
+Both BIOS and UEFI guests passed USB keyboard and mouse enumeration,
+an unsupported tablet ignored without breaking supported devices,
+keyboard commands with Shift/Backspace/Ctrl+C, more than 256 keyboard
+reports crossing transfer and event ring boundaries, graphical mouse
+clicks and dragging verified by screenshot pixels, ELF execution,
+device disconnect and restored PS/2 keyboard input. The tests confirm
+zero reported USB errors and unchanged graphical ISO hash. Boot
+self-tests validate descriptor parsing and keyboard-report decoding.
+
+This initial USB subsystem is not a general hardware driver. It has
+no hubs, SuperSpeed device enumeration, USB mass storage, USB audio,
+general HID report-descriptor parsing, hotplug attach enumeration,
+USB interrupt delivery, USB suspend/resume, multiple controllers,
+IOMMU isolation or production reliability qualification. The QEMU
+controller identity is checked but not a cryptographic hardware trust
+boundary. No host physical USB controller or device was attached,
+reset or modified.
+
+The expanded USB acceptance passed in both BIOS and UEFI. All twelve
+boot/fault cases, both serial shell, both PS/2 keyboard/VGA, twelve
+storage, two network and two graphics cases passed (34 final VM cases
+including USB). Clean freestanding builds and graphical ISO generation
+passed. No installed-system or physical hardware changes were made.
