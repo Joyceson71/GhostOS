@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.26 adds bounded ACPI table discovery, MADT processor enumeration, local APIC interrupt and timer diagnostics, and virtual-machine ACPI shutdown/reboot to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.27 adds opt-in native SMP startup, per-AP kernel stacks, targeted IPIs, spinlocks, atomics and bounded parallel kernel work scheduling to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

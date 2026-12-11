@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.26 is a freestanding x86-64 kernel, separate from the
+Version 0.0.27 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -1535,3 +1535,85 @@ cases and 50 existing cases). The clean kernel and graphical ISO
 builds passed. All power operations occurred inside disposable guests;
 no physical controllers, host disks or installed-system changes
 were made.
+
+
+## Version 0.0.27: native SMP and parallel kernel work scheduling
+
+The opt-in SMP subsystem consumes enabled processor IDs from the
+validated ACPI topology. It requires the existing KVM/xAPIC lab
+environment and supports up to eight executing logical processors
+(including the bootstrap processor). Larger or unsupported topologies
+are rejected before sending startup IPIs.
+
+The bootstrap processor validates that conventional RAM at 0x8000
+is available and does not overlap the Multiboot information block.
+The AP trampoline is copied there with the kernel CR3, stack table
+and C entry point patched into the copied image. The page changes
+from writable/NX to read-only/executable before startup; it remains
+reserved and RX for the rest of the boot because APs retain its GDT.
+Each AP is started with targeted INIT and SIPI operations separated
+by bounded PIT channel 2 delays. The trampoline enters protected
+mode, enables PAE, long mode, NX and write protection, and selects
+a private stack by CPUID APIC ID. Each AP loads the shared IDT,
+checks its stack bounds/canary and local APIC ID, masks its local
+interrupt sources, and publishes its online state with release
+ordering. Startup is sequential and bounded. A partial startup
+failure disables work submission and is not retried.
+
+The APs remain in kernel mode on the kernel page tables. Each has
+a separate 16 KiB static stack with a canary. The bootstrap processor
+retains its existing kernel and scheduler stacks. AP idle loops use
+STI/HLT/CLI; targeted fixed IPIs at vector 0x51 wake them and increment
+per-CPU atomic interrupt counters before acknowledging the local APIC.
+The existing PIC/PIT and Ring 3 scheduling path remains BSP-only.
+
+The bounded shared work queue schedules one initial affinity-pinned
+job per online CPU and then allows any participating CPU to claim
+remaining jobs. A rendezvous ensures all participating CPUs are
+present before work begins. A spinlock protects queue claims and a
+separate spinlock protects a shared counter. A second shared counter
+uses atomic fetch-add. Each batch requires one acknowledged targeted
+IPI per AP, four jobs per online CPU, and exactly 1024 increments
+per job in both counters. Completion uses release/acquire ordering;
+the queue is reinitialized under its lock before the next batch.
+This is parallel kernel work scheduling, not a preemptive multicore
+process/thread scheduler. There is no AP userspace entry, per-CPU
+TSS, independent process scheduling, migration, TLB shootdown,
+CPU hotplug or AP suspend/resume. Most existing kernel subsystems
+are intentionally not called concurrently from AP workers.
+
+    cpus
+    smp
+    smp start
+    smp run
+
+SMP is not started automatically. smp start is idempotent after
+success. smp run requires successful startup, including on a
+single-processor guest. Failed startup/work batches cannot be
+retried until reboot. Per-CPU counters and queue totals are visible
+through smp and smp run. Spinlocks are used only in the controlled
+work queue, not across arbitrary kernel subsystems.
+
+### Acceptance
+
+    cd kernel/independent
+    python3 -B smp_smoke.py
+
+Nine cases passed: BIOS and UEFI with one, two and four processors;
+BIOS with eight processors; BIOS capacity rejection with nine
+processors; and BIOS without ACPI. Supported configurations each
+completed ten repeated work batches with exact atomic and lock
+totals, every CPU executing work and every AP acknowledging one IPI
+per batch. Ring 3 ELF execution between batches and the original
+APIC diagnostics remained functional. Guest power-off was verified
+with QMP events; four-processor guests rebooted, started their APs
+again and completed another batch. The ISO hash was unchanged.
+Only emulated KVM guests were used. Eight-processor UEFI, arbitrary
+physical systems, concurrent driver use and full SMP scheduling
+remain unverified or unimplemented.
+
+All 64 final VM acceptance/regression cases passed (nine new SMP
+cases and 55 existing cases). Clean kernel and graphical ISO builds
+passed. An initial UEFI audio guest timed out before its kernel
+banner; a fresh run passed both firmware modes. The cause of that
+firmware-stage timeout remains unconfirmed.

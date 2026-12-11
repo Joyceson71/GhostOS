@@ -48,7 +48,7 @@ def test(mode):
             assert expected in r,(mode,line,r);return r
         try:
             boot=receive(PROMPT,60)
-            assert b"GHOST_NATIVE_USB_OK" in boot and b"version=0.0.26 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_USB_OK" in boot and b"version=0.0.27 arch=x86_64" in boot,boot
             status=serial_command(b"usb",b"xHCI: active (polling)\r\n")
             assert b"USB enumerated: 3\r\n" in status and b"USB keyboards: 1\r\n" in status and b"USB mice: 1\r\n" in status,status
             assert b"USB errors: 0\r\n" in status and b"USB ignored: 1\r\n" in status,status
@@ -71,9 +71,9 @@ def test(mode):
                     elif c.isupper():key("shift",c.lower())
                     else:key(c)
             type_keys("uname");key("ret")
-            assert b"GhostOS 0.0.26 x86_64\r\n" in receive(PROMPT)
+            assert b"GhostOS 0.0.27 x86_64\r\n" in receive(PROMPT)
             type_keys("unamx");key("backspace");key("e");key("ret")
-            assert b"GhostOS 0.0.26 x86_64\r\n" in receive(PROMPT)
+            assert b"GhostOS 0.0.27 x86_64\r\n" in receive(PROMPT)
             type_keys("garbage");key("ctrl","c")
             assert b"^C\r\n" in receive(PROMPT)
             type_keys("write /tmp/usb Ghost");key("ret")
@@ -131,7 +131,7 @@ def test(mode):
                 time.sleep(.1)
             assert b"USB errors: 0\r\n" in status,status
             type_keys("uname");key("ret")
-            assert b"GhostOS 0.0.26 x86_64\r\n" in receive(PROMPT)
+            assert b"GhostOS 0.0.27 x86_64\r\n" in receive(PROMPT)
             p.stdin.write(b"halt\r");receive(b"GhostOS halted\r\n")
             assert b"GHOST_NATIVE_PANIC" not in transcript and b"GHOST_NATIVE_USER_INVALID" not in transcript
             print(f"{mode}: xHCI enumeration, USB keyboard/mouse, modifiers, ring wrap, GUI click/drag, unsupported HID, disconnect and PS/2 fallback PASS",flush=True)

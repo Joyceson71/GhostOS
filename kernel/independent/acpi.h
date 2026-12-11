@@ -8,6 +8,8 @@ void acpi_cpus(void);
 int acpi_apic_test(void);
 int acpi_timer_test(void);
 int acpi_power(unsigned reboot);
+uintptr_t acpi_local_apic(void);
+unsigned acpi_cpu_ids(unsigned *ids,unsigned cap);
 void apic_interrupt(void);
 void apic_irq_entry(void);
 void apic_spurious_entry(void);

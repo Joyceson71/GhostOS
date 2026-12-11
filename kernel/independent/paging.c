@@ -182,3 +182,13 @@ uintptr_t paging_apic_mmio(unsigned which,uint64_t phys){
     __asm__ volatile("mov %0,%%cr3"::"r"((uintptr_t)pml4):"memory");
     return 0xc0800000ULL+which*0x200000ULL;
 }
+
+/* Reserved conventional RAM used only by the AP real-mode trampoline.
+ * Never make the page writable and executable simultaneously. */
+uintptr_t paging_smp_root(void){return (uintptr_t)pml4;}
+int paging_smp_trampoline(unsigned executable){
+    if(read_cr3()!=(uintptr_t)pml4)return 0;
+    pt[0][8]=0x8000|PRESENT|(executable?0:WRITE|NX);
+    __asm__ volatile("invlpg (%0)"::"r"((uintptr_t)0x8000):"memory");
+    return 1;
+}

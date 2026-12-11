@@ -1,4 +1,5 @@
 #include "acpi.h"
+#include "smp.h"
 #include "paging.h"
 #include "console.h"
 #include "hal.h"
@@ -231,7 +232,7 @@ void acpi_cpus(void){
         serial(" ACPI UID ");console_number(c->uid);
         serial(c->flags&1?" enabled\r\n":" disabled\r\n");
     }
-    serial("Running processors: 1\r\n");
+    serial("Running processors: ");console_number(smp_online_count());serial("\r\n");
 }
 int acpi_power(unsigned reboot){
     if(!found||!kvm())return -19;
@@ -271,4 +272,15 @@ int acpi_test(void){
     if(!madt(x2,sizeof x2,&t)||t.count!=1||t.cpus[0].id!=7||t.cpus[0].uid!=9)return 0;
     x2[45]=17;if(madt(x2,sizeof x2,&t))return 0;
     const uint8_t c[]={1,255},bad[]={1,254};return checksum(c,2)&&!checksum(bad,2);
+}
+
+uintptr_t acpi_local_apic(void){return lapic;}
+unsigned acpi_cpu_ids(unsigned *ids,unsigned cap){
+    if(!lapic||!found||!kvm())return 0;
+    unsigned n=0;
+    for(unsigned i=0;i<topo.count;i++)if(topo.cpus[i].flags&1){
+        if(n==cap||topo.cpus[i].id>255)return 0;
+        ids[n++]=topo.cpus[i].id;
+    }
+    return n;
 }
