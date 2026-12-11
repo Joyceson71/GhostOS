@@ -101,10 +101,29 @@ mp_program_start:
     int $0x80
     cmp $0x4748,%rax
     jne mp_bad
-    mov $21,%eax
+    mov $99,%eax
     int $0x80
     cmp $-38,%rax
     jne mp_bad
+    /* Verify freshly initialized state and install PID-specific x87/SSE values. */
+    movq %xmm0,%rax
+    test %rax,%rax
+    jne mp_bad
+    movq %xmm15,%rax
+    test %rax,%rax
+    jne mp_bad
+    sub $16,%rsp
+    fnstcw (%rsp)
+    cmpw $0x37f,(%rsp)
+    jne mp_bad
+    stmxcsr 4(%rsp)
+    cmpl $0x1f80,4(%rsp)
+    jne mp_bad
+    movq %r15,%xmm0
+    mov %r15,%rax
+    not %rax
+    movq %rax,%xmm15
+    fildq (%r12)
     cmp $1,%r13
     je mp_fault_probe
     cmp $2,%r13
@@ -113,6 +132,7 @@ mp_program_start:
        timer preemption. Work until at least three preemptions. */
     push %r14
 mp_loop:
+    call mp_fx_check
     mov $20000,%ecx
 1:  dec %ecx
     jnz 1b
@@ -121,6 +141,7 @@ mp_loop:
     int $0x80
     cmp $3,%rax
     jb mp_loop
+    call mp_fx_check
     pop %rax
     cmp %r14,%rax
     jne mp_bad
@@ -139,7 +160,24 @@ mp_fault_probe:
     mov (%rax),%rax
     jmp mp_bad
 mp_spin:
+    call mp_fx_check
+    pause
     jmp mp_spin
+mp_fx_check:
+    movq %xmm0,%rax
+    cmp %r15,%rax
+    jne mp_bad
+    movq %xmm15,%rax
+    not %rax
+    cmp %r15,%rax
+    jne mp_bad
+    sub $8,%rsp
+    fistpq (%rsp)
+    cmp %r15,(%rsp)
+    jne mp_bad
+    fildq (%rsp)
+    add $8,%rsp
+    ret
 mp_bad:
     mov $1,%edi
     mov $2,%eax

@@ -59,8 +59,12 @@ int paging_protect(void) {
 static uintptr_t read_cr3(void) {
     uintptr_t active;__asm__ volatile("mov %%cr3,%0":"=r"(active));return active;
 }
-int paging_space_destroy(struct user_space *s) {
-    if(s->root&&read_cr3()==s->root)return 0;
+static int claim(struct user_space *s,unsigned mode){
+    unsigned idle=0;
+    return __atomic_compare_exchange_n(&s->busy,&idle,mode,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED);
+}
+static void release(struct user_space *s){__atomic_store_n(&s->busy,0,__ATOMIC_RELEASE);}
+static int destroy_claimed(struct user_space *s){
     uintptr_t pages[]={s->root,s->l3,s->l2,s->l1};
     int ok=1;
     for(unsigned i=0;i<4;i++)if(pages[i]){
@@ -68,17 +72,23 @@ int paging_space_destroy(struct user_space *s) {
         for(unsigned j=0;j<ENTRIES;j++)p[j]=0;
         if(!physical_free(pages[i]))ok=0;
     }
-    *s=(struct user_space){0};return ok;
+    s->root=s->l3=s->l2=s->l1=0;release(s);return ok;
+}
+int paging_space_destroy(struct user_space *s){
+    if(!claim(s,2))return 0;
+    if(s->root&&read_cr3()==s->root){release(s);return 0;}
+    return destroy_claimed(s);
 }
 static int valid_frame(uintptr_t frame) {
     return frame>=0x1000000&&frame<0x40000000&&!(frame&(PAGE-1));
 }
 int paging_space_create(struct user_space *s,uintptr_t code,uintptr_t stack,uintptr_t data) {
-    if(read_cr3()!=(uintptr_t)pml4||s->root||s->l3||s->l2||s->l1||
+    if(read_cr3()!=(uintptr_t)pml4||
        !valid_frame(code)||!valid_frame(stack)||code==stack||
-       (data&&(!valid_frame(data)||data==code||data==stack)))return 0;
+       (data&&(!valid_frame(data)||data==code||data==stack))||!claim(s,2))return 0;
+    if(s->root||s->l3||s->l2||s->l1){release(s);return 0;}
     s->root=physical_alloc();s->l3=physical_alloc();s->l2=physical_alloc();s->l1=physical_alloc();
-    if(!s->root||!s->l3||!s->l2||!s->l1){paging_space_destroy(s);return 0;}
+    if(!s->root||!s->l3||!s->l2||!s->l1){destroy_claimed(s);return 0;}
     uint64_t *l4=(uint64_t *)s->root,*l3=(uint64_t *)s->l3,
              *l2=(uint64_t *)s->l2,*l1=(uint64_t *)s->l1;
     l4[0]=s->l3|PRESENT|WRITE|4;
@@ -89,23 +99,27 @@ int paging_space_create(struct user_space *s,uintptr_t code,uintptr_t stack,uint
     l1[0]=code|PRESENT|4;
     l1[2]=stack|PRESENT|WRITE|4|NX;
     if(data)l1[4]=data|PRESENT|WRITE|4|NX;
-    return 1;
+    release(s);return 1;
 }
-int paging_space_enter(const struct user_space *s) {
-    if(read_cr3()!=(uintptr_t)pml4||!valid_frame(s->root))return 0;
+int paging_space_enter(struct user_space *s){
+    if(read_cr3()!=(uintptr_t)pml4||!claim(s,1))return 0;
+    if(!valid_frame(s->root)){release(s);return 0;}
     __asm__ volatile("mov %0,%%cr3"::"r"(s->root):"memory");return 1;
 }
-void paging_user_leave(void) {
+int paging_user_leave(struct user_space *s){
+    if(__atomic_load_n(&s->busy,__ATOMIC_ACQUIRE)!=1||read_cr3()!=s->root)return 0;
     __asm__ volatile("mov %0,%%cr3"::"r"((uintptr_t)pml4):"memory");
+    release(s);return 1;
 }
-
-/* Only supervisor can attach/detach this one explicitly shared RW/NX page. */
-int paging_space_shared(struct user_space *s,uintptr_t frame) {
-    if(read_cr3()!=(uintptr_t)pml4||!valid_frame(s->l1)||(frame&&!valid_frame(frame)))return 0;
+/* A process address space is exclusive to one CPU. Inactive mutations
+ * cannot race entry or destruction; CR3 reload flushes non-global entries. */
+int paging_space_shared(struct user_space *s,uintptr_t frame){
+    if(read_cr3()!=(uintptr_t)pml4||(frame&&!valid_frame(frame))||!claim(s,2))return 0;
+    if(!valid_frame(s->l1)){release(s);return 0;}
     uint64_t *l1=(uint64_t *)s->l1;
-    if(frame?l1[6]!=0:l1[6]==0)return 0;
+    if(frame?l1[6]!=0:l1[6]==0){release(s);return 0;}
     l1[6]=frame?(frame|PRESENT|WRITE|4|NX):0;
-    return 1;
+    release(s);return 1;
 }
 
 #define FB_VIRTUAL 0x80000000ULL
@@ -196,7 +210,19 @@ int paging_smp_trampoline(unsigned executable){
 /* Only the isolated AP scheduler needs the supervisor LAPIC aperture
  * during Ring 3 execution. No user permission is set on the PDPT entry. */
 int paging_mp_space(struct user_space *s){
-    if(read_cr3()!=(uintptr_t)pml4||!valid_frame(s->l3)||!pdpt[3])return 0;
+    if(read_cr3()!=(uintptr_t)pml4||!pdpt[3]||!claim(s,2))return 0;
+    if(!valid_frame(s->l3)){release(s);return 0;}
     ((uint64_t *)s->l3)[3]=pdpt[3]&~4ULL;
-    return 1;
+    release(s);return 1;
+}
+
+/* Single supervisor-only shared test aperture. BSP serializes updates;
+ * caller must complete remote invalidation before freeing either frame. */
+static uint64_t probe_pt[ENTRIES] __attribute__((aligned(4096)));
+void paging_invalidate(uintptr_t addr){__asm__ volatile("invlpg (%0)"::"r"(addr):"memory");}
+int paging_probe_map(uintptr_t frame){
+    if(read_cr3()!=(uintptr_t)pml4||!pdpt[3]||(frame&&!valid_frame(frame)))return 0;
+    usb_pd[6]=(uintptr_t)probe_pt|PRESENT|WRITE;
+    __atomic_store_n(&probe_pt[0],frame?frame|PRESENT|WRITE|NX:0,__ATOMIC_RELEASE);
+    paging_invalidate(0xc0c00000ULL);return 1;
 }

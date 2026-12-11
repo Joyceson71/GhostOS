@@ -6,7 +6,12 @@
 #define LOW 0x1000000u
 #define COUNT (LIMIT/PAGE)
 static uint8_t eligible[COUNT/8], used[COUNT/8];
-static unsigned available;
+static unsigned available,allocator_lock;
+static void lock(void){
+    while(__atomic_exchange_n(&allocator_lock,1,__ATOMIC_ACQUIRE))
+        while(__atomic_load_n(&allocator_lock,__ATOMIC_RELAXED))__asm__ volatile("pause");
+}
+static void unlock(void){__atomic_store_n(&allocator_lock,0,__ATOMIC_RELEASE);}
 static int bit(const uint8_t *map,unsigned i) {return (map[i/8]>>(i%8))&1;}
 static void mark(uint8_t *map,unsigned i,int value) {
     uint8_t mask=(uint8_t)(1u<<(i%8));
@@ -49,19 +54,21 @@ int physical_init(uint32_t info) {
     return available>=2;
 }
 uintptr_t physical_alloc(void) {
+    lock();
     for(unsigned i=LOW/PAGE;i<COUNT;i++)
         if(bit(eligible,i)&&!bit(used,i)){
-            mark(used,i,1);available--;
+            mark(used,i,1);available--;unlock();
             volatile uint8_t *p=(volatile uint8_t *)(uintptr_t)(i*PAGE);
             for(unsigned j=0;j<PAGE;j++)p[j]=0;
             return (uintptr_t)p;
         }
-    return 0;
+    unlock();return 0;
 }
 int physical_free(uintptr_t addr) {
     if(addr<LOW||addr>=LIMIT||(addr&(PAGE-1)))return 0;
     unsigned i=(unsigned)(addr/PAGE);
-    if(!bit(eligible,i)||!bit(used,i))return 0;
-    mark(used,i,0);available++;return 1;
+    lock();
+    if(!bit(eligible,i)||!bit(used,i)){unlock();return 0;}
+    mark(used,i,0);available++;unlock();return 1;
 }
-unsigned physical_available(void){return available;}
+unsigned physical_available(void){lock();unsigned n=available;unlock();return n;}

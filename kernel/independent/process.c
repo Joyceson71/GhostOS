@@ -20,7 +20,8 @@ static int release_page(uintptr_t page) {
 int process_release(struct process *p) {
     if(p->ipc_member||p->state==PROCESS_RUNNING||p->state==PROCESS_SLEEPING||p->state==PROCESS_BLOCKED)return 0;
     for(unsigned i=0;i<VFS_FDS;i++)if(p->fds[i].node)return 0;
-    int ok=paging_space_destroy(&p->space);
+    if(!paging_space_destroy(&p->space))return 0;
+    int ok=1;
     if(!release_page(p->code))ok=0;
     if(!release_page(p->stack))ok=0;
     if(!release_page(p->data))ok=0;

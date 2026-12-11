@@ -8,11 +8,11 @@ CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fn
 all: $(BUILD)/ghost-native.elf
 $(BUILD):
 	mkdir -p "$@"
-$(BUILD)/mp_sched.o: mp_sched.c mp_sched.h smp.h acpi.h process.h user.h memory.h paging.h console.h | $(BUILD)
+$(BUILD)/mp_sched.o: mp_sched.c mp_sched.h smp.h acpi.h process.h user.h memory.h paging.h console.h elf.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/mp_entry.o: mp_entry.S | $(BUILD)
 	$(CC) -m64 -c $< -o $@
-$(BUILD)/smp.o: smp.c smp.h acpi.h paging.h console.h hal.h | $(BUILD)
+$(BUILD)/smp.o: smp.c smp.h acpi.h paging.h console.h hal.h memory.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/ap_start.o: ap_start.S | $(BUILD)
 	$(CC) -m64 -c $< -o $@
@@ -38,7 +38,7 @@ $(BUILD)/xhci.o: xhci.c usb.h scsi.h pci.h paging.h hal.h keyboard.h mouse.h con
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/virtio_net.o: virtio_net.c netdev.h pci.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/net.o: net.c net.h netdev.h timer.h console.h hal.h process.h user.h | $(BUILD)
+$(BUILD)/net.o: net.c net.h netdev.h timer.h console.h hal.h process.h paging.h user.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/toolkit.o: toolkit.c toolkit.h gui.h | $(BUILD)
 	$(CC) $(CFLAGS) -Os -c $< -o $@
@@ -50,7 +50,7 @@ $(BUILD)/%-client.elf: $(BUILD)/%-client.o $(BUILD)/toolkit.o $(BUILD)/toolkit_e
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T user_app.ld -o $@ $(filter %.o,$^)
 $(BUILD)/workspace_elf.o: workspace_elf.S $(BUILD)/desktop-client.elf $(BUILD)/files-client.elf $(BUILD)/editor-client.elf | $(BUILD)
 	$(CC) -m64 -fno-pie -DDESKTOP_ELF='"$(BUILD)/desktop-client.elf"' -DFILES_ELF='"$(BUILD)/files-client.elf"' -DEDITOR_ELF='"$(BUILD)/editor-client.elf"' -c $< -o $@
-$(BUILD)/gui.o: gui.c gui.h graphics.h process.h user.h console.h mouse.h | $(BUILD)
+$(BUILD)/gui.o: gui.c gui.h graphics.h process.h paging.h user.h console.h mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/gui-app.o: gui_app.c gui.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -76,7 +76,7 @@ $(BUILD)/diskfs.o: diskfs.c diskfs.h block.h ramfs.h vfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/console.o: console.c console.h hal.h keyboard.h vga.h graphics.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/shell.o: shell.c shell.h console.h process.h vfs.h ramfs.h memory.h block.h diskfs.h keyboard.h vga.h pci.h graphics.h mouse.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
+$(BUILD)/shell.o: shell.c shell.h console.h process.h paging.h vfs.h ramfs.h memory.h block.h diskfs.h keyboard.h vga.h pci.h graphics.h mouse.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/shell-app.o: shell_app.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
@@ -84,7 +84,7 @@ $(BUILD)/shell-app.elf: $(BUILD)/shell-app.o user_app.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T user_app.ld -o $@ $<
 $(BUILD)/shell_elf.o: shell_elf.S $(BUILD)/shell-app.elf | $(BUILD)
 	$(CC) -m64 -fno-pie -DSHELL_ELF_PATH='"$(BUILD)/shell-app.elf"' -c $< -o $@
-$(BUILD)/vfs.o: vfs.c vfs.h ramfs.h process.h user.h | $(BUILD)
+$(BUILD)/vfs.o: vfs.c vfs.h ramfs.h process.h paging.h user.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/ramfs.o: ramfs.c ramfs.h vfs.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@

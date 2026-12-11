@@ -4,6 +4,7 @@
 #include "paging.h"
 #include "console.h"
 #include "hal.h"
+#include "memory.h"
 #define MAX_CPU 8u
 #define STACK 16384u
 #define JOBS 32u
@@ -30,6 +31,56 @@ struct job {unsigned cpu,number,state;};
 static struct job jobs[JOBS];
 static unsigned job_count,completed,arrived,gate,atomic_total,locked_total;
 static unsigned wanted_irqs[MAX_CPU];
+static uintptr_t test_frames[MAX_CPU][4];
+static struct user_space probe_spaces[MAX_CPU];
+static unsigned probe_entered[MAX_CPU];
+static unsigned tlb_phase,tlb_ack[MAX_CPU],tlb_runs;
+static uint64_t tlb_seen[MAX_CPU];
+static unsigned tlb_failed;
+#define PROBE 0xc0c00000ULL
+static void alloc_probe(unsigned cpu){
+    for(unsigned j=0;j<4;j++){
+        uintptr_t p=physical_alloc();test_frames[cpu][j]=p;
+        if(!p){store(&failed,1);continue;}
+        volatile uint64_t *v=(volatile uint64_t *)p;
+        if(*v)store(&failed,1);
+        *v=0x47480000ULL+cpu*4+j;
+    }
+    if(cpu){
+        struct user_space *space=&probe_spaces[cpu];
+        probe_entered[cpu]=0;
+        if(!test_frames[cpu][0]||!test_frames[cpu][1]||
+           !paging_space_create(space,test_frames[cpu][0],test_frames[cpu][1],0)||
+           !paging_space_enter(space))store(&failed,1);
+        else probe_entered[cpu]=1;
+    }
+}
+static void free_probe(unsigned cpu){
+    if(cpu){
+        if(probe_entered[cpu]&&!paging_user_leave(&probe_spaces[cpu])){store(&failed,1);return;}
+        if(!paging_space_destroy(&probe_spaces[cpu])){store(&failed,1);return;}
+        probe_entered[cpu]=0;
+    }
+    for(unsigned j=0;j<4;j++){
+        uintptr_t p=test_frames[cpu][j];
+        if(!p)continue;
+        if(*(volatile uint64_t *)p!=0x47480000ULL+cpu*4+j||!physical_free(p))store(&failed,1);
+    }
+}
+static int check_probes(void){
+    for(unsigned i=0;i<count*4;i++){
+        uintptr_t p=test_frames[i/4][i%4];if(!p)return 0;
+        for(unsigned j=0;j<i;j++)if(p==test_frames[j/4][j%4])return 0;
+        if(*(volatile uint64_t *)p!=0x47480000ULL+i)return 0;
+    }
+    for(unsigned i=1;i<count;i++){
+        if(!probe_entered[i]||paging_space_destroy(&probe_spaces[i])||
+           paging_space_shared(&probe_spaces[i],test_frames[0][0])||
+           paging_mp_space(&probe_spaces[i]))return 0;
+    }
+    return 1;
+}
+
 extern const uint8_t ap_blob_start[],ap_blob_end[],ap_blob_cr3[],ap_blob_stacks[],ap_blob_entry[];
 static uint32_t ar(unsigned o){return *(volatile uint32_t *)(lapic+o);}
 static void aw(unsigned o,uint32_t v){*(volatile uint32_t *)(lapic+o)=v;}
@@ -100,9 +151,11 @@ static int execute(unsigned cpu){
     unlock(&queue_lock);
     if(j==JOBS)return 0;
     if(jobs[j].number==0){
+        alloc_probe(cpu);
         __atomic_fetch_add(&arrived,1,__ATOMIC_ACQ_REL);
         unsigned n=LIMIT;while(!load(&gate)&&--n)__asm__ volatile("pause");
         if(!n){store(&failed,1);store(&gate,1);}
+        free_probe(cpu);
     }
     for(unsigned i=0;i<1024;i++){
         __atomic_fetch_add(&atomic_total,1,__ATOMIC_RELAXED);
@@ -170,7 +223,8 @@ int smp_start(void){
 }
 int smp_run(void){
     if(!started||load(&failed))return -19;
-    if(load(&active))return -16;
+    if(load(&active)||!mp_idle())return -16;
+    unsigned before=physical_available();
     lock(&queue_lock);
     job_count=count*4;completed=arrived=gate=atomic_total=locked_total=0;
     for(unsigned i=0;i<count;i++){
@@ -181,20 +235,24 @@ int smp_run(void){
     store(&active,1);unlock(&queue_lock);
     for(unsigned i=1;i<count;i++)if(!send(cpus[i].id,0x51)){store(&failed,1);store(&gate,1);return -5;}
     /* BSP is already participating at the rendezvous, then releases workers. */
+    alloc_probe(0);
     __atomic_fetch_add(&arrived,1,__ATOMIC_ACQ_REL);
     unsigned bound=LIMIT;while(load(&arrived)!=count&&--bound)__asm__ volatile("pause");
     if(!bound){store(&failed,1);store(&gate,1);return -5;}
     /* BSP's pinned job must not enter the barrier a second time. */
+    if(!check_probes())store(&failed,1);
     lock(&queue_lock);jobs[0].number=1;unlock(&queue_lock);store(&gate,1);
+    free_probe(0);
     while(execute(0)){}
     bound=LIMIT;while(load(&completed)!=job_count&&--bound)__asm__ volatile("pause");
     if(!bound){store(&failed,1);return -5;}
     store(&active,0);
     if(load(&failed)||atomic_total!=job_count*1024||locked_total!=atomic_total)return -5;
     for(unsigned i=0;i<count;i++)if(!load(&cpus[i].jobs)||(i&&(stacks[i-1][0]!=CANARY||load(&cpus[i].irqs)!=wanted_irqs[i])))return -5;
+    if(physical_available()!=before)return -5;
     serial("SMP jobs completed: ");console_number(completed);
     serial("\r\nAtomic increments: ");console_number(atomic_total);
-    serial("\r\nLocked increments: ");console_number(locked_total);serial("\r\n");
+    serial("\r\nLocked increments: ");console_number(locked_total);serial("\r\nConcurrent page allocations: ");console_number(count*4);serial("\r\nRemote active address spaces protected: ");console_number(count-1);serial("\r\n");
     return 0;
 }
 void smp_status(void){
@@ -208,4 +266,45 @@ void smp_status(void){
 int smp_test(void){
     spinlock l={0};unsigned n=0;lock(&l);n++;unlock(&l);
     return !l.held&&__atomic_fetch_add(&n,2,__ATOMIC_SEQ_CST)==1&&n==3;
+}
+
+/* Separate IPI vector: do not perturb the original work-queue IRQ counters. */
+void smp_tlb_interrupt(void){
+    unsigned cpu=smp_cpu_index(),phase=load(&tlb_phase);
+    if(cpu&&cpu<MAX_CPU&&phase>=1&&phase<=3){
+        paging_invalidate(PROBE);
+        if(phase!=3)tlb_seen[cpu]=*(volatile uint64_t *)(uintptr_t)PROBE;
+        store(&tlb_ack[cpu],phase);
+    }
+    if(lapic)aw(0xb0,0);
+}
+static int shoot(unsigned phase,uint64_t expected){
+    for(unsigned i=1;i<count;i++)store(&tlb_ack[i],0);
+    store(&tlb_phase,phase);
+    for(unsigned i=1;i<count;i++)if(!send(cpus[i].id,0x53))return 0;
+    for(unsigned i=1;i<count;i++){
+        unsigned bound=LIMIT;
+        while(load(&tlb_ack[i])!=phase&&--bound)__asm__ volatile("pause");
+        if(!bound||(phase!=3&&tlb_seen[i]!=expected))return 0;
+    }
+    return 1;
+}
+int smp_tlb_test(void){
+    if(!smp_ready()||count<2)return -19;
+    if(tlb_failed||load(&active)||!mp_idle())return -16;
+    unsigned before=physical_available();
+    uintptr_t a=physical_alloc(),b=physical_alloc();
+    if(!a||!b){if(a)physical_free(a);if(b)physical_free(b);return -12;}
+    *(uint64_t *)a=0x47484f535431ULL;*(uint64_t *)b=0x47484f535432ULL;
+    if(!paging_probe_map(a)||*(volatile uint64_t *)(uintptr_t)PROBE!=*(uint64_t *)a||!shoot(1,*(uint64_t *)a)||
+       !paging_probe_map(b)||*(volatile uint64_t *)(uintptr_t)PROBE!=*(uint64_t *)b||!shoot(2,*(uint64_t *)b)||
+       !paging_probe_map(0)||!shoot(3,0)){
+        /* No frame reuse on incomplete invalidation. */
+        tlb_failed=1;return -5;
+    }
+    store(&tlb_phase,0);
+    if(!physical_free(a)||!physical_free(b)||physical_available()!=before)return -5;
+    tlb_runs++;
+    serial("TLB acknowledged CPUs: ");console_number(count-1);
+    serial("\r\nTLB remap and unmap PASS\r\n");return 0;
 }

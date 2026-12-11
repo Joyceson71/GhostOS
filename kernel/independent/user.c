@@ -134,7 +134,7 @@ int user_execute(struct process *p,uint64_t arg) {
     active=p;
     uint64_t result=user_enter(p->entry,USER_STACK+USER_PAGE,arg);
     active=0;
-    paging_user_leave();
+    if(!paging_user_leave(&p->space))user_test_fault();
     if(result>1)user_test_fault();
     p->state=result?PROCESS_FAULTED:PROCESS_EXITED;
     vfs_finish(p);gui_finish(p);net_finish(p);
@@ -148,7 +148,7 @@ int user_resume_process(struct process *p) {
     active=p;scheduled=1;p->state=PROCESS_RUNNING;
     uint64_t result=user_resume(p->context);
     scheduled=0;active=0;
-    paging_user_leave();
+    if(!paging_user_leave(&p->space))user_test_fault();
     if(result==0)p->state=PROCESS_EXITED;
     else if(result==1)p->state=PROCESS_FAULTED;
     else if(result!=2||(p->state!=PROCESS_READY&&p->state!=PROCESS_SLEEPING&&p->state!=PROCESS_BLOCKED))user_test_fault();

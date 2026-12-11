@@ -12,4 +12,7 @@ void smp_interrupt(void);
 unsigned smp_cpu_index(void);
 int smp_ready(void);
 int smp_wake(unsigned i);
+int smp_tlb_test(void);
+void smp_tlb_interrupt(void);
+void smp_tlb_irq_entry(void);
 #endif

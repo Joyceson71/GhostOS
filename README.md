@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.28 adds experimental preemptive AP userspace scheduling, per-AP TSS and entry stacks, CPU affinity, migration and isolated Ring 3 work batches to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.29 adds synchronized physical allocation, exclusive address-space lifecycle claims, targeted TLB shootdown diagnostics, x87/SSE context switching and isolated native ELF batches to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

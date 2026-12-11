@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.28 is a freestanding x86-64 kernel, separate from the
+Version 0.0.29 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -1700,3 +1700,117 @@ builds passed. The first storage regression encountered a host QEMU
 asynchronous I/O error before the UEFI kernel banner; a fresh run
 passed all eight storage cases. No physical hardware or installed OS
 configuration was changed.
+
+
+## Version 0.0.29: synchronized memory and native AP ELF execution
+
+The physical page allocator serializes bitmap changes and free-page
+accounting using an acquire/release spinlock. Allocation reserves a
+unique frame before clearing it and returning it to the caller.
+Free rejects invalid or already-free frames. Initialization is
+still bootstrap-only; allocation/free are supervisor operations
+and require exclusive ownership of the frame being released.
+Allocator calls are not made from interrupt handlers.
+
+Each user address space now has an atomic exclusive lifecycle
+claim. Construction, shared-page modification and destruction
+take the mutation claim; execution takes the active claim before
+loading CR3 and releases it only after restoring the kernel CR3.
+An active address space cannot be mutated, destroyed or entered
+by a second CPU. Address spaces remain single-executor, with no
+shared multithreaded userspace address spaces. Non-global TLB
+entries are flushed by the existing CR3 switches. Process
+reclamation stops if address-space destruction fails.
+
+The SMP work-queue diagnostics now concurrently allocate four
+test frames per CPU. They verify zero initialization, uniqueness
+and CPU-specific contents while all frames are simultaneously
+reserved. APs also construct and enter private page tables during
+the rendezvous; the BSP must reject destruction and shared-map
+changes to those remotely active spaces. All test allocations and
+page tables are reclaimed before success is reported.
+
+A dedicated TLB test uses a shared supervisor-only NX mapping at
+0xc0c00000 and targeted IPI vector 0x53. All online APs first
+invalidate and read the original frame, then acknowledge a
+remapping and verify the replacement frame, then invalidate the
+unmapped address. The BSP invalidates locally and waits for
+release/acquire acknowledgements from every AP before returning
+either physical frame to the allocator. Failure quarantines the
+frames and prevents retry. This is a bounded shootdown protocol
+for the diagnostic shared mapping, not a general asynchronous
+shootdown mechanism for arbitrary live virtual-address edits.
+The existing driver apertures are not dynamically remapped by
+this command.
+
+The AP scheduler now constructs independent process address
+spaces concurrently from an immutable, validated native ELF
+image or the existing diagnostic program. A per-task atomic
+ownership lock protects preparation and execution; the scheduler
+lock protects queue transitions, affinity and migration. Each
+task has a 16-byte-aligned 512-byte FXSAVE64 image initialized to
+clean x87 and SSE state. AP startup enables x87, SSE/SSE2 and
+FXSAVE support; each dispatch restores and each return saves
+the task's register state. Kernel code remains compiled with
+general registers only. AVX/XSAVE and BSP floating-point
+context switching are not provided.
+
+    smp start
+    smp run
+    smp tlb
+    smp user
+    smp elf /bin/hello
+    smp elf /tmp/mpcheck 42
+    smp sched
+
+The ELF command starts four independent copies of a compatible
+native executable, passing the optional integer as RDI. It
+accepts the existing two-segment static ELF64 format and loads
+the image from the VFS. Each copy has its own code, stack,
+data, page tables, FPU state and bounded 256-byte output buffer.
+The AP syscall subset is diagnostic ping (0), bounded byte sum
+(1), exit (2), PID (3), preemption count (4), buffered console
+write (21) and CPU index (40). Unsupported calls return -38.
+Pointer checks use the existing user-range validator. Output is
+drained on the BSP after completion, not directly from an AP.
+The four-copy batch returns an error if any task faults, exceeds
+20 slices or exits unsuccessfully. The BSP scheduler and original
+device-service syscall paths are unchanged. Failed supervisor
+batches retain potentially active resources and disable retry.
+
+### Acceptance
+
+    cd kernel/independent
+    python3 -B mp_memory_smoke.py
+
+Five new KVM guest cases passed: BIOS/UEFI with two and four
+logical CPUs, and BIOS with eight CPUs. The test compiles
+mp_fixture.S independently using user_app.ld, constructs a
+disposable FAT32 USB image, imports the ELF and runs it through
+the native scheduler. Repeated allocation and TLB diagnostics
+verify remote active-space protection and acknowledgement of
+remap/unmap from every AP. The imported program verifies
+private data, x87 stack and SSE register preservation, distinct
+x87/MXCSR control settings, invalid-pointer rejection and
+unsupported syscall rejection. All four copies migrate when
+multiple participating APs exist. The suite also executes the
+existing /bin/hello ELF, rejects malformed/missing files, verifies
+four deliberate supervisor-access faults and four slice-limit
+terminations, checks page accounting after every batch, and
+runs the original BSP ELF path. The ISO and disposable USB image
+hashes are unchanged.
+
+Limitations: up to eight online CPUs, up to three APs executing
+four isolated native tasks per batch. No general shared
+address-space threading, dynamic userspace VM API, demand paging,
+copy-on-write, generalized live mapping updates, AVX/XSAVE,
+concurrent VFS/network/GUI calls, SMP-safe driver services,
+process table integration or physical hardware qualification.
+This is not a production SMP kernel or a Linux-compatible ELF ABI.
+
+All 79 final VM acceptance/regression cases passed (five new
+memory/ELF cases and 74 existing cases). Clean kernel and graphical
+ISO builds passed. An initial UEFI USB HID guest timed out before
+the kernel banner; a fresh run passed both USB HID cases. The
+underlying firmware-stage timeout remains unexplained. No physical
+hardware or installed-system configuration was changed.

@@ -10,4 +10,6 @@ void mp_fault(uint64_t *frame);
 void mp_timer(uint64_t *frame);
 void mp_timer_entry(void);
 int mp_test(void);
+int mp_idle(void);
+int mp_run_elf(const uint8_t *,unsigned,uint64_t);
 #endif
