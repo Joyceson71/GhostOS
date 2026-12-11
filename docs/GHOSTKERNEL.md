@@ -1616,3 +1616,21 @@ isolation, not every IPC mechanism or user-namespace configuration.
 All 19 ordered runtime security markers passed under BIOS and UEFI
 on the pinned GhostKernel 1.2 image; four valid and 54 rejected
 transcript fixtures passed. No host IPC objects were created.
+
+### User namespace privilege boundary
+
+A disposable guest worker drops its original UID/GID and capabilities,
+then creates a user namespace. The privileged guest parent provisions
+only a single UID/GID mapping (namespace root to outer UID/GID 65534)
+with setgroups denied. The worker confirms namespace-local UID 0
+and CAP_SYS_ADMIN, but cannot read an outer-root-owned 0600 fixture,
+open the outer kernel pointer restriction for writing or signal outer
+PID 1. A private UTS namespace and hostname change provide a positive
+control for namespace-local authority; the original hostname and file
+remain unchanged. The initial self-mapping attempt was denied in the
+guest; no security restriction was relaxed to make the test pass.
+Both BIOS and UEFI runs passed all 20 runtime markers on the pinned
+1.2 image. Four valid and 56 rejected transcript fixtures passed.
+This is a deliberately parent-provisioned user namespace test, not a
+qualification of arbitrary unprivileged mapping or all namespace
+policies. No host UID mappings or kernel settings were changed.

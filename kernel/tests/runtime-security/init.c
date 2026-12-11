@@ -235,6 +235,75 @@ static int ipc_namespace_test(void) {
     int removed=msgctl(queue,IPC_RMID,NULL)==0;
     return ok&&preserved&&empty&&removed;
 }
+/* Namespace-local root must not inherit authority over the outer guest. */
+static int user_namespace_test(void) {
+    const char *path="/policy-root-private";
+    int fd=open(path,O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC,0600);
+    if(fd<0)return 0;
+    int made=write(fd,"r",1)==1 && fchmod(fd,0600)==0;
+    close(fd);
+    if(!made)return 0;
+    struct utsname before,after;
+    if(uname(&before))return 0;
+    int ready[2],mapped[2];
+    if(pipe(ready)||pipe(mapped))return 0;
+    pid_t pid=fork();
+    if(pid==0){
+        close(ready[0]);close(mapped[1]);
+        struct stat oldns,newns;
+        if(setgroups(0,NULL)||setgid(65534)||setuid(65534)||
+           !capability_test()||stat("/proc/self/ns/user",&oldns))_exit(1);
+        errno=0;
+        if(access(path,R_OK)!=-1||errno!=EACCES)_exit(2);
+        if(unshare(CLONE_NEWUSER)) {perror("user namespace");_exit(3);}
+        if(stat("/proc/self/ns/user",&newns)||oldns.st_ino==newns.st_ino)_exit(40);
+        char signal_byte=0;
+        if(write(ready[1],"x",1)!=1)_exit(41);
+        close(ready[1]);
+        if(read(mapped[0],&signal_byte,1)!=1||signal_byte!='x')_exit(42);
+        close(mapped[0]);
+        if(getuid()!=0||geteuid()!=0||getgid()!=0||getegid()!=0)_exit(44);
+        struct __user_cap_header_struct header={.version=_LINUX_CAPABILITY_VERSION_3,.pid=0};
+        struct __user_cap_data_struct caps[2]={{0}};
+        if(syscall(SYS_capget,&header,caps)||
+           !(caps[CAP_SYS_ADMIN/32].effective&(1U<<(CAP_SYS_ADMIN%32))))_exit(5);
+        errno=0;
+        int probe=open(path,O_RDONLY|O_CLOEXEC);
+        if(probe>=0){close(probe);_exit(6);}
+        if(errno!=EACCES||!denied_write("/proc/sys/kernel/kptr_restrict"))_exit(7);
+        errno=0;
+        if(kill(1,0)!=-1||errno!=EPERM)_exit(8);
+        /* Namespace-local capability has a positive control. */
+        struct utsname local;
+        if(unshare(CLONE_NEWUTS)||sethostname("ghost-userns",12)||
+           uname(&local)||strcmp(local.nodename,"ghost-userns"))_exit(9);
+        _exit(0);
+    }
+    close(ready[1]);close(mapped[0]);
+    char signal_byte=0,map_path[128];
+    int configured=pid>0&&read(ready[0],&signal_byte,1)==1&&signal_byte=='x';
+    close(ready[0]);
+    if(configured){
+        snprintf(map_path,sizeof(map_path),"/proc/%d/uid_map",pid);
+        configured=set_value(map_path,"0 65534 1");
+        snprintf(map_path,sizeof(map_path),"/proc/%d/setgroups",pid);
+        configured=configured&&set_value(map_path,"deny");
+        snprintf(map_path,sizeof(map_path),"/proc/%d/gid_map",pid);
+        configured=configured&&set_value(map_path,"0 65534 1");
+    }
+    if(configured)configured=write(mapped[1],"x",1)==1;
+    close(mapped[1]);
+    int status=0;
+    int ok=pid>0&&waitpid(pid,&status,0)==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0;
+    if(!ok)fprintf(stderr,"User namespace worker status=%d\n",status);
+    int unchanged=uname(&after)==0&&strcmp(before.nodename,after.nodename)==0;
+    fd=open(path,O_RDONLY|O_CLOEXEC);
+    char byte=0;
+    int preserved=fd>=0&&read(fd,&byte,1)==1&&byte=='r';
+    if(fd>=0)close(fd);
+    int removed=unlink(path)==0;
+    return configured&&ok&&unchanged&&preserved&&removed;
+}
 /* All resource limits apply to disposable cgroups inside the guest only. */
 static int counter_positive(const char *path,const char *key) {
     FILE *f=fopen(path,"r");
@@ -479,6 +548,8 @@ int main(void) {
     puts("GHOST_POLICY_NET_ISOLATED");fflush(stdout);
     if(!ipc_namespace_test())return 35;
     puts("GHOST_POLICY_IPC_ISOLATED");fflush(stdout);
+    if(!user_namespace_test())return 36;
+    puts("GHOST_POLICY_USERNS_BOUNDARY");fflush(stdout);
     if(!cgroup_setup())return 28;
     if(!pids_limit_test())return 29;
     puts("GHOST_POLICY_CGROUP_PIDS");fflush(stdout);
