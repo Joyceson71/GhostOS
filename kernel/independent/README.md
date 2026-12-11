@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.18 is a freestanding x86-64 kernel, separate from the
+Version 0.0.19 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -813,3 +813,81 @@ kernel boot/fault cases, both serial shell cases, both keyboard/VGA
 cases, and all twelve storage cases passed. Both clean kernel
 builds and graphical ISO generation passed. No host OS or physical
 storage changes were made.
+
+
+## Version 0.0.19: native Ethernet and IPv4 networking
+
+The native network device interface exposes a MAC address, transmit
+and receive operations. A single legacy/transitional VirtIO network
+PCI function (vendor 1af4, device 1000) is registered via the existing
+PCI driver framework. It negotiates only the MAC feature and uses
+the ten-byte legacy network header, separate receive/transmit split
+virtqueues, eight posted receive buffers and one synchronous transmit
+buffer. Queue completion polling, bounded transmit waits, buffer
+recycling, descriptor ID/length checks and DMA barriers are implemented.
+No offloads, merged receive buffers, modern MMIO/PCI transport, or
+interrupt-driven network delivery are used.
+
+The initial network stack implements Ethernet II, ARP requests and
+replies, IPv4 header checksums and lengths, ICMP echo and UDP
+datagrams with pseudo-header checksums. It rejects invalid destination
+addresses, nonunicast source MACs, malformed headers, unsupported
+protocols, IPv4 options/fragments and invalid transport checksums.
+IPv4 UDP's optional zero checksum is accepted. Outgoing frames use
+software checksums and Ethernet minimum-frame padding. The configured
+guest address is 10.0.2.15/24 and its only supported peer is
+10.0.2.2. ARP replies are accepted during an outstanding request for
+that peer, with matching target and link-layer addresses; there is
+one cached mapping, not cryptographic peer authentication. The cache
+lifetime uses PIT ticks (which are not continuously running). The
+stack is single-CPU and uses bounded polling, not concurrent sockets.
+
+Shell commands:
+
+    net
+    ping
+    udp ghost-udp
+
+net shows driver availability, fixed IPv4 configuration and frame
+counters. ping sends one ICMP echo request to the fixed peer. udp
+sends a single nonempty token (up to 96 ASCII bytes) to peer port
+9000 and expects an identical payload returned to guest port 40000.
+The guest also answers bounded incoming ICMP echo requests and UDP
+echo requests on port 9001 from the configured peer while polling
+at the shell prompt. ARP and response waits are bounded to 100 PIT
+ticks each. No NIC is required for normal shell/desktop operation.
+
+### Isolated acceptance
+
+    cd kernel/independent
+    python3 -B network_smoke.py
+
+The runner attaches one emulated legacy VirtIO NIC to a private QEMU
+socket backend connected to a host listener bound only to 127.0.0.1.
+The test peer constructs and validates actual Ethernet frames;
+there is no bridge, TAP, forwarding, external host or Internet traffic.
+Both BIOS and UEFI passed the ARP no-response timeout, ARP resolution,
+bidirectional ICMP/UDP, checksum checks, wrong-target ARP rejection,
+bad ICMP/UDP/IPv4 checksums, fragmented/truncated packet rejection
+and 270 sequential UDP echo exchanges exercising virtqueue ring
+reuse. The test verifies no response to rejected frames and the
+unchanged ISO hash. The boot checksum test validates odd-length
+Internet checksums, IPv4 checksum round trips and the UDP pseudo-header.
+
+The experimental network service is not intended for connection to
+an untrusted network: no DHCP, DNS, TCP, IPv6, routing, socket ABI,
+userspace network permissions, firewall, NIC interrupts, IOMMU,
+physical hardware testing, general network interoperability or
+production security qualification. Traffic is polled only at the
+shell and during network commands, not while the graphical desktop
+or arbitrary foreground programs are running. No external network
+connection is necessary to reproduce the tests.
+
+All 32 final VM cases passed: two network, twelve boot/fault, two
+serial shell, two keyboard/VGA, twelve storage, and two graphics
+cases. Both clean builds and graphical ISO generation passed.
+The first graphical run exposed a serial-log ordering assumption;
+the ownership and readiness messages were all present but not in
+the assumed order. The corrected graphical rerun passed in BIOS
+and UEFI. No physical network, storage or installed-system changes
+were made.

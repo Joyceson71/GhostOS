@@ -42,7 +42,7 @@ def test(mode):
             end=pending.index(marker)+len(marker);result=bytes(pending[:end]);del pending[:end];return result
         try:
             boot=receive(PROMPT,45)
-            assert b"GHOST_NATIVE_BOOT_OK version=0.0.18 arch=x86_64" in boot,boot
+            assert b"GHOST_NATIVE_BOOT_OK version=0.0.19 arch=x86_64" in boot,boot
             assert b"GHOST_NATIVE_MOUSE_DECODER_OK" in boot,boot
             sock.settimeout(5);sock.connect(str(path/"qmp"))
             qmp=sock.makefile("rwb")
@@ -134,11 +134,12 @@ def test(mode):
             # owner checks, focus-local input, fault and close cleanup.
             memory_before=serial_command(b"mem",b"free pages: ")
             pages=re.search(rb"free pages: (\d+)",memory_before)[1]
-            p.stdin.write(b"gui\r")
-            receive(b"gui session active - ESC to return\r\n")
-            receive(b"gui app one ready\r\n")
-            receive(b"gui ownership checks passed\r\n")
-            receive(b"gui app two ready\r\n")
+            def wait_pair(start,*markers):
+                for marker in markers:
+                    if marker not in transcript[start:]:receive(marker)
+                assert all(marker in transcript[start:] for marker in markers)
+            start=len(transcript);p.stdin.write(b"gui\r")
+            wait_pair(start,b"gui session active - ESC to return\r\n",b"gui app one ready\r\n",b"gui ownership checks passed\r\n",b"gui app two ready\r\n")
             await_pixel(60,140,(0x6f,0x40,0x9d))
             await_pixel(450,300,(0x28,0x64,0x77))
             await_pixel(230,174,(0x65,0x45,0x8c))
@@ -194,10 +195,6 @@ def test(mode):
             receive(b"workspace session active - ESC to return\r\n")
             receive(b"workspace launcher ready\r\n")
             await_pixel(59,160,(0x6f,0x40,0x9d))
-            def wait_pair(start,*markers):
-                for marker in markers:
-                    if marker not in transcript[start:]:receive(marker)
-                assert all(marker in transcript[start:] for marker in markers)
             gui_move(60,166);start=len(transcript);tap()
             wait_pair(start,b"workspace application launched\r\n",b"files ready\r\n")
             await_pixel(230,204,(0x21,0x19,0x2d))

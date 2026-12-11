@@ -32,10 +32,10 @@ if Path(path).stat().st_size>1024*1024:raise SystemExit("Oversized guest log")
 data=Path(path).read_bytes()
 actual=[line for line in data.splitlines() if line.startswith(b"GHOST_NATIVE_")]
 expected=[b"GHOST_NATIVE_LONG_MODE_OK",b"GHOST_NATIVE_MULTIBOOT2_OK",b"GHOST_NATIVE_IDT_OK",
-          b"GHOST_NATIVE_MEMORY_OK",b"GHOST_NATIVE_PAGING_OK",b"GHOST_NATIVE_TIMER_OK",b"GHOST_NATIVE_SCHEDULER_OK",b"GHOST_NATIVE_PREEMPTION_OK",b"GHOST_NATIVE_USER_OK",b"GHOST_NATIVE_PROCESS_ELF_OK",b"GHOST_NATIVE_USER_SCHEDULER_OK",b"GHOST_NATIVE_IPC_OK",b"GHOST_NATIVE_VFS_OK",b"GHOST_NATIVE_KEYBOARD_DECODER_OK",b"GHOST_NATIVE_MOUSE_DECODER_OK",b"GHOST_NATIVE_WM_OK",b"GHOST_NATIVE_GUI_OK"]
+          b"GHOST_NATIVE_MEMORY_OK",b"GHOST_NATIVE_PAGING_OK",b"GHOST_NATIVE_TIMER_OK",b"GHOST_NATIVE_SCHEDULER_OK",b"GHOST_NATIVE_PREEMPTION_OK",b"GHOST_NATIVE_USER_OK",b"GHOST_NATIVE_PROCESS_ELF_OK",b"GHOST_NATIVE_USER_SCHEDULER_OK",b"GHOST_NATIVE_IPC_OK",b"GHOST_NATIVE_VFS_OK",b"GHOST_NATIVE_KEYBOARD_DECODER_OK",b"GHOST_NATIVE_MOUSE_DECODER_OK",b"GHOST_NATIVE_WM_OK",b"GHOST_NATIVE_GUI_OK",b"GHOST_NATIVE_NET_OK"]
 def valid():
     if test=="test":
-        return code=="33" and actual==expected+[b"GHOST_NATIVE_BOOT_OK version=0.0.18 arch=x86_64"]
+        return code=="33" and actual==expected+[b"GHOST_NATIVE_BOOT_OK version=0.0.19 arch=x86_64"]
     if code!="35":return False
     if test=="panic":
         return actual[:-1]==expected and bool(actual) and bool(re.fullmatch(

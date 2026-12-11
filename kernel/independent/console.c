@@ -3,6 +3,7 @@
 #include "keyboard.h"
 #include "vga.h"
 #include "graphics.h"
+#include "net.h"
 void serial_init(void){
     hal_out8(0x3f9,0);hal_out8(0x3fb,0x80);
     hal_out8(0x3f8,1);hal_out8(0x3f9,0);
@@ -23,7 +24,7 @@ int console_try_get(uint8_t *key){
     return 0;
 }
 uint8_t console_get(void){
-    for(;;){uint8_t key;if(console_try_get(&key))return key;hal_irq_window();}
+    for(;;){uint8_t key;if(console_try_get(&key))return key;net_poll();hal_irq_window();}
 }
 void console_text(const uint8_t *s,size_t n){
     for(size_t i=0;i<n;i++){

@@ -90,7 +90,7 @@ static void window_draw(unsigned id){
     graphics_rect(x+2,y+2,w->w-4,30,focused==id?0x65458c:0x423550);
     graphics_text(x+12,y+9,id?"SETTINGS":"SYSTEM STATUS",2,0xffffff);
     if(id==0){
-        graphics_text(x+20,y+54,"GHOSTKERNEL 0.0.18",2,0xe6ddff);
+        graphics_text(x+20,y+54,"GHOSTKERNEL 0.0.19",2,0xe6ddff);
         graphics_text(x+20,y+84,"NATIVE WINDOW MANAGER",2,0xb5a3d3);
         graphics_text(x+20,y+114,w->checked?"STATUS: ACTIVE":"STATUS: READY",2,0xe6ddff);
         graphics_rect(x+20,y+150,160,40,w->checked?0x29614d:0x6f409d);
