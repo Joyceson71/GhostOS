@@ -8,6 +8,8 @@ CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fn
 all: $(BUILD)/ghost-native.elf
 $(BUILD):
 	mkdir -p "$@"
+$(BUILD)/string.o: string.c | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/entry.o: entry.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
 $(BUILD)/kernel.o: kernel.c memory.h paging.h timer.h scheduler.h user.h process.h | $(BUILD)
@@ -18,9 +20,9 @@ $(BUILD)/exceptions.o: exceptions.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
 $(BUILD)/scheduler.o: scheduler.c scheduler.h timer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/user.o: user.c user.h paging.h memory.h process.h | $(BUILD)
+$(BUILD)/user.o: user.c user.h paging.h memory.h process.h timer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/process.o: process.c process.h elf.h paging.h memory.h user.h | $(BUILD)
+$(BUILD)/process.o: process.c process.h elf.h paging.h memory.h user.h timer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/elf.o: elf.c elf.h process.h user.h paging.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -44,9 +46,9 @@ $(BUILD)/paging.o: paging.c paging.h memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/memory.o: memory.c memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/ghost-native.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/kernel.o linker.ld
+$(BUILD)/ghost-native.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/kernel.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
-$(BUILD)/ghost-native-test.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/kernel-test.o linker.ld
+$(BUILD)/ghost-native-test.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/kernel-test.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
 check: all $(BUILD)/ghost-native-test.elf $(BUILD)/ghost-native-panic.elf $(FAULT_ELFS)
 	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native.elf
@@ -67,7 +69,7 @@ test-iso: check
 
 $(BUILD)/kernel-panic.o: kernel.c memory.h paging.h timer.h scheduler.h user.h process.h | $(BUILD)
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -DGHOST_TEST_PANIC -c $< -o $@
-$(BUILD)/ghost-native-panic.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/kernel-panic.o linker.ld
+$(BUILD)/ghost-native-panic.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/kernel-panic.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
 panic-iso: $(BUILD)/ghost-native-panic.elf
 	grub-file --is-x86-multiboot2 $(BUILD)/ghost-native-panic.elf
@@ -81,7 +83,7 @@ panic-iso: $(BUILD)/ghost-native-panic.elf
 fault-isos: $(addprefix $(BUILD)/ghost-native-,$(addsuffix .iso,$(FAULTS)))
 $(BUILD)/kernel-fault-%.o: kernel.c memory.h paging.h timer.h scheduler.h user.h process.h | $(BUILD)
 	$(CC) $(CFLAGS) -DGHOST_TEST_EXIT -DGHOST_TEST_$$(echo $* | tr a-z A-Z) -c $< -o $@
-$(BUILD)/ghost-native-%.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/kernel-fault-%.o linker.ld
+$(BUILD)/ghost-native-%.elf: $(BUILD)/entry.o $(BUILD)/exceptions.o $(BUILD)/memory.o $(BUILD)/paging.o $(BUILD)/timer.o $(BUILD)/irq.o $(BUILD)/scheduler.o $(BUILD)/context.o $(BUILD)/user.o $(BUILD)/user_entry.o $(BUILD)/user_program.o $(BUILD)/process.o $(BUILD)/elf.o $(BUILD)/user_elf.o $(BUILD)/string.o $(BUILD)/kernel-fault-%.o linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(filter %.o,$^)
 $(BUILD)/ghost-native-%.iso: $(BUILD)/ghost-native-%.elf grub.cfg
 	grub-file --is-x86-multiboot2 $<

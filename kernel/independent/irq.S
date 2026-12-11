@@ -23,6 +23,13 @@ timer_irq_entry:
     incq timer_ticks(%rip)
     movb $0x20,%al
     outb %al,$0x20
+    testb $3,128(%rsp)
+    jz 9f
+    mov %rsp,%rdi
+    and $-16,%rsp
+    call user_timer_dispatch
+    ud2
+9:
     /* RBX is callee-saved, including across a suspended scheduler call. */
     mov %rsp,%rbx
     and $-16,%rsp

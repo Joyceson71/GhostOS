@@ -2,6 +2,7 @@
 #include "elf.h"
 #include "memory.h"
 #include "user.h"
+#include "timer.h"
 static struct process table[PROCESS_MAX];
 static unsigned next_pid=1;
 static void zero_page(uintptr_t page) {
@@ -12,7 +13,7 @@ static int release_page(uintptr_t page) {
     zero_page(page);return physical_free(page);
 }
 int process_release(struct process *p) {
-    if(p->state==PROCESS_RUNNING)return 0;
+    if(p->state==PROCESS_RUNNING||p->state==PROCESS_SLEEPING)return 0;
     int ok=paging_space_destroy(&p->space);
     if(!release_page(p->code))ok=0;
     if(!release_page(p->stack))ok=0;
@@ -54,7 +55,7 @@ unsigned process_spawn_elf(const uint8_t *image,size_t size) {
 }
 int process_run(unsigned pid,uint64_t arg) {
     struct process *p=find(pid);
-    if(!p||p->state!=PROCESS_READY)return 0;
+    if(!p||p->state!=PROCESS_READY||p->context_ready)return 0;
     return user_execute(p,arg);
 }
 int process_reap(unsigned pid) {
@@ -72,7 +73,7 @@ int process_test(void) {
     struct elf_image e;
     if(size>sizeof malformed||!elf_validate(user_elf_start,size,&e))return 0;
     /* Corrupt actual linked ELF fields; rejected images must allocate nothing. */
-    const unsigned offsets[]={0,4,5,16,18,24,32,54,56,64,68,72,80,96,105,112};
+    const unsigned offsets[]={0,4,5,16,18,25,32,54,56,64,68,72,80,98,105,112};
     for(unsigned i=0;i<sizeof offsets/sizeof offsets[0];i++){
         copy_image(size);malformed[offsets[i]]^=0xff;
         if(process_spawn_elf(malformed,size)||physical_available()!=before)return 0;
@@ -99,4 +100,86 @@ int process_test(void) {
     unsigned again=process_spawn_elf(user_elf_start,size);
     return again>d&&process_run(again,again)&&process_lookup(again)->state==PROCESS_EXITED&&
         !process_lookup(again)->status&&process_reap(again)&&physical_available()==before;
+}
+
+/* Single-CPU dispatcher: all scheduling transitions execute with IF clear.
+ * Timer IRQ and blocking syscalls return to this supervisor continuation. */
+static unsigned idle_count;
+static int schedule_batch(const unsigned *ids,const uint64_t *args,unsigned count) {
+    uint64_t start=timer_ticks;
+    if(!count||count>PROCESS_MAX)return 0;
+    struct process *batch[PROCESS_MAX];
+    for(unsigned i=0;i<count;i++){
+        struct process *p=find(ids[i]);
+        if(!p||p->state!=PROCESS_READY||p->context_ready)return 0;
+        for(unsigned j=0;j<i;j++)if(batch[j]==p)return 0;
+        batch[i]=p;
+    }
+    for(unsigned i=0;i<count;i++){
+        struct process *p=batch[i];
+        p->context[9]=args[i]; /* RDI */
+        p->context[15]=p->entry;p->context[16]=0x23;
+        p->context[17]=0x202;p->context[18]=USER_STACK+USER_PAGE;p->context[19]=0x1b;
+        p->context_ready=1;
+    }
+    if(!timer_schedule_enable())return 0;
+    unsigned cursor=count-1;
+    for(;;){
+        unsigned live=0,next=count;
+        uint64_t now=timer_ticks;
+        for(unsigned i=0;i<count;i++){
+            struct process *p=batch[i];
+            if(p->state==PROCESS_SLEEPING&&now-p->sleep_start>=p->wake_tick-p->sleep_start){
+                p->sleep_elapsed=now-p->sleep_start;p->state=PROCESS_READY;
+            }
+            if(p->state==PROCESS_READY||p->state==PROCESS_SLEEPING)live++;
+        }
+        if(!live)break;
+        if(now-start>500)user_test_fault();
+        for(unsigned step=1;step<=count;step++){
+            unsigned i=(cursor+step)%count;
+            if(batch[i]->state==PROCESS_READY){next=i;break;}
+        }
+        if(next==count){
+            idle_count++;
+            __asm__ volatile("sti; hlt; cli":::"memory");
+            continue;
+        }
+        cursor=next;
+        if(!user_resume_process(batch[next]))user_test_fault();
+    }
+    return timer_schedule_disable();
+}
+int process_schedule_test(void) {
+    size_t size=(uintptr_t)user_elf_end-(uintptr_t)user_elf_start;
+    unsigned before=physical_available();
+    unsigned ids[4];
+    const uint64_t args[]={0x100,0x101,0x102,0x103};
+    for(unsigned i=0;i<4;i++)if(!(ids[i]=process_spawn_elf(user_elf_start,size)))return 0;
+    if(!schedule_batch(ids,args,4))return 0;
+    for(unsigned i=0;i<4;i++){
+        const struct process *p=process_lookup(ids[i]);
+        if(!p)return 0;
+        const volatile uint64_t *data=(const volatile uint64_t *)p->data;
+        if(i==3){
+            if(p->state!=PROCESS_FAULTED||p->fault_vector!=13||p->fault_error)return 0;
+        }else{
+            if(p->state!=PROCESS_EXITED||p->status||data[0]!=ids[i]||data[1]!=0x4748)return 0;
+            if(i<2&&p->preemptions<2)return 0;
+            if(i==2&&(p->sleeps!=1||p->sleep_elapsed<30))return 0;
+        }
+        if(!process_reap(ids[i]))return 0;
+    }
+    if(physical_available()!=before||!idle_count)return 0;
+    /* All sleeping: no runnable user context until a timer wakeup. */
+    unsigned old_idle=idle_count;
+    const uint64_t sleep_args[]={0x102,0x102};
+    for(unsigned i=0;i<2;i++)if(!(ids[i]=process_spawn_elf(user_elf_start,size)))return 0;
+    if(!schedule_batch(ids,sleep_args,2)||idle_count<=old_idle)return 0;
+    for(unsigned i=0;i<2;i++){
+        const struct process *p=process_lookup(ids[i]);
+        if(!p||p->state!=PROCESS_EXITED||p->status||p->sleeps!=1||p->sleep_elapsed<30||
+           !process_reap(ids[i]))return 0;
+    }
+    return physical_available()==before;
 }

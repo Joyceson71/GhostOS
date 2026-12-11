@@ -2,6 +2,7 @@
 #include "process.h"
 #include "paging.h"
 #include "memory.h"
+#include "timer.h"
 #include <stddef.h>
 
 /* 64-bit TSS: no I/O bitmap present (offset beyond descriptor limit). */
@@ -16,6 +17,8 @@ static struct tss64 tss;
 static uint64_t gdt[7] __attribute__((aligned(16)));
 static uint8_t entry_stack[16384] __attribute__((aligned(4096)));
 static struct process *active;
+static unsigned scheduled;
+extern uint64_t user_resume(const uint64_t *frame);
 extern const uint8_t user_program_start[],user_program_end[];
 extern uint64_t user_enter(uintptr_t rip,uintptr_t rsp,uint64_t mode);
 
@@ -47,6 +50,18 @@ static int user_range(uint64_t ptr,uint64_t len) {
            (ptr>=USER_STACK&&ptr<USER_STACK+USER_PAGE&&len<=USER_STACK+USER_PAGE-ptr)||
            (active->data&&ptr>=USER_DATA&&ptr<USER_DATA+USER_PAGE&&len<=USER_DATA+USER_PAGE-ptr);
 }
+static void save_context(const uint64_t *f) {
+    if(!entry_frame(f,20)||f[16]!=0x23||f[19]!=0x1b)user_test_fault();
+    for(unsigned i=0;i<20;i++)active->context[i]=f[i];
+    active->context_ready=1;
+}
+_Noreturn void user_timer_dispatch(uint64_t *f) {
+    if(!scheduled)user_test_fault();
+    save_context(f);
+    active->preemptions++;
+    active->state=PROCESS_READY;
+    user_leave(2);
+}
 void user_syscall_dispatch(uint64_t *f) {
     if(!entry_frame(f,20)||f[16]!=0x23||f[19]!=0x1b)user_test_fault();
     active->syscalls++;
@@ -60,6 +75,16 @@ void user_syscall_dispatch(uint64_t *f) {
             break;
         case 2:active->status=ptr;user_leave(0);
         case 3:f[14]=active->pid;break;
+        case 4:f[14]=timer_ticks;break;
+        case 5:
+            if(!scheduled||ptr>100||!ptr){f[14]=(uint64_t)-22;break;}
+            f[14]=0;
+            save_context(f);
+            active->sleep_start=timer_ticks;
+            active->wake_tick=timer_ticks+ptr;
+            active->sleeps++;
+            active->state=PROCESS_SLEEPING;
+            user_leave(2);
         default:f[14]=(uint64_t)-38;break;
     }
 }
@@ -81,6 +106,20 @@ int user_execute(struct process *p,uint64_t arg) {
     paging_user_leave();
     if(result>1)user_test_fault();
     p->state=result?PROCESS_FAULTED:PROCESS_EXITED;
+    return 1;
+}
+int user_resume_process(struct process *p) {
+    uint64_t flags;
+    __asm__ volatile("pushfq; pop %0":"=r"(flags));
+    if(active||!p->context_ready||p->state!=PROCESS_READY||
+       (flags&(1u<<9))||!paging_space_enter(&p->space))return 0;
+    active=p;scheduled=1;p->state=PROCESS_RUNNING;
+    uint64_t result=user_resume(p->context);
+    scheduled=0;active=0;
+    paging_user_leave();
+    if(result==0)p->state=PROCESS_EXITED;
+    else if(result==1)p->state=PROCESS_FAULTED;
+    else if(result!=2||(p->state!=PROCESS_READY&&p->state!=PROCESS_SLEEPING))user_test_fault();
     return 1;
 }
 int user_test(void) {

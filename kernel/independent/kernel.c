@@ -114,7 +114,7 @@ static int boot_info_valid(uint32_t address) {
 }
 _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial_init();
-    serial("GhostOS independent kernel 0.0.8\r\n");
+    serial("GhostOS independent kernel 0.0.9\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -154,6 +154,8 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial("GHOST_NATIVE_USER_OK\r\n");
     if(!process_test())user_test_fault();
     serial("GHOST_NATIVE_PROCESS_ELF_OK\r\n");
+    if(!process_schedule_test())user_test_fault();
+    serial("GHOST_NATIVE_USER_SCHEDULER_OK\r\n");
 #if defined(GHOST_TEST_WRITE) || defined(GHOST_TEST_NX) || defined(GHOST_TEST_NULL) || defined(GHOST_TEST_RODATA)
     uintptr_t target;
 #if defined(GHOST_TEST_WRITE)
@@ -183,6 +185,6 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.8 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.9 arch=x86_64\r\n");
     stop(0x10);
 }

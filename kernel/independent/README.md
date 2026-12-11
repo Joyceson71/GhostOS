@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.8 is a freestanding x86-64 kernel, separate from the
+Version 0.0.9 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -60,7 +60,7 @@ and does not yet manage RAM above 1 GiB. Exception paths other than
 INT3, invalid opcode and the four page fault controls have not been exercised; no TSS or dedicated
 double-fault stack exists. The timer self-test temporarily enables interrupts
 and unmasks IRQ0; all PIC lines are masked and IF is cleared afterward.
-There is no APIC/IOAPIC routing, SMP, general process scheduling, filesystem, general device drivers,
+There is no APIC/IOAPIC routing, SMP, filesystem, general device drivers,
 userspace, Linux ABI, or Secure Boot qualification exist yet.
 The kernel halts after initialization. Do not install it over a
 working kernel or use it for sensitive workloads.
@@ -71,7 +71,7 @@ working kernel or use it for sensitive workloads.
 2. Add parser edge-case tests, robust exception stacks and full memory discovery.
 3. Completed bootstrap virtual memory permissions and W^X; add guard stacks and sparse RAM mappings.
 4. Completed legacy interrupts, timer, cooperative threads and bootstrap preemption.
-5. Completed initial Ring 3, syscall boundary, resident process lifecycle and restricted ELF loader; next: userspace scheduling and a general executable source.
+5. Completed initial Ring 3, syscall boundary, resident process lifecycle, restricted ELF loader and timer-driven userspace scheduling; next: general executable source and IPC.
 6. Storage, filesystems, input, display and network drivers.
 
 Keep this project separate from the current GhostKernel packages.
@@ -189,3 +189,34 @@ BIOS/UEFI regression cases passed. Execution remains synchronous and
 user interrupts are disabled; there is no concurrent user scheduler,
 filesystem-backed loader, general ELF compatibility or production security
 guarantee. Only fixed trusted test executables are run.
+
+## Version 0.0.9 validation
+
+The separate Ring 3 dispatcher saves a 20-word CPU frame in each PCB
+(15 general-purpose registers and hardware RIP, CS, RFLAGS, RSP, SS).
+IRQ0 recognizes CPL3, acknowledges the PIC, saves that frame, marks
+the process READY, and returns to a supervisor continuation. The
+dispatcher restores the supervisor CR3 between slices, selects the
+next READY process in round-robin order, installs its private CR3
+and resumes the saved frame with IRETQ. Ring 0 timer handling and
+the existing cooperative/synchronous tests remain separate.
+Syscall 4 returns timer ticks; syscall 5 sleeps for 1–100 ticks
+in scheduled mode (invalid or unsupported requests return -22).
+SLEEPING tasks are not runnable until their tick deadline; if all
+are asleep the supervisor idles with STI/HLT/CLI. Exit and user
+faults terminate only the current invocation; reaping returns all
+owned physical pages. The test runs two non-yielding clock-polling
+ELF workers (each requires at least two IRQ preemptions), a sleeper
+and a faulting process; then two sleepers exercise the all-blocked
+idle path. It verifies register sentinels, private data, PID, sleep
+elapsed ticks, fault status, lifecycle and page accounting. All twelve
+BIOS/UEFI boot and fault regression cases passed. The larger PCB
+required freestanding memset/memcpy/memmove routines; no hosted libc
+is linked. Two malformed ELF fixture offsets were adjusted so they
+remain invalid with the larger linked user program. The nominal
+quantum remains one 100 Hz PIT tick; not calibrated wall-clock timing.
+The dispatcher is a bounded boot-test batch, not a persistent general
+process scheduler. There is no priority, general wait queue, IPC,
+multicore, FPU/SIMD or per-process FS/GS context, filesystem-backed
+loader or arbitrary hostile-code qualification. The normal kernel
+still halts after self-tests; IRQ0 is masked afterward.
