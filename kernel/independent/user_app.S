@@ -255,9 +255,9 @@ _start:
     jne .Lfail
     cmpb $0x68,4(%r14)
     jne .Lfail
-    SEEK 0,510,510
+    SEEK 0,16382,16382
     FDIO 15,0,%r15,3,-27
-    SEEK 0,513,-22
+    SEEK 0,16385,-22
     PATHCALL 19,.Lnote,0,-16
     CALL 13,0,0
     CALL 13,0,-9

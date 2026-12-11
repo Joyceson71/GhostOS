@@ -28,12 +28,8 @@ static int name_char(char c){
     return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c=='.';
 }
 /* Absolute canonical paths only. Validate ALL components before lookup/mutation. */
-static int path_copy(struct process *p,uint64_t addr,uint64_t n,char path[VFS_PATH_MAX+1]){
-    if(!n||n>VFS_PATH_MAX)return -22;
-    if(!user_access(p,addr,n,0))return -14;
-    for(unsigned i=0;i<n;i++)path[i]=((const volatile char *)(uintptr_t)addr)[i];
-    path[n]=0;
-    if(path[0]!='/')return -22;
+static int path_validate(const char *path,unsigned n){
+    if(!n||n>VFS_PATH_MAX||path[0]!='/')return -22;
     if(n==1)return 0;
     unsigned start=1;
     for(unsigned i=1;i<=n;i++){
@@ -45,6 +41,13 @@ static int path_copy(struct process *p,uint64_t addr,uint64_t n,char path[VFS_PA
         }else if(!name_char(path[i]))return -22;
     }
     return 0;
+}
+static int path_copy(struct process *p,uint64_t addr,uint64_t n,char path[VFS_PATH_MAX+1]){
+    if(!n||n>VFS_PATH_MAX)return -22;
+    if(!user_access(p,addr,n,0))return -14;
+    for(unsigned i=0;i<n;i++)path[i]=((const volatile char *)(uintptr_t)addr)[i];
+    path[n]=0;
+    return path_validate(path,(unsigned)n);
 }
 static int resolve(char *path,unsigned create_type){
     unsigned parent=1;
@@ -130,4 +133,46 @@ int64_t vfs_call(struct process *p,uint64_t number,uint64_t a,uint64_t b,uint64_
     }
     if(n>0)d->offset+=(unsigned)n;
     return n;
+}
+
+static int kernel_node(const char *path,unsigned create){
+    irq_off();
+    if(!initialized)return -19;
+    char local[VFS_PATH_MAX+1];unsigned n=0;
+    while(n<VFS_PATH_MAX&&path[n]){local[n]=path[n];n++;}
+    if(path[n])return -22;
+    local[n]=0;
+    int err=path_validate(local,n);
+    return err?err:resolve(local,create);
+}
+int vfs_kmkdir(const char *path){
+    int n=kernel_node(path,VFS_DIR);return n<0?n:0;
+}
+int vfs_kcreate(const char *path,const uint8_t *bytes,unsigned size){
+    if(size>RAMFS_FILE_MAX)return -27;
+    int n=kernel_node(path,VFS_FILE);
+    if(n<0)return n;
+    int rc=fs.write((unsigned)n,0,bytes,size);
+    if(rc!=(int)size){if(fs.remove((unsigned)n))user_test_fault();return rc<0?rc:-5;}
+    return 0;
+}
+int vfs_kread(const char *path,uint8_t *bytes,unsigned capacity){
+    int n=kernel_node(path,0);
+    if(n<0)return n;
+    int count=fs.read((unsigned)n,0,bytes,capacity);
+    if(count<0)return count;
+    uint8_t extra;
+    if(fs.read((unsigned)n,(unsigned)count,&extra,1)>0)return -27;
+    return count;
+}
+int vfs_klist(const char *path,unsigned *cursor,struct vfs_dirent *entry){
+    int n=kernel_node(path,0);
+    if(n<0)return n;
+    unsigned next;
+    int rc=fs.list((unsigned)n,*cursor,entry,&next);
+    if(rc==1)*cursor=next;
+    return rc;
+}
+int vfs_kremove(const char *path){
+    int n=kernel_node(path,0);return n<0?n:fs.remove((unsigned)n);
 }

@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.11 adds a native VFS, bounded RAM filesystem and file descriptors to the independent x86-64 kernel, alongside preemptible Ring 3 processes and IPC. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.12 adds an interactive native serial shell, RAMFS-backed ELF execution and bounded foreground process execution to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

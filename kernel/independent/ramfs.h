@@ -2,7 +2,7 @@
 #define GHOST_RAMFS_H
 #include "vfs.h"
 #define RAMFS_NODES 16
-#define RAMFS_FILE_MAX 512
+#define RAMFS_FILE_MAX 16384
 /* Node 1 is the root. Node 0 is invalid. Negative results are errno. */
 int ramfs_init(void);
 int ramfs_lookup(unsigned parent,const char *name);

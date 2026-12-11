@@ -1,0 +1,106 @@
+#include "shell.h"
+#include "console.h"
+#include "process.h"
+#include "vfs.h"
+#include "ramfs.h"
+#include "memory.h"
+#include "user.h"
+static uint8_t file_buffer[RAMFS_FILE_MAX];
+extern const uint8_t shell_elf_start[],shell_elf_end[];
+static unsigned after_cr;
+static int equal(const char *a,const char *b){
+    while(*a&&*a==*b){a++;b++;}
+    return *a==*b;
+}
+static char *word(char **cursor){
+    char *p=*cursor;
+    while(*p==' ')p++;
+    char *start=p;
+    while(*p&&*p!=' ')p++;
+    if(*p)*p++=0;
+    *cursor=p;return start;
+}
+static char *rest(char *p){while(*p==' ')p++;return p;}
+static unsigned length(const char *p){unsigned n=0;while(p[n])n++;return n;}
+static void error(int rc){serial("error -");console_number((uint64_t)(-(int64_t)rc));serial("\r\n");}
+static void status(int rc){if(rc<0)error(rc);else serial("ok\r\n");}
+static int line_read(char line[128]){
+    unsigned n=0,overflow=0;
+    for(;;){
+        uint8_t c=console_get();
+        if(after_cr){after_cr=0;if(c=='\n')continue;}
+        if(c=='\r'||c=='\n'){
+            after_cr=c=='\r';serial("\r\n");line[n]=0;
+            return !overflow;
+        }
+        if(c==3){serial("^C\r\n");line[0]=0;return 1;}
+        if(c==8||c==127){
+            if(n&&!overflow){n--;serial("\b \b");}
+            continue;
+        }
+        if(c<32||c>126)continue;
+        if(n==127){overflow=1;continue;}
+        line[n++]=(char)c;console_byte(c);
+    }
+}
+static int decimal(const char *s,uint64_t *n){
+    *n=0;
+    while(*s){
+        if(*s<'0'||*s>'9'||*n>(UINT64_MAX-(unsigned)(*s-'0'))/10)return 0;
+        *n=*n*10+(unsigned)(*s++-'0');
+    }
+    return 1;
+}
+static void run(const char *path,uint64_t arg){
+    int n=vfs_kread(path,file_buffer,sizeof file_buffer);
+    if(n<0){error(n);return;}
+    unsigned before=physical_available();
+    unsigned pid=process_spawn_elf(file_buffer,(size_t)n);
+    if(!pid){serial("error: invalid ELF or process limit\r\n");return;}
+    int result=process_foreground(pid,arg);
+    const struct process *p=process_lookup(pid);
+    if(!result||!p)user_test_fault();
+    if(result==2)serial("process timeout\r\n");
+    else if(p->state==PROCESS_FAULTED){serial("process fault vector ");console_number(p->fault_vector);serial("\r\n");}
+    else {serial("exit ");console_number(p->status);serial("\r\n");}
+    if(!process_reap(pid)||physical_available()!=before)user_test_fault();
+}
+int shell_run(void){
+    size_t n=(uintptr_t)shell_elf_end-(uintptr_t)shell_elf_start;
+    static const uint8_t welcome[]="GhostOS RAM filesystem\n";
+    if(n>sizeof file_buffer||vfs_kmkdir("/bin")||vfs_kmkdir("/tmp")||
+       vfs_kcreate("/bin/hello",shell_elf_start,(unsigned)n)||
+       vfs_kcreate("/README",welcome,sizeof welcome-1))return 0;
+    serial("GhostOS native serial shell 0.0.12\r\nType help for commands.\r\n");
+    for(;;){
+        char line[128];serial("ghost> ");
+        if(!line_read(line)){serial("error: line too long\r\n");continue;}
+        char *cursor=line,*cmd=word(&cursor);
+        if(!*cmd)continue;
+        char *path=word(&cursor),*tail=rest(cursor);
+        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run halt\r\n");
+        else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.12 x86_64\r\n");
+        else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
+        else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
+        else if(equal(cmd,"halt")&&!*path){serial("GhostOS halted\r\n");return 1;}
+        else if(equal(cmd,"ls")&&!*tail){
+            unsigned cursor_pos=0;struct vfs_dirent e;int rc;
+            while((rc=vfs_klist(*path?path:"/",&cursor_pos,&e))==1){
+                serial(e.type==VFS_DIR?"d ":"f ");serial(e.name);serial("\r\n");
+            }
+            if(rc<0)error(rc);
+        }else if(equal(cmd,"cat")&&*path&&!*tail){
+            int rc=vfs_kread(path,file_buffer,sizeof file_buffer);
+            if(rc<0)error(rc);
+            else{console_text(file_buffer,(size_t)rc);if(!rc||file_buffer[rc-1]!='\n')serial("\r\n");}
+        }else if(equal(cmd,"mkdir")&&*path&&!*tail)status(vfs_kmkdir(path));
+        else if(equal(cmd,"touch")&&*path&&!*tail)status(vfs_kcreate(path,0,0));
+        else if(equal(cmd,"write")&&*path&&*tail)status(vfs_kcreate(path,(const uint8_t *)tail,length(tail)));
+        else if(equal(cmd,"rm")&&*path&&!*tail)status(vfs_kremove(path));
+        else if(equal(cmd,"run")&&*path){
+            uint64_t arg;
+            if(!decimal(tail,&arg))serial("error: expected numeric argument\r\n");
+            else run(path,arg);
+        }else serial("error: unknown command or arguments\r\n");
+    }
+}

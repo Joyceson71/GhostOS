@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.11 is a freestanding x86-64 kernel, separate from the
+Version 0.0.12 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -21,14 +21,14 @@ files in /usr/share/edk2/x64. It runs BIOS and UEFI in separate
 disposable guests without host disk or network passthrough.
 The test-only ISO exits through QEMU's debug device; a separate panic
 ISO deliberately triggers an invalid opcode and must exit with the
-expected fault transcript. The normal ISO prints boot status and halts. Separate write, rodata, NX and null-page test images deliberately trigger page faults. The smoke runner requires the exact fault address, vector and error code. Test and regular kernel builds are
+expected fault transcript. The normal ISO prints boot status and enters the native serial shell. Separate write, rodata, NX and null-page test images deliberately trigger page faults. The smoke runner requires the exact fault address, vector and error code. Test and regular kernel builds are
 separate. Generated outputs live in ignored build/.
 
 For a serial console on the normal image:
 
     qemu-system-x86_64 -m 128 -cdrom build/ghost-native.iso -boot d -display none -serial stdio -monitor none -nic none
 
-Terminate QEMU with Ctrl+C after observing the boot message.
+The normal image accepts commands at the ghost> prompt. Use halt to stop the guest kernel, then Ctrl+C to exit QEMU. The shell is a supervisor-mode monitor, not a login service.
 
 ## What works
 
@@ -62,7 +62,7 @@ double-fault stack exists. The timer self-test temporarily enables interrupts
 and unmasks IRQ0; all PIC lines are masked and IF is cleared afterward.
 There is no APIC/IOAPIC routing, SMP, persistent storage, general device drivers,
 userspace, Linux ABI, or Secure Boot qualification exist yet.
-The kernel halts after initialization. Do not install it over a
+The normal kernel enters the serial monitor after initialization. Do not install it over a
 working kernel or use it for sensitive workloads.
 
 ## Development order
@@ -304,3 +304,68 @@ rerun; all six test ISO checksums were unchanged. An earlier run
 passed eleven cases but the final UEFI guest timed out before the
 kernel banner. The cause of that firmware-stage timeout is not
 established. No physical hardware validation is claimed.
+
+## Version 0.0.12: native interactive shell
+
+The ordinary boot image now starts a small supervisor-mode command shell
+after the existing self-tests. COM1 input is polled; printable characters,
+backspace, Ctrl+C line cancellation, CR/LF and a 127-character line limit
+are supported. Output from files and userspace is sanitized to printable
+ASCII and newlines. The shell is a trusted local monitor, not a Ring 3
+login shell or remotely accessible terminal service. It runs with the
+scheduler idle while awaiting input.
+
+Commands:
+
+    help
+    uname
+    pwd
+    mem
+    ls [/absolute/path]
+    cat /absolute/path
+    mkdir /absolute/path
+    touch /absolute/path
+    write /absolute/path text
+    rm /absolute/path
+    run /absolute/path [unsigned_numeric_argument]
+    halt
+
+RAMFS now supports 16 KiB per file (16 nodes including root); the existing
+per-process descriptor limit and 256-byte user transfer limit remain.
+The supervisor VFS API uses the same canonical path validation and backend
+as user file syscalls. Shell write and touch exclusively create files;
+they do not overwrite existing files. Boot populates /bin/hello (a
+separately assembled and linked ELF64 executable), /tmp and /README.
+Run reads the complete file through VFS into a bounded buffer and uses
+the existing restricted ELF loader. It does not bypass the file or
+invoke a built-in program. Syscall 21 writes up to 256 validated user
+bytes to the sanitized serial console (RDI pointer, RSI length).
+Foreground tasks use the existing Ring 3 timer resume path, with a
+200-tick deadline, sleep support, fault handling and page reclamation.
+The demonstration ELF normally prints a greeting and exits; numeric
+arguments 1 and 2 deliberately exercise user fault and timeout recovery.
+The deadline is nominally two seconds of PIT ticks, not a calibrated
+wall-clock guarantee.
+
+Validation:
+
+    make check
+    bash smoke.sh
+    python3 -B shell_smoke.py
+
+All twelve BIOS/UEFI boot and fault regressions passed. The separate
+interactive test drives the ordinary ISO with 28 commands plus halt
+in each firmware mode. It checks shell input editing, file operations,
+directory listings, malformed paths and ELF rejection, successful
+ELF execution twice, user fault recovery, non-yielding task timeout,
+page accounting, removal of the executable (subsequent run must fail),
+overlong input rejection and return to the prompt. All seven ISO
+checksums remained unchanged within their respective runs. No host
+storage or network is attached to the guests.
+
+Limitations: no persistent storage, shell quoting, cwd navigation,
+pipes, redirection, job control, process spawn syscall, generic argc/argv,
+user-mode shell, terminal device filesystem or arbitrary executable
+compatibility. The local monitor is not an authenticated environment,
+and arbitrary hostile ELF execution is not security-qualified. No
+physical hardware validation has been performed.

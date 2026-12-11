@@ -244,3 +244,31 @@ int vfs_test(void) {
     return a&&process_run(a,0x303)&&process_lookup(a)->state==PROCESS_EXITED&&
         !process_lookup(a)->status&&process_reap(a)&&vfs_clean()&&physical_available()==before;
 }
+
+/* Foreground execution with a bounded lifetime, independent of test batches.
+ * No IPC membership is granted; no permanent blocked state is supported. */
+int process_foreground(unsigned pid,uint64_t arg){
+    struct process *p=find(pid);
+    if(!p||p->state!=PROCESS_READY||p->context_ready||p->ipc_member)return 0;
+    p->context[9]=arg;p->context[15]=p->entry;p->context[16]=0x23;
+    p->context[17]=0x202;p->context[18]=USER_STACK+USER_PAGE;p->context[19]=0x1b;
+    p->context_ready=1;
+    if(!timer_schedule_enable())user_test_fault();
+    uint64_t start=timer_ticks;
+    int result=1;
+    while(p->state==PROCESS_READY||p->state==PROCESS_SLEEPING){
+        uint64_t now=timer_ticks;
+        if(now-start>=200){
+            p->state=PROCESS_FAULTED;p->status=124;vfs_finish(p);result=2;break;
+        }
+        if(p->state==PROCESS_SLEEPING){
+            if(now-p->sleep_start>=p->wake_tick-p->sleep_start){
+                p->sleep_elapsed=now-p->sleep_start;p->state=PROCESS_READY;
+            }else{__asm__ volatile("sti; hlt; cli":::"memory");continue;}
+        }
+        if(!user_resume_process(p))user_test_fault();
+    }
+    if(p->state!=PROCESS_EXITED&&p->state!=PROCESS_FAULTED)user_test_fault();
+    if(!timer_schedule_disable())user_test_fault();
+    return result;
+}

@@ -5,6 +5,7 @@
 #include "timer.h"
 #include "ipc.h"
 #include "vfs.h"
+#include "console.h"
 #include <stddef.h>
 
 /* 64-bit TSS: no I/O bitmap present (offset beyond descriptor limit). */
@@ -98,7 +99,11 @@ void user_syscall_dispatch(uint64_t *f) {
                 if(ipc_call(active,number,ptr,&result))user_leave(2);
                 f[14]=result;
             }else if(number>=VFS_FIRST&&number<=VFS_LAST)f[14]=(uint64_t)vfs_call(active,number,ptr,len,f[11]);
-            else f[14]=(uint64_t)-38;
+            else if(number==21){
+                if(len>256)f[14]=(uint64_t)-22;
+                else if(len&&!user_access(active,ptr,len,0))f[14]=(uint64_t)-14;
+                else{console_text((const uint8_t *)(uintptr_t)ptr,(size_t)len);f[14]=len;}
+            }else f[14]=(uint64_t)-38;
             break;
     }
 }

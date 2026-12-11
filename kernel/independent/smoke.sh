@@ -35,7 +35,7 @@ expected=[b"GHOST_NATIVE_LONG_MODE_OK",b"GHOST_NATIVE_MULTIBOOT2_OK",b"GHOST_NAT
           b"GHOST_NATIVE_MEMORY_OK",b"GHOST_NATIVE_PAGING_OK",b"GHOST_NATIVE_TIMER_OK",b"GHOST_NATIVE_SCHEDULER_OK",b"GHOST_NATIVE_PREEMPTION_OK",b"GHOST_NATIVE_USER_OK",b"GHOST_NATIVE_PROCESS_ELF_OK",b"GHOST_NATIVE_USER_SCHEDULER_OK",b"GHOST_NATIVE_IPC_OK",b"GHOST_NATIVE_VFS_OK"]
 def valid():
     if test=="test":
-        return code=="33" and actual==expected+[b"GHOST_NATIVE_BOOT_OK version=0.0.11 arch=x86_64"]
+        return code=="33" and actual==expected+[b"GHOST_NATIVE_BOOT_OK version=0.0.12 arch=x86_64"]
     if code!="35":return False
     if test=="panic":
         return actual[:-1]==expected and bool(actual) and bool(re.fullmatch(

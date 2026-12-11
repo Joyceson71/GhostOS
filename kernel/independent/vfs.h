@@ -18,4 +18,10 @@ int64_t vfs_call(struct process *,uint64_t number,uint64_t a,uint64_t b,uint64_t
 void vfs_finish(struct process *);
 int vfs_test(void);
 int vfs_clean(void);
+/* Supervisor-only, bounded kernel-buffer operations. */
+int vfs_kmkdir(const char *path);
+int vfs_kcreate(const char *path,const uint8_t *bytes,unsigned size);
+int vfs_kread(const char *path,uint8_t *bytes,unsigned capacity);
+int vfs_klist(const char *path,unsigned *cursor,struct vfs_dirent *entry);
+int vfs_kremove(const char *path);
 #endif

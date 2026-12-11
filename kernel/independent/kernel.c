@@ -8,28 +8,9 @@
 #include "user.h"
 #include "process.h"
 #include "ipc.h"
+#include "console.h"
+#include "shell.h"
 
-static void out8(uint16_t port, uint8_t value) {
-    __asm__ volatile("outb %0,%1" :: "a"(value),"Nd"(port));
-}
-static uint8_t in8(uint16_t port) {
-    uint8_t value;
-    __asm__ volatile("inb %1,%0" : "=a"(value) : "Nd"(port));
-    return value;
-}
-static void serial_init(void) {
-    out8(0x3f9,0); out8(0x3fb,0x80);
-    out8(0x3f8,1); out8(0x3f9,0);
-    out8(0x3fb,3); out8(0x3fa,0xc7); out8(0x3fc,3);
-}
-static void serial(const char *s) {
-    while(*s) {
-        unsigned timeout=1000000;
-        while(!(in8(0x3fd)&0x20)&&--timeout) {}
-        if(!timeout)return;
-        out8(0x3f8,(uint8_t)*s++);
-    }
-}
 static _Noreturn void stop(unsigned code) {
 #ifdef GHOST_TEST_EXIT
     __asm__ volatile("outl %0,%1" :: "a"(code),"Nd"((uint16_t)0xf4));
@@ -115,7 +96,7 @@ static int boot_info_valid(uint32_t address) {
 }
 _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     serial_init();
-    serial("GhostOS independent kernel 0.0.11\r\n");
+    serial("GhostOS independent kernel 0.0.12\r\n");
     if(magic!=0x36d76289 || !boot_info_valid(info)) {
         serial("GHOST_NATIVE_BOOT_INVALID\r\n");
         stop(0x11);
@@ -190,6 +171,9 @@ _Noreturn void kernel_main(uint32_t magic,uint32_t info) {
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.11 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.12 arch=x86_64\r\n");
+#ifndef GHOST_TEST_EXIT
+    if(!shell_run())user_test_fault();
+#endif
     stop(0x10);
 }
