@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.29 adds synchronized physical allocation, exclusive address-space lifecycle claims, targeted TLB shootdown diagnostics, x87/SSE context switching and isolated native ELF batches to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.30 adds bounded anonymous virtual memory, recoverable demand faults, zero-page copy-on-write and fixed-layout native shared-address-space thread groups to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

@@ -42,7 +42,7 @@ static unsigned completed_runs,last_peak,last_steals,last_moves;
 static uintptr_t lapic;
 static struct elf_image batch_image;
 static uint8_t batch_code[USER_PAGE],batch_data[USER_PAGE];
-static unsigned generic_batch;
+static unsigned generic_batch,thread_batch,thread_runs,last_thread_peak;
 static uint64_t batch_arg;
 static unsigned elf_runs;
 static void fx_init(struct task *t){
@@ -87,6 +87,11 @@ int mp_cpu_init(unsigned cpu){
     __asm__ volatile("mov %0,%%cr4"::"r"(cr4):"memory");
     l->initialized=tr==0x28;return l->initialized;
 }
+static struct user_space *task_space(struct task *t){return thread_batch?&tasks[0].p.space:&t->p.space;}
+static int task_access(struct task *t,uint64_t ptr,uint64_t len){
+    struct user_space *s=task_space(t);
+    return user_access(&t->p,ptr,len,0)||paging_vm_access(s,ptr,len,0)||(thread_batch&&paging_thread_access(s,ptr,len));
+}
 static struct local *current(void){
     unsigned cpu=here();
     return cpu&&cpu<CPUS&&local[cpu].current?&local[cpu]:0;
@@ -105,7 +110,7 @@ int mp_syscall(uint64_t *f){
     switch(f[14]){
         case 0:f[14]=0x4748;break;
         case 1:
-            if(f[10]>64||!user_access(p,f[9],f[10],0)){f[14]=(uint64_t)-14;break;}
+            if(f[10]>64||!task_access(l->current,f[9],f[10])){f[14]=(uint64_t)-14;break;}
             f[14]=0;
             for(uint64_t i=0;i<f[10];i++)f[14]+=((const uint8_t *)(uintptr_t)f[9])[i];
             break;
@@ -113,7 +118,7 @@ int mp_syscall(uint64_t *f){
             struct task *t=l->current;
             uint64_t len=f[10];
             if(len>256||len>sizeof t->output-t->output_len){f[14]=(uint64_t)-28;break;}
-            if(len&&!user_access(p,f[9],len,0)){f[14]=(uint64_t)-14;break;}
+            if(len&&!task_access(t,f[9],len)){f[14]=(uint64_t)-14;break;}
             for(unsigned i=0;i<len;i++)t->output[t->output_len++]=((const uint8_t *)(uintptr_t)f[9])[i];
             f[14]=len;break;
         }
@@ -121,9 +126,20 @@ int mp_syscall(uint64_t *f){
         case 3:f[14]=p->pid;break;
         case 4:f[14]=p->preemptions;break;
         case 40:f[14]=here();break;
+        case 41:f[14]=paging_vm_heap(task_space(l->current),f[9]);break;
+        case 42:f[14]=paging_vm_map(task_space(l->current),f[9],f[10]);break;
+        case 43:f[14]=(uint64_t)(int64_t)paging_vm_unmap(task_space(l->current),f[9],f[10]);break;
+        case 44:f[14]=p->space.demand_faults;break;
+        case 45:f[14]=p->space.cow_faults;break;
         default:f[14]=(uint64_t)-38;break;
     }
     return 1;
+}
+int mp_page_fault(uint64_t *f){
+    struct local *l=current();if(!l)return 0;
+    if(!frame_ok(l,f,7)||f[0]!=14||f[3]!=0x23||f[6]!=0x1b)return 0;
+    uintptr_t addr;__asm__ volatile("mov %%cr2,%0":"=r"(addr));
+    return paging_vm_fault(task_space(l->current),addr,f[1]);
 }
 void mp_fault(uint64_t *f){
     struct local *l=current();if(!l)return;
@@ -200,13 +216,13 @@ int mp_step(unsigned cpu){
     if(t->p.state!=PROCESS_READY)user_test_fault();
     lock();t->p.state=PROCESS_RUNNING;
     l->current=t;running++;if(running>peak)peak=running;unlock();
-    if(!paging_space_enter(&t->p.space))user_test_fault();
+    if(thread_batch?!paging_thread_enter(task_space(t)):!paging_space_enter(task_space(t)))user_test_fault();
     fx_restore(t);
     aw(0x3e0,3);aw(0x320,0x52);aw(0x380,200000);
     uint64_t result=mp_resume(t->p.context,&l->saved);
     aw(0x320,0x10052);aw(0x380,0);
     fx_save(t);
-    if(!paging_user_leave(&t->p.space))user_test_fault();
+    if(thread_batch?!paging_thread_leave(task_space(t)):!paging_user_leave(task_space(t)))user_test_fault();
     l->saved=0;l->current=0;
     __asm__ volatile("sti; nop; cli":::"memory");
     lock();running--;
@@ -223,7 +239,7 @@ int mp_step(unsigned cpu){
     }
     unlock();return 1;
 }
-static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg){
+static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg,unsigned threads){
     unsigned online=smp_online_count();
     if(online<2||!smp_ready())return -19;
     if(load(&active)||load(&failed))return -16;
@@ -240,12 +256,29 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         for(unsigned i=0;i<image->data_size;i++)batch_data[i]=image->data[i];
         batch_image.data=batch_data;
     }
-    generic_batch=generic;batch_arg=arg;
+    generic_batch=generic;batch_arg=arg;thread_batch=threads;
     for(unsigned i=0;i<TASKS;i++){
         struct task *t=&tasks[i];
         *t=(struct task){0};
         t->affinity=generic?mask:i==0?2u:i==1?(participants>=2?4u:2u):mask;
         t->mode=i==2?1:i==3?2:0;
+    }
+    if(threads){
+        if(!prepare(&tasks[0],0))return -12;
+        for(unsigned i=1;i<TASKS;i++){
+            if(!paging_thread_stack(&tasks[0].p.space,i)){
+                if(!process_release(&tasks[0].p))user_test_fault();
+                return -12;
+            }
+            struct task *t=&tasks[i];
+            t->p.pid=1000+i;t->p.code=tasks[0].p.code;t->p.data=tasks[0].p.data;
+            t->p.entry=batch_image.entry;t->p.state=PROCESS_READY;
+            t->p.context[9]=arg;t->p.context[10]=i;
+            t->p.context[15]=t->p.entry;t->p.context[16]=0x23;
+            t->p.context[17]=0x202;t->p.context[18]=0x40000000ULL+(7+2*i)*USER_PAGE;t->p.context[19]=0x1b;
+            fx_init(t);t->prepared=1;
+        }
+        tasks[0].p.context[10]=0;
     }
     lock();done=running=peak=steals=moves=0;store(&cancel,0);
     for(unsigned i=1;i<=participants;i++)local[i].length=0;
@@ -274,34 +307,45 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         serial(" slices ");console_number(t->p.preemptions);serial(" migrations ");console_number(t->migrations);
         serial(" status ");console_number(t->p.status);serial("\r\n");
         if(generic){
+            serial("VM demand: ");console_number(t->p.space.demand_faults);serial(" COW: ");console_number(t->p.space.cow_faults);serial("\r\n");
             if(t->output_len)console_text(t->output,t->output_len);
             if(t->p.state==PROCESS_FAULTED){serial("MP fault vector ");console_number(t->p.fault_vector);serial("\r\n");}
         }
-        if(!process_release(&t->p))user_test_fault();
+        if(!threads&&!process_release(&t->p))user_test_fault();
         store(&t->owned,0);
+    }
+    if(threads){
+        last_thread_peak=tasks[0].p.space.thread_peak;
+        if(!process_release(&tasks[0].p))user_test_fault();
+        for(unsigned i=1;i<TASKS;i++)tasks[i].p=(struct process){0};
     }
     if(!generic&&participants>=2&&(!moves||!tasks[3].migrations))ok=0;
     if(physical_available()!=before)ok=0;
     last_peak=peak;last_steals=steals;last_moves=moves;
-    if(ok){if(generic)elf_runs++;else completed_runs++;}
+    if(ok){if(threads)thread_runs++;else if(generic)elf_runs++;else completed_runs++;}
     mp_status();return ok?0:-5;
 }
 int mp_run(void){
     static const uint8_t data[32]={0};
     struct elf_image e={mp_program_start,data,(uintptr_t)mp_program_end-(uintptr_t)mp_program_start,sizeof data,USER_CODE};
-    return run_batch(&e,0,0);
+    return run_batch(&e,0,0,0);
 }
 int mp_run_elf(const uint8_t *image,unsigned size,uint64_t arg){
     struct elf_image e;
     if(!elf_validate(image,size,&e))return -8;
-    return run_batch(&e,1,arg);
+    return run_batch(&e,1,arg,0);
+}
+int mp_run_threads(const uint8_t *image,unsigned size,uint64_t arg){
+    struct elf_image e;
+    if(!elf_validate(image,size,&e))return -8;
+    return run_batch(&e,1,arg,1);
 }
 void mp_status(void){
     serial("MP batches: ");console_number(completed_runs);
     serial("\r\nMP concurrent contexts: ");console_number(last_peak);
     serial("\r\nMP migrations: ");console_number(last_moves);
     serial("\r\nMP stolen tasks: ");console_number(last_steals);serial("\r\n");
-    serial("MP ELF batches: ");console_number(elf_runs);serial("\r\nMP isolated AP userspace only\r\n");
+    serial("MP ELF batches: ");console_number(elf_runs);serial("\r\nMP thread batches: ");console_number(thread_runs);serial("\r\nMP shared root peak: ");console_number(last_thread_peak);serial("\r\nMP AP userspace (restricted ABI)\r\n");
 }
 int mp_test(void){
     if(sizeof(struct tss64)!=104||TASKS>4||((uintptr_t)tasks[0].fx&15))return 0;

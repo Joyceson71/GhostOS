@@ -12,4 +12,5 @@ void mp_timer_entry(void);
 int mp_test(void);
 int mp_idle(void);
 int mp_run_elf(const uint8_t *,unsigned,uint64_t);
+int mp_run_threads(const uint8_t *,unsigned,uint64_t);
 #endif

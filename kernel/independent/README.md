@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.29 is a freestanding x86-64 kernel, separate from the
+Version 0.0.30 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -1814,3 +1814,98 @@ ISO builds passed. An initial UEFI USB HID guest timed out before
 the kernel banner; a fresh run passed both USB HID cases. The
 underlying firmware-stage timeout remains unexplained. No physical
 hardware or installed-system configuration was changed.
+
+
+## Version 0.0.30: dynamic virtual memory and native thread groups
+
+Isolated AP userspace tasks now have two bounded anonymous virtual
+memory areas in their existing user page table. The heap begins at
+0x40010000 and supports up to 32 pages; anonymous mappings begin
+at 0x40030000 and support another 32 pages. Reservation does not
+allocate physical memory. The heap syscall sets the number of
+reserved pages, returns the new break, and accepts UINT64_MAX to
+query it. Shrinking to zero releases the entire heap. Anonymous
+maps reserve contiguous pages with first-fit placement; page-aligned
+unmap releases a fully reserved range. Only read/write, non-executable
+anonymous mappings are supported.
+
+A recoverable Ring 3 page-fault entry preserves all general registers
+and returns to the interrupted instruction after a valid fault is
+resolved. A first read of an anonymous page maps a permanently
+reserved immutable zero page read-only. The first write to that
+mapping allocates a private zeroed page (zero-page copy-on-write).
+A write-first fault allocates a private page directly. Invalid
+addresses, NX instruction fetch, unreserved pages and other
+protection violations follow the existing fatal user-fault path.
+Unmapping invalidates the local TLB entry before releasing a private
+frame. Address-space destruction releases all remaining anonymous
+frames and reservations. No general fork-style COW or file-backed
+paging is implemented.
+
+The active address-space claim continues to exclude other CPUs
+from a mutable isolated process. Dynamic PTE changes are made on
+the sole active CPU with interrupts disabled. CR3 switches flush
+non-global TLB entries on migration. The previously implemented
+cross-CPU TLB shootdown diagnostic remains separate.
+
+AP native syscall additions:
+
+    41: heap pages (RDI; UINT64_MAX queries)
+    42: anonymous map (RDI pages, RSI flags = 3 for RW)
+    43: unmap (RDI address, RSI page count)
+    44: handled demand-fault count
+    45: handled zero-page COW count
+
+The bounded byte-sum and buffered console syscalls accept resident
+dynamic ranges after validating every page. They do not fault in
+unbacked pages from kernel mode.
+
+A separate fixed-layout thread-group mode loads one validated ELF
+image and starts four independent execution contexts sharing the
+same code, data and page-table root. Each context has its own
+stack with an unmapped guard, GPR context, FXSAVE64 state, scheduler
+ownership, output buffer and execution budget. RDI receives the
+supplied argument, RSI the thread index (0 through 3); syscall 3
+returns the individual context ID. The shared address-space active
+count prevents exclusive entry, mutation and destruction until all
+executors have returned to kernel CR3. Multiple APs can execute the
+same root concurrently. Thread groups intentionally disallow live
+dynamic mapping changes and recoverable anonymous faults. Their
+fixed stacks and shared data are prepared before publication.
+Group memory is reclaimed once all contexts finish, fault or time
+out; no user thread-create/join syscalls are implemented.
+
+    smp start
+    smp elf /tmp/mpcheck 42
+    smp threads /tmp/mpcheck 43
+    smp sched
+
+The new standalone acceptance runner builds vm_fixture.S using
+user_app.ld, imports the ELF from a disposable FAT32 USB disk,
+and exercises demand allocation, zero-page COW, heap shrink and
+regrowth, unmap/reuse, resident syscall pointers, migration,
+invalid argument rejection, NX faults, unmapped access, shared
+atomic counters, distinct thread stacks and FPU context. The
+strengthened suite also checks shared-root concurrency counters,
+thread stack guard faults, per-context timeout termination and
+complete page-accounting recovery.
+
+    cd kernel/independent
+    python3 -B vm_smoke.py
+
+Limitations: the AP syscall ABI remains restricted; up to four
+contexts on three APs, 128 KiB heap and 128 KiB anonymous mapping
+area per isolated process. No general malloc library, file-backed
+mmap, arbitrary-address mapping, swapping, fork-style COW, dynamic
+thread creation/join, futexes, TLS register ABI, concurrent live
+shared-root PTE updates, SMP-safe general driver services or
+physical hardware qualification. Thread groups share memory and
+are not mutually isolated security principals. Only virtual
+hardware is used.
+
+All 84 final VM acceptance/regression cases passed (five new
+dynamic-VM/thread-group cases and 79 existing cases). Clean kernel
+and graphical ISO builds passed. An initial UEFI acceptance guest
+timed out before the kernel banner; a fresh run passed all five
+cases. The underlying firmware-stage timeout remains unexplained.
+No installed-system or physical hardware configuration was changed.

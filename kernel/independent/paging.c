@@ -6,6 +6,11 @@
 #define WRITE 2ULL
 #define HUGE 128ULL
 #define NX (1ULL<<63)
+#define FRAME_MASK 0x000ffffffffff000ULL
+#define ZERO_COW 0x200ULL
+#define HEAP_SLOT 16u
+#define MAP_SLOT 48u
+static const uint8_t zero_page[4096] __attribute__((aligned(4096),used))={0};
 #define LOW_TABLES 8
 #define ENTRIES 512
 static uint64_t pml4[ENTRIES] __attribute__((aligned(4096)));
@@ -67,12 +72,20 @@ static void release(struct user_space *s){__atomic_store_n(&s->busy,0,__ATOMIC_R
 static int destroy_claimed(struct user_space *s){
     uintptr_t pages[]={s->root,s->l3,s->l2,s->l1};
     int ok=1;
+    if(s->l1){
+        uint64_t *l1=(uint64_t *)s->l1;
+        for(unsigned i=8;i<MAP_SLOT+VM_MAP_MAX;i++){
+            uint64_t e=l1[i];
+            if((e&PRESENT)&&!(e&ZERO_COW)&&!physical_free(e&FRAME_MASK))ok=0;
+            l1[i]=0;
+        }
+    }
     for(unsigned i=0;i<4;i++)if(pages[i]){
         volatile uint64_t *p=(volatile uint64_t *)pages[i];
         for(unsigned j=0;j<ENTRIES;j++)p[j]=0;
         if(!physical_free(pages[i]))ok=0;
     }
-    s->root=s->l3=s->l2=s->l1=0;release(s);return ok;
+    s->root=s->l3=s->l2=s->l1=0;s->heap_pages=0;s->regions=0;release(s);return ok;
 }
 int paging_space_destroy(struct user_space *s){
     if(!claim(s,2))return 0;
@@ -225,4 +238,153 @@ int paging_probe_map(uintptr_t frame){
     usb_pd[6]=(uintptr_t)probe_pt|PRESENT|WRITE;
     __atomic_store_n(&probe_pt[0],frame?frame|PRESENT|WRITE|NX:0,__ATOMIC_RELEASE);
     paging_invalidate(0xc0c00000ULL);return 1;
+}
+
+/* AP processes own their address space exclusively for a dispatch.
+ * All live PTE mutations execute with IF clear on that owner.
+ * No other CPU may enter it; CR3 reload flushes stale non-global entries
+ * before migration, and INVLPG invalidates the local active mapping. */
+static int vm_owner(struct user_space *s){
+    return s&&s->root&&read_cr3()==s->root&&__atomic_load_n(&s->busy,__ATOMIC_ACQUIRE)==1;
+}
+static int reserved_slot(struct user_space *s,unsigned slot){
+    if(slot>=HEAP_SLOT&&slot<HEAP_SLOT+VM_HEAP_MAX)return slot-HEAP_SLOT<s->heap_pages;
+    if(slot>=MAP_SLOT&&slot<MAP_SLOT+VM_MAP_MAX)return (s->regions>>(slot-MAP_SLOT))&1;
+    return 0;
+}
+static int drop_slot(struct user_space *s,unsigned slot){
+    uint64_t *l1=(uint64_t *)s->l1,e=l1[slot];
+    l1[slot]=0;
+    paging_invalidate(0x40000000ULL+(uint64_t)slot*PAGE);
+    return !(e&PRESENT)||(e&ZERO_COW)||physical_free(e&FRAME_MASK);
+}
+uint64_t paging_vm_heap(struct user_space *s,uint64_t pages){
+    if(!vm_owner(s))return (uint64_t)-13;
+    if(pages==UINT64_MAX)return VM_HEAP_BASE+(uint64_t)s->heap_pages*PAGE;
+    if(pages>VM_HEAP_MAX)return (uint64_t)-22;
+    /* UINT64_MAX queries; zero releases the entire heap. */
+    {
+        for(unsigned i=(unsigned)pages;i<s->heap_pages;i++)if(!drop_slot(s,HEAP_SLOT+i))return (uint64_t)-5;
+        s->heap_pages=(unsigned)pages;
+    }
+    return VM_HEAP_BASE+(uint64_t)s->heap_pages*PAGE;
+}
+uint64_t paging_vm_map(struct user_space *s,uint64_t pages,uint64_t flags){
+    if(!vm_owner(s))return (uint64_t)-13;
+    if(!pages||pages>VM_MAP_MAX||flags!=3)return (uint64_t)-22;
+    uint64_t mask=(1ULL<<pages)-1;
+    for(unsigned i=0;i+pages<=VM_MAP_MAX;i++){
+        uint64_t bits=mask<<i;
+        if(!(s->regions&bits)){s->regions|=bits;return VM_MAP_BASE+(uint64_t)i*PAGE;}
+    }
+    return (uint64_t)-12;
+}
+int paging_vm_unmap(struct user_space *s,uint64_t addr,uint64_t pages){
+    if(!vm_owner(s))return -13;
+    if(!pages||pages>VM_MAP_MAX||addr<VM_MAP_BASE||addr>=VM_MAP_BASE+VM_MAP_MAX*PAGE||(addr&(PAGE-1)))return -22;
+    unsigned i=(unsigned)((addr-VM_MAP_BASE)/PAGE);
+    if(pages>VM_MAP_MAX-i)return -22;
+    uint64_t mask=((1ULL<<pages)-1)<<i;
+    if((s->regions&mask)!=mask)return -22;
+    for(unsigned j=i;j<i+pages;j++)if(!drop_slot(s,MAP_SLOT+j))return -5;
+    s->regions&=~mask;return 0;
+}
+int paging_vm_fault(struct user_space *s,uintptr_t addr,uint64_t error){
+    /* user read/write only; no instruction fetch, reserved-bit or PK faults */
+    if(!vm_owner(s)||(error&~7ULL)||!(error&4)||addr<VM_HEAP_BASE||addr>=VM_MAP_BASE+VM_MAP_MAX*PAGE)return 0;
+    unsigned slot=(unsigned)((addr-0x40000000ULL)/PAGE);
+    if(!reserved_slot(s,slot))return 0;
+    uint64_t *l1=(uint64_t *)s->l1,e=l1[slot];
+    if(!(error&1)){
+        if(e)return 0;
+        if(error&2){
+            uintptr_t frame=physical_alloc();if(!frame)return 0;
+            l1[slot]=frame|PRESENT|WRITE|4|NX;
+        }else l1[slot]=(uintptr_t)zero_page|PRESENT|4|NX|ZERO_COW;
+        s->demand_faults++;
+    }else{
+        if(!(error&2)||!(e&ZERO_COW)||(e&FRAME_MASK)!=(uintptr_t)zero_page)return 0;
+        uintptr_t frame=physical_alloc();if(!frame)return 0;
+        /* Source is the immutable all-zero frame. Allocation already copied
+           its contents by zeroing, before publishing the writable PTE. */
+        l1[slot]=frame|PRESENT|WRITE|4|NX;
+        s->cow_faults++;
+    }
+    paging_invalidate(addr);return 1;
+}
+int paging_vm_access(struct user_space *s,uintptr_t addr,uint64_t len,int write){
+    if(!vm_owner(s)||!len||addr<VM_HEAP_BASE||addr>=VM_MAP_BASE+VM_MAP_MAX*PAGE||
+       len>VM_MAP_BASE+VM_MAP_MAX*PAGE-addr)return 0;
+    unsigned first=(unsigned)((addr-0x40000000ULL)/PAGE),last=(unsigned)((addr+len-1-0x40000000ULL)/PAGE);
+    /* Only resident pages may be copied by kernel syscalls. */
+    uint64_t *l1=(uint64_t *)s->l1;
+    for(unsigned i=first;i<=last;i++)if(!reserved_slot(s,i)||!(l1[i]&PRESENT)||(write&&!(l1[i]&WRITE)))return 0;
+    return 1;
+}
+int paging_vm_test(void){
+    unsigned before=physical_available();
+    uintptr_t c=physical_alloc(),st=physical_alloc();
+    struct user_space s={0};
+    if(!c||!st||!paging_space_create(&s,c,st,0)||!paging_space_enter(&s))return 0;
+    if(paging_vm_heap(&s,33)!=(uint64_t)-22||paging_vm_heap(&s,2)!=VM_HEAP_BASE+2*PAGE||
+       paging_vm_map(&s,32,3)!=VM_MAP_BASE||paging_vm_map(&s,1,3)!=(uint64_t)-12||
+       !paging_vm_fault(&s,VM_HEAP_BASE,4)||!paging_vm_fault(&s,VM_HEAP_BASE,7)||
+       !paging_vm_access(&s,VM_HEAP_BASE,1,1)||paging_vm_fault(&s,VM_HEAP_BASE+2*PAGE,6)||
+       paging_vm_fault(&s,VM_MAP_BASE,20)||paging_vm_unmap(&s,VM_MAP_BASE+1,1)!=-22||
+       paging_vm_unmap(&s,VM_MAP_BASE,32)||paging_vm_unmap(&s,VM_MAP_BASE,1)!=-22||
+       paging_vm_heap(&s,1)!=VM_HEAP_BASE+PAGE||s.demand_faults!=1||s.cow_faults!=1)return 0;
+    if(!paging_user_leave(&s)||!paging_thread_stack(&s,1)||!paging_thread_stack(&s,2)||
+       paging_thread_stack(&s,1)||paging_thread_stack(&s,0)||paging_thread_stack(&s,4)||
+       !paging_thread_enter(&s))return 0;
+    if(paging_space_destroy(&s)||paging_space_enter(&s)||paging_thread_stack(&s,3)||
+       paging_vm_map(&s,1,3)!=(uint64_t)-13||paging_vm_fault(&s,VM_HEAP_BASE,4)||
+       !paging_thread_access(&s,0x40008000ULL,8)||paging_thread_access(&s,0x40009000ULL,8))return 0;
+    return paging_thread_leave(&s)&&s.thread_peak==1&&paging_space_destroy(&s)&&physical_free(c)&&physical_free(st)&&physical_available()==before;
+}
+
+/* Thread groups share a fixed address space. The busy count (>= 3)
+ * excludes all page-table edits until every executor has left. Dynamic
+ * VM syscalls/faults intentionally require busy == 1 and are unavailable
+ * to these groups. Stacks are prepared before the group is published. */
+int paging_thread_stack(struct user_space *s,unsigned index){
+    if(index<1||index>3||read_cr3()!=(uintptr_t)pml4||!claim(s,2))return 0;
+    if(!valid_frame(s->l1)){release(s);return 0;}
+    uint64_t *l1=(uint64_t *)s->l1;
+    unsigned slot=6+2*index;
+    if(l1[slot]){release(s);return 0;}
+    uintptr_t frame=physical_alloc();
+    if(frame)l1[slot]=frame|PRESENT|WRITE|4|NX;
+    release(s);return frame!=0;
+}
+int paging_thread_enter(struct user_space *s){
+    if(read_cr3()!=(uintptr_t)pml4)return 0;
+    unsigned n=__atomic_load_n(&s->busy,__ATOMIC_ACQUIRE);
+    for(;;){
+        if(n==1||n==2||n>=6)return 0;
+        unsigned next=n?n+1:3;
+        if(__atomic_compare_exchange_n(&s->busy,&n,next,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)){
+            unsigned peak=__atomic_load_n(&s->thread_peak,__ATOMIC_RELAXED),users=next-2;
+            while(peak<users&&!__atomic_compare_exchange_n(&s->thread_peak,&peak,users,0,__ATOMIC_RELAXED,__ATOMIC_RELAXED)){}
+            break;
+        }
+    }
+    if(!valid_frame(s->root)){
+        unsigned n=__atomic_load_n(&s->busy,__ATOMIC_ACQUIRE);
+        while(!__atomic_compare_exchange_n(&s->busy,&n,n==3?0:n-1,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)){}
+        return 0;
+    }
+    __asm__ volatile("mov %0,%%cr3"::"r"(s->root):"memory");return 1;
+}
+int paging_thread_leave(struct user_space *s){
+    unsigned n=__atomic_load_n(&s->busy,__ATOMIC_ACQUIRE);
+    if(n<3||read_cr3()!=s->root)return 0;
+    __asm__ volatile("mov %0,%%cr3"::"r"((uintptr_t)pml4):"memory");
+    while(!__atomic_compare_exchange_n(&s->busy,&n,n==3?0:n-1,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)){}
+    return 1;
+}
+int paging_thread_access(struct user_space *s,uintptr_t addr,uint64_t len){
+    if(read_cr3()!=s->root||__atomic_load_n(&s->busy,__ATOMIC_ACQUIRE)<3||!len||
+       addr<0x40008000ULL||addr>=0x4000d000ULL)return 0;
+    unsigned slot=(unsigned)((addr-0x40000000ULL)/PAGE);
+    return !(slot&1)&&len<=PAGE-(addr&(PAGE-1))&&(((uint64_t *)s->l1)[slot]&PRESENT);
 }
