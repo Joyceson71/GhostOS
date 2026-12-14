@@ -1,5 +1,6 @@
 #include "memory.h"
 #include "kasan.h"
+#include "smp.h"
 #include <stddef.h>
 /* Bootstrap allocator: only RAM in the current first-GiB identity map.
  * Reserved low memory covers the linked kernel, GDT, stack and page tables. */
@@ -13,6 +14,15 @@ static uint64_t eligible[WORDS], used[WORDS], poisoned[WORDS], slab_owned[WORDS]
 /* First potentially free word in each zone. Freeing a lower frame
  * rewinds the hint, preserving lowest-address allocation order. */
 static unsigned first_word[2];
+#define PAGE_CACHE_CPUS 8u
+#define PAGE_CACHE_DEPTH 8u
+/* Non-reserving AP-local frame magazines. Global bitmap remains authoritative;
+ * a frame reclaimed by another CPU becomes a harmless stale hint. */
+static struct __attribute__((aligned(64))) {uintptr_t frames[PAGE_CACHE_DEPTH];unsigned count,hits,misses;} page_cache[PAGE_CACHE_CPUS];
+static unsigned cache_cpu(void){
+    if(!smp_ready())return 0;
+    unsigned cpu=smp_cpu_index();return cpu<PAGE_CACHE_CPUS?cpu:0;
+}
 #define PAGE_POISON UINT64_C(0xdead4a11dead4a11)
 static void page_fill(uintptr_t addr,uint64_t value){
     uintptr_t p=addr;size_t n=PAGE/8;
@@ -92,17 +102,32 @@ int physical_init(uint32_t info) {
     }
     return available>=2;
 }
+static uintptr_t claim_frame_locked(unsigned i,int slab){
+    uintptr_t p=(uintptr_t)i*PAGE;
+    if(bit(poisoned,i)&&!page_matches(p,PAGE_POISON))memory_corruption(MEM_CORRUPT_PAGE);
+    mark(poisoned,i,0);mark(slab_owned,i,slab);mark(used,i,1);
+    unsigned z=zone(i);available--;zone_free[z]--;advance_hint(z);
+    return p;
+}
 static uintptr_t alloc_zone_locked(unsigned z,int slab){
     if(!zone_free[z])return 0;
     advance_hint(z);
     unsigned w=first_word[z];
     if(w>=zone_end(z))memory_corruption(MEM_CORRUPT_METADATA);
-    unsigned i=w*WORD_BITS+(unsigned)__builtin_ctzll(free_word(w));
-    uintptr_t p=(uintptr_t)i*PAGE;
-    if(bit(poisoned,i)&&!page_matches(p,PAGE_POISON))memory_corruption(MEM_CORRUPT_PAGE);
-    mark(poisoned,i,0);mark(slab_owned,i,slab);mark(used,i,1);
-    available--;zone_free[z]--;advance_hint(z);
-    return p;
+    return claim_frame_locked(w*WORD_BITS+(unsigned)__builtin_ctzll(free_word(w)),slab);
+}
+static uintptr_t cache_take(unsigned cpu){
+    if(!cpu)return 0;
+    if(page_cache[cpu].count>PAGE_CACHE_DEPTH)memory_corruption(MEM_CORRUPT_METADATA);
+    while(page_cache[cpu].count){
+        uintptr_t p=page_cache[cpu].frames[--page_cache[cpu].count];
+        if(p<LOW||p>=LIMIT||(p&(PAGE-1)))memory_corruption(MEM_CORRUPT_METADATA);
+        unsigned i=p/PAGE;
+        if(bit(eligible,i)&&!bit(used,i)&&(!zone(i)||!zone_free[0])){
+            page_cache[cpu].hits++;return claim_frame_locked(i,0);
+        }
+    }
+    page_cache[cpu].misses++;return 0;
 }
 static uintptr_t alloc_range(unsigned start,unsigned end,int slab){
     lock();
@@ -122,10 +147,12 @@ uintptr_t physical_alloc_zone(unsigned z){
  * remain individually owned and must be released individually. */
 int physical_alloc_batch(uintptr_t *out,unsigned n){
     if(!out||!n||n>8)return 0;
+    unsigned cpu=cache_cpu();
     lock();
     if(available<n){unlock();return 0;}
     for(unsigned i=0;i<n;i++){
-        uintptr_t p=alloc_zone_locked(0,0);
+        uintptr_t p=cache_take(cpu);
+        if(!p)p=alloc_zone_locked(0,0);
         if(!p)p=alloc_zone_locked(1,0);
         if(!p)memory_corruption(MEM_CORRUPT_METADATA);
         out[i]=p;
@@ -142,16 +169,41 @@ unsigned physical_pressure(void){
     lock();unsigned n=available;unlock();
     return n<16?2:n<64?1:0;
 }
-static int free_page(uintptr_t addr,int slab) {
+static int free_valid(uintptr_t addr,int slab){
     if(addr<LOW||addr>=LIMIT||(addr&(PAGE-1)))return 0;
-    unsigned i=(unsigned)(addr/PAGE);
-    lock();
-    if(!bit(eligible,i)||!bit(used,i)||bit(slab_owned,i)!=slab){unlock();return 0;}
-    kasan_page_dead(addr);
-    page_fill(addr,PAGE_POISON);
-    mark(poisoned,i,1);mark(slab_owned,i,0);mark(used,i,0);available++;zone_free[zone(i)]++;rewind_hint(zone(i),i/WORD_BITS);unlock();return 1;
+    unsigned i=addr/PAGE;
+    return bit(eligible,i)&&bit(used,i)&&bit(slab_owned,i)==slab;
+}
+static void free_locked(uintptr_t addr){
+    unsigned i=addr/PAGE;
+    kasan_page_dead(addr);page_fill(addr,PAGE_POISON);
+    mark(poisoned,i,1);mark(slab_owned,i,0);mark(used,i,0);
+    available++;zone_free[zone(i)]++;rewind_hint(zone(i),i/WORD_BITS);
+}
+static int free_page(uintptr_t addr,int slab){
+    lock();if(!free_valid(addr,slab)){unlock();return 0;}
+    free_locked(addr);unlock();return 1;
 }
 int physical_free(uintptr_t addr){return free_page(addr,0);}
+int physical_free_batch(const uintptr_t *frames,unsigned n){
+    if(!frames||!n||n>8)return 0;
+    unsigned cpu=cache_cpu();lock();
+    for(unsigned i=0;i<n;i++){
+        if(!free_valid(frames[i],0)){unlock();return 0;}
+        for(unsigned j=0;j<i;j++)if(frames[j]==frames[i]){unlock();return 0;}
+    }
+    for(unsigned i=0;i<n;i++){
+        free_locked(frames[i]);
+        if(cpu&&page_cache[cpu].count<PAGE_CACHE_DEPTH)
+            page_cache[cpu].frames[page_cache[cpu].count++]=frames[i];
+    }
+    unlock();return 1;
+}
+unsigned physical_cache_stat(unsigned cpu,unsigned which){
+    if(cpu>=PAGE_CACHE_CPUS||which>2)return 0;
+    lock();unsigned n=which==0?page_cache[cpu].count:which==1?page_cache[cpu].hits:page_cache[cpu].misses;
+    unlock();return n;
+}
 unsigned physical_available(void){lock();unsigned n=available;unlock();return n;}
 
 /* Out-of-line metadata, exact-size redzones and freed-slot poisoning.
@@ -277,6 +329,13 @@ int slab_test(void){
         uintptr_t p=physical_alloc_zone(z);
         if(!p||zone(p/PAGE)!=z||!physical_free(p))return 0;
     }
+    uintptr_t batch[4];
+    if(!physical_alloc_batch(batch,4))return 0;
+    uintptr_t invalid[2]={batch[0],batch[0]};
+    if(physical_free_batch(invalid,2)||physical_available()!=before-4)return 0;
+    invalid[1]=0;
+    if(physical_free_batch(invalid,2)||physical_available()!=before-4)return 0;
+    if(!physical_free_batch(batch,4)||physical_free_batch(batch,4)||physical_available()!=before)return 0;
     void *p[130];
     for(unsigned i=0;i<130;i++){
         p[i]=slab_alloc(24);if(!p[i]||((uintptr_t)p[i]&31))return 0;
@@ -298,6 +357,14 @@ int slab_test(void){
 int memory_audit(void){
     unsigned counts[2]={0,0},owned_count=0,slab_count=0;int ok=1;
     slab_lock();lock();
+    for(unsigned cpu=0;cpu<PAGE_CACHE_CPUS;cpu++){
+        unsigned n=page_cache[cpu].count;
+        if(n>PAGE_CACHE_DEPTH){ok=0;continue;}
+        for(unsigned i=0;i<n;i++){
+            uintptr_t a=page_cache[cpu].frames[i];
+            if(a<LOW||a>=LIMIT||(a&(PAGE-1))||!bit(eligible,a/PAGE))ok=0;
+        }
+    }
     unsigned expected[2]={zone_end(0),zone_end(1)};
     for(unsigned w=0;w<WORDS;w++){
         uint64_t e=eligible[w],u=used[w],p=poisoned[w],slab=slab_owned[w];

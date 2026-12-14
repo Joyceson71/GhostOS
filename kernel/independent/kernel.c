@@ -111,6 +111,8 @@ static void idt_init(void) {
         if(i==0x51)addr=(uintptr_t)smp_irq_entry;
         if(i==0x52)addr=(uintptr_t)mp_timer_entry;
         if(i==0x53)addr=(uintptr_t)smp_tlb_irq_entry;
+        if(i==0x54)addr=(uintptr_t)smp_sched_irq_entry;
+        if(i==0x55)addr=(uintptr_t)smp_latency_irq_entry;
         if(i==0xff)addr=(uintptr_t)apic_spurious_entry;
         if(i==128)addr=(uintptr_t)user_syscall_entry;
         idt[i]=(struct idt_gate){(uint16_t)addr,8,i==8?1:i==2?2:i==18?3:0,i==128?0xee:0x8e,

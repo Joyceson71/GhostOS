@@ -3,6 +3,8 @@
 #include <stdint.h>
 int mp_cpu_init(unsigned cpu);
 int mp_step(unsigned cpu);
+void mp_idle_wait(unsigned);
+void mp_perf_status(void);
 int mp_run(void);
 void mp_status(void);
 int mp_syscall(uint64_t *frame);

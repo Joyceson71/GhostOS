@@ -139,7 +139,7 @@ $(BUILD)/irq.o: irq.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
 $(BUILD)/paging.o: paging.c paging.h memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/memory.o: memory.c memory.h kasan.h | $(BUILD)
+$(BUILD)/memory.o: memory.c memory.h kasan.h smp.h | $(BUILD)
 	$(CC) $(RUNTIME_CFLAGS) -c $< -o $@
 $(BUILD)/kasan.o: kasan.c kasan.h | $(BUILD)
 	$(CC) $(RUNTIME_CFLAGS) -c $< -o $@

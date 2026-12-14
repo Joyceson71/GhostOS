@@ -317,11 +317,13 @@ static int destroy_claimed(struct user_space *s){
         if(!s->stack_top||i!=slot_of(s->stack_top-PAGE))if(!image_drop(*e))ok=0;
         *e=0;
     }
+    unsigned count=0;
     for(unsigned i=0;i<5;i++)if(pages[i]){
         volatile uint64_t *p=(volatile uint64_t *)pages[i];
         for(unsigned j=0;j<ENTRIES;j++)p[j]=0;
-        if(!physical_free(pages[i]))ok=0;
+        pages[count++]=pages[i];
     }
+    if(count&&!physical_free_batch(pages,count))ok=0;
     s->root=s->l3=s->l2=s->l1=s->l1_extra=0;s->heap_base=s->stack_top=s->stack_low=0;s->heap_pages=0;s->regions=s->readonly=s->shared=s->noaccess=0;release(s);return ok;
 }
 int paging_space_destroy(struct user_space *s){

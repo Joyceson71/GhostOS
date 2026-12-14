@@ -30,6 +30,7 @@ int smp_guards(void){
 static uintptr_t stack_tops[256];
 static unsigned count=1,started,failed,active;
 static unsigned fast_cpu_index,aux_ready[MAX_CPU];
+static unsigned latency_ack[MAX_CPU];
 static uintptr_t lapic;
 static struct __attribute__((packed)){uint16_t limit;uint64_t base;} idtr;
 static uint32_t boot_info;
@@ -159,6 +160,40 @@ unsigned smp_cpu_index(void){
 }
 int smp_ready(void){return started&&!load(&failed);}
 int smp_wake(unsigned i){return i&&i<count&&load(&cpus[i].online)&&send(cpus[i].id,0x51);}
+int smp_sched_wake(unsigned i){return i&&i<count&&load(&cpus[i].online)&&send(cpus[i].id,0x54);}
+void smp_sched_interrupt(void){if(lapic)aw(0xb0,0);}
+void smp_latency_interrupt(void){
+    unsigned i=smp_cpu_index();
+    if(lapic)aw(0xb0,0);
+    if(i<MAX_CPU)__atomic_fetch_add(&latency_ack[i],1,__ATOMIC_RELEASE);
+}
+static uint64_t irq_clock(void){
+    unsigned lo,hi;
+    __asm__ volatile("lfence; rdtsc; lfence":"=a"(lo),"=d"(hi)::"memory");
+    return ((uint64_t)hi<<32)|lo;
+}
+int smp_latency(void){
+    if(!smp_ready()||count<2)return -19;
+    if(load(&active)||!mp_idle())return -16;
+    for(unsigned cpu=1;cpu<count;cpu++){
+        uint64_t min=UINT64_MAX,max=0,total=0;
+        for(unsigned j=0;j<64;j++){
+            unsigned expected=load(&latency_ack[cpu])+1;
+            uint64_t start=irq_clock();
+            if(!send(cpus[cpu].id,0x55))return -5;
+            unsigned bound=LIMIT;
+            while(load(&latency_ack[cpu])!=expected&&--bound)__asm__ volatile("pause");
+            if(!bound)return -5;
+            uint64_t elapsed=irq_clock()-start;
+            if(elapsed<min)min=elapsed;
+            if(elapsed>max)max=elapsed;
+            total+=elapsed;
+        }
+        serial("CPU ");console_number(cpu);serial(" IPI round-trip TSC min/avg/max ");
+        console_number(min);serial("/");console_number(total/64);serial("/");console_number(max);serial("\r\n");
+    }
+    return 0;
+}
 unsigned smp_online_count(void){
     unsigned n=1;for(unsigned i=1;i<count;i++)n+=load(&cpus[i].online)!=0;return n;
 }
@@ -211,7 +246,7 @@ _Noreturn void smp_ap_main(unsigned id){
     for(;;){
         if(mp_step(i))continue;
         if(load(&active)&&execute(i))continue;
-        __asm__ volatile("sti; hlt; cli":::"memory");
+        mp_idle_wait(i);
     }
 }
 int smp_start(void){

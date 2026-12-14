@@ -3184,3 +3184,67 @@ diagnostic boots passed. Two standard UEFI runs timed out before the
 kernel banner; all standard cases passed across the initial and isolated
 retry runs. The timeout cause remains unconfirmed. No bare-metal or
 installed-system modifications were performed.
+
+## Multicore allocation, scheduler and idle checkpoint
+
+Page-table batches now use eight-entry AP-local, non-reserving free-frame
+magazines. Batch release validates the whole list (including duplicates,
+ownership and alignment) before changing any frame. Cached addresses are
+only candidates: the global allocator lock and eligible/used bitmaps
+remain authoritative, stale candidates are discarded, and every reused
+page still passes poison validation and zeroing. The BSP and explicit
+zone allocation retain their original lowest-first policy. No memory is
+hidden from availability or pressure accounting, and the audit validates
+cache bounds. The allocator is not lock-free; this phase reduces batch
+release lock acquisitions and improves reuse locality.
+
+The multicore scheduler publishes an affinity-aware ready-CPU bitmap
+under its existing queue lock. APs skip that lock when the bitmap says
+there is no eligible work. A sequentially consistent publish/recheck
+handshake, dedicated kernel-only wake IPI (0x54), and STI;HLT;CLI allow
+otherwise spinning APs to sleep even while a batch is active. Queue
+ownership, affinity, migration, FPU context, TLB invalidations and
+fault cleanup remain intact. The separate 0x55 latency vector does not
+alter the legacy work-queue interrupt counters. CPU idle and dispatch
+counters are diagnostic, not hardware power-state residency readings.
+No CPU frequency, voltage, firmware or physical C-state policy changed.
+
+At the native shell, after `smp start`:
+
+    smp perf
+    smp latency
+
+The latter measures 64 IPI round trips per AP, using serialized BSP TSC
+intervals from send through acknowledgement. The reported min/mean/max
+include delivery, handler, host scheduling and acknowledgement overhead;
+this is not a calibrated one-way hardware interrupt latency measurement.
+
+### Multicore performance and regression benchmark
+
+    make BUILD=build/final iso
+    python3 -B smp_perf.py <baseline-native-iso> build/final/ghost-native.iso
+
+Baseline: commit 59dbf28. Five alternating BIOS/KVM paired runs, four
+vCPUs, 128 MiB, five identical `smp user` batches per run. QEMU process
+CPU time uses /proc/PID/stat utime+stime. Median wall time was
+394.587199 ms before and 392.428097 ms after (0.5% less); median process
+CPU clock ticks were 141 before and 81 after (42.6% less). These are VM
+measurements, not physical energy savings. Additional candidate-only
+2/4/8-vCPU checks exercise AP page-table reuse, IPI acknowledgement,
+idle wakeups, TLB remap/unmap, repeated work batches and exact free-page
+accounting. The 4-vCPU BIOS runs recorded 20-24 cache hits per trial;
+the 8-vCPU BIOS run recorded 47. This workload does not isolate allocator
+or lock-contention latency. A representative UEFI 4-vCPU latency run
+reported min/mean/max TSC ticks of 20040/21283/64104, 20136/21641/71376,
+and 15312/15958/46680 on APs 1, 2 and 3. Physical hardware measurements,
+BSP power management, exclusive lock-free page magazines and general
+scheduler scalability beyond the existing task/CPU limits remain pending.
+
+Final regression checkpoint: 13 selected BIOS/UEFI 4/8-CPU memory,
+security, VM, VFS and lifecycle cases; 12 ordinary boot/fault cases;
+12 heap-KASAN cases; four zone exhaustion/fragmentation cases; 12
+allocator/IST corruption cases; and one RDTSCP-disabled SMP reboot
+case passed. The final performance harness passed five paired BIOS
+trials and three additional topology/firmware trials. One preliminary
+UEFI run timed out before the kernel banner; its final-build case
+passed. No installed-system modifications were performed.

@@ -4,6 +4,8 @@
 int physical_init(uint32_t info);
 uintptr_t physical_alloc(void);
 int physical_alloc_batch(uintptr_t *,unsigned);
+int physical_free_batch(const uintptr_t *,unsigned);
+unsigned physical_cache_stat(unsigned,unsigned);
 int physical_free(uintptr_t addr);
 unsigned physical_available(void);
 #define PHYS_ZONE_LOW 0u

@@ -43,7 +43,11 @@ struct local {
     struct task *current;
     unsigned queue[TASKS],length,slices,initialized;
 };
-static struct local local[CPUS];
+static struct local local[CPUS] __attribute__((aligned(64)));
+/* Hints are published under the scheduler lock. Ownership and queue
+ * contents still require that lock. The sleep handshake is seq_cst. */
+static unsigned ready_cpus,sleeping[CPUS];
+static struct {uint64_t skips,halts,dispatches;} perf[CPUS] __attribute__((aligned(64)));
 static struct {uint8_t guard[4096];uint64_t usable[STACK/8];} entry_stacks[CPUS-1] __attribute__((aligned(4096)));
 int mp_sched_guards(void){
     for(unsigned i=0;i<sizeof entry_stacks/sizeof entry_stacks[0];i++)
@@ -571,13 +575,29 @@ void mp_timer(uint64_t *f){
     p->preemptions++;l->slices++;
     leave(l,2);
 }
+static void publish_ready(void){
+    unsigned mask=0;
+    for(unsigned c=1;c<=participants;c++)
+        for(unsigned i=0;i<local[c].length;i++){
+            struct task *t=&tasks[local[c].queue[i]];
+            mask|=t->affinity&~(t->migration_pending?(1u<<t->last):0u);
+        }
+    unsigned old=__atomic_exchange_n(&ready_cpus,mask,__ATOMIC_SEQ_CST);
+    if(!load(&active))return;
+    unsigned wake=mask&~old;
+    for(unsigned c=1;c<=participants;c++)
+        if((wake&(1u<<c))&&__atomic_load_n(&sleeping[c],__ATOMIC_SEQ_CST))
+            if(!smp_sched_wake(c))user_test_fault();
+}
 static void enqueue(unsigned cpu,unsigned t){
     struct local *l=&local[cpu];
     if(l->length==TASKS)user_test_fault();
     l->queue[l->length++]=t;tasks[t].home=cpu;
+    publish_ready();
 }
 static unsigned remove_at(struct local *l,unsigned i){
-    unsigned t=l->queue[i];for(unsigned j=i+1;j<l->length;j++)l->queue[j-1]=l->queue[j];l->length--;return t;
+    unsigned t=l->queue[i];for(unsigned j=i+1;j<l->length;j++)l->queue[j-1]=l->queue[j];l->length--;
+    publish_ready();return t;
 }
 static unsigned take(unsigned cpu){
     struct local *l=&local[cpu];
@@ -690,10 +710,14 @@ static void finish_process(unsigned i){
 }
 int mp_step(unsigned cpu){
     if(!load(&active)||cpu>participants)return 0;
+    if(!(__atomic_load_n(&ready_cpus,__ATOMIC_SEQ_CST)&(1u<<cpu))){
+        __atomic_fetch_add(&perf[cpu].skips,1,__ATOMIC_RELAXED);return 0;
+    }
     lock();
     if(!load(&active)||load(&cancel)){unlock();return 0;}
     unsigned n=take(cpu);
-    if(n==TASKS){unlock();__asm__ volatile("pause");return 1;}
+    if(n==TASKS){unlock();return 0;}
+    __atomic_fetch_add(&perf[cpu].dispatches,1,__ATOMIC_RELAXED);
     struct task *t=&tasks[n];struct local *l=&local[cpu];
     if(__atomic_exchange_n(&t->owned,1,__ATOMIC_ACQUIRE)||!(t->affinity&(1u<<cpu)))user_test_fault();
     if(t->migration_pending&&t->last==cpu)user_test_fault();
@@ -845,6 +869,7 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         tasks[0].startup.argument=arg;
     }
     for(unsigned i=1;i<=participants;i++)local[i].length=0;
+    __atomic_store_n(&ready_cpus,0,__ATOMIC_SEQ_CST);
     enqueue(1,0);if(!managed()){enqueue(participants>=2?2:1,1);enqueue(1,2);enqueue(1,3);}
     store(&active,1);unlock();
     for(unsigned i=1;i<=participants;i++)if(!smp_wake(i)){store(&cancel,1);store(&failed,1);return -5;}
@@ -994,4 +1019,26 @@ int mp_test(void){
     return physical_available()==before;
 }
 
+/* Enter with IF clear. A producer publishes ready before checking
+ * sleeping; the consumer publishes sleeping before rechecking ready.
+ * An IPI arriving before HLT stays pending until STI;HLT. */
+void mp_idle_wait(unsigned cpu){
+    __atomic_store_n(&sleeping[cpu],1,__ATOMIC_SEQ_CST);
+    if(!load(&active)||load(&cancel)||cpu>participants||
+       !(__atomic_load_n(&ready_cpus,__ATOMIC_SEQ_CST)&(1u<<cpu))){
+        __atomic_fetch_add(&perf[cpu].halts,1,__ATOMIC_RELAXED);
+        __asm__ volatile("sti; hlt; cli":::"memory");
+    }
+    __atomic_store_n(&sleeping[cpu],0,__ATOMIC_SEQ_CST);
+}
+void mp_perf_status(void){
+    for(unsigned i=1;i<smp_online_count();i++){
+        serial("CPU ");console_number(i);serial(" scheduler dispatches ");
+        console_number(__atomic_load_n(&perf[i].dispatches,__ATOMIC_RELAXED));
+        serial(" empty-lock skips ");console_number(__atomic_load_n(&perf[i].skips,__ATOMIC_RELAXED));
+        serial(" idle halts ");console_number(__atomic_load_n(&perf[i].halts,__ATOMIC_RELAXED));
+        serial(" frame-cache hits ");console_number(physical_cache_stat(i,1));
+        serial(" misses ");console_number(physical_cache_stat(i,2));serial("\r\n");
+    }
+}
 int mp_idle(void){return !load(&active)&&!load(&failed);}

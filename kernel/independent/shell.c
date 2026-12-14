@@ -278,6 +278,8 @@ int shell_run(void){
             else if(equal(path,"user"))status(mp_run());
             else if(equal(path,"sched"))mp_status();
             else if(equal(path,"tlb"))status(smp_tlb_test());
+            else if(equal(path,"latency"))status(smp_latency());
+            else if(equal(path,"perf"))mp_perf_status();
             else error(-22);
         }
         else if(equal(cmd,"shutdown")&&equal(path,"confirm")&&!*tail)status(acpi_power(0));
