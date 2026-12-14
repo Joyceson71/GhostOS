@@ -4,6 +4,7 @@
 int acpi_test(void);
 int acpi_init(uint32_t info);
 void acpi_status(void);
+void acpi_cpu_power_status(void);
 void acpi_cpus(void);
 int acpi_apic_test(void);
 int acpi_timer_test(void);

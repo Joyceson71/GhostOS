@@ -311,6 +311,9 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
         serial("GHOST_NATIVE_PAGING_INVALID\r\n");stop(0x11);
     }
     (void)paging_cpu_harden();
+#ifdef GHOST_EXPERIMENTAL_PCID
+    if(!paging_context_test())user_test_fault();
+#endif
     serial("GHOST_NATIVE_PAGING_OK\r\n");
 #ifdef GHOST_TEST_MEMBENCH
     memory_benchmark();
@@ -323,6 +326,7 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
      * Show progress on the firmware-provided framebuffer if supported. */
     if(graphics_init(info))serial("GHOST NATIVE HARDWARE CHECK\r\n");
     serial("GHOST_NATIVE_BAREMETAL_BEGIN\r\n");
+    (void)acpi_init(info);acpi_cpu_power_status();
     serial("CPU MODE IDT MEMORY PAGING PASS\r\n");
     if(!timer_test()){serial("GHOST_NATIVE_BAREMETAL_TIMER_FAIL\r\n");stop(0x11);}
     serial("TIMER PASS\r\n");

@@ -1,5 +1,6 @@
 #include "shell.h"
 #include "console.h"
+#include "timer.h"
 #include "process.h"
 #include "vfs.h"
 #include "ramfs.h"
@@ -256,6 +257,11 @@ int shell_run(void){
             else serial("error: volume unavailable or sync failed\r\n");
         }
         else if(equal(cmd,"acpi")&&!*path)acpi_status();
+        else if(equal(cmd,"acpi")&&equal(path,"power")&&!*tail){
+            acpi_cpu_power_status();serial("BSP idle timer wakeups: ");
+            console_number(timer_idle_events);serial("\r\nBSP scheduler ticks: ");
+            console_number(timer_ticks);serial("\r\n");
+        }
         else if(equal(cmd,"cpus")&&!*path)acpi_cpus();
         else if(equal(cmd,"apic")&&!*tail){
             if(!*path)status(acpi_apic_test());

@@ -15,6 +15,7 @@ struct topology {
 static struct topology topo;
 static const uint8_t *mmap;
 static unsigned found,revision,tables,sleep_ok,reset_ok;
+static unsigned fadt_valid,c2_latency,c3_latency,acpi_profile;
 static uint16_t pm1a,pm1b,smi,reset_port;
 static uint8_t enable_value,reset_value,s5a,s5b;
 static uintptr_t lapic,ioapic;
@@ -99,6 +100,9 @@ static int sleep_types(const uint8_t *p,unsigned n,uint8_t *a,uint8_t *b){
 static void fadt(const uint8_t *p){
     unsigned n=u32(p+4);
     if(n<116)return;
+    fadt_valid=1;acpi_profile=p[45];
+    c2_latency=p[96]|((unsigned)p[97]<<8);
+    c3_latency=p[98]|((unsigned)p[99]<<8);
     uint32_t a=u32(p+64),b=u32(p+68),s=u32(p+48);
     if(n>=129&&(u32(p+112)&(1u<<10))&&p[116]==1&&p[117]==8&&p[118]==0&&
        (p[119]==0||p[119]==1)&&u64(p+120)>0&&u64(p+120)<=65535){
@@ -283,4 +287,37 @@ unsigned acpi_cpu_ids(unsigned *ids,unsigned cap){
         ids[n++]=topo.cpus[i].id;
     }
     return n;
+}
+
+void acpi_cpu_power_status(void){
+    unsigned a,b,c,d,max,extended;
+    __asm__ volatile("cpuid":"=a"(max),"=b"(b),"=c"(c),"=d"(d):"a"(0),"c"(0));
+    __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1),"c"(0));
+    serial("PCID supported: ");console_number((c>>17)&1u);
+    serial("\r\nPCID enabled: ");console_number(paging_pcid_enabled());
+    serial("\r\nTSC deadline supported: ");console_number((c>>24)&1u);
+    serial("\r\nMONITOR/MWAIT supported: ");console_number((c>>3)&1u);
+    if(max>=6){
+        __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(6),"c"(0));
+        serial("\r\nARAT supported: ");console_number((a>>2)&1u);
+        serial("\r\nCPUID.6 HWP bit: ");console_number((a>>7)&1u);
+    }
+    __asm__ volatile("cpuid":"=a"(extended),"=b"(b),"=c"(c),"=d"(d):"a"(0x80000000u),"c"(0));
+    if(extended>=0x80000007u){
+        __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(0x80000007u),"c"(0));
+        serial("\r\nInvariant TSC supported: ");console_number((d>>8)&1u);
+    }
+    if(max>=0x16){
+        __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(0x16),"c"(0));
+        if((a&65535)&&(b&65535)){
+            serial("\r\nNominal frequency MHz: ");console_number(a&65535);
+            serial("\r\nMaximum advertised MHz: ");console_number(b&65535);
+        }
+    }
+    if(fadt_valid){
+        serial("\r\nACPI preferred profile: ");console_number(acpi_profile);
+        serial("\r\nFADT legacy C2/C3 latency us: ");console_number(c2_latency);
+        serial("/");console_number(c3_latency);
+    }
+    serial("\r\nPower control: read-only discovery; HLT idle only\r\n");
 }

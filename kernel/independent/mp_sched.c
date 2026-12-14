@@ -41,13 +41,25 @@ struct local {
     uint64_t gdt[7];
     uintptr_t saved;
     struct task *current;
-    unsigned queue[TASKS],length,slices,initialized;
+    unsigned slices,initialized;
 };
 static struct local local[CPUS] __attribute__((aligned(64)));
-/* Hints are published under the scheduler lock. Ownership and queue
- * contents still require that lock. The sleep handshake is seq_cst. */
-static unsigned ready_cpus,sleeping[CPUS];
-static struct {uint64_t skips,halts,dispatches;} perf[CPUS] __attribute__((aligned(64)));
+/* Independent runqueue locks: producers hold lifecycle -> queue;
+ * consumers claim ownership inside one queue then drop its lock
+ * before acquiring lifecycle. No queue -> lifecycle lock nesting. */
+struct __attribute__((aligned(64))) runqueue {
+    unsigned guard,length,eligible;
+    unsigned tasks[TASKS];
+};
+static struct runqueue queues[CPUS];
+static unsigned sleeping[CPUS];
+static struct __attribute__((aligned(64))) {uint64_t skips,halts,dispatches;} perf[CPUS];
+static unsigned rq_length(unsigned cpu){return __atomic_load_n(&queues[cpu].length,__ATOMIC_ACQUIRE);}
+static void rq_lock(struct runqueue *q){
+    while(__atomic_exchange_n(&q->guard,1,__ATOMIC_ACQUIRE))
+        while(__atomic_load_n(&q->guard,__ATOMIC_RELAXED))__asm__ volatile("pause");
+}
+static void rq_unlock(struct runqueue *q){__atomic_store_n(&q->guard,0,__ATOMIC_RELEASE);}
 static struct {uint8_t guard[4096];uint64_t usable[STACK/8];} entry_stacks[CPUS-1] __attribute__((aligned(4096)));
 int mp_sched_guards(void){
     for(unsigned i=0;i<sizeof entry_stacks/sizeof entry_stacks[0];i++)
@@ -56,6 +68,11 @@ int mp_sched_guards(void){
 }
 static struct task tasks[TASKS];
 static unsigned guard,active,done,failed,cancel,participants,running,peak,steals,moves;
+static unsigned ready_for(unsigned cpu){
+    for(unsigned c=1;c<=participants;c++)
+        if(__atomic_load_n(&queues[c].eligible,__ATOMIC_SEQ_CST)&(1u<<cpu))return 1;
+    return 0;
+}
 static unsigned completed_runs,last_peak,last_steals,last_moves;
 static uintptr_t lapic;
 static struct elf_image batch_image;
@@ -575,14 +592,15 @@ void mp_timer(uint64_t *f){
     p->preemptions++;l->slices++;
     leave(l,2);
 }
-static void publish_ready(void){
+/* Queue lock held. Task affinity and migration fields are immutable
+ * while queued. Publish per-queue eligibility without a global scan. */
+static void publish_queue(struct runqueue *q){
     unsigned mask=0;
-    for(unsigned c=1;c<=participants;c++)
-        for(unsigned i=0;i<local[c].length;i++){
-            struct task *t=&tasks[local[c].queue[i]];
-            mask|=t->affinity&~(t->migration_pending?(1u<<t->last):0u);
-        }
-    unsigned old=__atomic_exchange_n(&ready_cpus,mask,__ATOMIC_SEQ_CST);
+    for(unsigned i=0;i<q->length;i++){
+        struct task *t=&tasks[q->tasks[i]];
+        mask|=t->affinity&~(t->migration_pending?(1u<<t->last):0u);
+    }
+    unsigned old=__atomic_exchange_n(&q->eligible,mask,__ATOMIC_SEQ_CST);
     if(!load(&active))return;
     unsigned wake=mask&~old;
     for(unsigned c=1;c<=participants;c++)
@@ -590,32 +608,41 @@ static void publish_ready(void){
             if(!smp_sched_wake(c))user_test_fault();
 }
 static void enqueue(unsigned cpu,unsigned t){
-    struct local *l=&local[cpu];
-    if(l->length==TASKS)user_test_fault();
-    l->queue[l->length++]=t;tasks[t].home=cpu;
-    publish_ready();
+    struct runqueue *q=&queues[cpu];rq_lock(q);
+    if(q->length==TASKS)user_test_fault();
+    q->tasks[q->length]=t;tasks[t].home=cpu;
+    __atomic_store_n(&q->length,q->length+1,__ATOMIC_RELEASE);
+    publish_queue(q);rq_unlock(q);
 }
-static unsigned remove_at(struct local *l,unsigned i){
-    unsigned t=l->queue[i];for(unsigned j=i+1;j<l->length;j++)l->queue[j-1]=l->queue[j];l->length--;
-    publish_ready();return t;
+/* Ownership is acquired before removing the queue entry. This ordering
+ * lets the supervisor's queued-then-owned deadlock check see the task
+ * in at least one category even while a worker awaits lifecycle lock. */
+static unsigned take_from(unsigned source,unsigned cpu){
+    struct runqueue *q=&queues[source];rq_lock(q);
+    if(!load(&active)||load(&cancel)){rq_unlock(q);return TASKS;}
+    for(unsigned i=0;i<q->length;i++){
+        unsigned n=q->tasks[i];struct task *t=&tasks[n];
+        if(!(t->affinity&(1u<<cpu))||(t->migration_pending&&t->last==cpu))continue;
+        if(__atomic_exchange_n(&t->owned,1,__ATOMIC_ACQ_REL))user_test_fault();
+        for(unsigned j=i+1;j<q->length;j++)q->tasks[j-1]=q->tasks[j];
+        __atomic_store_n(&q->length,q->length-1,__ATOMIC_RELEASE);
+        publish_queue(q);rq_unlock(q);return n;
+    }
+    rq_unlock(q);return TASKS;
 }
-static unsigned take(unsigned cpu){
-    struct local *l=&local[cpu];
-    if(l->length)return remove_at(l,0);
-    /* Steal only READY work whose affinity admits this CPU. */
-    for(unsigned j=1;j<=participants;j++)if(j!=cpu)
-        for(unsigned i=0;i<local[j].length;i++){
-            unsigned t=local[j].queue[i];
-            if((tasks[t].affinity&(1u<<cpu))&&(!tasks[t].migration_pending||tasks[t].last!=cpu)){
-                steals++;return remove_at(&local[j],i);
-            }
-        }
+static unsigned take(unsigned cpu,unsigned *stolen){
+    unsigned n=take_from(cpu,cpu);
+    if(n!=TASKS)return n;
+    for(unsigned j=1;j<=participants;j++)if(j!=cpu&&
+        (__atomic_load_n(&queues[j].eligible,__ATOMIC_ACQUIRE)&(1u<<cpu))){
+        n=take_from(j,cpu);if(n!=TASKS){*stolen=1;return n;}
+    }
     return TASKS;
 }
 static unsigned migrate(unsigned cpu,struct task *t){
     unsigned best=cpu;
     for(unsigned i=1;i<=participants;i++)
-        if(i!=cpu&&(t->affinity&(1u<<i))&&(best==cpu||local[i].length<local[best].length))best=i;
+        if(i!=cpu&&(t->affinity&(1u<<i))&&(best==cpu||rq_length(i)<rq_length(best)))best=i;
     return best;
 }
 static int prepare(struct task *t,unsigned n){
@@ -710,16 +737,17 @@ static void finish_process(unsigned i){
 }
 int mp_step(unsigned cpu){
     if(!load(&active)||cpu>participants)return 0;
-    if(!(__atomic_load_n(&ready_cpus,__ATOMIC_SEQ_CST)&(1u<<cpu))){
+    if(!ready_for(cpu)){
         __atomic_fetch_add(&perf[cpu].skips,1,__ATOMIC_RELAXED);return 0;
     }
-    lock();
-    if(!load(&active)||load(&cancel)){unlock();return 0;}
-    unsigned n=take(cpu);
-    if(n==TASKS){unlock();return 0;}
-    __atomic_fetch_add(&perf[cpu].dispatches,1,__ATOMIC_RELAXED);
+    unsigned stolen=0,n=take(cpu,&stolen);
+    if(n==TASKS)return 0;
     struct task *t=&tasks[n];struct local *l=&local[cpu];
-    if(__atomic_exchange_n(&t->owned,1,__ATOMIC_ACQUIRE)||!(t->affinity&(1u<<cpu)))user_test_fault();
+    lock();
+    if(!load(&active)||load(&cancel)){store(&t->owned,0);unlock();return 0;}
+    if(!load(&t->owned)||!(t->affinity&(1u<<cpu)))user_test_fault();
+    steals+=stolen;
+    __atomic_fetch_add(&perf[cpu].dispatches,1,__ATOMIC_RELAXED);
     if(t->migration_pending&&t->last==cpu)user_test_fault();
     if(t->dispatches&&t->last!=cpu){t->migrations++;moves++;}
     t->migration_pending=0;t->last=cpu;t->dispatches++;
@@ -868,8 +896,11 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         if(launch)tasks[0].startup=*launch;
         tasks[0].startup.argument=arg;
     }
-    for(unsigned i=1;i<=participants;i++)local[i].length=0;
-    __atomic_store_n(&ready_cpus,0,__ATOMIC_SEQ_CST);
+    for(unsigned i=1;i<=participants;i++){
+        struct runqueue *q=&queues[i];rq_lock(q);
+        if(q->length)user_test_fault();
+        __atomic_store_n(&q->eligible,0,__ATOMIC_SEQ_CST);rq_unlock(q);
+    }
     enqueue(1,0);if(!managed()){enqueue(participants>=2?2:1,1);enqueue(1,2);enqueue(1,3);}
     store(&active,1);unlock();
     for(unsigned i=1;i<=participants;i++)if(!smp_wake(i)){store(&cancel,1);store(&failed,1);return -5;}
@@ -879,7 +910,7 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         if(managed()){
             if(!live_count){unlock();break;}
             unsigned queued=0;
-            for(unsigned i=1;i<=participants;i++)queued+=local[i].length;
+            for(unsigned i=1;i<=participants;i++)queued+=rq_length(i);
             /* With no running/ready tasks, no future producer can wake a
              * blocked group. Reap every waiter with deadlock status. */
             unsigned owned=0;for(unsigned i=0;i<TASKS;i++)owned+=load(&tasks[i].owned)!=0;
@@ -1025,7 +1056,7 @@ int mp_test(void){
 void mp_idle_wait(unsigned cpu){
     __atomic_store_n(&sleeping[cpu],1,__ATOMIC_SEQ_CST);
     if(!load(&active)||load(&cancel)||cpu>participants||
-       !(__atomic_load_n(&ready_cpus,__ATOMIC_SEQ_CST)&(1u<<cpu))){
+       !ready_for(cpu)){
         __atomic_fetch_add(&perf[cpu].halts,1,__ATOMIC_RELAXED);
         __asm__ volatile("sti; hlt; cli":::"memory");
     }
@@ -1039,6 +1070,12 @@ void mp_perf_status(void){
         serial(" idle halts ");console_number(__atomic_load_n(&perf[i].halts,__ATOMIC_RELAXED));
         serial(" frame-cache hits ");console_number(physical_cache_stat(i,1));
         serial(" misses ");console_number(physical_cache_stat(i,2));serial("\r\n");
+        serial("CPU ");console_number(i);serial(" table reserve/free/hits/misses ");
+        for(unsigned j=0;j<4;j++){
+            if(j)serial("/");
+            console_number(physical_table_stat(i,j==1?3:j==2?1:j==3?2:0));
+        }
+        serial("\r\n");
     }
 }
 int mp_idle(void){return !load(&active)&&!load(&failed);}

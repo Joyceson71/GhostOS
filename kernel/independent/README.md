@@ -3248,3 +3248,97 @@ case passed. The final performance harness passed five paired BIOS
 trials and three additional topology/firmware trials. One preliminary
 UEFI run timed out before the kernel banner; its final-build case
 passed. No installed-system modifications were performed.
+
+## Independent runqueues, bounded idle waits and experimental CPU features
+
+Each AP now has a cache-line-aligned runqueue with its own lock and
+published eligibility mask. Consumers acquire task ownership before
+removing an entry, then release the queue lock before taking the shared
+process/lifecycle lock. Producers use lifecycle -> queue lock ordering.
+The BSP's queued-then-owned deadlock check retains its ordering guarantee.
+Affinity, migration, FPU state, page-table ownership and wakeup IPIs
+remain in place. This is not a wholly lock-free scheduler; lifecycle,
+wait graphs, credentials and global accounting remain serialized.
+
+At the shell, short bursts of polling are followed by an approximately
+1 ms PIT channel-0 one-shot interrupt and HLT. Idle-only interrupts have
+separate counters and do not advance the scheduler clock. IRQ0 is
+masked again and periodic configuration restored before returning to
+normal work. This reduces shell idle spinning; UART, USB and network
+polling still need periodic service, and active BSP scheduling retains
+its existing 100 Hz PIT ticks. AP dispatch retains one-shot LAPIC timers.
+This is not a general tickless timekeeping implementation.
+
+`acpi power` reports CPU feature bits, invariant TSC, nominal frequency
+when CPUID supplies it, legacy FADT C2/C3 latency values and idle/tick
+counters. It performs no frequency/voltage writes, AML evaluation or
+ACPI deep idle transitions. The restricted hardware diagnostic ISO also
+reports capabilities, without initializing storage or network drivers.
+
+The ordinary build leaves both experimental features below disabled.
+Use distinct, fresh build directories for different feature combinations:
+
+    make BUILD=build/final iso
+    make MAGAZINE=1 PCID=1 BUILD=build/magazine iso
+    make MAGAZINE=1 PCID=1 KASAN=1 BUILD=build/magasan iso
+
+MAGAZINE reserves eight normal-zone physical frames (32 KiB) per AP at
+SMP startup only when at least 64 ordinary normal-zone frames remain.
+Four-frame page-table allocations and releases use CAS on packed slot
+states (free/live/retiring) without the global allocator lock. Release
+poisons before publishing free; reuse checks poison and zeroes frames.
+General frees reject these frames and the global bitmap keeps them
+reserved. Cross-CPU table destruction returns to the original magazine;
+ordinary extra tables and exhaustion use the global allocator. The
+reserve is not pressure-reclaimable and is deliberately excluded from
+ordinary free-page accounting. `smp perf` reports reserve/free/hits/misses
+per AP. Maximum reserve is 224 KiB for seven APs; this is a restricted
+page-table pool, not a general-purpose lock-free physical allocator.
+
+PCID=1 conditionally enables CR4.PCIDE on each CPU when CPUID advertises
+support and the aligned kernel root is active. PCID 0 is exclusively
+reserved for the kernel root and retained on user exit. PCID 1 is
+flushed on every user entry, including migration and shared threads.
+The CR3 address checks mask the context tag, and all current mapping
+invalidations are retained. No per-process persistent PCID cache, no
+recycled-PCID no-flush path, and no global PTEs are introduced. The
+experimental boot self-test checks 32 root creation/entry/exit/recycling
+cycles and actual CR3 tags. The Ryzen 3 7320U host does not advertise
+PCID or INVPCID; KVM and TCG cannot validate the enabled path here.
+Therefore the option remains off by default. Test actual support on a
+suitable host with `idle_perf.py --require-pcid` before enabling it by
+default. Current tests establish only the unsupported-CPU fallback.
+
+### Reproduction and host baseline
+
+    python3 -B idle_perf.py <e0dc8c4-native-iso> build/final/ghost-native.iso --magazine build/magazine/ghost-native.iso
+    python3 -B host_power_baseline.py
+
+Five alternating BIOS paired runs (one vCPU, 128 MiB, two-second idle
+intervals) on Ryzen 3 7320U gave median QEMU process CPU time 199 -> 11
+clock ticks (100 ticks/sec, 94.5% reduction), and median serial `uname`
+round trip 0.798 -> 1.900 ms. The added approximately 1.1 ms command
+latency is an explicit tradeoff, not a speedup. Scheduler ticks remained
+unchanged during idle-only wakes. The harness checks long UART commands,
+ELF execution, accounting, magazine restoration and remote TLB
+invalidation on additional 2/4/8-vCPU boots. These are VM CPU time
+observations, not physical energy measurements.
+
+Read-only Linux host baseline: Ryzen 3 7320U, amd-pstate-epp driver,
+performance governor/EPP, firmware-reported 425178..4151730 kHz,
+acpi_idle with C1/C2/C3 exit latencies 1/18/350 us. Linux is still the
+installed kernel; these values do not establish GhostKernel frequency
+control or physical idle residency. No external boot drive was present.
+Actual native boot, ACPI AML/_CST/_PSS/_CPC integration, hardware-specific
+frequency/deep-idle drivers, energy benchmarking and production
+qualification remain pending. No host configuration changes were made.
+
+Validation checkpoint: 13 multicore memory/security/VM/VFS/lifecycle
+cases passed in each of the ordinary and experimental builds; six
+more passed with heap KASAN plus both experimental options. The ordinary
+boot/fault suite (12 cases), allocator/IST corruption suite (12 cases),
+shell/keyboard/network/USB/graphics checks in BIOS and UEFI, and both
+restricted diagnostic boots passed. One UEFI graphics boot timed out
+before the kernel banner; the same image passed its isolated retry.
+The idle benchmark completed all five paired trials and five additional
+firmware/topology checks. No enabled-PCID result is claimed.

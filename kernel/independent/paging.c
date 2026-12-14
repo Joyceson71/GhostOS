@@ -109,8 +109,31 @@ static int protect_kernel(uintptr_t addr,int guard){
 int paging_kernel_guard(uintptr_t a){return protect_kernel(a,1);}
 int paging_kernel_readonly(uintptr_t a){return protect_kernel(a,0);}
 /* Every resident process owns four physical page table pages. */
-static uintptr_t read_cr3(void) {
+static uintptr_t raw_cr3(void){
     uintptr_t active;__asm__ volatile("mov %%cr3,%0":"=r"(active));return active;
+}
+static uintptr_t read_cr3(void){return raw_cr3()&FRAME_MASK;}
+unsigned paging_pcid_enabled(void){
+    uintptr_t cr4;__asm__ volatile("mov %%cr4,%0":"=r"(cr4));
+    return (cr4>>17)&1u;
+}
+/* Experimental: PCID 0 is the kernel root only; PCID 1 is flushed
+ * on every user entry, including shared threads and migrated processes.
+ * Kernel mapping updates already reload the active kernel root or
+ * invalidate the current address on each participating CPU.
+ * No global PTEs or per-process retained translations are introduced. */
+static void user_root(uintptr_t root){
+#ifdef GHOST_EXPERIMENTAL_PCID
+    if(paging_pcid_enabled())root|=1;
+#endif
+    __asm__ volatile("mov %0,%%cr3"::"r"(root):"memory");
+}
+static void kernel_root(void){
+    uintptr_t root=kernel_phys(pml4);
+#ifdef GHOST_EXPERIMENTAL_PCID
+    if(paging_pcid_enabled())root|=UINT64_C(1)<<63;
+#endif
+    __asm__ volatile("mov %0,%%cr3"::"r"(root):"memory");
 }
 /* Enable CPU-local supervisor protections only if CPUID advertises them.
  * User copies use checked supervisor aliases; AC is never opened. */
@@ -130,6 +153,10 @@ unsigned paging_cpu_harden(void){
     uintptr_t cr4;
     __asm__ volatile("pushfq; andq $-262145,(%%rsp); popfq; mov %%cr4,%0":"=r"(cr4)::"cc","memory");
     cr4=(cr4&~(3ULL<<20))|((uint64_t)mask<<20);
+#ifdef GHOST_EXPERIMENTAL_PCID
+    __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1),"c"(0));
+    if((c&(1u<<17))&&raw_cr3()==kernel_phys(pml4))cr4|=1ULL<<17;
+#endif
     __asm__ volatile("mov %0,%%cr4"::"r"(cr4):"memory");
     return paging_cpu_features();
 }
@@ -323,7 +350,7 @@ static int destroy_claimed(struct user_space *s){
         for(unsigned j=0;j<ENTRIES;j++)p[j]=0;
         pages[count++]=pages[i];
     }
-    if(count&&!physical_free_batch(pages,count))ok=0;
+    if(count&&!physical_table_free_batch(pages,count))ok=0;
     s->root=s->l3=s->l2=s->l1=s->l1_extra=0;s->heap_base=s->stack_top=s->stack_low=0;s->heap_pages=0;s->regions=s->readonly=s->shared=s->noaccess=0;release(s);return ok;
 }
 int paging_space_destroy(struct user_space *s){
@@ -340,7 +367,7 @@ int paging_space_create(struct user_space *s,uintptr_t code,uintptr_t stack,uint
        (data&&(!valid_frame(data)||data==code||data==stack))||!claim(s,2))return 0;
     if(s->root||s->l3||s->l2||s->l1){release(s);return 0;}
     uintptr_t frames[4];
-    if(!physical_alloc_batch(frames,4)){release(s);return 0;}
+    if(!physical_table_alloc4(frames)){release(s);return 0;}
     s->root=frames[0];s->l3=frames[1];s->l2=frames[2];s->l1=frames[3];
     uint64_t *l4=(uint64_t *)s->root,*l3=(uint64_t *)s->l3,
              *l2=(uint64_t *)s->l2,*l1=(uint64_t *)s->l1;
@@ -373,11 +400,11 @@ int paging_pie_layout(struct user_space *s,uintptr_t stack){
 int paging_space_enter(struct user_space *s){
     if(read_cr3()!=kernel_phys(pml4)||!claim(s,1))return 0;
     if(!valid_frame(s->root)){release(s);return 0;}
-    __asm__ volatile("mov %0,%%cr3"::"r"(s->root):"memory");return 1;
+    user_root(s->root);return 1;
 }
 int paging_user_leave(struct user_space *s){
     if(__atomic_load_n(&s->busy,__ATOMIC_ACQUIRE)!=1||read_cr3()!=s->root)return 0;
-    __asm__ volatile("mov %0,%%cr3"::"r"(kernel_phys(pml4)):"memory");
+    kernel_root();
     release(s);return 1;
 }
 /* A process address space is exclusive to one CPU. Inactive mutations
@@ -656,12 +683,12 @@ int paging_thread_enter(struct user_space *s){
         while(!__atomic_compare_exchange_n(&s->busy,&n,n==3?0:n-1,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)){}
         return 0;
     }
-    __asm__ volatile("mov %0,%%cr3"::"r"(s->root):"memory");return 1;
+    user_root(s->root);return 1;
 }
 int paging_thread_leave(struct user_space *s){
     unsigned n=__atomic_load_n(&s->busy,__ATOMIC_ACQUIRE);
     if(n<3||read_cr3()!=s->root)return 0;
-    __asm__ volatile("mov %0,%%cr3"::"r"(kernel_phys(pml4)):"memory");
+    kernel_root();
     while(!__atomic_compare_exchange_n(&s->busy,&n,n==3?0:n-1,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)){}
     return 1;
 }
@@ -884,4 +911,16 @@ int paging_named_unlink(const char *name,unsigned uid){
         int ok=named_drop(i);named_unlock();return ok?0:-5;
     }
     named_unlock();return -2;
+}
+
+int paging_context_test(void){
+    unsigned before=physical_available();
+    uintptr_t frame=physical_alloc();if(!frame)return 0;
+    for(unsigned i=0;i<32;i++){
+        struct user_space s={0};
+        if(!paging_space_create(&s,0,frame,0)||!paging_space_enter(&s))return 0;
+        if(raw_cr3()!=(s.root|paging_pcid_enabled()))return 0;
+        if(!paging_user_leave(&s)||raw_cr3()!=kernel_phys(pml4)||!paging_space_destroy(&s))return 0;
+    }
+    return physical_free(frame)&&physical_available()==before&&memory_audit();
 }

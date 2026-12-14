@@ -285,6 +285,7 @@ int smp_start(void){
     }
     unsigned all=1;for(unsigned i=0;i<count;i++)all&=load(&aux_ready[i]);
     store(&fast_cpu_index,all);
+    physical_table_pool_init(count);
     /* All APs have reached C code. Keep trampoline RX (GDT is in it),
        never reuse or overwrite it within this boot. */
     return 0;

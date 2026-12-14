@@ -6,6 +6,10 @@ uintptr_t physical_alloc(void);
 int physical_alloc_batch(uintptr_t *,unsigned);
 int physical_free_batch(const uintptr_t *,unsigned);
 unsigned physical_cache_stat(unsigned,unsigned);
+void physical_table_pool_init(unsigned);
+int physical_table_alloc4(uintptr_t *);
+int physical_table_free_batch(const uintptr_t *,unsigned);
+unsigned physical_table_stat(unsigned,unsigned);
 int physical_free(uintptr_t addr);
 unsigned physical_available(void);
 #define PHYS_ZONE_LOW 0u

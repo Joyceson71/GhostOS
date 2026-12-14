@@ -11,6 +11,9 @@
 #define WORD_BITS 64u
 #define WORDS (COUNT/WORD_BITS)
 static uint64_t eligible[WORDS], used[WORDS], poisoned[WORDS], slab_owned[WORDS];
+#ifdef GHOST_TABLE_MAGAZINE
+static uint64_t table_owned[WORDS];
+#endif
 /* First potentially free word in each zone. Freeing a lower frame
  * rewinds the hint, preserving lowest-address allocation order. */
 static unsigned first_word[2];
@@ -172,6 +175,9 @@ unsigned physical_pressure(void){
 static int free_valid(uintptr_t addr,int slab){
     if(addr<LOW||addr>=LIMIT||(addr&(PAGE-1)))return 0;
     unsigned i=addr/PAGE;
+#ifdef GHOST_TABLE_MAGAZINE
+    if(bit(table_owned,i))return 0;
+#endif
     return bit(eligible,i)&&bit(used,i)&&bit(slab_owned,i)==slab;
 }
 static void free_locked(uintptr_t addr){
@@ -203,6 +209,137 @@ unsigned physical_cache_stat(unsigned cpu,unsigned which){
     if(cpu>=PAGE_CACHE_CPUS||which>2)return 0;
     lock();unsigned n=which==0?page_cache[cpu].count:which==1?page_cache[cpu].hits:page_cache[cpu].misses;
     unlock();return n;
+}
+/* Optional bounded page-table-only magazines. Reserved frames are
+ * immutable after publication and cannot enter the general allocator.
+ * Two bits per slot: FREE=0, LIVE=1, RETIRING=2. A four-frame claim
+ * uses one CAS, and retirement precedes poisoning and publication. */
+#ifdef GHOST_TABLE_MAGAZINE
+#define TABLE_SLOTS 8u
+#define TABLE_FREE 0u
+#define TABLE_LIVE 1u
+#define TABLE_RETIRING 2u
+static struct __attribute__((aligned(64))) {
+    uintptr_t frame[TABLE_SLOTS];
+    unsigned state,hits,misses;
+} table_pool[PAGE_CACHE_CPUS];
+static unsigned pool_cpus;
+static unsigned slot_state(unsigned state,unsigned i){return (state>>(2*i))&3u;}
+static int table_take(unsigned cpu,uintptr_t *out){
+    unsigned old=__atomic_load_n(&table_pool[cpu].state,__ATOMIC_ACQUIRE);
+    for(;;){
+        unsigned next=old,n=0;
+        for(unsigned i=0;i<TABLE_SLOTS&&n<4;i++)
+            if(slot_state(old,i)==TABLE_FREE){
+                out[n++]=table_pool[cpu].frame[i];next|=TABLE_LIVE<<(2*i);
+            }
+        if(n!=4){
+            __atomic_fetch_add(&table_pool[cpu].misses,1,__ATOMIC_RELAXED);return 0;
+        }
+        if(__atomic_compare_exchange_n(&table_pool[cpu].state,&old,next,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))break;
+    }
+    for(unsigned i=0;i<4;i++){
+        if(!page_matches(out[i],PAGE_POISON))memory_corruption(MEM_CORRUPT_PAGE);
+        page_fill(out[i],0);kasan_page_live(out[i]);
+    }
+    __atomic_fetch_add(&table_pool[cpu].hits,1,__ATOMIC_RELAXED);return 1;
+}
+static unsigned table_find(uintptr_t p,unsigned *slot){
+    unsigned n=__atomic_load_n(&pool_cpus,__ATOMIC_ACQUIRE);
+    for(unsigned cpu=1;cpu<n;cpu++)
+        for(unsigned i=0;i<TABLE_SLOTS;i++)if(table_pool[cpu].frame[i]==p){*slot=i;return cpu;}
+    return 0;
+}
+static int table_transition(unsigned cpu,unsigned mask,unsigned from,unsigned to){
+    unsigned old=__atomic_load_n(&table_pool[cpu].state,__ATOMIC_ACQUIRE);
+    for(;;){
+        unsigned next=old;
+        for(unsigned i=0;i<TABLE_SLOTS;i++)if(mask&(1u<<i)){
+            if(slot_state(old,i)!=from)return 0;
+            next=(next&~(3u<<(2*i)))|(to<<(2*i));
+        }
+        if(__atomic_compare_exchange_n(&table_pool[cpu].state,&old,next,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))return 1;
+    }
+}
+#endif
+void physical_table_pool_init(unsigned cpus){
+#ifdef GHOST_TABLE_MAGAZINE
+    if(cpus<2||cpus>PAGE_CACHE_CPUS||__atomic_load_n(&pool_cpus,__ATOMIC_ACQUIRE))return;
+    lock();
+    /* Preserve the DMA zone and leave at least 64 ordinary normal frames.
+     * This bounded reserve is deliberately not pressure-reclaimable. */
+    if(zone_free[1]<(cpus-1)*TABLE_SLOTS+64){unlock();return;}
+    for(unsigned cpu=1;cpu<cpus;cpu++)
+        for(unsigned i=0;i<TABLE_SLOTS;i++){
+            uintptr_t p=alloc_zone_locked(1,0);
+            if(!p)memory_corruption(MEM_CORRUPT_METADATA);
+            mark(table_owned,p/PAGE,1);page_fill(p,PAGE_POISON);kasan_page_dead(p);
+            table_pool[cpu].frame[i]=p;
+        }
+    __atomic_store_n(&pool_cpus,cpus,__ATOMIC_RELEASE);
+    unlock();
+    /* Before any AP workload, exercise exhaustion and cross-allocator
+     * rejection on CPU 1's magazine. */
+    uintptr_t a[4],b[4],extra[4];
+    if(!table_take(1,a)||!table_take(1,b)||table_take(1,extra)||physical_free(a[0])||
+       physical_free_batch(a,4)||!physical_table_free_batch(a,4)||physical_table_free_batch(a,4)||
+       !physical_table_free_batch(b,4)||!memory_audit())memory_corruption(MEM_CORRUPT_METADATA);
+#else
+    (void)cpus;
+#endif
+}
+int physical_table_alloc4(uintptr_t *out){
+    if(!out)return 0;
+#ifdef GHOST_TABLE_MAGAZINE
+    unsigned cpu=cache_cpu();
+    if(cpu&&cpu<__atomic_load_n(&pool_cpus,__ATOMIC_ACQUIRE)&&table_take(cpu,out))return 1;
+#endif
+    return physical_alloc_batch(out,4);
+}
+int physical_table_free_batch(const uintptr_t *frames,unsigned n){
+    if(!frames||!n||n>5)return 0;
+#ifdef GHOST_TABLE_MAGAZINE
+    uintptr_t ordinary[5];unsigned count=0,cpu=0,mask=0;
+    for(unsigned i=0;i<n;i++){
+        if(!frames[i])return 0;
+        for(unsigned j=0;j<i;j++)if(frames[i]==frames[j])return 0;
+        unsigned slot=0,c=table_find(frames[i],&slot);
+        if(!c){ordinary[count++]=frames[i];continue;}
+        if(cpu&&cpu!=c)return 0;
+        cpu=c;mask|=1u<<slot;
+    }
+    if(!cpu)return physical_free_batch(frames,n);
+    if(population(mask)!=4)return 0;
+    unsigned state=__atomic_load_n(&table_pool[cpu].state,__ATOMIC_ACQUIRE);
+    for(unsigned i=0;i<TABLE_SLOTS;i++)if((mask&(1u<<i))&&slot_state(state,i)!=TABLE_LIVE)return 0;
+    /* A page-table owner is exclusive until destroy returns. Mixed
+     * releases have at most one ordinary extra table. */
+    if(count&&!physical_free_batch(ordinary,count))return 0;
+    if(!table_transition(cpu,mask,TABLE_LIVE,TABLE_RETIRING))memory_corruption(MEM_CORRUPT_METADATA);
+    for(unsigned i=0;i<TABLE_SLOTS;i++)if(mask&(1u<<i)){
+        uintptr_t p=table_pool[cpu].frame[i];kasan_page_dead(p);page_fill(p,PAGE_POISON);
+    }
+    if(!table_transition(cpu,mask,TABLE_RETIRING,TABLE_FREE))memory_corruption(MEM_CORRUPT_METADATA);
+    return 1;
+#else
+    return physical_free_batch(frames,n);
+#endif
+}
+unsigned physical_table_stat(unsigned cpu,unsigned which){
+#ifdef GHOST_TABLE_MAGAZINE
+    if(!cpu||cpu>=__atomic_load_n(&pool_cpus,__ATOMIC_ACQUIRE))return 0;
+    if(which==0)return TABLE_SLOTS;
+    if(which==1)return __atomic_load_n(&table_pool[cpu].hits,__ATOMIC_RELAXED);
+    if(which==2)return __atomic_load_n(&table_pool[cpu].misses,__ATOMIC_RELAXED);
+    if(which==3){
+        unsigned state=__atomic_load_n(&table_pool[cpu].state,__ATOMIC_ACQUIRE),n=0;
+        for(unsigned i=0;i<TABLE_SLOTS;i++)n+=slot_state(state,i)==TABLE_FREE;
+        return n;
+    }
+#else
+    (void)cpu;(void)which;
+#endif
+    return 0;
 }
 unsigned physical_available(void){lock();unsigned n=available;unlock();return n;}
 
@@ -365,16 +502,36 @@ int memory_audit(void){
             if(a<LOW||a>=LIMIT||(a&(PAGE-1))||!bit(eligible,a/PAGE))ok=0;
         }
     }
+#ifdef GHOST_TABLE_MAGAZINE
+    unsigned pool_count=0,pool_bits=0,n=__atomic_load_n(&pool_cpus,__ATOMIC_ACQUIRE);
+    if(n>PAGE_CACHE_CPUS)ok=0;
+    else for(unsigned cpu=1;cpu<n;cpu++){
+        unsigned state=__atomic_load_n(&table_pool[cpu].state,__ATOMIC_ACQUIRE);
+        for(unsigned i=0;i<TABLE_SLOTS;i++){
+            uintptr_t p=table_pool[cpu].frame[i];
+            if(p<LOW||p>=LIMIT||(p&(PAGE-1))||!bit(table_owned,p/PAGE)||slot_state(state,i)==3)ok=0;
+            pool_count++;
+        }
+    }
+#endif
     unsigned expected[2]={zone_end(0),zone_end(1)};
     for(unsigned w=0;w<WORDS;w++){
         uint64_t e=eligible[w],u=used[w],p=poisoned[w],slab=slab_owned[w];
         if((u&~e)||(p&(~e|u))||(slab&(~e|~u)))ok=0;
+#ifdef GHOST_TABLE_MAGAZINE
+        uint64_t t=table_owned[w];
+        if(t&(~e|~u|slab|p))ok=0;
+        pool_bits+=population(t);
+#endif
         unsigned z=zone(w*WORD_BITS);
         uint64_t free=e&~u;
         if(w<zone_start(z)&&e)ok=0;
         if(free&&expected[z]==zone_end(z))expected[z]=w;
         counts[z]+=population(free);owned_count+=population(slab);
     }
+#ifdef GHOST_TABLE_MAGAZINE
+    if(pool_count!=pool_bits)ok=0;
+#endif
     if(first_word[0]!=expected[0]||first_word[1]!=expected[1])ok=0;
     if(counts[0]!=zone_free[0]||counts[1]!=zone_free[1]||counts[0]+counts[1]!=available)ok=0;
     for(unsigned i=0;i<SLABS;i++){

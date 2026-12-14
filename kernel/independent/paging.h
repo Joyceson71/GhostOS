@@ -52,6 +52,8 @@ uint64_t paging_named_map(struct user_space *,const char *,unsigned,uint64_t);
 int paging_named_unlink(const char *,unsigned);
 int paging_named_end(void);
 unsigned paging_cpu_harden(void);
+unsigned paging_pcid_enabled(void);
+int paging_context_test(void);
 unsigned paging_cpu_features(void);
 int paging_copy_from(void *,uintptr_t,uint64_t);
 int paging_copy_to(uintptr_t,const void *,uint64_t);

@@ -1,5 +1,6 @@
 #include "console.h"
 #include "hal.h"
+#include "timer.h"
 #include "keyboard.h"
 #include "vga.h"
 #include "graphics.h"
@@ -26,7 +27,12 @@ int console_try_get(uint8_t *key){
     return 0;
 }
 uint8_t console_get(void){
-    for(;;){uint8_t key;if(console_try_get(&key))return key;net_poll();hal_irq_window();}
+    /* Brief spin for a burst of UART characters, then bounded one-shot sleep. */
+    for(unsigned spin=0;;){
+        uint8_t key;if(console_try_get(&key))return key;
+        net_poll();
+        if(spin<64){spin++;hal_irq_window();}else timer_idle_poll();
+    }
 }
 void console_text(const uint8_t *s,size_t n){
     for(size_t i=0;i<n;i++){

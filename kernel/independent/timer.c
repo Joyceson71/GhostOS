@@ -6,6 +6,8 @@
 #define TICK_HZ 100u
 
 volatile uint64_t timer_ticks;
+volatile unsigned timer_idle_active;
+volatile uint64_t timer_idle_events;
 static void pic_write(uint16_t port,uint8_t value) {
     hal_out8(port,value);
     hal_wait();
@@ -98,4 +100,22 @@ int pic_mouse_enable(void){
     uint8_t master=hal_in8(MASTER+1)&~4u,slave=hal_in8(SLAVE+1)&~16u;
     pic_write(SLAVE+1,slave);pic_write(MASTER+1,master);
     return hal_in8(MASTER+1)==master&&hal_in8(SLAVE+1)==slave;
+}
+
+/* Idle shell only: polling UART/USB/network still needs bounded wakeups.
+ * Arm PIT channel 0 for ~1ms once, wait for its IRQ with IF enabled,
+ * mask IRQ0 and restore the periodic scheduler configuration.
+ * Idle-only IRQs never change timer_ticks or trigger a context switch. */
+void timer_idle_poll(void){
+    uint8_t mask=hal_in8(MASTER+1);
+    if(!(mask&1)){hal_irq_window();return;}
+    timer_idle_active=1;
+    uint64_t before=timer_idle_events;
+    const unsigned divisor=(PIT_HZ+500)/1000;
+    hal_out8(0x43,0x30);
+    hal_out8(0x40,(uint8_t)divisor);hal_out8(0x40,(uint8_t)(divisor>>8));
+    pic_write(MASTER+1,mask&~1u);
+    while(timer_idle_events==before)__asm__ volatile("sti; hlt; cli":::"memory");
+    pic_write(MASTER+1,mask);
+    pit_init();timer_idle_active=0;
 }

@@ -10,6 +10,18 @@ FAULTS += kasanread kasanwrite kasanpage kasanunder kasanwide
 endif
 FAULT_ELFS = $(addprefix $(BUILD)/ghost-native-,$(addsuffix .elf,$(FAULTS)))
 CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-pie -mcmodel=kernel -fstack-protector-strong -mstack-protector-guard=global -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only
+ifeq ($(PCID),1)
+ifeq ($(BUILD),build)
+$(error PCID requires a distinct BUILD directory, e.g. BUILD=build/pcid)
+endif
+CFLAGS += -DGHOST_EXPERIMENTAL_PCID
+endif
+ifeq ($(MAGAZINE),1)
+ifeq ($(BUILD),build)
+$(error MAGAZINE requires a distinct BUILD directory, e.g. BUILD=build/magazine)
+endif
+CFLAGS += -DGHOST_TABLE_MAGAZINE
+endif
 BASE_CFLAGS := $(CFLAGS)
 ifeq ($(KASAN),1)
 CFLAGS += -DGHOST_KASAN -fsanitize=kernel-address --param=asan-instrumentation-with-call-threshold=0 --param=asan-stack=0 --param=asan-globals=0 --param=asan-instrument-allocas=0
@@ -87,9 +99,9 @@ $(BUILD)/block.o: block.c block.h pci.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/diskfs.o: diskfs.c diskfs.h block.h ramfs.h vfs.h storage.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/console.o: console.c console.h hal.h keyboard.h vga.h graphics.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
+$(BUILD)/console.o: console.c console.h timer.h hal.h keyboard.h vga.h graphics.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/shell.o: shell.c shell.h sdk/include/ghost_start.h console.h process.h paging.h vfs.h ramfs.h memory.h block.h diskfs.h keyboard.h vga.h pci.h graphics.h mouse.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
+$(BUILD)/shell.o: shell.c shell.h timer.h sdk/include/ghost_start.h console.h process.h paging.h vfs.h ramfs.h memory.h block.h diskfs.h keyboard.h vga.h pci.h graphics.h mouse.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/shell-app.o: shell_app.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@

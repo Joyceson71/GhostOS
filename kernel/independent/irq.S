@@ -1,6 +1,8 @@
 .section .text,"ax"
 .code64
 .extern timer_ticks
+.extern timer_idle_active
+.extern timer_idle_events
 .global timer_irq_entry
 timer_irq_entry:
     /* Full asynchronous GPR frame; hardware IRETQ restores RIP/RFLAGS/RSP. */
@@ -23,7 +25,13 @@ timer_irq_entry:
     pushfq
     andq $-262145,(%rsp)
     popfq
-    incq timer_ticks(%rip)
+    cmpl $0,timer_idle_active(%rip)
+    je 8f
+    incq timer_idle_events(%rip)
+    movb $0x20,%al
+    outb %al,$0x20
+    jmp 7f
+8:  incq timer_ticks(%rip)
     movb $0x20,%al
     outb %al,$0x20
     testb $3,128(%rsp)
@@ -38,7 +46,7 @@ timer_irq_entry:
     and $-16,%rsp
     call scheduler_tick
     mov %rbx,%rsp
-    popq %r15
+7:  popq %r15
     popq %r14
     popq %r13
     popq %r12
