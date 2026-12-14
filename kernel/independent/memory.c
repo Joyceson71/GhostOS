@@ -1,21 +1,27 @@
 #include "memory.h"
 #include "kasan.h"
+#include <stddef.h>
 /* Bootstrap allocator: only RAM in the current first-GiB identity map.
  * Reserved low memory covers the linked kernel, GDT, stack and page tables. */
 #define PAGE 4096u
 #define LIMIT 0x40000000u
 #define LOW 0x1000000u
 #define COUNT (LIMIT/PAGE)
-static uint8_t eligible[COUNT/8], used[COUNT/8], poisoned[COUNT/8], slab_owned[COUNT/8];
+#define WORD_BITS 64u
+#define WORDS (COUNT/WORD_BITS)
+static uint64_t eligible[WORDS], used[WORDS], poisoned[WORDS], slab_owned[WORDS];
+/* First potentially free word in each zone. Freeing a lower frame
+ * rewinds the hint, preserving lowest-address allocation order. */
+static unsigned first_word[2];
 #define PAGE_POISON UINT64_C(0xdead4a11dead4a11)
 static void page_fill(uintptr_t addr,uint64_t value){
-    volatile uint64_t *p=(volatile uint64_t *)addr;
-    for(unsigned j=0;j<PAGE/8;j++)p[j]=value;
+    uintptr_t p=addr;size_t n=PAGE/8;
+    __asm__ volatile("cld; rep stosq":"+D"(p),"+c"(n):"a"(value):"memory","cc");
 }
 static int page_matches(uintptr_t addr,uint64_t value){
-    const volatile uint64_t *p=(const volatile uint64_t *)addr;
-    for(unsigned j=0;j<PAGE/8;j++)if(p[j]!=value)return 0;
-    return 1;
+    uintptr_t p=addr;size_t n=PAGE/8;unsigned char ok;
+    __asm__ volatile("cld; repe scasq; sete %0":"=&q"(ok),"+D"(p),"+c"(n):"a"(value):"memory","cc");
+    return ok;
 }
 static unsigned available,allocator_lock,zone_free[2];
 #define ZONE_SPLIT (0x4000000u/PAGE)
@@ -25,10 +31,25 @@ static void lock(void){
         while(__atomic_load_n(&allocator_lock,__ATOMIC_RELAXED))__asm__ volatile("pause");
 }
 static void unlock(void){__atomic_store_n(&allocator_lock,0,__ATOMIC_RELEASE);}
-static int bit(const uint8_t *map,unsigned i) {return (map[i/8]>>(i%8))&1;}
-static void mark(uint8_t *map,unsigned i,int value) {
-    uint8_t mask=(uint8_t)(1u<<(i%8));
-    if(value)map[i/8]|=mask;else map[i/8]&=(uint8_t)~mask;
+static int bit(const uint64_t *map,unsigned i){return (map[i/WORD_BITS]>>(i%WORD_BITS))&1u;}
+static void mark(uint64_t *map,unsigned i,int value){
+    uint64_t mask=UINT64_C(1)<<(i%WORD_BITS);
+    if(value)map[i/WORD_BITS]|=mask;else map[i/WORD_BITS]&=~mask;
+}
+/* Portable branchless SWAR count, no optional POPCNT or libgcc. */
+static unsigned population(uint64_t x){
+    x-=((x>>1)&UINT64_C(0x5555555555555555));
+    x=(x&UINT64_C(0x3333333333333333))+((x>>2)&UINT64_C(0x3333333333333333));
+    x=(x+(x>>4))&UINT64_C(0x0f0f0f0f0f0f0f0f);
+    return (unsigned)((x*UINT64_C(0x0101010101010101))>>56);
+}
+static unsigned zone_start(unsigned z){return z?ZONE_SPLIT/WORD_BITS:LOW/PAGE/WORD_BITS;}
+static unsigned zone_end(unsigned z){return z?WORDS:ZONE_SPLIT/WORD_BITS;}
+static uint64_t free_word(unsigned w){return eligible[w]&~used[w];}
+static void rewind_hint(unsigned z,unsigned w){if(w<first_word[z])first_word[z]=w;}
+static void advance_hint(unsigned z){
+    if(first_word[z]<zone_start(z)||first_word[z]>zone_end(z))memory_corruption(MEM_CORRUPT_METADATA);
+    while(first_word[z]<zone_end(z)&&!free_word(first_word[z]))first_word[z]++;
 }
 static void region(uint64_t base,uint64_t length,int permit) {
     if(!length||base>=LIMIT)return;
@@ -53,7 +74,7 @@ int physical_init(uint32_t info) {
     }
     if(!mmap||mmap[1]<16||mmap[2]<24||(mmap[2]&7)||mmap[3]||
        (mmap[1]-16)%mmap[2]||mmap[1]==16)return 0;
-    for(unsigned i=0;i<sizeof eligible;i++){eligible[i]=0;used[i]=0;poisoned[i]=0;slab_owned[i]=0;}
+    for(unsigned i=0;i<WORDS;i++){eligible[i]=0;used[i]=0;poisoned[i]=0;slab_owned[i]=0;}
     for(int pass=0;pass<2;pass++) {
         for(uint32_t off=16;off<mmap[1];off+=mmap[2]){
             const struct mmap_entry *entry=(const struct mmap_entry *)((const uint8_t *)mmap+off);
@@ -63,21 +84,34 @@ int physical_init(uint32_t info) {
     region(0,LOW,0);
     region(info,total,0);
     available=zone_free[0]=zone_free[1]=0;
-    for(unsigned i=0;i<COUNT;i++)if(bit(eligible,i)){available++;zone_free[zone(i)]++;}
+    for(unsigned z=0;z<2;z++){
+        first_word[z]=zone_start(z);
+        for(unsigned w=zone_start(z);w<zone_end(z);w++)zone_free[z]+=population(eligible[w]);
+        advance_hint(z);
+        available+=zone_free[z];
+    }
     return available>=2;
+}
+static uintptr_t alloc_zone_locked(unsigned z,int slab){
+    if(!zone_free[z])return 0;
+    advance_hint(z);
+    unsigned w=first_word[z];
+    if(w>=zone_end(z))memory_corruption(MEM_CORRUPT_METADATA);
+    unsigned i=w*WORD_BITS+(unsigned)__builtin_ctzll(free_word(w));
+    uintptr_t p=(uintptr_t)i*PAGE;
+    if(bit(poisoned,i)&&!page_matches(p,PAGE_POISON))memory_corruption(MEM_CORRUPT_PAGE);
+    mark(poisoned,i,0);mark(slab_owned,i,slab);mark(used,i,1);
+    available--;zone_free[z]--;advance_hint(z);
+    return p;
 }
 static uintptr_t alloc_range(unsigned start,unsigned end,int slab){
     lock();
-    for(unsigned i=start;i<end;i++)
-        if(bit(eligible,i)&&!bit(used,i)){
-            uintptr_t p=(uintptr_t)i*PAGE;
-            if(bit(poisoned,i)&&!page_matches(p,PAGE_POISON))memory_corruption(MEM_CORRUPT_PAGE);
-            mark(poisoned,i,0);mark(slab_owned,i,slab);mark(used,i,1);available--;zone_free[zone(i)]--;unlock();
-            page_fill(p,0);
-            kasan_page_live(p);
-            return p;
-        }
-    unlock();return 0;
+    uintptr_t p=0;
+    if(start<ZONE_SPLIT)p=alloc_zone_locked(0,slab);
+    if(!p&&end>ZONE_SPLIT)p=alloc_zone_locked(1,slab);
+    unlock();
+    if(p){page_fill(p,0);kasan_page_live(p);}
+    return p;
 }
 uintptr_t physical_alloc(void){return alloc_range(LOW/PAGE,COUNT,0);}
 uintptr_t physical_alloc_zone(unsigned z){
@@ -99,7 +133,7 @@ static int free_page(uintptr_t addr,int slab) {
     if(!bit(eligible,i)||!bit(used,i)||bit(slab_owned,i)!=slab){unlock();return 0;}
     kasan_page_dead(addr);
     page_fill(addr,PAGE_POISON);
-    mark(poisoned,i,1);mark(slab_owned,i,0);mark(used,i,0);available++;zone_free[zone(i)]++;unlock();return 1;
+    mark(poisoned,i,1);mark(slab_owned,i,0);mark(used,i,0);available++;zone_free[zone(i)]++;rewind_hint(zone(i),i/WORD_BITS);unlock();return 1;
 }
 int physical_free(uintptr_t addr){return free_page(addr,0);}
 unsigned physical_available(void){lock();unsigned n=available;unlock();return n;}
@@ -125,13 +159,20 @@ static unsigned capacity(unsigned size){return PAGE/stride(size);}
 static int size_valid(unsigned size){return size>=32&&size<=512&&!(size&(size-1));}
 static uintptr_t slot(const struct slab *s,unsigned j){return s->page+j*stride(s->size);}
 static void fill(uintptr_t addr,unsigned n,uint8_t byte){
-    volatile uint8_t *p=(volatile uint8_t *)addr;
-    for(unsigned j=0;j<n;j++)p[j]=byte;
+    uintptr_t p=addr;size_t count=n;
+    __asm__ volatile("cld; rep stosb":"+D"(p),"+c"(count):"a"(byte):"memory","cc");
 }
 static int matches(uintptr_t addr,unsigned n,uint8_t byte){
-    const volatile uint8_t *p=(const volatile uint8_t *)addr;
-    for(unsigned j=0;j<n;j++)if(p[j]!=byte)return 0;
-    return 1;
+    uintptr_t p=addr;size_t count=n/8;unsigned char ok;
+    uint64_t pattern=UINT64_C(0x0101010101010101)*byte;
+    if(count){
+        __asm__ volatile("cld; repe scasq; sete %0":"=&q"(ok),"+D"(p),"+c"(count):"a"(pattern):"memory","cc");
+        if(!ok)return 0;
+    }
+    count=n%8;
+    if(!count)return 1;
+    __asm__ volatile("cld; repe scasb; sete %0":"=&q"(ok),"+D"(p),"+c"(count):"a"(byte):"memory","cc");
+    return ok;
 }
 /* Caller holds slab_lock; validate metadata before using it for indexing. */
 static unsigned slab_check(const struct slab *s,int locked){
@@ -241,13 +282,17 @@ int slab_test(void){
 int memory_audit(void){
     unsigned counts[2]={0,0},owned_count=0,slab_count=0;int ok=1;
     slab_lock();lock();
-    for(unsigned i=0;i<COUNT;i++){
-        int e=bit(eligible,i),u=bit(used,i),p=bit(poisoned,i);
-        int slab=bit(slab_owned,i);
-        if((u&&!e)||(p&&(!e||u))||(slab&&(!e||!u)))ok=0;
-        if(slab)owned_count++;
-        if(e&&!u)counts[zone(i)]++;
+    unsigned expected[2]={zone_end(0),zone_end(1)};
+    for(unsigned w=0;w<WORDS;w++){
+        uint64_t e=eligible[w],u=used[w],p=poisoned[w],slab=slab_owned[w];
+        if((u&~e)||(p&(~e|u))||(slab&(~e|~u)))ok=0;
+        unsigned z=zone(w*WORD_BITS);
+        uint64_t free=e&~u;
+        if(w<zone_start(z)&&e)ok=0;
+        if(free&&expected[z]==zone_end(z))expected[z]=w;
+        counts[z]+=population(free);owned_count+=population(slab);
     }
+    if(first_word[0]!=expected[0]||first_word[1]!=expected[1])ok=0;
     if(counts[0]!=zone_free[0]||counts[1]!=zone_free[1]||counts[0]+counts[1]!=available)ok=0;
     for(unsigned i=0;i<SLABS;i++){
         struct slab *s=&slabs[i];

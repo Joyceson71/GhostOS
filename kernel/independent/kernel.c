@@ -151,6 +151,66 @@ static int kernel_guards(void){
     return paging_kernel_readonly((uintptr_t)&kernel_virtual_base)&&paging_kernel_guard((uintptr_t)boot_stack_guard)&&scheduler_guards()&&
            smp_guards()&&mp_sched_guards()&&user_guards()&&paging_kernel_readonly((uintptr_t)idt);
 }
+#ifdef GHOST_TEST_MEMBENCH
+static uint64_t bench_clock(void){
+    unsigned lo,hi;
+    __asm__ volatile("lfence; rdtsc; lfence":"=a"(lo),"=d"(hi)::"memory");
+    return ((uint64_t)hi<<32)|lo;
+}
+static uintptr_t bench_pages[1024];
+static void memory_benchmark(void){
+    unsigned before=physical_available();
+    uint64_t t=bench_clock();
+    for(unsigned pass=0;pass<8;pass++){
+        for(unsigned i=0;i<1024;i++){bench_pages[i]=physical_alloc();if(!bench_pages[i])stop(0x12);}
+        for(unsigned i=0;i<1024;i++)if(!physical_free(bench_pages[i]))stop(0x12);
+    }
+    uint64_t page=bench_clock()-t;
+    t=bench_clock();
+    for(unsigned i=0;i<128;i++)if(!memory_audit())stop(0x12);
+    uint64_t audit=bench_clock()-t;
+    t=bench_clock();
+    for(unsigned pass=0;pass<64;pass++){
+        for(unsigned i=0;i<130;i++){bench_pages[i]=(uintptr_t)slab_alloc(24);if(!bench_pages[i])stop(0x12);}
+        for(unsigned i=0;i<130;i++)if(!slab_free((void *)bench_pages[i]))stop(0x12);
+    }
+    uint64_t slab=bench_clock()-t;
+    if(physical_available()!=before||!memory_audit())stop(0x12);
+    serial("MEMBENCH page=");hex(page);serial(" audit=");hex(audit);serial(" slab=");hex(slab);serial("\r\n");
+    stop(0x10);
+}
+#endif
+#ifdef GHOST_TEST_MEMSTRESS
+/* Exercise low-zone exhaustion, high-zone fallback and fragmented reuse. */
+static uintptr_t stress_pages[12288];
+static void allocator_stress(void){
+    unsigned before=physical_available(),lo=physical_zone_available(0),hi=physical_zone_available(1);
+    if(lo<130||lo>sizeof stress_pages/sizeof stress_pages[0]||!hi)stop(0x12);
+    for(unsigned i=0;i<lo;i++){
+        uintptr_t p=physical_alloc_zone(0);
+        if(p<0x1000000||p>=0x4000000||(i&&p<=stress_pages[i-1]))stop(0x12);
+        stress_pages[i]=p;*(volatile uint64_t *)p=i+1;
+    }
+    if(physical_zone_available(0)||physical_alloc_zone(0)||!memory_audit())stop(0x12);
+    uintptr_t high=physical_alloc();
+    if(high<0x4000000||physical_zone_available(1)!=hi-1)stop(0x12);
+    if(!physical_free(high))stop(0x12);
+    /* Return every third frame in reverse order; reuse must be ascending. */
+    for(unsigned i=lo;i--;)if(i%3==0&&!physical_free(stress_pages[i]))stop(0x12);
+    if(!memory_audit())stop(0x12);
+    for(unsigned i=0;i<lo;i+=3){
+        uintptr_t p=physical_alloc_zone(0);
+        if(p!=stress_pages[i]||*(volatile uint64_t *)p)stop(0x12);
+        *(volatile uint64_t *)p=i+1;
+    }
+    if(physical_alloc_zone(0)||!memory_audit())stop(0x12);
+    for(unsigned i=lo;i--;){
+        if(*(volatile uint64_t *)stress_pages[i]!=i+1||!physical_free(stress_pages[i]))stop(0x12);
+    }
+    if(physical_available()!=before||physical_zone_available(0)!=lo||physical_zone_available(1)!=hi||!memory_audit())stop(0x12);
+    serial("GHOST_NATIVE_ALLOCATOR_STRESS_OK\r\n");stop(0x10);
+}
+#endif
 static int memory_test(void) {
     unsigned before=physical_available();
     uintptr_t a=physical_alloc(),b=physical_alloc();
@@ -221,6 +281,12 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
     }
     (void)paging_cpu_harden();
     serial("GHOST_NATIVE_PAGING_OK\r\n");
+#ifdef GHOST_TEST_MEMBENCH
+    memory_benchmark();
+#endif
+#ifdef GHOST_TEST_MEMSTRESS
+    allocator_stress();
+#endif
 #ifdef GHOST_BAREMETAL
     /* Diagnostic only: do not start the normal shell or device drivers.
      * Show progress on the firmware-provided framebuffer if supported. */

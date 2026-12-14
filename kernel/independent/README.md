@@ -3067,3 +3067,52 @@ boot medium and local access. Do not install it over the working system.
 No physical boot, installer, partition modification or Secure Boot
 configuration change was performed. Additional hardware/device, recovery,
 security and release testing is required before production deployment.
+
+## Allocator optimization and reproducible performance checks
+
+The allocator uses 64-bit eligible/used/poisoned/slab-owner bitmaps and a
+per-zone first-free-word hint. Allocation retains lowest-address order and
+low-zone preference. The hint advances over full words and rewinds on
+free; the integrity audit independently verifies it. The audit counts
+bits using portable SWAR operations, without requiring optional POPCNT.
+Bulk page fill, poison comparison and slab redzone checks use bounded
+x86-64 string operations; every byte is still initialized or verified.
+The existing lock order, zeroing, poison patterns, ownership checks,
+redzones and optional heap KASAN remain in place.
+
+Benchmark the current build with:
+
+    make BUILD=build/optimized build/optimized/ghost-native-membench.iso
+    python3 -B allocator_bench.py <baseline-iso> build/optimized/ghost-native-membench.iso
+    python3 -B allocator_stress.py
+
+For a comparable baseline, use parent commit e7c8ca2d with only the
+GHOST_TEST_MEMBENCH kernel.c harness from this change applied. Build its
+membench ISO in a separate output directory. The benchmark performs eight
+batches of 1024 page allocations/frees, 128 integrity audits, and 64
+batches of 130 24-byte slab allocations/frees. It measures serialized
+TSC intervals inside a single-vCPU 128 MiB KVM guest, alternating image
+order, seven runs per image, and verifies image hashes. On the Ryzen 3
+7320U development host the final measured medians (guest TSC ticks) were:
+
+| Operation | Baseline | Optimized | Speedup |
+| --- | ---: | ---: | ---: |
+| Page allocation/free | 23,246,664 | 8,950,392 | 2.60x |
+| Integrity audit | 168,292,632 | 5,990,136 | 28.09x |
+| Slab allocation/free | 123,078,672 | 52,732,608 | 2.33x |
+
+These microbenchmarks are not bare-metal throughput, whole-OS speed,
+power or boot-time measurements; host scheduling can affect TSC intervals.
+The stress image exhausts the low zone, verifies normal-zone fallback,
+frees every third frame in reverse order, verifies lowest-first zeroed
+reuse, and checks accounting and surviving frame contents. Both regular
+and heap-KASAN variants pass the stress test in BIOS and UEFI. Full
+stack/global KASAN and physical-machine testing remain separate tasks.
+
+Regression checkpoint: 12 ordinary boot/fault cases, 12 allocator/IST
+fault cases, 12 heap-KASAN cases, four exhaustion/fragmentation cases,
+seven selected 4/8-CPU memory/security workloads, eight KASLR boot cases,
+14 stack/alias protection cases and two restricted diagnostic image
+boots passed. Two UEFI cases timed out on their first attempt and passed
+on retry; the underlying timeout cause has not been established. The
+host ELF sanitizer fuzz harness completed 20,000 runs.
