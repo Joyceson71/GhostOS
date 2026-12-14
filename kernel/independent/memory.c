@@ -1,4 +1,5 @@
 #include "memory.h"
+#include "kasan.h"
 /* Bootstrap allocator: only RAM in the current first-GiB identity map.
  * Reserved low memory covers the linked kernel, GDT, stack and page tables. */
 #define PAGE 4096u
@@ -73,6 +74,7 @@ static uintptr_t alloc_range(unsigned start,unsigned end,int slab){
             if(bit(poisoned,i)&&!page_matches(p,PAGE_POISON))memory_corruption(MEM_CORRUPT_PAGE);
             mark(poisoned,i,0);mark(slab_owned,i,slab);mark(used,i,1);available--;zone_free[zone(i)]--;unlock();
             page_fill(p,0);
+            kasan_page_live(p);
             return p;
         }
     unlock();return 0;
@@ -95,6 +97,7 @@ static int free_page(uintptr_t addr,int slab) {
     unsigned i=(unsigned)(addr/PAGE);
     lock();
     if(!bit(eligible,i)||!bit(used,i)||bit(slab_owned,i)!=slab){unlock();return 0;}
+    kasan_page_dead(addr);
     page_fill(addr,PAGE_POISON);
     mark(poisoned,i,1);mark(slab_owned,i,0);mark(used,i,0);available++;zone_free[zone(i)]++;unlock();return 1;
 }
@@ -174,6 +177,7 @@ void *slab_alloc(unsigned bytes){
         uintptr_t page=alloc_range(LOW/PAGE,COUNT,1);if(!page){slab_unlock();return 0;}
         idx=empty;slabs[idx]=(struct slab){.page=page,.size=size};
         fill(page,PAGE,FREE_BYTE);
+        kasan_slab_page(page,idx);
     }
     struct slab *s=&slabs[idx];
     for(unsigned j=0;j<capacity(size);j++)if(!(s->bits&(UINT64_C(1)<<j))){
@@ -182,6 +186,7 @@ void *slab_alloc(unsigned bytes){
         fill(a,REDZONE,RED_BYTE);
         fill(a+REDZONE,bytes,0);
         fill(a+REDZONE+bytes,stride(size)-REDZONE-bytes,RED_BYTE);
+        kasan_slab_live(idx,j*stride(size)+REDZONE,bytes);
         slab_unlock();return (void *)(a+REDZONE);
     }
     slab_unlock();return 0;
@@ -199,6 +204,7 @@ int slab_free(void *ptr){
         off-=REDZONE;
         unsigned j=off/stride(s->size);
         if(off%stride(s->size)||j>=capacity(s->size)||!(s->bits&(UINT64_C(1)<<j))){slab_unlock();return 0;}
+        kasan_slab_dead(i,j*stride(s->size),stride(s->size));
         fill(slot(s,j),stride(s->size),FREE_BYTE);
         s->bits&=~(UINT64_C(1)<<j);s->requested[j]=0;
         int ok=1;

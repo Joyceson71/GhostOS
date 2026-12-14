@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "memory.h"
+#include "kasan.h"
 #include "layout.h"
 #include "paging.h"
 #include "timer.h"
@@ -74,6 +75,14 @@ static void hex(uint64_t value) {
     for(unsigned i=0;i<16;i++)text[i]="0123456789abcdef"[(value>>(60-4*i))&15];
     text[16]=0;serial(text);
 }
+#ifdef GHOST_KASAN
+_Noreturn void kasan_panic(uintptr_t addr,uintptr_t pc,unsigned size,unsigned write){
+    __asm__ volatile("cli":::"memory");
+    serial("GHOST_NATIVE_KASAN ");serial(write?"write":"read");
+    serial(" address=");hex(addr);serial(" size=");hex(size);
+    serial(" pc=");hex(pc);serial("\r\n");stop(0x11);
+}
+#endif
 struct __attribute__((packed)) idt_gate {
     uint16_t low,selector;
     uint8_t ist,attributes;
@@ -212,6 +221,22 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
     }
     (void)paging_cpu_harden();
     serial("GHOST_NATIVE_PAGING_OK\r\n");
+#ifdef GHOST_BAREMETAL
+    /* Diagnostic only: do not start the normal shell or device drivers.
+     * Show progress on the firmware-provided framebuffer if supported. */
+    if(graphics_init(info))serial("GHOST NATIVE HARDWARE CHECK\r\n");
+    serial("GHOST_NATIVE_BAREMETAL_BEGIN\r\n");
+    serial("CPU MODE IDT MEMORY PAGING PASS\r\n");
+    if(!timer_test()){serial("GHOST_NATIVE_BAREMETAL_TIMER_FAIL\r\n");stop(0x11);}
+    serial("TIMER PASS\r\n");
+    if(!scheduler_test()||!preemption_test())scheduler_fault();
+    serial("SCHEDULER PASS\r\n");
+    if(!user_test()||!paging_vm_test()||!memory_audit())user_test_fault();
+    serial("USER ISOLATION AND VM PASS\r\n");
+    serial("GHOST_NATIVE_BAREMETAL_CORE_OK\r\n");
+    serial("CORE TEST ONLY - REBOOT TO RETURN\r\n");
+    stop(0x10);
+#endif
     if(!timer_test()){
         serial("GHOST_NATIVE_TIMER_INVALID\r\n");stop(0x11);
     }
@@ -254,6 +279,31 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
     serial("GHOST_NATIVE_MP_OK\r\n");
     if(!paging_vm_test())user_test_fault();
     serial("GHOST_NATIVE_VM_OK\r\n");
+#ifdef GHOST_KASAN
+    serial("GHOST_NATIVE_KASAN_ENABLED\r\n");
+#if defined(GHOST_TEST_KASANREAD) || defined(GHOST_TEST_KASANWRITE) || defined(GHOST_TEST_KASANUNDER) || defined(GHOST_TEST_KASANWIDE)
+    volatile uint8_t *a=slab_alloc(25),*keep=slab_alloc(25);
+    if(!a||!keep)stop(0x12);
+    a[24]=17;
+#ifdef GHOST_TEST_KASANREAD
+    if(!slab_free((void *)a))stop(0x12);
+    (void)a[0];
+#elif defined(GHOST_TEST_KASANUNDER)
+    (void)a[-1];
+#elif defined(GHOST_TEST_KASANWIDE)
+    *(volatile uint16_t *)(a+24)=0;
+#else
+    a[25]=0;
+#endif
+    stop(0x12);
+#endif
+#ifdef GHOST_TEST_KASANPAGE
+    uintptr_t f=physical_alloc();
+    if(!f||!physical_free(f))stop(0x12);
+    (void)*(volatile uint8_t *)f;
+    stop(0x12);
+#endif
+#endif
 #if defined(GHOST_TEST_REDHEAD) || defined(GHOST_TEST_REDTAIL) || defined(GHOST_TEST_SLABUAF)
     volatile uint8_t *p=slab_alloc(24),*keep=slab_alloc(24);
     if(!p||!keep)stop(0x12);

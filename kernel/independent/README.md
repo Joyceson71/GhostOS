@@ -3020,3 +3020,50 @@ and writes restoring the expected pattern can evade detection. This is
 not KASAN, full memory safety, or a global SMP panic rendezvous. Guard
 pages and redzones reduce usable allocation density; page poisoning adds
 work on free/reuse. Physical-machine testing remains pending.
+
+
+## Optional compiler-instrumented heap sanitizer
+
+The normal kernel remains uninstrumented. Build the diagnostic variant
+in a separate output directory; do not mix sanitized and ordinary objects:
+
+    make KASAN=1 BUILD=build/kasan iso
+    python3 -B kasan_smoke.py
+
+GCC kernel-address instrumentation emits out-of-line read/write checks
+for native C kernel code. The runtime and allocator are intentionally
+uninstrumented to avoid recursion and allow poison bookkeeping; the
+kernel's string routines are built separately from userspace and checked.
+A compact per-frame ownership state and 1:8 slab shadow track allocated,
+freed and partially addressable heap objects. Invalid reads/writes stop
+with operation, address, access size and caller PC. Existing allocator
+poisoning remains enabled. This is a heap-domain KASAN implementation,
+not full Linux-style KASAN: stack/global instrumentation is disabled;
+untracked addresses, assembly, DMA, accesses after valid reallocation
+and certain compiler-elided accesses are outside its coverage. The
+sanitizer is a debugging tool, not a substitute for memory safety.
+
+Validation on GCC 16: 12 BIOS/UEFI cases (normal, stale slab/physical-page
+reads, underflow, overflow, partial-granule wide write); six 4-CPU
+BIOS/UEFI memory/security workloads; 12 ordinary non-sanitized smoke
+cases. No hosted sanitizer library is linked. Physical execution has
+not yet been tested.
+
+## Bare-metal core diagnostic image
+
+    make KASAN=1 BUILD=build/kasan baremetal-iso
+    python3 -B baremetal_smoke.py
+
+The resulting build/kasan/ghost-baremetal.iso is a restricted diagnostic
+image, not an installer. It tests the bootstrap, CPU mode, IDT, allocator,
+paging, timer, scheduler, user isolation and VM, then halts. It does not
+enter the normal shell or initialize storage/network/USB drivers. It
+uses the firmware framebuffer if available and serial output as fallback.
+The expected terminal marker is GHOST_NATIVE_BAREMETAL_CORE_OK followed
+by CORE TEST ONLY - REBOOT TO RETURN. BIOS and UEFI QEMU framebuffer
+boots both reached the marker. This does not establish physical-machine
+compatibility; the actual diagnostic boot still requires a separate
+boot medium and local access. Do not install it over the working system.
+No physical boot, installer, partition modification or Secure Boot
+configuration change was performed. Additional hardware/device, recovery,
+security and release testing is required before production deployment.
