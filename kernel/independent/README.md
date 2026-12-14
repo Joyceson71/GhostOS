@@ -1,6 +1,6 @@
 # GhostOS independent kernel (experimental)
 
-Version 0.0.40 is a freestanding x86-64 kernel, separate from the
+Version 0.0.41 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
@@ -2988,3 +2988,35 @@ allocator auditing is limited, and only the double-fault handler has a
 separate hardened IST. Other exception stacks, physical hardware,
 complete release validation and the Linux-to-native transition remain
 future work. No installed-system configuration was modified.
+
+
+## Version 0.0.41: allocator memory safety and emergency stacks
+
+- Slab objects have 32-byte redzones on both sides, including unused
+  bytes between the requested size and the size-class boundary. The
+  allocator checks redzones, free-slot poison, size and ownership metadata
+  before allocation/free and during allocator audits. Payloads are zeroed
+  before reuse. Interior pointers and double frees are rejected.
+- Freed physical pages are poisoned and checked before reuse; a separate
+  ownership bitmap prevents ordinary physical_free from releasing slab
+  backing pages. Runtime audits check ownership/accounting consistency
+  at completed SMP batches in addition to boot self-tests.
+- Each supported CPU has independent, guard-protected 8 KiB IST stacks
+  for double fault (IST1), NMI (IST2), and machine check (IST3). These
+  vectors enter the fatal kernel path instead of the user fault path.
+- The memory_fault_smoke.py suite verifies underflow, overflow within a
+  size class, slab/page stale writes before reuse, and synthetic NMI and
+  machine-check entry with a deliberately unusable interrupted stack.
+  Synthetic vector tests do not reproduce actual hardware machine checks.
+
+Validation: make check and ISO build; 12 memory/IST fault cases and 14
+existing stack/alias fault cases across BIOS and UEFI; 4-CPU BIOS/UEFI
+memory and security suites, plus 8-CPU BIOS memory workload; 20,000 ELF
+fuzz runs. Eight KASLR boot cases passed, with one UEFI timeout
+requiring a retry. One UEFI SMP guest timed out before the kernel banner
+and passed on retry. Poisoning detects changed patterns at validation points,
+not every invalid access: read-only UAF, stale pointers after reallocation,
+and writes restoring the expected pattern can evade detection. This is
+not KASAN, full memory safety, or a global SMP panic rendezvous. Guard
+pages and redzones reduce usable allocation density; page poisoning adds
+work on free/reuse. Physical-machine testing remains pending.

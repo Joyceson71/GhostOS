@@ -1,7 +1,7 @@
 CC = gcc
 LD = ld
 BUILD = build
-FAULTS = write rodata nx null smep smap guard idt canary doublefault layout aliaswrite aliasexec
+FAULTS = write rodata nx null smep smap guard idt canary doublefault layout aliaswrite aliasexec redhead redtail slabuaf pageuaf nmistack mcstack
 FAULT_ELFS = $(addprefix $(BUILD)/ghost-native-,$(addsuffix .elf,$(FAULTS)))
 CFLAGS = -m64 -std=c11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-pie -mcmodel=kernel -fstack-protector-strong -mstack-protector-guard=global -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only
 .PHONY: all check iso test-iso panic-iso

@@ -14,4 +14,6 @@ void *slab_alloc(unsigned);
 int slab_free(void *);
 int slab_test(void);
 int memory_audit(void);
+enum {MEM_CORRUPT_PAGE=1,MEM_CORRUPT_REDZONE=2,MEM_CORRUPT_SLAB=3,MEM_CORRUPT_METADATA=4};
+_Noreturn void memory_corruption(unsigned reason);
 #endif

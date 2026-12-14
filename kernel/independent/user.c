@@ -30,10 +30,10 @@ extern uint64_t user_resume(const uint64_t *frame);
 extern const uint8_t user_program_start[],user_program_end[];
 extern uint64_t user_enter(uintptr_t rip,uintptr_t rsp,uint64_t mode);
 
-extern uintptr_t kernel_emergency_top(unsigned);
+extern uintptr_t kernel_emergency_top(unsigned,unsigned);
 int user_tss_init(void) {
     tss.rsp0=(uintptr_t)entry_stack+sizeof entry_stack;
-    tss.iomap=sizeof tss;tss.ist[0]=kernel_emergency_top(0);
+    tss.iomap=sizeof tss;for(unsigned i=0;i<3;i++)tss.ist[i]=kernel_emergency_top(0,i+1);
     gdt[1]=0x00af9b000000ffffULL; /* accessed kernel code */
     gdt[2]=0x00cf93000000ffffULL;
     gdt[3]=0x00cff3000000ffffULL; /* Ring 3 data */

@@ -107,6 +107,13 @@ fatal_exception:
     pushfq
     andq $-262145,(%rsp)
     popfq
+    /* NMI, machine check and double fault are system faults, not task faults. */
+    cmpq $2,(%rsp)
+    je 2f
+    cmpq $8,(%rsp)
+    je 2f
+    cmpq $18,(%rsp)
+    je 2f
     testb $3,24(%rsp)
     jz 2f
     mov %rsp,%rdi

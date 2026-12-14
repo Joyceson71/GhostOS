@@ -613,4 +613,4 @@ overlay before validation.
 
 ## Experimental independent kernel
 
-A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.40 adds higher-half execution, limited boot-time KASLR, guarded kernel stacks, compiler stack protection, read-only interrupt tables, dedicated double-fault stacks, allocator integrity auditing and ELF fuzz regression to the independent x86-64 kernel. It does not replace the Linux-based GhostKernel or support the existing desktop yet.
+A separate freestanding x86-64 kernel, not derived from Linux, lives in [kernel/independent](kernel/independent/README.md). Version 0.0.41 adds slab redzones, free-memory poisoning, ownership validation, runtime allocator auditing and guarded NMI/machine-check stacks to the independent x86-64 kernel, building on higher-half execution, limited KASLR and existing exploit mitigations. It does not replace the Linux-based GhostKernel or support the existing desktop yet.

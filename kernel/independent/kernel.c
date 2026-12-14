@@ -62,6 +62,13 @@ static __attribute__((noinline,stack_protect)) void corrupt_canary_test(void){
     __asm__ volatile("":::"memory");
 }
 #endif
+_Noreturn void memory_corruption(unsigned reason){
+    __asm__ volatile("cli":::"memory");
+    serial("GHOST_NATIVE_MEMORY_CORRUPTION ");
+    serial(reason==MEM_CORRUPT_PAGE?"page-poison":reason==MEM_CORRUPT_REDZONE?"redzone":
+           reason==MEM_CORRUPT_SLAB?"slab-poison":"metadata");
+    serial("\r\n");stop(0x11);
+}
 static void hex(uint64_t value) {
     char text[17];
     for(unsigned i=0;i<16;i++)text[i]="0123456789abcdef"[(value>>(60-4*i))&15];
@@ -74,6 +81,11 @@ struct __attribute__((packed)) idt_gate {
     uint32_t high,reserved;
 };
 struct __attribute__((packed)) idt_pointer {uint16_t limit;uint64_t base;};
+/* Three independently guarded emergency stacks for each supported CPU. */
+static struct {uint8_t guard[4096],stack[8192];} emergency[8][3] __attribute__((aligned(4096)));
+uintptr_t kernel_emergency_top(unsigned cpu,unsigned ist){
+    return cpu<8&&ist>=1&&ist<=3?(uintptr_t)emergency[cpu][ist-1].stack+8192:0;
+}
 static struct idt_gate idt[256] __attribute__((aligned(4096)));
 _Static_assert(sizeof idt==4096,"Dedicated IDT page");
 volatile uint64_t breakpoint_count;
@@ -92,13 +104,23 @@ static void idt_init(void) {
         if(i==0x53)addr=(uintptr_t)smp_tlb_irq_entry;
         if(i==0xff)addr=(uintptr_t)apic_spurious_entry;
         if(i==128)addr=(uintptr_t)user_syscall_entry;
-        idt[i]=(struct idt_gate){(uint16_t)addr,8,i==8?1:0,i==128?0xee:0x8e,
+        idt[i]=(struct idt_gate){(uint16_t)addr,8,i==8?1:i==2?2:i==18?3:0,i==128?0xee:0x8e,
             (uint16_t)(addr>>16),(uint32_t)(addr>>32),0};
     }
     struct idt_pointer ptr={sizeof idt-1,(uintptr_t)idt};
     __asm__ volatile("lidt %0"::"m"(ptr):"memory");
 }
 _Noreturn void exception_panic(uint64_t vector,uint64_t error,uint64_t rip) {
+    if(vector==8||vector==2||vector==18){
+        unsigned ist=vector==8?1:vector==2?2:3;
+        uintptr_t sp;__asm__ volatile("mov %%rsp,%0":"=r"(sp));
+        unsigned ok=0;
+        for(unsigned cpu=0;cpu<8;cpu++){
+            uintptr_t top=kernel_emergency_top(cpu,ist);
+            if(sp>=top-8192&&sp<top)ok=1;
+        }
+        serial(ok?"Emergency IST verified\r\n":"Emergency IST invalid\r\n");
+    }
     serial("GHOST_NATIVE_PANIC vector=");hex(vector);
     serial(" error=");hex(error);serial(" rip=");hex(rip);
     if(vector==14){
@@ -111,14 +133,12 @@ _Noreturn void exception_panic(uint64_t vector,uint64_t error,uint64_t rip) {
 }
 extern uint8_t boot_stack_guard[];
 extern int scheduler_guards(void),smp_guards(void),mp_sched_guards(void),user_guards(void);
-static struct {uint8_t guard[4096],stack[8192];} emergency[8] __attribute__((aligned(4096)));
-uintptr_t kernel_emergency_top(unsigned cpu){return cpu<8?(uintptr_t)emergency[cpu].stack+sizeof emergency[cpu].stack:0;}
 extern int user_tss_init(void);
 static int kernel_guards(void){
 #ifndef GHOST_TEST_CANARY
     if(!paging_kernel_readonly((uintptr_t)&__stack_chk_guard))return 0;
 #endif
-    for(unsigned i=0;i<8;i++)if(!paging_kernel_guard((uintptr_t)emergency[i].guard))return 0;
+    for(unsigned i=0;i<8;i++)for(unsigned j=0;j<3;j++)if(!paging_kernel_guard((uintptr_t)emergency[i][j].guard))return 0;
     return paging_kernel_readonly((uintptr_t)&kernel_virtual_base)&&paging_kernel_guard((uintptr_t)boot_stack_guard)&&scheduler_guards()&&
            smp_guards()&&mp_sched_guards()&&user_guards()&&paging_kernel_readonly((uintptr_t)idt);
 }
@@ -157,7 +177,7 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
     kernel_virtual_base=KERNEL_BASE+slide;
     stack_secret_init();
     serial_init();
-    serial("GhostOS independent kernel 0.0.40\r\n");
+    serial("GhostOS independent kernel 0.0.41\r\n");
 #ifdef GHOST_TEST_EXIT
     uintptr_t rip;__asm__ volatile("lea 0(%%rip),%0":"=r"(rip));
     serial("Kernel layout base=");hex(kernel_virtual_base);serial(" rip=");hex(rip);
@@ -234,6 +254,37 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
     serial("GHOST_NATIVE_MP_OK\r\n");
     if(!paging_vm_test())user_test_fault();
     serial("GHOST_NATIVE_VM_OK\r\n");
+#if defined(GHOST_TEST_REDHEAD) || defined(GHOST_TEST_REDTAIL) || defined(GHOST_TEST_SLABUAF)
+    volatile uint8_t *p=slab_alloc(24),*keep=slab_alloc(24);
+    if(!p||!keep)stop(0x12);
+#ifdef GHOST_TEST_REDHEAD
+    p[-1]=0;
+    (void)slab_free((void *)p);
+#elif defined(GHOST_TEST_REDTAIL)
+    p[24]=0;
+    (void)slab_free((void *)p);
+#else
+    if(!slab_free((void *)p))stop(0x12);
+    p[0]=0;
+    (void)slab_alloc(24);
+#endif
+    stop(0x12);
+#endif
+#ifdef GHOST_TEST_PAGEUAF
+    uintptr_t frame=physical_alloc();
+    if(!frame||!physical_free(frame))stop(0x12);
+    *(volatile uint8_t *)frame=0;
+    (void)physical_alloc();stop(0x12);
+#endif
+#if defined(GHOST_TEST_NMISTACK) || defined(GHOST_TEST_MCSTACK)
+    /* Synthetic ring-0 vector entry with unusable interrupted RSP. */
+#ifdef GHOST_TEST_NMISTACK
+    __asm__ volatile("mov %0,%%rsp; int $2"::"r"((uintptr_t)boot_stack_guard+2048):"memory");
+#else
+    __asm__ volatile("mov %0,%%rsp; int $18"::"r"((uintptr_t)boot_stack_guard+2048):"memory");
+#endif
+    stop(0x12);
+#endif
 #ifdef GHOST_TEST_DOUBLEFAULT
     /* Force a fault with no usable current stack; IST1 must recover. */
     __asm__ volatile("mov %0,%%rsp; ud2"::"r"((uintptr_t)boot_stack_guard+2048):"memory");
@@ -313,7 +364,7 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
     __asm__ volatile("ud2");
     stop(0x12);
 #endif
-    serial("GHOST_NATIVE_BOOT_OK version=0.0.40 arch=x86_64\r\n");
+    serial("GHOST_NATIVE_BOOT_OK version=0.0.41 arch=x86_64\r\n");
 #ifndef GHOST_TEST_EXIT
     (void)acpi_init(info);
     smp_boot_info(info);

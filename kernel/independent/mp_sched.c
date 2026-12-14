@@ -106,13 +106,13 @@ static void lock(void){while(__atomic_exchange_n(&guard,1,__ATOMIC_ACQUIRE))whil
 static void unlock(void){store(&guard,0);}
 static void aw(unsigned o,uint32_t v){*(volatile uint32_t *)(lapic+o)=v;}
 static unsigned here(void){return smp_cpu_index();}
-extern uintptr_t kernel_emergency_top(unsigned);
+extern uintptr_t kernel_emergency_top(unsigned,unsigned);
 int mp_cpu_init(unsigned cpu){
     if(!cpu||cpu>=CPUS)return 0;
     struct local *l=&local[cpu];
     entry_stacks[cpu-1].usable[0]=CANARY;
     l->tss.rsp0=(uintptr_t)entry_stacks[cpu-1].usable+STACK;
-    l->tss.iomap=sizeof l->tss;l->tss.ist[0]=kernel_emergency_top(cpu);
+    l->tss.iomap=sizeof l->tss;for(unsigned i=0;i<3;i++)l->tss.ist[i]=kernel_emergency_top(cpu,i+1);
     l->gdt[1]=0x00af9b000000ffffULL;l->gdt[2]=0x00cf93000000ffffULL;
     l->gdt[3]=0x00cff3000000ffffULL;l->gdt[4]=0x00affb000000ffffULL;
     uintptr_t base=(uintptr_t)&l->tss;
@@ -879,7 +879,7 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         last_spawned=spawned;last_execs=execs;last_reaped=reaped;last_orphans=orphans;last_signals=signals;
         last_cache_hits=paging_cache_stat(2)-cache_before;
         unsigned ok=paging_named_end()&&ap_vfs_end()&&!root_status&&!orphan_failures&&spawned==reaped&&physical_available()==before&&
-                    !paging_cache_stat(0)&&!paging_cache_stat(1)&&!paging_ref_stat();
+                    !paging_cache_stat(0)&&!paging_cache_stat(1)&&!paging_ref_stat()&&memory_audit();
         if(ok)proc_runs++;
         mp_status();return ok?0:-5;
     }
@@ -911,7 +911,7 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         for(unsigned i=1;i<TASKS;i++)tasks[i].p=(struct process){0};
     }
     if(!generic&&participants>=2&&(!moves||!tasks[3].migrations))ok=0;
-    if(physical_available()!=before)ok=0;
+    if(physical_available()!=before||!memory_audit())ok=0;
     last_peak=peak;last_steals=steals;last_moves=moves;
     if(lifecycle()){
         last_created=created_count;last_joined=joined_count;last_blocked=blocked_count;last_wakes=wake_count;
