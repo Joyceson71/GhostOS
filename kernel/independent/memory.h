@@ -2,6 +2,7 @@
 #define GHOST_MEMORY_H
 #include <stdint.h>
 int physical_init(uint32_t info);
+unsigned physical_atomic_mode(void);
 uintptr_t physical_alloc(void);
 int physical_alloc_batch(uintptr_t *,unsigned);
 int physical_free_batch(const uintptr_t *,unsigned);

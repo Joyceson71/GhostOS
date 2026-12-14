@@ -256,11 +256,18 @@ int shell_run(void){
             if(diskfs_sync()){serial("saved generation ");console_number(diskfs_generation());serial("\r\n");}
             else serial("error: volume unavailable or sync failed\r\n");
         }
+        else if(equal(cmd,"clock")&&!*path){
+            serial("BSP invariant TSC Hz: ");console_number(timer_clock_hz());
+            serial("\r\nBSP monotonic ns: ");console_number(timer_clock_ns());
+            serial("\r\n");
+            if(!timer_clock_hz())serial("Continuous clock unavailable\r\n");
+        }
         else if(equal(cmd,"acpi")&&!*path)acpi_status();
         else if(equal(cmd,"acpi")&&equal(path,"power")&&!*tail){
             acpi_cpu_power_status();serial("BSP idle timer wakeups: ");
             console_number(timer_idle_events);serial("\r\nBSP scheduler ticks: ");
-            console_number(timer_ticks);serial("\r\n");
+            console_number(timer_ticks);serial("\r\nAtomic physical allocator: ");
+            console_number(physical_atomic_mode());serial("\r\n");
         }
         else if(equal(cmd,"cpus")&&!*path)acpi_cpus();
         else if(equal(cmd,"apic")&&!*tail){
@@ -282,6 +289,7 @@ int shell_run(void){
             else if(equal(path,"start"))status(smp_start());
             else if(equal(path,"run"))status(smp_run());
             else if(equal(path,"user"))status(mp_run());
+            else if(equal(path,"scale"))status(mp_run_scale());
             else if(equal(path,"sched"))mp_status();
             else if(equal(path,"tlb"))status(smp_tlb_test());
             else if(equal(path,"latency"))status(smp_latency());

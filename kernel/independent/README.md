@@ -3342,3 +3342,97 @@ restricted diagnostic boots passed. One UEFI graphics boot timed out
 before the kernel banner; the same image passed its isolated retry.
 The idle benchmark completed all five paired trials and five additional
 firmware/topology checks. No enabled-PCID result is claimed.
+
+## Atomic physical pages, wider isolated scheduling and continuous clock
+
+The ordinary build still uses the existing audited allocator. A separate
+`ATOMIC_PAGES=1` configuration replaces its physical-frame allocator with
+64-bit CAS free-bit claims and byte-sized ownership state transitions.
+All ordinary eligible frames in the existing first-GiB map participate;
+there is no permanent reserve. Reuse verifies the free-page poison and
+zeroes the page before returning it. Release claims LIVE or SLAB into
+RETIRING, poisons and updates heap KASAN before publishing the free bit.
+Slab-owned frames cannot be freed through the ordinary interface. Batch
+allocations roll back on failure and batch frees reserve all inputs before
+publishing any release. General frame operations have no spinlock;
+individual calls are not wait-free and slab object management remains
+locked. Availability counters are exact at quiescent checkpoints but
+may reflect in-flight operations while CPUs allocate concurrently.
+The audit requires quiescence, as at the existing batch/boot checkpoints.
+The allocator does not defend against all stale-pointer/ABA misuse after
+legitimate reallocation. The opt-in allocator and reserved MAGAZINE mode
+are mutually exclusive. This is not an expansion beyond the 1 GiB
+physical aperture or a production-qualified allocator.
+
+`smp scale` executes 16 independent Ring 3 tasks over all available APs
+(up to seven), instead of the previous four-task, three-AP demonstration.
+Each task has its own process address space and a fixed round-robin CPU
+affinity; the test validates the complete CPU mask, at least three timer
+preemptions per task, PID-specific x87/SSE/stack state, exits and exact
+free-page restoration. Normal managed process/thread APIs retain their
+four-slot limits and shared lifecycle synchronization. This is a wider
+isolated-workload path, not a general 16-process managed ABI.
+
+`clock` exposes a BSP-only continuous monotonic nanosecond clock when
+invariant TSC is advertised. Frequency is calibrated against the existing
+~40 ms PIT channel-2 one-shot during timer self-test. Conversion uses
+bounded 64-bit arithmetic, monotonic clamping and an explicit unavailable
+result if the feature/calibration is absent. It does not rely on IRQ0
+scheduler ticks and advances during HLT. The original scheduler deadlines,
+network timeouts and user tick ABI are unchanged. No cross-CPU clock
+synchronization, suspend/resume correction, general deadline queue or
+fully tickless active scheduler is claimed.
+
+`acpi power` also reports the atomic allocator mode and a bounded AML
+static subset parser result. The parser understands literal integer,
+string, buffer and package objects, Name/Scope/Device/Processor terms,
+and skips length-delimited Method bodies without executing them. It
+validates lengths, nesting and byte budgets and fails closed on unknown
+syntax. It counts literal _CST/_PSS/_CPC package declarations only when
+the whole supported term stream parses; it does not resolve names,
+evaluate methods, access operation regions or validate power-state
+semantics. It is a foundation for AML work, not a complete interpreter.
+Existing restricted QEMU shutdown/reset behavior is unchanged. No AMD
+CPPC MSR writes, frequency policy or deep idle transitions are performed.
+
+### Build and reproduce
+
+    make BUILD=build/scale iso
+    make ATOMIC_PAGES=1 BUILD=build/atomic iso
+    make ATOMIC_PAGES=1 KASAN=1 BUILD=build/atomic-kasan iso
+    python3 -B scale_smoke.py build/scale/ghost-native.iso
+    python3 -B scale_smoke.py build/atomic/ghost-native.iso --atomic
+    python3 -B clock_smoke.py build/scale/ghost-native.iso
+    mkdir -p build/aml-corpus
+    clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=fuzzer,address,undefined aml_fuzz.c -o build/aml-fuzz
+    build/aml-fuzz -runs=20000 -max_len=4096 build/aml-corpus
+
+On the Ryzen 3 7320U KVM development host, three 16-task BIOS batches
+using the atomic variant took about 180 ms with 2 vCPUs, 83 ms with 4,
+and 56 ms with 8; peaks were 1, 3 and 7 respectively. These are topology
+observations on the same host, not a controlled allocator speedup or
+physical multicore scaling measurement. The calibrated invariant-TSC
+clock reported about 2.396 GHz in BIOS and UEFI. Over sampled 0.1/0.5/1.5
+second idle intervals the guest/host elapsed ratios were 0.9994..0.9997;
+explicitly masking invariant TSC produced the unavailable fallback.
+The parser's literal, scope, opaque method and truncation assertions
+passed and libFuzzer completed 20,000 ASan/UBSan runs.
+
+Hardware constraints: the host still exposes neither PCID nor INVPCID;
+actual enabled-PCID execution remains unverified. There is no external
+boot medium attached. Linux RAPL energy_uj is not readable as the current
+user; the battery was full, AC connected, and battery power_now was zero.
+That zero is not system power consumption. No native physical boot,
+physical energy measurement, MSR writes, Linux power configuration or
+installed-system changes were performed. Full AML, AMD CPPC, deep idle,
+active tickless scheduling, larger managed ABI and production readiness
+remain pending.
+
+Final validation: five isolated scale topology/firmware cases in each
+allocator configuration (three 16-task batches per case), 13 atomic
+multicore memory/security/VM/VFS/lifecycle cases, six atomic+KASAN
+multicore cases, four exhaustion/fragmentation cases, 12 atomic memory
+corruption/IST cases, 12 atomic+KASAN access cases, 12 ordinary boot/fault
+cases, four invariant-TSC/fallback cases, and two diagnostic boots
+passed. Two UEFI attempts timed out before the kernel banner and their
+isolated retries passed. The firmware timeout cause remains unconfirmed.

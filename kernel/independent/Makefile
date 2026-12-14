@@ -22,6 +22,15 @@ $(error MAGAZINE requires a distinct BUILD directory, e.g. BUILD=build/magazine)
 endif
 CFLAGS += -DGHOST_TABLE_MAGAZINE
 endif
+ifeq ($(ATOMIC_PAGES),1)
+ifeq ($(BUILD),build)
+$(error ATOMIC_PAGES requires a distinct BUILD directory)
+endif
+ifeq ($(MAGAZINE),1)
+$(error ATOMIC_PAGES and MAGAZINE are alternative allocator configurations)
+endif
+CFLAGS += -DGHOST_ATOMIC_PAGES
+endif
 BASE_CFLAGS := $(CFLAGS)
 ifeq ($(KASAN),1)
 CFLAGS += -DGHOST_KASAN -fsanitize=kernel-address --param=asan-instrumentation-with-call-threshold=0 --param=asan-stack=0 --param=asan-globals=0 --param=asan-instrument-allocas=0
@@ -41,7 +50,7 @@ $(BUILD)/smp.o: smp.c smp.h acpi.h paging.h console.h hal.h memory.h mp_sched.h 
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/ap_start.o: ap_start.S | $(BUILD)
 	$(CC) -m64 -c $< -o $@
-$(BUILD)/acpi.o: acpi.c acpi.h smp.h paging.h console.h hal.h | $(BUILD)
+$(BUILD)/acpi.o: acpi.c acpi.h aml_static.h smp.h paging.h console.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/storage.o: storage.c storage.h block.h scsi.h usb.h console.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -151,7 +160,7 @@ $(BUILD)/irq.o: irq.S | $(BUILD)
 	$(CC) -m64 -fno-pie -c $< -o $@
 $(BUILD)/paging.o: paging.c paging.h memory.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/memory.o: memory.c memory.h kasan.h smp.h | $(BUILD)
+$(BUILD)/memory.o: memory.c memory_atomic.inc memory.h kasan.h smp.h | $(BUILD)
 	$(CC) $(RUNTIME_CFLAGS) -c $< -o $@
 $(BUILD)/kasan.o: kasan.c kasan.h | $(BUILD)
 	$(CC) $(RUNTIME_CFLAGS) -c $< -o $@

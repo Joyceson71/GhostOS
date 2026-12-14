@@ -10,6 +10,7 @@
 #define COUNT (LIMIT/PAGE)
 #define WORD_BITS 64u
 #define WORDS (COUNT/WORD_BITS)
+#ifndef GHOST_ATOMIC_PAGES
 static uint64_t eligible[WORDS], used[WORDS], poisoned[WORDS], slab_owned[WORDS];
 #ifdef GHOST_TABLE_MAGAZINE
 static uint64_t table_owned[WORDS];
@@ -26,6 +27,7 @@ static unsigned cache_cpu(void){
     if(!smp_ready())return 0;
     unsigned cpu=smp_cpu_index();return cpu<PAGE_CACHE_CPUS?cpu:0;
 }
+#endif
 #define PAGE_POISON UINT64_C(0xdead4a11dead4a11)
 static void page_fill(uintptr_t addr,uint64_t value){
     uintptr_t p=addr;size_t n=PAGE/8;
@@ -36,6 +38,9 @@ static int page_matches(uintptr_t addr,uint64_t value){
     __asm__ volatile("cld; repe scasq; sete %0":"=&q"(ok),"+D"(p),"+c"(n):"a"(value):"memory","cc");
     return ok;
 }
+#ifdef GHOST_ATOMIC_PAGES
+#include "memory_atomic.inc"
+#else
 static unsigned available,allocator_lock,zone_free[2];
 #define ZONE_SPLIT (0x4000000u/PAGE)
 static unsigned zone(unsigned i){return i<ZONE_SPLIT?0:1;}
@@ -343,6 +348,15 @@ unsigned physical_table_stat(unsigned cpu,unsigned which){
 }
 unsigned physical_available(void){lock();unsigned n=available;unlock();return n;}
 
+#endif
+unsigned physical_atomic_mode(void){
+#ifdef GHOST_ATOMIC_PAGES
+    return 1;
+#else
+    return 0;
+#endif
+}
+
 /* Out-of-line metadata, exact-size redzones and freed-slot poisoning.
  * A slot has a 32-byte prefix, a class-sized payload, and a 32-byte
  * suffix; bytes after the requested length are also protected. */
@@ -387,9 +401,14 @@ static unsigned slab_check(const struct slab *s,int locked){
         return 0;
     }
     if(s->page<LOW||s->page>=LIMIT||(s->page&(PAGE-1))||!size_valid(s->size))return MEM_CORRUPT_METADATA;
+#ifdef GHOST_ATOMIC_PAGES
+    (void)locked;
+    int owned=frame_state(s->page/PAGE)==FRAME_SLAB;
+#else
     if(!locked)lock();
     int owned=bit(eligible,s->page/PAGE)&&bit(used,s->page/PAGE)&&bit(slab_owned,s->page/PAGE);
     if(!locked)unlock();
+#endif
     if(!owned)return MEM_CORRUPT_METADATA;
     unsigned cap=capacity(s->size),live=0;
     if(s->bits>>cap)return MEM_CORRUPT_METADATA;
@@ -493,7 +512,12 @@ int slab_test(void){
  * Freed physical pages are checked lazily on reuse, not scanned here. */
 int memory_audit(void){
     unsigned counts[2]={0,0},owned_count=0,slab_count=0;int ok=1;
-    slab_lock();lock();
+    slab_lock();
+#ifdef GHOST_ATOMIC_PAGES
+    if(!atomic_audit(&owned_count))ok=0;
+    (void)counts;
+#else
+    lock();
     for(unsigned cpu=0;cpu<PAGE_CACHE_CPUS;cpu++){
         unsigned n=page_cache[cpu].count;
         if(n>PAGE_CACHE_DEPTH){ok=0;continue;}
@@ -534,6 +558,7 @@ int memory_audit(void){
 #endif
     if(first_word[0]!=expected[0]||first_word[1]!=expected[1])ok=0;
     if(counts[0]!=zone_free[0]||counts[1]!=zone_free[1]||counts[0]+counts[1]!=available)ok=0;
+#endif
     for(unsigned i=0;i<SLABS;i++){
         struct slab *s=&slabs[i];
         if(slab_check(s,1)){ok=0;continue;}
@@ -542,5 +567,8 @@ int memory_audit(void){
         for(unsigned j=0;j<i;j++)if(slabs[j].page==s->page)ok=0;
     }
     if(slab_count!=owned_count)ok=0;
-    unlock();slab_unlock();return ok;
+#ifndef GHOST_ATOMIC_PAGES
+    unlock();
+#endif
+    slab_unlock();return ok;
 }

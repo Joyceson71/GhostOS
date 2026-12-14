@@ -10,6 +10,7 @@
 #include "sdk/include/ghost_start.h"
 #define CPUS 8u
 #define TASKS 4u
+#define ISOLATED_MAX 16u
 #define STACK 16384u
 #define CANARY 0x4d50545353475044ULL
 #define LIMIT 200000000u
@@ -49,7 +50,7 @@ static struct local local[CPUS] __attribute__((aligned(64)));
  * before acquiring lifecycle. No queue -> lifecycle lock nesting. */
 struct __attribute__((aligned(64))) runqueue {
     unsigned guard,length,eligible;
-    unsigned tasks[TASKS];
+    unsigned tasks[ISOLATED_MAX];
 };
 static struct runqueue queues[CPUS];
 static unsigned sleeping[CPUS];
@@ -66,14 +67,14 @@ int mp_sched_guards(void){
         if(!paging_kernel_guard((uintptr_t)entry_stacks[i].guard))return 0;
     return 1;
 }
-static struct task tasks[TASKS];
+static struct task tasks[ISOLATED_MAX];
 static unsigned guard,active,done,failed,cancel,participants,running,peak,steals,moves;
 static unsigned ready_for(unsigned cpu){
     for(unsigned c=1;c<=participants;c++)
         if(__atomic_load_n(&queues[c].eligible,__ATOMIC_SEQ_CST)&(1u<<cpu))return 1;
     return 0;
 }
-static unsigned completed_runs,last_peak,last_steals,last_moves;
+static unsigned completed_runs,last_peak,last_steals,last_moves,scale_runs;
 static uintptr_t lapic;
 static struct elf_image batch_image;
 static uint8_t batch_code[ELF_SEG_MAX],batch_data[ELF_SEG_MAX];
@@ -609,7 +610,7 @@ static void publish_queue(struct runqueue *q){
 }
 static void enqueue(unsigned cpu,unsigned t){
     struct runqueue *q=&queues[cpu];rq_lock(q);
-    if(q->length==TASKS)user_test_fault();
+    if(q->length==ISOLATED_MAX)user_test_fault();
     q->tasks[q->length]=t;tasks[t].home=cpu;
     __atomic_store_n(&q->length,q->length+1,__ATOMIC_RELEASE);
     publish_queue(q);rq_unlock(q);
@@ -619,7 +620,7 @@ static void enqueue(unsigned cpu,unsigned t){
  * in at least one category even while a worker awaits lifecycle lock. */
 static unsigned take_from(unsigned source,unsigned cpu){
     struct runqueue *q=&queues[source];rq_lock(q);
-    if(!load(&active)||load(&cancel)){rq_unlock(q);return TASKS;}
+    if(!load(&active)||load(&cancel)){rq_unlock(q);return ISOLATED_MAX;}
     for(unsigned i=0;i<q->length;i++){
         unsigned n=q->tasks[i];struct task *t=&tasks[n];
         if(!(t->affinity&(1u<<cpu))||(t->migration_pending&&t->last==cpu))continue;
@@ -628,16 +629,16 @@ static unsigned take_from(unsigned source,unsigned cpu){
         __atomic_store_n(&q->length,q->length-1,__ATOMIC_RELEASE);
         publish_queue(q);rq_unlock(q);return n;
     }
-    rq_unlock(q);return TASKS;
+    rq_unlock(q);return ISOLATED_MAX;
 }
 static unsigned take(unsigned cpu,unsigned *stolen){
     unsigned n=take_from(cpu,cpu);
-    if(n!=TASKS)return n;
+    if(n!=ISOLATED_MAX)return n;
     for(unsigned j=1;j<=participants;j++)if(j!=cpu&&
         (__atomic_load_n(&queues[j].eligible,__ATOMIC_ACQUIRE)&(1u<<cpu))){
-        n=take_from(j,cpu);if(n!=TASKS){*stolen=1;return n;}
+        n=take_from(j,cpu);if(n!=ISOLATED_MAX){*stolen=1;return n;}
     }
-    return TASKS;
+    return ISOLATED_MAX;
 }
 static unsigned migrate(unsigned cpu,struct task *t){
     unsigned best=cpu;
@@ -741,7 +742,7 @@ int mp_step(unsigned cpu){
         __atomic_fetch_add(&perf[cpu].skips,1,__ATOMIC_RELAXED);return 0;
     }
     unsigned stolen=0,n=take(cpu,&stolen);
-    if(n==TASKS)return 0;
+    if(n==ISOLATED_MAX)return 0;
     struct task *t=&tasks[n];struct local *l=&local[cpu];
     lock();
     if(!load(&active)||load(&cancel)){store(&t->owned,0);unlock();return 0;}
@@ -836,12 +837,15 @@ int mp_step(unsigned cpu){
     }
     unlock();return 1;
 }
-static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg,unsigned threads,const struct ghost_startup *launch){
+static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg,unsigned threads,const struct ghost_startup *launch,unsigned wide){
     unsigned online=smp_online_count();
     if(online<2||!smp_ready())return -19;
     if(load(&active)||load(&failed))return -16;
     lapic=acpi_local_apic();if(!lapic)return -19;
-    participants=online-1;if(participants>3)participants=3;
+    participants=online-1;
+    if(!wide&&participants>3)participants=3;
+    unsigned batch_tasks=wide?ISOLATED_MAX:TASKS;
+    if(wide&&(!generic||threads||launch))return -22;
     unsigned mask=(1u<<(participants+1))-2;
     unsigned before=physical_available();
     /* Keep the input immutable even if a supervisor timeout returns to
@@ -854,10 +858,10 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         batch_image.data=batch_data;
     }
     generic_batch=generic;batch_arg=arg;proc_batch=threads==3;thread_batch=proc_batch?0:threads;
-    for(unsigned i=0;i<TASKS;i++){
+    for(unsigned i=0;i<batch_tasks;i++){
         struct task *t=&tasks[i];
         *t=(struct task){0};
-        t->affinity=generic?mask:i==0?2u:i==1?(participants>=2?4u:2u):mask;
+        t->affinity=wide?(1u<<(1+i%participants)):generic?mask:i==0?2u:i==1?(participants>=2?4u:2u):mask;
         t->mode=i==2?1:i==3?2:0;
     }
     if(thread_batch){
@@ -901,7 +905,8 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         if(q->length)user_test_fault();
         __atomic_store_n(&q->eligible,0,__ATOMIC_SEQ_CST);rq_unlock(q);
     }
-    enqueue(1,0);if(!managed()){enqueue(participants>=2?2:1,1);enqueue(1,2);enqueue(1,3);}
+    if(wide){for(unsigned i=0;i<batch_tasks;i++)enqueue(1+i%participants,i);}
+    else {enqueue(1,0);if(!managed()){enqueue(participants>=2?2:1,1);enqueue(1,2);enqueue(1,3);}}
     store(&active,1);unlock();
     for(unsigned i=1;i<=participants;i++)if(!smp_wake(i)){store(&cancel,1);store(&failed,1);return -5;}
     unsigned bound=LIMIT;
@@ -923,7 +928,7 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
             }
         }
         unlock();
-        if(!managed()&&n==TASKS)break;
+        if(!managed()&&n==batch_tasks)break;
         if(!--bound){store(&cancel,1);store(&failed,1);return -5;}
         __asm__ volatile("pause");
     }
@@ -939,12 +944,14 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         if(ok)proc_runs++;
         mp_status();return ok?0:-5;
     }
-    unsigned ok=generic||peak>=(participants>=2?2u:1u);
-    for(unsigned i=0;i<TASKS;i++){
+    unsigned ok=generic||peak>=(participants>=2?2u:1u),used_cpus=0;
+    for(unsigned i=0;i<batch_tasks;i++){
         struct task *t=&tasks[i];const uint64_t *d=(const uint64_t *)t->p.data;
         if(lifecycle()&&!t->live)continue;
+        if(t->last<CPUS)used_cpus|=1u<<t->last;
         if(__atomic_exchange_n(&t->owned,1,__ATOMIC_ACQUIRE))user_test_fault();
         if(!t->prepared||!t->dispatches||!(t->affinity&(1u<<t->last)))ok=0;
+        else if(wide){if(t->p.state!=PROCESS_EXITED||t->p.status||t->p.preemptions<3||!d||d[0]!=t->p.pid||!d[1]||d[2]!=t->last||t->migrations)ok=0;}
         else if(generic){if(lifecycle()&&i&&t->joined){if(!terminal(t))ok=0;}else if(t->p.state!=PROCESS_EXITED||t->p.status)ok=0;}
         else if(!d||d[0]!=t->p.pid)ok=0;
         else if(i<2){if(t->p.state!=PROCESS_EXITED||t->p.status||t->p.preemptions<3||!d[1]||d[2]!=t->last||t->migrations)ok=0;}
@@ -973,27 +980,40 @@ static int run_batch(const struct elf_image *image,unsigned generic,uint64_t arg
         last_created=created_count;last_joined=joined_count;last_blocked=blocked_count;last_wakes=wake_count;
         if(ok)life_runs++;
     }else if(ok){if(threads)thread_runs++;else if(generic)elf_runs++;else completed_runs++;}
+    if(wide){
+        if(used_cpus!=mask)ok=0;
+        if(ok)scale_runs++;
+        serial("MP scale tasks: ");console_number(batch_tasks);
+        serial(" CPU mask: ");console_number(used_cpus);
+        serial(" peak: ");console_number(peak);
+        serial(ok?" PASS\r\n":" FAIL\r\n");
+    }
     mp_status();return ok?0:-5;
 }
 int mp_run(void){
     static const uint8_t data[32]={0};
     struct elf_image e={.code=mp_program_start,.data=data,.code_size=(uintptr_t)mp_program_end-(uintptr_t)mp_program_start,.data_size=sizeof data,.entry=USER_CODE,.data_mem_size=sizeof data};
-    return run_batch(&e,0,0,0,0);
+    return run_batch(&e,0,0,0,0,0);
+}
+int mp_run_scale(void){
+    static const uint8_t data[32]={0};
+    struct elf_image e={.code=mp_program_start,.data=data,.code_size=(uintptr_t)mp_program_end-(uintptr_t)mp_program_start,.data_size=sizeof data,.entry=USER_CODE,.data_mem_size=sizeof data};
+    return run_batch(&e,1,0,0,0,1);
 }
 int mp_run_elf(const uint8_t *image,unsigned size,uint64_t arg){
     struct elf_image e;
     if(!elf_validate(image,size,&e)||e.dynamic)return -8;
-    return run_batch(&e,1,arg,0,0);
+    return run_batch(&e,1,arg,0,0,0);
 }
 int mp_run_threads(const uint8_t *image,unsigned size,uint64_t arg){
     struct elf_image e;
     if(!elf_validate(image,size,&e)||e.extended)return -8;
-    return run_batch(&e,1,arg,1,0);
+    return run_batch(&e,1,arg,1,0,0);
 }
 int mp_run_lifecycle(const uint8_t *image,unsigned size,uint64_t arg){
     struct elf_image e;
     if(!elf_validate(image,size,&e)||e.extended||!e.data||e.data_mem_size>0xe00)return -8;
-    return run_batch(&e,1,arg,2,0);
+    return run_batch(&e,1,arg,2,0,0);
 }
 static int run_processes(const uint8_t *image,unsigned size,uint64_t arg,const struct ghost_startup *launch){
     struct elf_image e,child;
@@ -1010,7 +1030,7 @@ static int run_processes(const uint8_t *image,unsigned size,uint64_t arg,const s
     for(unsigned i=0;i<child.code_size;i++)catalog_code[i]=child.code[i];
     for(unsigned i=0;i<child.data_size;i++)catalog_data[i]=child.data[i];
     child.code=catalog_code;child.data=catalog_data;catalog[1]=child;
-    return run_batch(&e,1,arg,3,launch);
+    return run_batch(&e,1,arg,3,launch,0);
 }
 int mp_run_processes(const uint8_t *image,unsigned size,uint64_t arg){return run_processes(image,size,arg,0);}
 int mp_run_sdk(const uint8_t *image,unsigned size,const struct ghost_startup *launch){

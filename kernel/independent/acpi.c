@@ -3,6 +3,7 @@
 #include "paging.h"
 #include "console.h"
 #include "hal.h"
+#include "aml_static.h"
 #define MAX_TABLE 262144u
 #define CPU_MAX 64u
 struct cpu {uint32_t id,uid,flags;};
@@ -16,6 +17,8 @@ static struct topology topo;
 static const uint8_t *mmap;
 static unsigned found,revision,tables,sleep_ok,reset_ok;
 static unsigned fadt_valid,c2_latency,c3_latency,acpi_profile;
+static struct aml_summary aml_power;
+static int aml_result;
 static uint16_t pm1a,pm1b,smi,reset_port;
 static uint8_t enable_value,reset_value,s5a,s5b;
 static uintptr_t lapic,ioapic;
@@ -108,9 +111,10 @@ static void fadt(const uint8_t *p){
        (p[119]==0||p[119]==1)&&u64(p+120)>0&&u64(p+120)<=65535){
         reset_port=(uint16_t)u64(p+120);reset_value=p[128];reset_ok=1;
     }
-    if((u32(p+112)&(1u<<20))||p[89]!=2||!a||a>65534||b>65534||s>65535)return;
     uint64_t addr=n>=148&&u64(p+140)?u64(p+140):u32(p+40);
     const uint8_t *dsdt=table(addr,"DSDT");
+    if(dsdt)aml_result=aml_static_scan(dsdt+36,u32(dsdt+4)-36,&aml_power)?1:-1;
+    if((u32(p+112)&(1u<<20))||p[89]!=2||!a||a>65534||b>65534||s>65535)return;
     if(!dsdt||!sleep_types(dsdt+36,u32(dsdt+4)-36,&s5a,&s5b))return;
     pm1a=(uint16_t)a;pm1b=(uint16_t)b;smi=(uint16_t)s;enable_value=p[52];sleep_ok=1;
 }
@@ -318,6 +322,12 @@ void acpi_cpu_power_status(void){
         serial("\r\nACPI preferred profile: ");console_number(acpi_profile);
         serial("\r\nFADT legacy C2/C3 latency us: ");console_number(c2_latency);
         serial("/");console_number(c3_latency);
+    }
+    serial("\r\nAML static subset: ");
+    serial(aml_result==1?"parsed":aml_result<0?"unsupported or malformed":"no DSDT");
+    if(aml_result==1){
+        serial("; _CST/_PSS/_CPC literal package names ");
+        console_number(aml_power.cst);serial("/");console_number(aml_power.pss);serial("/");console_number(aml_power.cpc);
     }
     serial("\r\nPower control: read-only discovery; HLT idle only\r\n");
 }

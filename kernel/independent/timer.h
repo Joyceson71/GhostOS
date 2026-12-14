@@ -4,6 +4,8 @@
 /* Bootstrap single-CPU 8259/PIT support; IRQ0 and IRQ1. */
 int timer_test(void);
 void timer_idle_poll(void);
+uint64_t timer_clock_hz(void);
+uint64_t timer_clock_ns(void);
 extern volatile uint64_t timer_idle_events;
 int pic_keyboard_enable(void);
 int pic_mouse_enable(void);
