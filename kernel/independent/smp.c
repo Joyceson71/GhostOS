@@ -5,6 +5,7 @@
 #include "console.h"
 #include "hal.h"
 #include "memory.h"
+#include "user.h"
 #define MAX_CPU 8u
 #define STACK 16384u
 #define JOBS 32u
@@ -28,6 +29,7 @@ int smp_guards(void){
 }
 static uintptr_t stack_tops[256];
 static unsigned count=1,started,failed,active;
+static unsigned fast_cpu_index,aux_ready[MAX_CPU];
 static uintptr_t lapic;
 static struct __attribute__((packed)){uint16_t limit;uint64_t base;} idtr;
 static uint32_t boot_info;
@@ -133,14 +135,35 @@ static int page_available(void){
     return available;
 }
 void smp_boot_info(uint32_t info){boot_info=info;cpus[0].protections=paging_cpu_features();cpus[0].id=current_id();cpus[0].online=1;}
-unsigned smp_cpu_index(void){return slot(current_id());}
+/* TSC_AUX is privileged to write; ring 3 cannot forge the CPU number.
+ * Enable the fast path only after every online CPU has installed it. */
+static void cpu_aux_init(unsigned i){
+    unsigned a,b,c,d;
+    __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(0x80000000u),"c"(0));
+    if(a<0x80000001u)return;
+    __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(0x80000001u),"c"(0));
+    if(!(d&(1u<<27)))return;
+    __asm__ volatile("wrmsr"::"c"(0xc0000103u),"a"(i),"d"(0u):"memory");
+    unsigned aux;
+    __asm__ volatile("rdtscp":"=a"(a),"=d"(d),"=c"(aux)::"memory");
+    if(aux==i)store(&aux_ready[i],1);
+}
+unsigned smp_cpu_index(void){
+    if(load(&fast_cpu_index)){
+        unsigned lo,hi,aux;
+        __asm__ volatile("rdtscp":"=a"(lo),"=d"(hi),"=c"(aux)::"memory");
+        if(aux<count)return aux;
+        user_test_fault();
+    }
+    return slot(current_id());
+}
 int smp_ready(void){return started&&!load(&failed);}
 int smp_wake(unsigned i){return i&&i<count&&load(&cpus[i].online)&&send(cpus[i].id,0x51);}
 unsigned smp_online_count(void){
     unsigned n=1;for(unsigned i=1;i<count;i++)n+=load(&cpus[i].online)!=0;return n;
 }
 void smp_interrupt(void){
-    unsigned i=slot(current_id());
+    unsigned i=smp_cpu_index();
     if(i<MAX_CPU)__atomic_fetch_add(&cpus[i].irqs,1,__ATOMIC_RELAXED);
     if(lapic)aw(0xb0,0);
 }
@@ -183,6 +206,7 @@ _Noreturn void smp_ap_main(unsigned id){
     aw(0x80,0);aw(0xf0,0x1ff);
     if(!mp_cpu_init(i))for(;;)__asm__ volatile("cli; hlt");
     cpus[i].protections=paging_cpu_features();
+    cpu_aux_init(i);
     store(&cpus[i].online,1);
     for(;;){
         if(mp_step(i))continue;
@@ -198,7 +222,8 @@ int smp_start(void){
     cpus[0].id=bsp;cpus[0].online=1;
     for(unsigned i=0;i<n;i++)if(ids[i]!=bsp){if(j==MAX_CPU)return -95;cpus[j++].id=ids[i];}
     if(j!=n)return -5;
-    if(n==1){started=1;return 0;}
+    cpu_aux_init(0);
+    if(n==1){started=1;store(&fast_cpu_index,load(&aux_ready[0]));return 0;}
     if(!page_available())return -95;
     unsigned size=(unsigned)(ap_blob_end-ap_blob_start);
     if(!size||size>4096)return -5;
@@ -223,6 +248,8 @@ int smp_start(void){
         unsigned bound=LIMIT;while(!load(&cpus[i].online)&&--bound)__asm__ volatile("pause");
         if(!bound){store(&failed,1);return -5;}
     }
+    unsigned all=1;for(unsigned i=0;i<count;i++)all&=load(&aux_ready[i]);
+    store(&fast_cpu_index,all);
     /* All APs have reached C code. Keep trampoline RX (GDT is in it),
        never reuse or overwrite it within this boot. */
     return 0;

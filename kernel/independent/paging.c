@@ -137,9 +137,8 @@ unsigned paging_cpu_harden(void){
  * All ancestors must permit user access. No arbitrary physical address
  * supplied by a process is dereferenced. Page tables are kernel-owned.
  * The scheduler guarantees stable mappings throughout a copy. */
-static uintptr_t user_alias(uintptr_t addr,int write){
+static uintptr_t user_alias_root(uintptr_t frame,uintptr_t addr,int write){
     if(addr<0x40000000ULL||addr>=0x40400000ULL)return 0;
-    uintptr_t frame=read_cr3();
     if(frame<0x1000000||frame>=0x40000000||(frame&4095))return 0;
     unsigned shift=39;
     for(unsigned level=0;level<4;level++,shift-=9){
@@ -151,20 +150,22 @@ static uintptr_t user_alias(uintptr_t addr,int write){
     }
     return frame+(addr&4095);
 }
-static int copy_range(uintptr_t a,uint64_t n,int write){
+static uintptr_t user_alias(uintptr_t addr,int write){return user_alias_root(read_cr3(),addr,write);}
+static int copy_range(uintptr_t root,uintptr_t a,uint64_t n,int write){
     if(!n)return 1;
     if(a<0x40000000ULL||a>=0x40400000ULL||n>0x40400000ULL-a)return 0;
     for(uint64_t i=0;i<n;){
-        if(!user_alias(a+i,write))return 0;
+        if(!user_alias_root(root,a+i,write))return 0;
         uint64_t step=4096-((a+i)&4095);
         i+=step<n-i?step:n-i;
     }
     return 1;
 }
 int paging_copy_from(void *dst,uintptr_t src,uint64_t n){
-    if(!copy_range(src,n,0))return 0;
+    uintptr_t root=read_cr3();
+    if(!copy_range(root,src,n,0))return 0;
     for(uint64_t i=0;i<n;){
-        uintptr_t p=user_alias(src+i,0);if(!p)return 0;
+        uintptr_t p=user_alias_root(root,src+i,0);if(!p)return 0;
         uint64_t step=4096-(p&4095);if(step>n-i)step=n-i;
         for(uint64_t j=0;j<step;j++)((uint8_t *)dst)[i+j]=((volatile const uint8_t *)p)[j];
         i+=step;
@@ -172,9 +173,10 @@ int paging_copy_from(void *dst,uintptr_t src,uint64_t n){
     return 1;
 }
 int paging_copy_to(uintptr_t dst,const void *src,uint64_t n){
-    if(!copy_range(dst,n,1))return 0;
+    uintptr_t root=read_cr3();
+    if(!copy_range(root,dst,n,1))return 0;
     for(uint64_t i=0;i<n;){
-        uintptr_t p=user_alias(dst+i,1);if(!p)return 0;
+        uintptr_t p=user_alias_root(root,dst+i,1);if(!p)return 0;
         uint64_t step=4096-(p&4095);if(step>n-i)step=n-i;
         for(uint64_t j=0;j<step;j++)((volatile uint8_t *)p)[j]=((const uint8_t *)src)[i+j];
         i+=step;
@@ -182,9 +184,10 @@ int paging_copy_to(uintptr_t dst,const void *src,uint64_t n){
     return 1;
 }
 int paging_user_zero(uintptr_t dst,uint64_t n){
-    if(!copy_range(dst,n,1))return 0;
+    uintptr_t root=read_cr3();
+    if(!copy_range(root,dst,n,1))return 0;
     for(uint64_t i=0;i<n;){
-        uintptr_t p=user_alias(dst+i,1);if(!p)return 0;
+        uintptr_t p=user_alias_root(root,dst+i,1);if(!p)return 0;
         uint64_t step=4096-(p&4095);if(step>n-i)step=n-i;
         for(uint64_t j=0;j<step;j++)((volatile uint8_t *)p)[j]=0;
         i+=step;
@@ -334,8 +337,9 @@ int paging_space_create(struct user_space *s,uintptr_t code,uintptr_t stack,uint
        (code&&!valid_frame(code))||!valid_frame(stack)||code==stack||
        (data&&(!valid_frame(data)||data==code||data==stack))||!claim(s,2))return 0;
     if(s->root||s->l3||s->l2||s->l1){release(s);return 0;}
-    s->root=physical_alloc();s->l3=physical_alloc();s->l2=physical_alloc();s->l1=physical_alloc();
-    if(!s->root||!s->l3||!s->l2||!s->l1){destroy_claimed(s);return 0;}
+    uintptr_t frames[4];
+    if(!physical_alloc_batch(frames,4)){release(s);return 0;}
+    s->root=frames[0];s->l3=frames[1];s->l2=frames[2];s->l1=frames[3];
     uint64_t *l4=(uint64_t *)s->root,*l3=(uint64_t *)s->l3,
              *l2=(uint64_t *)s->l2,*l1=(uint64_t *)s->l1;
     l4[0]=s->l3|PRESENT|WRITE|4;

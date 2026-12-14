@@ -3116,3 +3116,71 @@ seven selected 4/8-CPU memory/security workloads, eight KASLR boot cases,
 boots passed. Two UEFI cases timed out on their first attempt and passed
 on retry; the underlying timeout cause has not been established. The
 host ELF sanitizer fuzz harness completed 20,000 runs.
+
+## Runtime optimization checkpoint
+
+The runtime update retains the existing security and crash-consistency
+policies. The BSP round-robin scheduler selects the next runnable thread
+from a ready bitmap, preserving wraparound order, stack checks, and
+interrupt state. The SMP interrupt/dispatch CPU lookup uses RDTSCP and
+privileged TSC_AUX only when every CPU supports and has initialized it;
+otherwise the original CPUID/APIC lookup is used. No FPU state saves,
+TLB invalidations, or address-space ownership checks were removed.
+Page-table creation allocates four frames under one allocator lock.
+Checked user-copy walks reuse the active CR3 for the duration of the
+copy, but retain the complete prevalidation and per-page permission
+walks. There is no PCID, lazy TLB, or per-CPU page magazine yet.
+
+RAMFS caches positive name lookups under the existing VFS serialization;
+every hit revalidates node validity, parent, and name, including after
+node reuse. GhostFS uses a shared immutable IEEE CRC32 lookup table
+(the on-disk polynomial is unchanged). VirtIO transfers at most 32
+sectors in a bounded bounce buffer; 520-sector snapshots need 17 payload
+requests instead of 520. Header invalidation, payload flush, commit
+publication and final flush are unchanged. The framebuffer uses bounded
+integer clipping and bulk 32-bit CPU fills/copies; this is software
+acceleration, not a GPU driver. No disk cache bypasses integrity checks.
+
+### Reproducible runtime benchmarks
+
+    make BUILD=build/optimized build/optimized/ghost-native-runtimebench.iso
+    python3 -B runtime_bench.py <baseline-runtimebench-iso> build/optimized/ghost-native-runtimebench.iso
+    make BUILD=build/optimized iso
+    python3 -B io_bench.py <baseline-native-iso> build/optimized/ghost-native.iso
+
+For the runtime baseline use commit 0b3622a with only the
+GHOST_TEST_RUNTIMEBENCH kernel.c harness from this update applied.
+For the I/O baseline use its normal native ISO. Each comparator uses
+seven alternating paired BIOS/KVM runs by default, verifies ISO hashes,
+and does not attach host disks or a network. The runtime benchmark
+measures serialized guest TSC intervals for 32 CRCs of 266240 bytes,
+2048 page-table create/destroy pairs, and 100000 single-runnable yields.
+The I/O benchmark measures host wall time to the shell prompt and four
+commits on a fresh temporary VirtIO image, including command overhead.
+
+| Metric | Before | After | Speedup |
+| --- | ---: | ---: | ---: |
+| CRC32 (guest TSC ticks) | 188249400 | 39953952 | 4.71x |
+| Page tables (guest TSC ticks) | 13616856 | 13612320 | 1.00x |
+| Single-runnable yield (guest TSC ticks) | 2538504 | 1637376 | 1.55x |
+| Four commits (host ms) | 102.43 | 10.33 | 9.92x |
+| BIOS boot to shell (host ms) | 1668.49 | 1661.14 | 1.00x |
+
+Measured on Ryzen 3 7320U using QEMU/KVM. These are microbenchmarks and
+VM wall-clock observations, not physical throughput or power metrics.
+Single-runnable yield is not a full inter-thread context switch. No
+material boot speedup or single-CPU page-table speedup is established.
+Full context-switch latency, IRQ latency, framebuffer throughput and
+energy use have not yet been benchmarked. Per-CPU allocator caches,
+PCID/TLB policy, boot test restructuring, CPU idle/power-state policy
+and GPU acceleration remain pending; existing AP halt behavior is kept.
+
+Validation: 12 standard boot/fault cases, 12 allocator/IST corruption
+cases, 12 heap-KASAN cases, 12 storage persistence/recovery cases, two
+RAMFS cache identity cases, two graphics interaction cases, seven
+4/8-CPU memory/security workloads, four SMP VFS/VM workloads, one
+RDTSCP-disabled SMP test (ten work batches and reboot), and two core
+diagnostic boots passed. Two standard UEFI runs timed out before the
+kernel banner; all standard cases passed across the initial and isolated
+retry runs. The timeout cause remains unconfirmed. No bare-metal or
+installed-system modifications were performed.

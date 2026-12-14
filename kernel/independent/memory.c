@@ -118,6 +118,22 @@ uintptr_t physical_alloc_zone(unsigned z){
     if(z>1)return 0;
     return alloc_range(z?ZONE_SPLIT:LOW/PAGE,z?COUNT:ZONE_SPLIT,0);
 }
+/* All-or-nothing small batch: one allocator lock acquisition. Pages
+ * remain individually owned and must be released individually. */
+int physical_alloc_batch(uintptr_t *out,unsigned n){
+    if(!out||!n||n>8)return 0;
+    lock();
+    if(available<n){unlock();return 0;}
+    for(unsigned i=0;i<n;i++){
+        uintptr_t p=alloc_zone_locked(0,0);
+        if(!p)p=alloc_zone_locked(1,0);
+        if(!p)memory_corruption(MEM_CORRUPT_METADATA);
+        out[i]=p;
+    }
+    unlock();
+    for(unsigned i=0;i<n;i++){page_fill(out[i],0);kasan_page_live(out[i]);}
+    return 1;
+}
 unsigned physical_zone_available(unsigned z){
     if(z>1)return 0;
     lock();unsigned n=zone_free[z];unlock();return n;

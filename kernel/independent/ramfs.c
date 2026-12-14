@@ -5,6 +5,13 @@ struct node {
     uint8_t data[RAMFS_FILE_MAX];
 };
 static struct node nodes[RAMFS_NODES+1];
+#define LOOKUP_CACHE 16u
+static struct {unsigned parent,node;} lookup_cache[LOOKUP_CACHE];
+static unsigned lookup_slot(unsigned parent,const char *name){
+    unsigned hash=parent;
+    for(unsigned i=0;i<=VFS_NAME_MAX&&name[i];i++)hash=hash*33u+(uint8_t)name[i];
+    return hash&(LOOKUP_CACHE-1);
+}
 static int valid(unsigned n){return n&&n<=RAMFS_NODES&&nodes[n].type;}
 static int equal(const char *a,const char *b){
     while(*a&&*a==*b){a++;b++;}
@@ -18,8 +25,14 @@ int ramfs_init(void){
 int ramfs_type(unsigned n){return valid(n)?(int)nodes[n].type:-2;}
 int ramfs_lookup(unsigned parent,const char *name){
     if(ramfs_type(parent)!=VFS_DIR)return -20;
+    unsigned slot=lookup_slot(parent,name);
+    unsigned hit=lookup_cache[slot].node;
+    /* Revalidate identity on every hit: removal/reuse cannot expose stale names. */
+    if(lookup_cache[slot].parent==parent&&valid(hit)&&nodes[hit].parent==parent&&equal(nodes[hit].name,name))return (int)hit;
     for(unsigned i=2;i<=RAMFS_NODES;i++)
-        if(nodes[i].type&&nodes[i].parent==parent&&equal(nodes[i].name,name))return (int)i;
+        if(nodes[i].type&&nodes[i].parent==parent&&equal(nodes[i].name,name)){
+            lookup_cache[slot].parent=parent;lookup_cache[slot].node=i;return (int)i;
+        }
     return -2;
 }
 int ramfs_create(unsigned parent,const char *name,unsigned type){

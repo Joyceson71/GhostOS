@@ -10,7 +10,8 @@ struct request {uint32_t type,reserved;uint64_t sector;};
 _Static_assert(sizeof(struct desc)==16,"descriptor layout");
 static uint8_t ring[12288] __attribute__((aligned(4096)));
 static struct request req;
-static uint8_t bounce[512] __attribute__((aligned(16)));
+#define BATCH_SECTORS 32u
+static uint8_t bounce[BATCH_SECTORS*512] __attribute__((aligned(4096)));
 static volatile uint8_t status;
 static struct pci_device dev;
 static uint16_t io,qsize,avail_index,used_index,old_command;
@@ -60,15 +61,16 @@ int block_init(void){return pci_bind(&driver);}
 unsigned block_pci_count(void){return pci_count();}
 uint64_t block_capacity(void){return ready?sectors:0;}
 int block_writable(void){return ready&&writable;}
-static int transfer(uint32_t type,uint64_t sector,uint8_t *readbuf,const uint8_t *writebuf){
-    if(!ready||(type!=4&&sector>=sectors)||(type!=0&&!writable))return 0;
-    if(type==1)for(unsigned i=0;i<512;i++)bounce[i]=writebuf[i];
+static int transfer(uint32_t type,uint64_t sector,unsigned count,uint8_t *readbuf,const uint8_t *writebuf){
+    if(!ready||(type!=4&&(!count||count>BATCH_SECTORS||sector>=sectors||count>sectors-sector))||(type!=0&&!writable))return 0;
+    unsigned bytes=count*512;
+    if(type==1)for(unsigned i=0;i<bytes;i++)bounce[i]=writebuf[i];
     struct desc *d=(struct desc *)ring;
     req=(struct request){type,0,sector};status=0xff;
     d[0]=(struct desc){kernel_phys(&req),sizeof req,1,1};
     if(type==4)d[1]=(struct desc){kernel_phys(&status),1,2,0};
     else{
-        d[1]=(struct desc){kernel_phys(bounce),512,(uint16_t)(1|(type==0?2:0)),2};
+        d[1]=(struct desc){kernel_phys(bounce),bytes,(uint16_t)(1|(type==0?2:0)),2};
         d[2]=(struct desc){kernel_phys(&status),1,2,0};
     }
     avail[2+(avail_index%qsize)]=0;
@@ -79,12 +81,14 @@ static int transfer(uint32_t type,uint64_t sector,uint8_t *readbuf,const uint8_t
     if(!timeout||used[1]!=(uint16_t)(used_index+1))return fail();
     volatile struct used_elem *elems=(volatile struct used_elem *)(used+2);
     unsigned i=used_index++%qsize;
-    if(elems[i].id!=0||elems[i].len!=(type==0?513u:1u))return fail();
+    if(elems[i].id!=0||elems[i].len!=(type==0?bytes+1u:1u))return fail();
     (void)in8(19);
     if(status!=0)return 0;
-    if(type==0)for(unsigned j=0;j<512;j++)readbuf[j]=bounce[j];
+    if(type==0)for(unsigned j=0;j<bytes;j++)readbuf[j]=bounce[j];
     return 1;
 }
-int block_read(uint64_t sector,uint8_t *data){return transfer(0,sector,data,0);}
-int block_write(uint64_t sector,const uint8_t *data){return transfer(1,sector,0,data);}
-int block_flush(void){return transfer(4,0,0,0);}
+int block_read_many(uint64_t sector,unsigned count,uint8_t *data){return data&&transfer(0,sector,count,data,0);}
+int block_write_many(uint64_t sector,unsigned count,const uint8_t *data){return data&&transfer(1,sector,count,0,data);}
+int block_read(uint64_t sector,uint8_t *data){return block_read_many(sector,1,data);}
+int block_write(uint64_t sector,const uint8_t *data){return block_write_many(sector,1,data);}
+int block_flush(void){return transfer(4,0,0,0,0);}

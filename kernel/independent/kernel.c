@@ -211,6 +211,35 @@ static void allocator_stress(void){
     serial("GHOST_NATIVE_ALLOCATOR_STRESS_OK\r\n");stop(0x10);
 }
 #endif
+#ifdef GHOST_TEST_RUNTIMEBENCH
+static uint64_t runtime_clock(void){
+    unsigned lo,hi;
+    __asm__ volatile("lfence; rdtsc; lfence":"=a"(lo),"=d"(hi)::"memory");
+    return ((uint64_t)hi<<32)|lo;
+}
+static uint8_t bench_data[266240];
+static volatile uint32_t crc_sink;
+static void runtime_bench(void){
+    unsigned before=physical_available();
+    for(unsigned i=0;i<sizeof bench_data;i++)bench_data[i]=(uint8_t)(i*37u+i/251u);
+    uint64_t t=runtime_clock();
+    for(unsigned i=0;i<32;i++)crc_sink=storage_crc(bench_data,sizeof bench_data);
+    uint64_t crc=runtime_clock()-t;
+    if(crc_sink!=0xe6f39f60u)stop(0x12);
+    uintptr_t stack=physical_alloc();if(!stack)stop(0x12);
+    t=runtime_clock();
+    for(unsigned i=0;i<2048;i++){
+        struct user_space s={0};
+        if(!paging_space_create(&s,0,stack,0)||!paging_space_destroy(&s))stop(0x12);
+    }
+    uint64_t tables=runtime_clock()-t;
+    if(!physical_free(stack)||physical_available()!=before||!memory_audit())stop(0x12);
+    t=runtime_clock();
+    for(unsigned i=0;i<100000;i++)thread_yield();
+    uint64_t yield=runtime_clock()-t;
+    serial("RUNTIMEBENCH crc=");hex(crc);serial(" tables=");hex(tables);serial(" yield=");hex(yield);serial("\r\n");stop(0x10);
+}
+#endif
 static int memory_test(void) {
     unsigned before=physical_available();
     uintptr_t a=physical_alloc(),b=physical_alloc();
@@ -311,6 +340,9 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
     serial("GHOST_NATIVE_SCHEDULER_OK\r\n");
     if(!preemption_test())scheduler_fault();
     serial("GHOST_NATIVE_PREEMPTION_OK\r\n");
+#ifdef GHOST_TEST_RUNTIMEBENCH
+    runtime_bench();
+#endif
     if(!user_test())user_test_fault();
     serial("GHOST_NATIVE_USER_OK\r\n");
     if(!process_test())user_test_fault();

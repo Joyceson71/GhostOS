@@ -25,7 +25,7 @@ $(BUILD)/mp_sched.o: mp_sched.c mp_sched.h sdk/include/ghost_start.h smp.h acpi.
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/mp_entry.o: mp_entry.S | $(BUILD)
 	$(CC) -m64 -c $< -o $@
-$(BUILD)/smp.o: smp.c smp.h acpi.h paging.h console.h hal.h memory.h mp_sched.h | $(BUILD)
+$(BUILD)/smp.o: smp.c smp.h acpi.h paging.h console.h hal.h memory.h mp_sched.h user.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/ap_start.o: ap_start.S | $(BUILD)
 	$(CC) -m64 -c $< -o $@
@@ -85,7 +85,7 @@ $(BUILD)/pci.o: pci.c pci.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/block.o: block.c block.h pci.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/diskfs.o: diskfs.c diskfs.h block.h ramfs.h vfs.h | $(BUILD)
+$(BUILD)/diskfs.o: diskfs.c diskfs.h block.h ramfs.h vfs.h storage.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/console.o: console.c console.h hal.h keyboard.h vga.h graphics.h net.h usb.h scsi.h fat32.h audio.h storage.h acpi.h smp.h mp_sched.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@

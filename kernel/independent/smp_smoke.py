@@ -16,10 +16,10 @@ IMAGE=ROOT/"build/ghost-native.iso"
 FIRMWARE=Path("/usr/share/edk2/x64")
 PROMPT=b"ghost> "
 
-def test(mode,cpus,action):
+def test(mode,cpus,action,cpu_model="host"):
     with tempfile.TemporaryDirectory(prefix="ghost-acpi-") as tmp:
         root=Path(tmp)
-        cmd=["qemu-system-x86_64","-machine","q35","-accel","kvm","-cpu","host","-smp",str(cpus),"-m","128",
+        cmd=["qemu-system-x86_64","-machine","q35","-accel","kvm","-cpu",cpu_model,"-smp",str(cpus),"-m","128",
              "-nodefaults","-display","none","-serial","stdio","-monitor","none","-nic","none",
              "-qmp",f"unix:{root/'qmp'},server=on,wait=off","-cdrom",str(IMAGE),"-boot","d"]
         if action==b"fallback":cmd[2]="q35,acpi=off"
@@ -117,4 +117,5 @@ if __name__=="__main__":
     test("BIOS",8,b"shutdown")
     test("BIOS",9,b"limit")
     test("BIOS",1,b"fallback")
+    test("BIOS",4,b"reboot",cpu_model="host,-rdtscp")
     assert hashlib.sha256(IMAGE.read_bytes()).digest()==before

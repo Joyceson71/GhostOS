@@ -40,14 +40,18 @@ static uint32_t color(uint32_t rgb){
 }
 void graphics_rect(int x,int y,int w,int h,uint32_t rgb){
     if(!fb||w<=0||h<=0)return;
-    int x0=x<0?0:x,y0=y<0?0:y,x1=x+w,y1=y+h;
+    int x0=x<0?0:x,y0=y<0?0:y;
+    int64_t right=(int64_t)x+w,bottom=(int64_t)y+h;
+    int x1=right>(int64_t)width?(int)width:(int)right;
+    int y1=bottom>(int64_t)height?(int)height:(int)bottom;
     if(x1>(int)width)x1=(int)width;
     if(y1>(int)height)y1=(int)height;
     if(x0>=x1||y0>=y1)return;
     uint32_t c=color(rgb);
     for(int j=y0;j<y1;j++){
         volatile uint32_t *p=desktop?back+(unsigned)j*width:(volatile uint32_t *)(fb+(unsigned)j*pitch);
-        for(int i=x0;i<x1;i++)p[i]=c;
+        p+=x0;size_t count=(unsigned)(x1-x0);
+        __asm__ volatile("cld; rep stosl":"+D"(p),"+c"(count):"a"(c):"memory","cc");
     }
 }
 uint8_t graphics_glyph(char c,unsigned y){
@@ -135,7 +139,8 @@ static void present(void){
     for(unsigned y=0;y<height;y++){
         volatile uint32_t *dst=(volatile uint32_t *)(fb+y*pitch);
         const uint32_t *src=back+y*width;
-        for(unsigned x=0;x<width;x++)dst[x]=src[x];
+        size_t count=width;
+        __asm__ volatile("cld; rep movsl":"+D"(dst),"+S"(src),"+c"(count)::"memory","cc");
     }
     hal_barrier();
 }

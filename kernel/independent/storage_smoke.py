@@ -112,12 +112,31 @@ def test(mode,root):
     assert digest(foreign)==original
     print(mode+": foreign disk unchanged PASS",flush=True)
 
+def cache_test(mode,root):
+    disk=root/(mode+"-cache.raw");create(disk);before=digest(disk)
+    guest(mode,disk,[
+        (b"mkdir /tmp/a",b"\r\nok\r\n"),
+        (b"mkdir /tmp/b",b"\r\nok\r\n"),
+        (b"write /tmp/a/name alpha",b"\r\nok\r\n"),
+        (b"write /tmp/b/name beta",b"\r\nok\r\n"),
+        (b"cat /tmp/a/name",b"\r\nalpha\r\n"),
+        (b"cat /tmp/b/name",b"\r\nbeta\r\n"),
+        (b"rm /tmp/a/name",b"\r\nok\r\n"),
+        (b"write /tmp/a/new replacement",b"\r\nok\r\n"),
+        (b"cat /tmp/a/name",b"error -2\r\n"),
+        (b"cat /tmp/a/new",b"\r\nreplacement\r\n"),
+        (b"cat /tmp/b/name",b"\r\nbeta\r\n"),
+    ],b"GhostFS prepared volume")
+    assert digest(disk)==before
+    print(mode+": cache parent isolation, deletion and node reuse PASS",flush=True)
+
 if __name__=="__main__":
     if os.geteuid()==0 or not os.access("/dev/kvm",os.R_OK|os.W_OK):
         raise SystemExit("Ordinary user with KVM access required")
     subprocess.run(["make","iso"],cwd=ROOT,check=True,stdout=subprocess.DEVNULL)
     before=digest(IMAGE)
     with tempfile.TemporaryDirectory(prefix="ghost-storage-") as directory:
-        for mode in ("BIOS","UEFI"):test(mode,Path(directory))
+        for mode in ("BIOS","UEFI"):
+            test(mode,Path(directory));cache_test(mode,Path(directory))
     assert digest(IMAGE)==before
     print("ISO unchanged:",before)

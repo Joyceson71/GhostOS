@@ -21,7 +21,7 @@ int scheduler_guards(void){
         if(!paging_kernel_guard((uintptr_t)stacks[i].guard))return 0;
     return 1;
 }
-static unsigned current,next_id;
+static unsigned current,next_id,ready_mask;
 static unsigned preempt_active;
 static volatile uint64_t preemptions[SLOTS];
 extern void context_switch(uintptr_t *old_sp,uintptr_t new_sp);
@@ -56,14 +56,13 @@ static void schedule(int from_irq) {
         __asm__ volatile("mov %%rsp,%0":"=r"(sp));
         if(sp<bottom(old)+sizeof(uint64_t)||sp>=top(old))scheduler_fault();
     }
-    if(threads[old].state==RUNNING)threads[old].state=READY;
+    if(threads[old].state==RUNNING){threads[old].state=READY;ready_mask|=1u<<old;}
     else if(threads[old].state!=ZOMBIE)scheduler_fault();
-    unsigned next=old;
-    for(unsigned step=1;step<=SLOTS;step++){
-        unsigned candidate=(old+step)%SLOTS;
-        if(threads[candidate].state==READY){next=candidate;break;}
-    }
+    if(!ready_mask||(ready_mask>>SLOTS))scheduler_fault();
+    unsigned after=ready_mask&~((1u<<(old+1))-1u);
+    unsigned next=(unsigned)__builtin_ctz(after?after:ready_mask);
     if(threads[next].state!=READY)scheduler_fault();
+    ready_mask&=~(1u<<next);
     threads[next].state=RUNNING;
     current=next;
     if(next!=old){
@@ -99,6 +98,7 @@ unsigned thread_create(thread_fn entry,void *arg) {
          * RET enters C with RSP mod 16 == 8 as required by SysV. */
         frame[6]=(uintptr_t)thread_boot;
         threads[i]=(struct thread){(uintptr_t)frame,entry,arg,next_id++,READY};
+        ready_mask|=1u<<i;
         return threads[i].id;
     }
     return 0;
