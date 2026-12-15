@@ -3849,3 +3849,58 @@ smoke test passed, preserving the source disk and root contents.
 The final single-device regression suite also passed all four VT-d and
 four AMD-Vi isolation/fallback cases; one UEFI missing-IOMMU boot timed
 out before the kernel banner and passed on retry.
+
+## Physical core acceptance and IVRS qualification (Acer Ryzen 3 7320U)
+
+The operator reported the bare-metal core diagnostic success marker on
+actual hardware after verifying the 33 MiB USB image byte-for-byte.
+The previous checkpoint's physical UEFI core boot therefore passed
+(operator report, no independently captured serial log). CPU, memory,
+paging, timer, scheduler and user isolation checks were exercised;
+no native storage or DMA controller was enabled. Linux was subsequently
+observed running again with the internal NVMe root mounted normally.
+
+A captured 420-byte, checksum-valid IVRS table exposed one physical
+IOMMU with three IVHD formats (0x10/0x11/0x40), fixed ranges, alias ranges,
+special records, and four variable-length ACPI HID entries. The read-only
+parser now understands the bounded type 0x40 record format and validates
+HID entry lengths/UID encoding. Fixed PCI entries must precede variable
+HID entries. HID records are inventoried, not used to grant PCI access.
+Overlapping/conflicting routes still fail conservatively rather than
+silently overriding a route. No IVRS hardware activation gate is relaxed.
+
+Host inspection (ordinary user, input is an already captured table):
+
+    clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined ivrs_inspect.c -o build/ivrs-inspect
+    build/ivrs-inspect ~/ghost-ivrs.bin 0x100 0x303 0x304 0x400
+
+Actual captured firmware: all four requested PCI routes resolved to
+unit 00:00.2, base 0xfd400000, capability offset 0x40, with unchanged
+requester IDs. Linux IOMMU group inventory independently showed the
+four target PCI functions in groups 9, 14, 15 and 18. This is Linux
+inventory and offline firmware parsing, not physical GhostKernel DMA
+activation or proof of safe isolation groups. The captured raw table
+and fuzz corpus stay local, outside version control.
+
+The refreshed no-driver core ISO also reports read-only PCI DMA route
+diagnostics for discovered NVMe and USB controllers. The AMD unit's
+conventional PCI capability chain, class/vendor, capability type and
+base address are checked against the firmware route. No BAR sizing,
+MMIO access, command-register mutation or IOMMU programming is performed.
+A failed or unavailable match is reported, not promoted to hardware
+qualification. New tests exercised the format 0x40/HID bounds, the
+captured firmware with ASan/UBSan, 30,000 fuzz runs, and the no-driver
+BIOS/UEFI diagnostics including emulated AMD-Vi capability matching.
+A pre-kernel UEFI timeout in the no-IOMMU guest passed on a fresh retry.
+The refreshed image still needs its own physical boot; the original
+successful USB image remains unchanged. Multiple active IOMMUs, full
+alias group policy, interrupt remapping, coherency and DMA fault
+handling on physical hardware, and NVMe/USB activation remain pending.
+
+Combined DMA regression: both BIOS initialization orders and both UEFI
+initialization orders passed on the final rebuild. An initial NVMe fault
+assertion failed despite the emulator trace and quarantine; the failure
+was not reclassified as a pass. Added explicit mismatched-event-address
+logging without relaxing fault checks. A later pre-kernel UEFI timeout
+passed on a separate retry with new disposable media. Physical DMA
+remains disabled.

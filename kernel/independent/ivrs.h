@@ -41,7 +41,22 @@ static inline int ivrs_single(const uint8_t *p,unsigned n,unsigned sid,struct iv
 /* Read-only structural inventory, NOT a routing or activation policy.
  * Counts descriptor records (including duplicate IVHD formats).
  * The strict ivrs_single() activation gate remains unchanged. */
-struct ivrs_inventory {unsigned units,descriptors,selects,ranges,aliases,special,ivmd;};
+struct ivrs_inventory {unsigned units,descriptors,selects,ranges,aliases,special,ivmd,hids;};
+static inline unsigned ivrs_header(unsigned type){return type==0x10?24:(type==0x11||type==0x40)?40:0;}
+/* Type F0 variable ACPI HID record: 22 fixed bytes plus UID bytes.
+ * Inventory only: never use the HID record as a PCI device route. */
+static inline unsigned ivrs_entry_bytes(const uint8_t *p,unsigned remain,unsigned format){
+    if(remain<4)return 0;
+    unsigned t=p[0];
+    if(t==0xf0){
+        if(format!=0x40||remain<22||p[20]>2)return 0;
+        unsigned uid=p[21];
+        if((p[20]==0&&uid)||(p[20]==1&&uid!=4)||(p[20]==2&&!uid)||uid>remain-22)return 0;
+        return 22+uid;
+    }
+    unsigned bytes=4u<<(t>>6);
+    return bytes<=remain?bytes:0;
+}
 static inline int ivrs_inventory_scan(const uint8_t *p,unsigned n,struct ivrs_inventory *out){
     if(!p||!out||n<72||n>262144||p[0]!='I'||p[1]!='V'||p[2]!='R'||p[3]!='S')return 0;
     unsigned len=0,sum=0;
@@ -59,9 +74,9 @@ static inline int ivrs_inventory_scan(const uint8_t *p,unsigned n,struct ivrs_in
             if(size!=32)return 0;
             v.ivmd++;i+=size;continue;
         }
-        unsigned header=t==0x10?24:t==0x11?40:0;
-        if(!header||size<header||(size-header)%4)return 0;
-        unsigned sid=dmar16(p+i+4),cap=dmar16(p+i+6),seg=dmar16(p+i+16),format=t==0x10?1:2;
+        unsigned header=ivrs_header(t);
+        if(!header||size<header||(t!=0x40&&(size-header)%4))return 0;
+        unsigned sid=dmar16(p+i+4),cap=dmar16(p+i+6),seg=dmar16(p+i+16),format=t==0x10?1:t==0x11?2:4;
         uint64_t base=dmar64(p+i+8);
         if(!base||(base&0x3fff)||cap<0x40||cap>0xf8||(cap&3))return 0;
         unsigned k=0;
@@ -75,10 +90,13 @@ static inline int ivrs_inventory_scan(const uint8_t *p,unsigned n,struct ivrs_in
         }
         if(units[k].base!=base||units[k].cap!=cap||(units[k].formats&format))return 0;
         units[k].formats|=format;v.descriptors++;
-        unsigned open=0,start=0;
+        unsigned open=0,start=0,variable=0;
         for(unsigned j=i+header;j<i+size;){
-            unsigned type=p[j],id=dmar16(p+j+1),bytes=type<0x40?4:8;
-            if(bytes>i+size-j)return 0;
+            unsigned bytes=ivrs_entry_bytes(p+j,i+size-j,t);
+            if(!bytes)return 0;
+            unsigned type=p[j],id=dmar16(p+j+1);
+            if(type==0xf0){if(open)return 0;variable=1;v.hids++;j+=bytes;continue;}
+            if(variable)return 0;
             if(type==0||type==0x40){j+=bytes;continue;}
             if(type==4){if(!open||id<start)return 0;open=0;v.ranges++;}
             else{
@@ -103,10 +121,10 @@ static inline int ivrs_inventory_scan(const uint8_t *p,unsigned n,struct ivrs_in
 /* Conservative, read-only requester lookup. No programming of device
  * tables is authorized by this result. Reject conflicting descriptors,
  * nonzero settings on a matching route, unsupported entries and loops. */
-struct ivrs_route {uint64_t base;unsigned unit,segment,requester,settings;};
+struct ivrs_route {uint64_t base;unsigned unit,segment,requester,settings,cap;};
 static inline int ivrs_route_equal(const struct ivrs_route *a,const struct ivrs_route *b){
     return a->base==b->base&&a->unit==b->unit&&a->segment==b->segment&&
-           a->requester==b->requester&&a->settings==b->settings;
+           a->requester==b->requester&&a->settings==b->settings&&a->cap==b->cap;
 }
 static inline int ivrs_route_one(const uint8_t *p,unsigned n,unsigned seg,unsigned sid,struct ivrs_route *out){
     struct ivrs_inventory inv;
@@ -115,13 +133,15 @@ static inline int ivrs_route_one(const uint8_t *p,unsigned n,unsigned seg,unsign
     /* A default/all entry is weaker than an explicit select or range.
      * Duplicate matching IVHD formats must agree. */
     for(unsigned i=48;i<n;){
-        unsigned type=p[i],size=dmar16(p+i+2),header=type==0x10?24:40;
+        unsigned type=p[i],size=dmar16(p+i+2),header=ivrs_header(type);
         unsigned segment=dmar16(p+i+16);
         if(segment!=seg){i+=size;continue;}
-        struct ivrs_route candidate={dmar64(p+i+8),dmar16(p+i+4),segment,sid,0};
+        struct ivrs_route candidate={dmar64(p+i+8),dmar16(p+i+4),segment,sid,0,dmar16(p+i+6)};
         unsigned rank=0,start=0,range_type=0,alias=0,settings=0;
         for(unsigned j=i+header;j<i+size;){
-            unsigned t=p[j],id=dmar16(p+j+1),bytes=t<0x40?4:8;
+            unsigned t=p[j],id=dmar16(p+j+1),bytes=ivrs_entry_bytes(p+j,i+size-j,type);
+            if(!bytes)return 0;
+            if(t==0xf0){j+=bytes;continue;}
             unsigned r=0,target=sid,flags=p[j+3];
             if(t==1)r=1;
             else if(t==2||t==0x42){if(id==sid){r=2;if(t==0x42)target=dmar16(p+j+5);}}

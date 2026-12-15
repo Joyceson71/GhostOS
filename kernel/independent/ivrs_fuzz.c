@@ -63,6 +63,30 @@ int LLVMFuzzerInitialize(int *argc,char ***argv){
     q[77]=0x99;seal(q,116);assert(!ivrs_route_resolve(q,116,0,0x25,&r));q[77]=16;
     q[80]=2;seal(q,116);assert(!ivrs_inventory_scan(q,116,&info));
     q[80]=4;q[81]=0x1f;seal(q,116);assert(!ivrs_inventory_scan(q,116,&info));
+    /* Synthetic mixed IVHD formats, with the variable HID entry
+     * layout seen on AMD mobile firmware. No vendor table copied. */
+    uint8_t mixed[256]={0};memcpy(mixed,"IVRS",4);
+    unit(mixed+48,0x10,16);
+    unit(mixed+76,0x11,16);
+    unit(mixed+120,0x40,16);
+    mixed[122]=75; /* 40 header + select 4 + HID 22 + 9 UID */
+    mixed[164]=0xf0;mixed[165]=0xa5;mixed[167]=0x40;
+    memcpy(mixed+168,"TEST0001",8);
+    mixed[184]=2;mixed[185]=9;
+    memcpy(mixed+186,"TEST_UID0",9);
+    seal(mixed,195);
+    assert(ivrs_inventory_scan(mixed,195,&info)&&info.units==1&&info.descriptors==3&&info.hids==1);
+    assert(ivrs_route_resolve(mixed,195,0,16,&r)&&r.requester==16);
+    assert(!ivrs_route_resolve(mixed,195,0,0xa5,&r));
+    assert(!ivrs_single(mixed,195,16,&u));
+    mixed[185]=10;seal(mixed,195);assert(!ivrs_inventory_scan(mixed,195,&info));
+    mixed[185]=9;mixed[184]=3;seal(mixed,195);assert(!ivrs_inventory_scan(mixed,195,&info));
+    mixed[184]=2;mixed[122]=74;seal(mixed,194);assert(!ivrs_inventory_scan(mixed,194,&info));
+    mixed[122]=75;seal(mixed,195);
+    mixed[161]=17;seal(mixed,195);
+    /* Diagnostic route remains bounded: a nonmatching format is not
+     * sufficient for physical activation. */
+    assert(!ivrs_single(mixed,195,16,&u));
     return 0;
 }
 

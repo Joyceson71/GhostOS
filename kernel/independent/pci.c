@@ -1,5 +1,6 @@
 #include "pci.h"
 #include "iommu.h"
+#include "acpi.h"
 #include "hal.h"
 #include "console.h"
 #define DEVICES 128
@@ -87,4 +88,45 @@ void pci_inventory(void){
         serial(r->bound?" bound\r\n":" unbound\r\n");
     }
     serial("PCI inventory complete\r\n");
+}
+
+/* Read PCI configuration only. No BAR sizing, command register changes
+ * or IOMMU MMIO mapping. Match the firmware capability through the
+ * actual conventional PCI capability chain (bounded, cycle checked). */
+static int ivrs_capability_matches(unsigned unit,unsigned cap,uint64_t base){
+    struct pci_device d={(uint8_t)(unit>>8),(uint8_t)((unit>>3)&31),(uint8_t)(unit&7)};
+    if((pci_read(d,0)&65535)!=0x1022||(pci_read(d,8)>>16)!=0x0806||
+       !(pci_read(d,4)&(1u<<20)))return 0;
+    unsigned type=(pci_read(d,12)>>16)&127;
+    if(type>1)return 0;
+    unsigned next=pci_read(d,0x34)&255;
+    uint64_t visited=0;
+    for(unsigned i=0;i<48&&next;i++){
+        if(next<0x40||next>0xfc||(next&3)||(visited&(1ULL<<(next/4))))return 0;
+        visited|=1ULL<<(next/4);
+        uint32_t c=pci_read(d,next);
+        if(next==cap){
+            if(next>0xf4||(c&255)!=0xf||((c>>16)&7)!=3)return 0;
+            uint64_t address=((uint64_t)pci_read(d,next+8)<<32)|(pci_read(d,next+4)&~0x3fffULL);
+            return address==base;
+        }
+        next=(c>>8)&255;
+    }
+    return 0;
+}
+void pci_ivrs_diagnostics(void){
+    if(!pci_scan())return;
+    serial("Read-only PCI DMA route diagnostics\r\n");
+    for(unsigned i=0;i<count;i++){
+        const struct record *r=&devices[i];
+        if(r->class_code!=0x0108&&r->class_code!=0x0c03)continue;
+        unsigned sid=((unsigned)r->address.bus<<8)|(r->address.slot<<3)|r->address.fn;
+        serial("PCI requester ");console_number(sid);serial(": ");
+        acpi_ivrs_route_status(sid);
+        unsigned unit,cap,requester;
+        uint64_t base=acpi_ivrs_route_info(sid,&unit,&requester,&cap);
+        if(base)serial(ivrs_capability_matches(unit,cap,base)?
+           "IVRS/PCI capability identity: MATCH\r\n":"IVRS/PCI capability identity: UNVERIFIED\r\n");
+    }
+    serial("Physical DMA activation remains disabled\r\n");
 }

@@ -208,6 +208,8 @@ static int amd_fault(struct amd_space *s,uintptr_t address){
         serial("AMD-Vi event address unavailable; lab trace required for exact match: ");
         console_number(address);serial("\r\n");return 2;
     }
+    serial("AMD-Vi event address mismatch: reported ");console_number(s->address);
+    serial(" expected ");console_number(address);serial(" zero records ");console_number(s->zero);serial("\r\n");
     return 0;
 }
 

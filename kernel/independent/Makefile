@@ -110,7 +110,7 @@ $(BUILD)/keyboard.o: keyboard.c keyboard.h hal.h timer.h mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/vga.o: vga.c vga.h hal.h pci.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/pci.o: pci.c pci.h iommu.h hal.h console.h | $(BUILD)
+$(BUILD)/pci.o: pci.c pci.h iommu.h acpi.h hal.h console.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/block.o: block.c block.h pci.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@

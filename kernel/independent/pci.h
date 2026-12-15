@@ -17,5 +17,6 @@ int pci_bind(const struct pci_driver *driver);
 int pci_bind_isolated(const struct pci_driver *driver);
 unsigned pci_bound_count(void);
 void pci_inventory(void);
+void pci_ivrs_diagnostics(void);
 int pci_is_kvm(void);
 #endif

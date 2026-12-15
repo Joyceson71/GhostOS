@@ -372,6 +372,7 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
     if(!user_test()||!paging_vm_test()||!memory_audit())user_test_fault();
     serial("USER ISOLATION AND VM PASS\r\n");
     pci_inventory();
+    pci_ivrs_diagnostics();
     serial("GHOST_NATIVE_BAREMETAL_CORE_OK\r\n");
     serial("CORE TEST ONLY - REBOOT TO RETURN\r\n");
     stop(0x10);

@@ -32,6 +32,14 @@ uint64_t acpi_ivrs_device(unsigned sid,unsigned *id,unsigned *cap){
     if(cap)*cap=u.cap;
     return u.base;
 }
+uint64_t acpi_ivrs_route_info(unsigned sid,unsigned *unit,unsigned *requester,unsigned *cap){
+    struct ivrs_route r;
+    if(!found||ivrs_count!=1||!ivrs_route_resolve(ivrs_table,ivrs_length,0,sid,&r))return 0;
+    if(unit)*unit=r.unit;
+    if(requester)*requester=r.requester;
+    if(cap)*cap=r.cap;
+    return r.base;
+}
 void acpi_ivrs_route_status(unsigned sid){
     struct ivrs_route r;
     if(!found||ivrs_count!=1||!ivrs_route_resolve(ivrs_table,ivrs_length,0,sid,&r)){
@@ -358,6 +366,7 @@ void acpi_cpu_power_status(void){
             console_number(info.units);serial("/");console_number(info.descriptors);serial("/");
             console_number(info.ranges);serial("/");console_number(info.aliases);serial("/");
             console_number(info.special);serial("/");console_number(info.ivmd);
+            serial("\r\nIVRS ACPI HID records: ");console_number(info.hids);
         }else serial("\r\nIVRS inventory: unsupported or malformed");
     }
     if(fadt_valid){

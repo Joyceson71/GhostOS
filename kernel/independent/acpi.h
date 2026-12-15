@@ -5,6 +5,7 @@ int acpi_test(void);
 int acpi_init(uint32_t info);
 uint64_t acpi_dmar_base(void);
 void acpi_ivrs_route_status(unsigned);
+uint64_t acpi_ivrs_route_info(unsigned,unsigned *,unsigned *,unsigned *);
 uint64_t acpi_ivrs_device(unsigned,unsigned *,unsigned *);
 uint64_t acpi_dmar_device(unsigned sid);
 void acpi_status(void);
