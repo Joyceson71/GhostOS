@@ -266,3 +266,9 @@ baremetal-iso: $(BUILD)/ghost-baremetal.elf grub-baremetal.cfg
 	cp $(BUILD)/ghost-baremetal.elf $(BUILD)/baremetal-iso/boot/kernel.elf
 	cp grub-baremetal.cfg $(BUILD)/baremetal-iso/boot/grub/grub.cfg
 	grub-mkrescue -o $(BUILD)/ghost-baremetal.iso $(BUILD)/baremetal-iso
+
+# A persistent image is never a normal make target that may be overwritten.
+SYSTEM_IMAGE = $(BUILD)/ghost-system.raw
+.PHONY: system-image
+system-image: $(BUILD)/ghost-native.elf $(BUILD)/ghost-graphics.elf
+	python3 -B mksystem.py $(BUILD)/ghost-native.elf "$(SYSTEM_IMAGE)" --graphics $(BUILD)/ghost-graphics.elf

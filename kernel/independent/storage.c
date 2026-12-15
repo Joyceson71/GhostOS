@@ -144,6 +144,20 @@ static int inspect(unsigned id){
        !equal(h.guid,other.guid,16)||!equal(primary,backup,h.count*128)||!validate_parts(&h,primary))return -22;
     return 0;
 }
+/* Private GhostFS partition type: 4e5d5a7b-71c0-4d5b-9f27-684f53524653.
+ * Require matching, validated primary/backup GPT and exactly one
+ * candidate. Never select a generic Linux/data/EFI partition. */
+int storage_ghost_partition(unsigned id,const uint8_t *root_id,uint64_t *first,uint64_t *count){
+    static const uint8_t type[16]={0x7b,0x5a,0x5d,0x4e,0xc0,0x71,0x5b,0x4d,0x9f,0x27,0x68,0x4f,0x53,0x52,0x46,0x53};
+    if(!root_id||zero(root_id,16)||!first||!count||inspect(id))return 0;
+    unsigned matches=0,identity=0;uint64_t start=0,n=0;
+    for(unsigned i=0;i<h.count;i++){
+        const uint8_t *p=primary+i*128;
+        if(equal(p,type,16)){matches++;identity=equal(p+16,root_id,16);start=le64(p+32);n=le64(p+40)-start+1;}
+    }
+    if(matches!=1||!identity)return 0;
+    *first=start;*count=n;return 1;
+}
 int gpt_list(unsigned id){
     int r=inspect(id);if(r<0)return r;
     serial("GPT valid (primary and backup)\r\n");

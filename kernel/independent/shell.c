@@ -110,18 +110,22 @@ static void sdk_run(char *tail){
     int size=vfs_kread(name,file_buffer,sizeof file_buffer);
     if(size<0)error(size);else status(mp_run_sdk(file_buffer,(unsigned)size,&launch));
 }
-int shell_run(void){
+int shell_run(unsigned root_mode,const uint8_t root_id[16]){
     size_t n=(uintptr_t)shell_elf_end-(uintptr_t)shell_elf_start;
     static const uint8_t welcome[]="GhostOS RAM filesystem\n";
     (void)pci_scan();
     if(!graphics_ready())(void)vga_init();
     (void)keyboard_init();
     if(graphics_ready())(void)mouse_init();
-    int storage=block_init();
+    int storage=root_mode?0:block_init();
     (void)net_init();
     (void)usb_init();
     (void)audio_init();
-    int volume=storage==1?diskfs_mount():0;
+    int volume=0;
+    if(root_mode==1){storage_scan();volume=diskfs_mount(ST_NVME,root_id);}
+    else if(!root_mode&&storage==1)volume=diskfs_mount(ST_VIRTIO,0);
+    if(root_mode==2)serial("GhostOS recovery mode: persistent root disabled\r\n");
+    else if(root_mode==1)serial(volume?"GhostOS native NVMe root selected\r\n":"GhostOS native root unavailable; RAM recovery only\r\n");
     if(volume!=2&&(n>sizeof file_buffer||vfs_kmkdir("/bin")||vfs_kmkdir("/tmp")||
        vfs_kcreate("/bin/hello",shell_elf_start,(unsigned)n)||
        vfs_kcreate("/README",welcome,sizeof welcome-1)))return 0;
@@ -134,7 +138,7 @@ int shell_run(void){
         provision("/bin/files",files_elf_start,files_elf_end);
         provision("/bin/editor",editor_elf_start,editor_elf_end);
     }
-    if(storage==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
+    if(storage==1||root_mode==1)serial(volume==2?"GhostFS snapshot restored\r\n":volume==1?"GhostFS prepared volume\r\n":"GhostFS volume not recognized; RAM only\r\n");
     else if(storage<0)serial("VirtIO device unsupported; RAM only\r\n");
     serial("GhostOS native serial shell 0.0.41\r\nType help for commands.\r\n");
     for(;;){
@@ -251,7 +255,8 @@ int shell_run(void){
             serial("PCI functions: ");console_number(block_pci_count());
             serial("\r\nblock sectors: ");console_number(block_capacity());
             serial("\r\nGhostFS generation: ");console_number(diskfs_generation());
-            serial(diskfs_state()?(block_writable()?" rw\r\n":" ro\r\n"):" unavailable\r\n");
+            serial(diskfs_state()?(diskfs_writable()?" rw\r\n":" ro\r\n"):" unavailable\r\n");
+            serial("GhostFS backend: ");serial(diskfs_backend());serial("\r\n");
         }else if(equal(cmd,"sync")&&!*path){
             if(diskfs_sync()){serial("saved generation ");console_number(diskfs_generation());serial("\r\n");}
             else serial("error: volume unavailable or sync failed\r\n");

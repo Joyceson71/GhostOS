@@ -15,7 +15,7 @@ struct queue {
 static struct queue admin,io;
 static uint8_t data[4096] __attribute__((aligned(4096)));
 static uintptr_t mmio;
-static unsigned span,stride,ready,cid;
+static unsigned span,stride,ready,cid,readonly;
 static uint64_t sectors;
 static struct pci_device dev;
 static uint16_t old;
@@ -78,7 +78,7 @@ static int probe(struct pci_device d){
     if(!identify(0,1))goto bad;
     /* Only namespace 1, conventional 512-byte LBA format, no metadata/PI. */
     if(!identify(1,0))goto bad;
-    sectors=le64(data);
+    sectors=le64(data);readonly=data[99]&1u;
     unsigned f=data[26]&15;
     if(!sectors||f>data[25]||(data[26]&0xf0)||data[29]||data[128+4*f]||data[129+4*f]||data[130+4*f]!=9)goto bad;
     struct cmd c={0};
@@ -92,10 +92,23 @@ bad:fail();return -1;
 static const struct pci_driver driver={0x1b36,0x0010,probe};
 int nvme_init(void){return pci_bind(&driver);}
 uint64_t nvme_capacity(void){return ready?sectors:0;}
-int nvme_read(uint64_t lba,uint8_t *out){
-    if(!ready||lba>=sectors||!out)return 0;
-    struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)kernel_phys(data);c.d[10]=(uint32_t)lba;c.d[11]=(uint32_t)(lba>>32);
+/* One aligned PRP page, up to eight 512-byte LBAs. Only the
+ * explicitly selected and validated GhostFS backend calls writes. */
+static int transfer(unsigned op,uint64_t lba,unsigned count,uint8_t *out,const uint8_t *in){
+    if(!ready||!count||count>8||lba>=sectors||count>sectors-lba)return 0;
+    if(op==1){if(readonly||!in)return 0;for(unsigned i=0;i<count*512;i++)data[i]=in[i];}
+    else if(op!=2||!out)return 0;
+    struct cmd c={0};c.d[0]=op;c.d[1]=1;c.d[6]=(uint32_t)kernel_phys(data);
+    c.d[10]=(uint32_t)lba;c.d[11]=(uint32_t)(lba>>32);c.d[12]=count-1;
     if(!submit(&io,c))return 0;
-    for(unsigned i=0;i<512;i++)out[i]=data[i];
+    if(op==2)for(unsigned i=0;i<count*512;i++)out[i]=data[i];
     return 1;
+}
+int nvme_read(uint64_t lba,uint8_t *out){return transfer(2,lba,1,out,0);}
+int nvme_read_many(uint64_t lba,unsigned count,uint8_t *out){return transfer(2,lba,count,out,0);}
+int nvme_write_many(uint64_t lba,unsigned count,const uint8_t *in){return transfer(1,lba,count,0,in);}
+int nvme_writable(void){return ready&&!readonly;}
+int nvme_flush(void){
+    if(!nvme_writable())return 0;
+    struct cmd c={0};c.d[1]=1;return submit(&io,c);
 }
