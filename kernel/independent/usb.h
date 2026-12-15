@@ -5,6 +5,7 @@ struct usb_hid {unsigned protocol,interface,endpoint,packet,interval,configurati
 int usb_parse(const uint8_t *p,unsigned n,struct usb_hid *out);
 int usb_test(void);
 int usb_init(void);
+int usb_lab_init(unsigned);
 void usb_poll(void);
 void usb_status(void);
 #endif

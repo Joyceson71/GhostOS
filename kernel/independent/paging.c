@@ -423,8 +423,16 @@ int paging_space_shared(struct user_space *s,uintptr_t frame){
 static uint64_t fb_pd[ENTRIES] __attribute__((aligned(4096)));
 static uint64_t fb_pt[FB_TABLES][ENTRIES] __attribute__((aligned(4096)));
 uintptr_t paging_framebuffer(uint64_t phys,uint64_t bytes){
+    unsigned a,b,c,d,bits=36;
+    __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(0x80000000u),"c"(0));
+    if(a>=0x80000008u){
+        __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(0x80000008u),"c"(0));
+        bits=a&255;
+    }
+    if(bits<32||bits>52)return 0;
+    uint64_t limit=UINT64_C(1)<<bits;
     if(read_cr3()!=kernel_phys(pml4)||pdpt[2]||phys<0x40000000ULL||
-       phys>=0x100000000ULL||!bytes||bytes>0x100000000ULL-phys)return 0;
+       phys>=limit||!bytes||bytes>limit-phys)return 0;
     uint64_t offset=phys&(PAGE-1),base=phys-offset;
     if(bytes+offset>FB_TABLES*ENTRIES*PAGE)return 0;
     unsigned pages=(unsigned)((bytes+offset+PAGE-1)/PAGE);

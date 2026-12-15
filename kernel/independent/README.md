@@ -3507,3 +3507,72 @@ Deployment status: experimental, not ready for physical replacement.
 The developer host is still running Linux; no installed-system or firmware
 settings were changed. The read-only preflight is an inventory and reports
 blocked deployment; it does not certify compatibility.
+
+## Hardware compatibility laboratory (experimental)
+
+    make -j2 HW_LAB=1 BUILD=build/hwlab hwlab-iso
+    python3 -B hwlab_smoke.py build/hwlab/ghost-hwlab.iso
+
+The lab boot argument disables automatic storage, USB, network and audio
+initialization and persistent root mounting. `hw` lists PCI config-space
+identity/class/binding information, validated ACPI table counts, firmware
+framebuffer dimensions and power capability bits. Ordinary builds cannot
+activate lab-only drivers. In the dedicated lab, explicit `hw nvme confirm`
+selects the unique QEMU NVMe device under KVM, or the unique target Biwin
+1dee:1202 controller on physical hardware. `hw usb confirm` selects QEMU
+xHCI under KVM; the physical lab has separate `hw usb1503 confirm`,
+`hw usb1504 confirm`, `hw usb1505 confirm` selections for the target AMD
+controllers. Only one controller of each kind is attempted per boot.
+The lab NVMe path forces read-only I/O, checks the controller's advertised
+ready timeout against a bounded calibrated TSC interval, and refuses
+physical initialization without that clock. The xHCI path supports up to
+32 4 KiB scratchpad buffers, refuses firmware-owned controllers and
+sets up DMA only after the ownership checks. Existing USB storage is
+read-only. These are experimental controller probes: resets, configuration
+register writes and DMA are intrinsic to initialization. No IOMMU
+isolation or physical controller qualification is established. Do not
+activate them on the only copy of valuable data. The default native
+system still uses the existing KVM-specific storage bindings.
+
+The framebuffer aperture accepts physical addresses above 4 GiB within
+the advertised CPU address width and rejects pages overlapping firmware
+memory-map usable RAM. It remains a software renderer, not an AMD GPU
+command processor driver. ACPI reports validated SSDT/ECDT/IVRS/DMAR
+counts and FADT hardware-reduced/low-power S0 flags. Battery and thermal
+methods are not evaluated; no EC access or native power policy is added.
+Realtek RTL8821CE Wi-Fi, Radeon acceleration, multi-controller USB,
+USB3/hubs, physical NVMe writes and physical hardware validation remain
+pending. The lab image and no-driver core diagnostic are separate.
+
+### Offline image installation, update and rollback
+
+`native_install.py install SOURCE OUTPUT --sha256 HASH` publishes a
+verified copy of a regular GhostOS disk image to a new regular file.
+`stage SOURCE OUTPUT --sha256 HASH --kernel NEW_ELF --graphics NEW_ELF`
+creates a new UEFI image, retains the source root partition UUID and
+copies the root partition byte-for-byte. It verifies both GPT copies,
+exact layout, root magic and source hash; it does not authenticate a
+release signature or validate every file before boot. `rollback SOURCE
+OUTPUT --sha256 HASH` restores a verified prior complete image to a new
+file. Rollback intentionally restores the prior data snapshot too. No
+command overwrites an existing path, accepts a block-device input or
+installs a physical disk. The source image must be offline. Keep the
+source and candidate separate; do not attach duplicate roots at once.
+The VM test checks data persistence on the staged image and full rollback:
+
+    python3 -B install_smoke.py build/compat/ghost-system.raw build/compat/ghost-native.elf build/compat/ghost-graphics.elf
+
+This is a reversible image-level installer foundation, not a physical
+installer, live update service, signed package manager or automatic A/B
+boot selector. Real hardware remains blocked by lack of separate boot
+media and physical qualification. The installed Linux system and its
+internal SSD partition layout were not changed.
+
+Validation: BIOS/UEFI hardware-lab probes (2), ordinary NVMe/AHCI read
+regressions (2), USB mass-storage/FAT32 regressions (2), framebuffer and
+GUI regressions (2), USB HID interaction/ring-wrap/disconnect regressions
+(2), and image install/update/rollback (2, including an upgrade from the
+previous native build) passed. One UEFI HID attempt timed out before the
+kernel banner and passed on isolated retry. The nonzero scratchpad and
+above-4-GiB framebuffer paths were not exercised by these VM devices.
+Physical PCI-ID-specific probes have not executed on the Acer hardware.

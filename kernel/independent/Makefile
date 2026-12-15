@@ -31,6 +31,12 @@ $(error ATOMIC_PAGES and MAGAZINE are alternative allocator configurations)
 endif
 CFLAGS += -DGHOST_ATOMIC_PAGES
 endif
+ifeq ($(HW_LAB),1)
+ifeq ($(BUILD),build)
+$(error HW_LAB requires a distinct BUILD directory)
+endif
+CFLAGS += -DGHOST_HW_LAB
+endif
 BASE_CFLAGS := $(CFLAGS)
 ifeq ($(KASAN),1)
 CFLAGS += -DGHOST_KASAN -fsanitize=kernel-address --param=asan-instrumentation-with-call-threshold=0 --param=asan-stack=0 --param=asan-globals=0 --param=asan-instrument-allocas=0
@@ -54,7 +60,7 @@ $(BUILD)/acpi.o: acpi.c acpi.h aml_static.h smp.h paging.h console.h hal.h | $(B
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/storage.o: storage.c storage.h block.h scsi.h usb.h console.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/nvme.o: nvme.c storage.h pci.h paging.h hal.h | $(BUILD)
+$(BUILD)/nvme.o: nvme.c storage.h pci.h paging.h hal.h timer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/ahci.o: ahci.c storage.h pci.h paging.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -102,7 +108,7 @@ $(BUILD)/keyboard.o: keyboard.c keyboard.h hal.h timer.h mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/vga.o: vga.c vga.h hal.h pci.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/pci.o: pci.c pci.h hal.h | $(BUILD)
+$(BUILD)/pci.o: pci.c pci.h hal.h console.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/block.o: block.c block.h pci.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -272,3 +278,10 @@ SYSTEM_IMAGE = $(BUILD)/ghost-system.raw
 .PHONY: system-image
 system-image: $(BUILD)/ghost-native.elf $(BUILD)/ghost-graphics.elf
 	python3 -B mksystem.py $(BUILD)/ghost-native.elf "$(SYSTEM_IMAGE)" --graphics $(BUILD)/ghost-graphics.elf
+
+.PHONY: hwlab-iso
+hwlab-iso: $(BUILD)/ghost-graphics.elf grub-hwlab.cfg
+	mkdir -p $(BUILD)/hwlab-iso/boot/grub
+	cp $(BUILD)/ghost-graphics.elf $(BUILD)/hwlab-iso/boot/kernel.elf
+	cp grub-hwlab.cfg $(BUILD)/hwlab-iso/boot/grub/grub.cfg
+	grub-mkrescue -o $(BUILD)/ghost-hwlab.iso $(BUILD)/hwlab-iso
