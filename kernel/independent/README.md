@@ -3436,3 +3436,74 @@ corruption/IST cases, 12 atomic+KASAN access cases, 12 ordinary boot/fault
 cases, four invariant-TSC/fallback cases, and two diagnostic boots
 passed. Two UEFI attempts timed out before the kernel banner and their
 isolated retries passed. The firmware timeout cause remains unconfirmed.
+
+## Standalone native system disk (experimental)
+
+This checkpoint introduces an independent UEFI/GPT boot disk, not an
+Arch package or a Linux-derived GhostKernel image. It uses GRUB in the
+EFI System Partition, with embedded copies of the native kernel and the
+serial/graphical recovery entries. There is no Linux runtime in the
+image. The private GhostFS partition is 2 MiB; the existing 16-node,
+16-KiB-per-file snapshot format remains unchanged. The shell is still a
+supervisor monitor, not an authenticated production login service.
+
+Build and test on the Linux development machine, as an ordinary user:
+
+    make -j2 BUILD=build/native-system system-image
+    python3 -B system_smoke.py build/native-system/ghost-system.raw
+    python3 -B native_host_preflight.py
+
+The image builder needs grub-mkstandalone (x86_64-efi modules), grub-file,
+mtools and sgdisk. It creates a new 68 MiB regular file using a temporary
+regular-file disk and FAT ESP, validates the GPT, publishes without
+overwriting an existing path and prints SHA-256. It never opens a host
+block device. Use a new SYSTEM_IMAGE path to rebuild; do not overwrite
+an existing image that contains user data. The unsigned EFI image is
+not Secure Boot-qualified. `system_smoke.py` requires KVM and OVMF,
+boots disposable copies without any ISO, host disk or network attached,
+and verifies the original image hash. Do not flash it onto the laptop's
+internal SSD.
+
+Root selection requires an explicit boot argument containing the image's
+unique GPT partition UUID encoded as its 16 on-disk bytes, a matching
+private GhostFS type UUID, validated primary and backup GPT tables, one
+unambiguous candidate, sufficient partition capacity and valid volume
+magic. All read/write LBAs are bounded to that partition. The existing
+KVM signature gate and QEMU NVMe PCI binding remain in place. The NVMe
+path uses one aligned PRP page per command (up to eight 512-byte LBAs),
+with flushes before publishing commits. The previous snapshot is retained;
+a corrupt newer snapshot falls back to the older valid generation.
+Ambiguous or unrecognized volumes fall back to RAM without a persistent
+root. An I/O failure disables further sync attempts for that boot.
+`disk` reports the selected backend and writable status; `sync` explicitly
+commits. The ordinary live ISO retains its existing VirtIO behavior.
+Read-only recovery entries bypass persistent root mounting and disable
+sync. They do not provide a universal hardware write blocker for firmware.
+
+### Replacement gates (all mandatory before an internal-disk migration)
+
+1. Native UEFI boot and physical read-only enumeration from separate
+   media; confirm display and input, capture diagnostics and verify the
+   existing internal disk was unchanged. Secure Boot support is pending.
+2. Actual NVMe controller support, bounded DMA and IOMMU policy, robust
+   timeout/reset/error handling, power-loss recovery, and validated writes
+   on expendable media. The Acer One Z14-55M target has PCI ID 1dee:1202
+   (512-byte logical/physical sectors), not the QEMU NVMe ID 1b36:0010.
+3. Target AMD xHCI (1022:1503/1504/1505), RTL8821CE Wi-Fi (10ec:c821),
+   Radeon 610M (1002:1506), audio, battery/thermal and suspend support.
+   Current bindings do not cover these devices; GOP framebuffer is not
+   GPU acceleration. Linux inventory is not physical GhostKernel testing.
+4. Scalable persistent filesystem, authentication, unprivileged session,
+   service manager, reliable native package/update and rollback mechanism,
+   signed release artifacts, broader security audit and fault testing.
+5. Application availability or an explicit compatibility plan. Hyprland,
+   pacman, Linux binaries, existing Luna workflows and the Arch-based
+   desktop will not automatically run on the native kernel.
+6. Verified data backup, tested recovery boot, separate target media and
+   explicit authorization before any install; never replace the working
+   Arch-derived OS based only on QEMU success.
+
+Deployment status: experimental, not ready for physical replacement.
+The developer host is still running Linux; no installed-system or firmware
+settings were changed. The read-only preflight is an inventory and reports
+blocked deployment; it does not certify compatibility.

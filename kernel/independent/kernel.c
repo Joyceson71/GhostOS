@@ -272,6 +272,40 @@ static int boot_info_valid(uint32_t address) {
     }
     return 0;
 }
+static __attribute__((unused)) unsigned root_hex(char ch){
+    if(ch>='0'&&ch<='9')return (unsigned)(ch-'0');
+    if(ch>='a'&&ch<='f')return (unsigned)(ch-'a'+10);
+    return 16;
+}
+static __attribute__((unused)) unsigned boot_root_mode(uint32_t address,uint8_t root_id[16]){
+    const uint32_t *words=(const uint32_t *)(uintptr_t)address;
+    unsigned mode=0,seen=0;
+    for(unsigned off=8;off<words[0]-8;){
+        const uint32_t *tag=(const uint32_t *)(uintptr_t)(address+off);
+        if(tag[0]==1){
+            if(seen++)return 2; /* ambiguous command line: recovery */
+            static const char root[]="ghost.root=nvme:",recovery[]="ghost.recovery=1";
+            const char *arg=(const char *)(tag+2);
+            unsigned n=tag[1]-8;
+            if(n==sizeof recovery){unsigned i=0;while(i<n&&arg[i]==recovery[i])i++;if(i==n)mode=2;}
+            unsigned len=sizeof root-1,i=0;
+            while(i<len&&i<n&&arg[i]==root[i])i++;
+            if(i==len){
+                if(n!=len+33||arg[n-1])return 2;
+                unsigned any=0;
+                for(unsigned j=0;j<16;j++){
+                    unsigned hi=root_hex(arg[len+2*j]),lo=root_hex(arg[len+2*j+1]);
+                    if(hi>15||lo>15)return 2;
+                    root_id[j]=(uint8_t)((hi<<4)|lo);any|=root_id[j];
+                }
+                if(!any)return 2;
+                mode=1;
+            }
+        }
+        off+=(tag[1]+7)&~7u;
+    }
+    return mode;
+}
 _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,uint32_t info,uint32_t slide,uint32_t entropy) {
     if(slide>KERNEL_SLIDE_MAX||(slide&0x1fffff)||entropy>1||(!entropy&&slide))stop(0x11);
     kernel_virtual_base=KERNEL_BASE+slide;
@@ -524,7 +558,9 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
     (void)acpi_init(info);
     smp_boot_info(info);
     (void)graphics_init(info);
-    if(!shell_run())user_test_fault();
+    uint8_t root_id[16]={0};
+    unsigned mode=boot_root_mode(info,root_id);
+    if(!shell_run(mode,root_id))user_test_fault();
 #endif
     stop(0x10);
 }
