@@ -20,7 +20,7 @@ ROOT_TYPE="4e5d5a7b-71c0-4d5b-9f27-684f53524653"
 def run(*args):
     subprocess.run([str(a) for a in args],check=True)
 
-def create(kernel,output,recovery_default=False,graphics=None):
+def create(kernel,output,recovery_default=False,graphics=None,root_id=None):
     kernel=Path(kernel).resolve(strict=True)
     output=Path(output).absolute()
     if output.exists() or output.is_symlink():raise FileExistsError(output)
@@ -30,7 +30,8 @@ def create(kernel,output,recovery_default=False,graphics=None):
         graphics=Path(graphics).resolve(strict=True)
         if not graphics.is_file():raise ValueError("graphics kernel must be a regular file")
         run("grub-file","--is-x86-multiboot2",graphics)
-    root_id=uuid.uuid4()
+    root_id=root_id or uuid.uuid4()
+    if not isinstance(root_id,uuid.UUID) or not root_id.int:raise ValueError("invalid root UUID")
     with tempfile.TemporaryDirectory(prefix=".ghost-system-",dir=output.parent) as tmp:
         work=Path(tmp);raw=work/"disk.raw";esp=work/"esp.img";cfg=work/"grub.cfg";efi=work/"BOOTX64.EFI"
         with raw.open("xb") as f:f.truncate(DISK_SECTORS*SECTOR)

@@ -118,13 +118,12 @@ int shell_run(unsigned root_mode,const uint8_t root_id[16]){
     (void)keyboard_init();
     if(graphics_ready())(void)mouse_init();
     int storage=root_mode?0:block_init();
-    (void)net_init();
-    (void)usb_init();
-    (void)audio_init();
+    if(root_mode!=3){(void)net_init();(void)usb_init();(void)audio_init();}
     int volume=0;
     if(root_mode==1){storage_scan();volume=diskfs_mount(ST_NVME,root_id);}
     else if(!root_mode&&storage==1)volume=diskfs_mount(ST_VIRTIO,0);
-    if(root_mode==2)serial("GhostOS recovery mode: persistent root disabled\r\n");
+    if(root_mode==3)serial("GhostOS hardware lab: automatic DMA drivers and persistent root disabled\r\n");
+    else if(root_mode==2)serial("GhostOS recovery mode: persistent root disabled\r\n");
     else if(root_mode==1)serial(volume?"GhostOS native NVMe root selected\r\n":"GhostOS native root unavailable; RAM recovery only\r\n");
     if(volume!=2&&(n>sizeof file_buffer||vfs_kmkdir("/bin")||vfs_kmkdir("/tmp")||
        vfs_kcreate("/bin/hello",shell_elf_start,(unsigned)n)||
@@ -147,7 +146,26 @@ int shell_run(unsigned root_mode,const uint8_t root_id[16]){
         char *cursor=line,*cmd=word(&cursor);
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
-        if(equal(cmd,"help")&&!*path)serial("help uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play storage gpt sector partread acpi cpus apic smp shutdown reboot halt\r\n");
+        if(equal(cmd,"help")&&!*path)serial("help hw uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play storage gpt sector partread acpi cpus apic smp shutdown reboot halt\r\n");
+        else if(equal(cmd,"hw")){
+            if(!*path&&!*tail){
+                pci_inventory();acpi_cpu_power_status();
+                serial("Firmware framebuffer dimensions: ");console_number(graphics_width());
+                serial("x");console_number(graphics_height());serial("\r\n");
+            }
+            else if(root_mode==3&&mp_idle()&&equal(tail,"confirm")){
+#ifdef GHOST_HW_LAB
+                if(equal(path,"nvme"))status(nvme_lab_init()==1?0:-19);
+                else if(equal(path,"usb"))status(usb_lab_init(0)==1?0:-19);
+                else if(equal(path,"usb1503"))status(usb_lab_init(1503)==1?0:-19);
+                else if(equal(path,"usb1504"))status(usb_lab_init(1504)==1?0:-19);
+                else if(equal(path,"usb1505"))status(usb_lab_init(1505)==1?0:-19);
+                else error(-22);
+#else
+                error(-95);
+#endif
+            }else error(-22);
+        }
         else if(equal(cmd,"uname")&&!*path)serial("GhostOS 0.0.41 x86_64\r\n");
         else if(equal(cmd,"pwd")&&!*path)serial("/\r\n");
         else if(equal(cmd,"mem")&&!*path){serial("free pages: ");console_number(physical_available());serial("\r\n");}
@@ -235,7 +253,7 @@ int shell_run(unsigned root_mode,const uint8_t root_id[16]){
         }
         else if(equal(cmd,"storage")&&!*tail){
             if(!*path)storage_status();
-            else if(equal(path,"scan")){storage_scan();storage_status();}
+            else if(equal(path,"scan")&&root_mode!=3){storage_scan();storage_status();}
             else error(-22);
         }
         else if(equal(cmd,"gpt")&&*path&&!*tail){

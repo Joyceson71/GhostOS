@@ -1,5 +1,6 @@
 #include "pci.h"
 #include "hal.h"
+#include "console.h"
 #define DEVICES 128
 #define DRIVERS 8
 struct record {struct pci_device address;uint32_t id;uint16_t class_code;unsigned bound;};
@@ -51,4 +52,29 @@ int pci_bind(const struct pci_driver *driver){
     if(match==DEVICES)return 0;
     if(driver->probe(devices[match].address)!=1)return -1;
     devices[match].bound=1;bound_count++;return 1;
+}
+
+int pci_is_kvm(void){
+    unsigned a,b,c,d;
+    __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1),"c"(0));
+    if(!(c&(1u<<31)))return 0;
+    __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(0x40000000u),"c"(0));
+    return b==0x4b4d564b&&c==0x564b4d56&&d==0x4d;
+}
+static void hexn(unsigned v,unsigned digits){
+    static const char h[]="0123456789abcdef";
+    while(digits--){char s[2]={h[(v>>(digits*4))&15],0};serial(s);}
+}
+void pci_inventory(void){
+    if(!pci_scan()){serial("PCI inventory incomplete\r\n");return;}
+    serial("PCI inventory (configuration reads only)\r\n");
+    for(unsigned i=0;i<count;i++){
+        const struct record *r=&devices[i];
+        unsigned cls=pci_read(r->address,8)>>8;
+        hexn(r->address.bus,2);serial(":");hexn(r->address.slot,2);serial(".");hexn(r->address.fn,1);
+        serial(" ");hexn(r->id&65535,4);serial(":");hexn(r->id>>16,4);
+        serial(" class ");hexn(cls,6);
+        serial(r->bound?" bound\r\n":" unbound\r\n");
+    }
+    serial("PCI inventory complete\r\n");
 }

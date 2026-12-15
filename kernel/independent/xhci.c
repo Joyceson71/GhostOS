@@ -10,6 +10,7 @@
 #define RING_N 64u
 #define EVENT_N 256u
 #define SLOTS 4u
+#define SCRATCH_MAX 32u
 #define LIMIT 4000000u
 #define TYPE(n) ((uint32_t)(n)<<10)
 #define IOC 32u
@@ -40,6 +41,9 @@ static struct ring commands;
 static struct trb events[EVENT_N] __attribute__((aligned(4096)));
 static struct erst erst __attribute__((aligned(64)));
 static uint64_t dcbaa[256] __attribute__((aligned(4096)));
+static uint64_t scratch_ptr[SCRATCH_MAX] __attribute__((aligned(4096)));
+static uint8_t scratch[SCRATCH_MAX][4096] __attribute__((aligned(4096)));
+static unsigned scratch_count,claimed,attempted;
 static uintptr_t mmio;
 static unsigned span,op,rt,db,ports,slots,stride,ev_head,ev_cycle,ready;
 static unsigned keyboard_count,mouse_count,enumerated,ignored,errors;
@@ -193,11 +197,11 @@ static void queue_report(struct device *d){
 }
 static int fail(void){
     ready=0;scsi_detach();keyboard_usb_active(0);keyboard_usb_mouse_active(0);mouse_move(0,0,0);
-    if(mmio&&op&&range(op,8)){
+    if(claimed&&mmio&&op&&range(op,8)){
         wr(op,rd(op)&~1u);
         (void)wait_bits(op+4,1,1);
     }
-    pci_command(controller,old_command&~4u);
+    pci_command(controller,claimed?old_command&~4u:old_command);
     return -1;
 }
 static int probe(struct pci_device d){
@@ -214,13 +218,14 @@ static int probe(struct pci_device d){
     if(bytes<4096||bytes>0x200000||(bytes&(bytes-1))||(base&(bytes-1)))return fail();
     span=(unsigned)bytes;mmio=paging_usb_mmio(base,bytes);
     if(!mmio)return fail();
-    pci_command(d,(old_command|6u|0x400u)&~1u);
+    pci_command(d,(old_command|2u|0x400u)&~5u);
     stage=2;
     uint32_t cap=rd(0),hcs=rd(4),hcs2=rd(8),hcc=rd(0x10);
     op=cap&255;rt=rd(0x18)&~31u;db=rd(0x14)&~3u;
     ports=hcs>>24;slots=hcs&255;if(slots>SLOTS)slots=SLOTS;
     stride=(hcc&4)?16:8;
-    if(op<0x20||!ports||ports>32||!slots||((hcs2>>21)&0x1f)||((hcs2>>27)&0x1f)||
+    scratch_count=(((hcs2>>21)&31u)<<5)|((hcs2>>27)&31u);
+    if(op<0x20||!ports||ports>32||!slots||scratch_count>SCRATCH_MAX||
        !range(op,0x400+16*ports)||!range(rt,0x40)||!range(db,4*(slots+1)))return fail();
     /* No firmware-owned legacy controller takeover. */
     unsigned ext=((hcc>>16)&0xffff)*4;
@@ -231,12 +236,17 @@ static int probe(struct pci_device d){
         unsigned next=(v>>8)&255;if(!next)break;ext+=next*4;
         if(i==63)return fail();
     }
-    stage=3;
+    stage=3;claimed=1;
     if(!wait_bits(op+4,1u<<11,0))return fail();
     wr(op,rd(op)&~1u);if(!wait_bits(op+4,1,1))return fail();
     wr(op,2);if(!wait_bits(op,2,0)||!wait_bits(op+4,1u<<11,0)||!(rd(op+8)&1))return fail();
     stage=4;
     ring_init(&commands);ev_head=0;ev_cycle=1;
+    if(scratch_count){
+        for(unsigned i=0;i<scratch_count;i++){zero(scratch[i],4096);scratch_ptr[i]=kernel_phys(scratch[i]);}
+        dcbaa[0]=kernel_phys(scratch_ptr);
+    }
+    hal_barrier();pci_command(d,(old_command|6u|0x400u)&~1u);
     erst=(struct erst){kernel_phys(events),EVENT_N,0};
     wr(op+0x38,slots);wr64(op+0x30,kernel_phys(dcbaa));
     wr64(op+0x18,kernel_phys(commands.trb)|1);
@@ -283,7 +293,21 @@ static int storage_io(int in,uint8_t *data,unsigned len){
     return (int)n;
 }
 static const struct pci_driver driver={0x1b36,0x000d,probe};
-int usb_init(void){int r=pci_bind(&driver);if(r==1&&storage)(void)scsi_attach(storage_io);return r;}
+static int bind_usb(const struct pci_driver *d){
+    if(attempted)return -1;
+    attempted=1;int r=pci_bind(d);if(r==1&&storage)(void)scsi_attach(storage_io);return r;
+}
+int usb_init(void){return bind_usb(&driver);}
+int usb_lab_init(unsigned device){
+#ifdef GHOST_HW_LAB
+    static const struct pci_driver amd[]={ {0x1022,0x1503,probe},{0x1022,0x1504,probe},{0x1022,0x1505,probe} };
+    if(pci_is_kvm())return device==0?bind_usb(&driver):-1;
+    if(device<1503||device>1505)return -1;
+    return bind_usb(&amd[device-1503]);
+#else
+    (void)device;return -1;
+#endif
+}
 static int dispatch(struct trb e){
     unsigned kind=(e.ctrl>>10)&63;
     if(kind==34){
@@ -326,5 +350,5 @@ void usb_status(void){
     serial("\r\nUSB keyboard reports: ");console_number(key_reports);
     serial("\r\nUSB mouse reports: ");console_number(mouse_reports);
     serial("\r\nUSB errors: ");console_number(errors);
-    serial("\r\nUSB stage: ");console_number(stage);serial("\r\n");
+    serial("\r\nUSB stage: ");console_number(stage);serial("\r\nUSB scratchpad pages: ");console_number(scratch_count);serial("\r\n");
 }

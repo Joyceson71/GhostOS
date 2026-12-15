@@ -3,6 +3,7 @@
 #include "paging.h"
 #include "hal.h"
 #include "layout.h"
+#include "timer.h"
 #define N 16u
 #define LIMIT 8000000u
 struct cmd {uint32_t d[16];};
@@ -15,7 +16,8 @@ struct queue {
 static struct queue admin,io;
 static uint8_t data[4096] __attribute__((aligned(4096)));
 static uintptr_t mmio;
-static unsigned span,stride,ready,cid,readonly;
+static unsigned span,stride,ready,cid,readonly,lab_only,attempted,claimed;
+static uint64_t timeout_ns;
 static uint64_t sectors;
 static struct pci_device dev;
 static uint16_t old;
@@ -23,15 +25,17 @@ static uint32_t rd(unsigned o){return *(volatile uint32_t *)(mmio+o);}
 static void wr(unsigned o,uint32_t v){*(volatile uint32_t *)(mmio+o)=v;}
 static void wr64(unsigned o,uint64_t v){wr(o,(uint32_t)v);wr(o+4,(uint32_t)(v>>32));}
 static int wait(unsigned want){
-    for(unsigned i=0;i<LIMIT;i++){
-        uint32_t s=rd(0x1c);if(s&2)return 0;if((s&1)==want)return 1;
+    uint64_t start=timer_clock_ns();
+    for(unsigned i=0;i< (timeout_ns?500000000u:LIMIT);i++){
+        uint32_t s=rd(0x1c);if(s==UINT32_MAX||(s&2))return 0;if((s&1)==want)return 1;
+        if(timeout_ns&&timer_clock_ns()-start>=timeout_ns)return 0;
         __asm__ volatile("pause");
     }return 0;
 }
 static int fail(void){
     ready=0;sectors=0;
-    if(mmio){wr(0x14,0);(void)wait(0);}
-    pci_command(dev,old&~4u);return 0;
+    if(mmio&&claimed){wr(0x14,0);(void)wait(0);}
+    pci_command(dev,claimed?old&~4u:old);return 0;
 }
 static void qinit(struct queue *q,unsigned id){q->phase=1;q->id=id;}
 static int submit(struct queue *q,struct cmd c){
@@ -39,14 +43,15 @@ static int submit(struct queue *q,struct cmd c){
     c.d[0]|=id<<16;q->sq[q->tail]=c;
     hal_barrier();q->tail=(q->tail+1)%N;wr(0x1000+2*q->id*stride,q->tail);
     volatile struct cpl *e=&q->cq[q->head];
-    for(unsigned i=0;i<LIMIT;i++){
+    uint64_t start=timer_clock_ns();
+    for(unsigned i=0;i<(timeout_ns?500000000u:LIMIT);i++){
         if((e->status&1)==q->phase){
             hal_barrier();
             if(e->cid!=id||e->sqid!=q->id||e->sqhead!=q->tail||(e->status>>1)&0x7ff)return fail();
             if(++q->head==N){q->head=0;q->phase^=1;}
             wr(0x1000+(2*q->id+1)*stride,q->head);return 1;
         }
-        if(rd(0x1c)&2)break;
+        if((rd(0x1c)&2)||(timeout_ns&&timer_clock_ns()-start>=timeout_ns))break;
         __asm__ volatile("pause");
     }
     return fail();
@@ -65,20 +70,26 @@ static int probe(struct pci_device d){
     uint64_t mask=((uint64_t)pci_read(d,0x14)<<32)|(pci_read(d,0x10)&~15u);
     pci_write(d,0x10,lo);pci_write(d,0x14,hi);
     uint64_t size=~mask+1,base=((uint64_t)hi<<32)|(lo&~15u);
-    if(size<8192||size>0x200000||(size&(size-1))||(base&(size-1)))return -1;
-    span=(unsigned)size;mmio=paging_storage_mmio(0,base,size);if(!mmio)return -1;
-    pci_command(d,(old|6u|0x400u)&~1u);
+    if(size<8192||size>0x200000||(size&(size-1))||(base&(size-1))){pci_command(d,old);return -1;}
+    span=(unsigned)size;mmio=paging_storage_mmio(0,base,size);if(!mmio){pci_command(d,old);return -1;}
+    pci_command(d,(old|2u|0x400u)&~5u);
     uint32_t cap=rd(0),caphi=rd(4);
     stride=4u<<(caphi&15);
     if((cap&65535)<N-1||!(caphi&(1u<<5))||((caphi>>16)&15)||stride>(span-0x1004)/3)goto bad;
+    if(lab_only&&timer_clock_hz()){
+        timeout_ns=((uint64_t)(cap>>24)+1)*500000000ULL;
+        if(timeout_ns>30000000000ULL)goto bad;
+    }
+    claimed=1;
     wr(0x0c,~0u);wr(0x14,0);if(!wait(0))goto bad;
+    pci_command(d,(old|6u|0x400u)&~1u);
     qinit(&admin,0);qinit(&io,1);
     wr(0x24,((N-1)<<16)|(N-1));wr64(0x28,kernel_phys(admin.sq));wr64(0x30,kernel_phys(admin.cq));
     wr(0x14,1|(6u<<16)|(4u<<20));if(!wait(1))goto bad;
     if(!identify(0,1))goto bad;
     /* Only namespace 1, conventional 512-byte LBA format, no metadata/PI. */
     if(!identify(1,0))goto bad;
-    sectors=le64(data);readonly=data[99]&1u;
+    sectors=le64(data);readonly=lab_only||(data[99]&1u);
     unsigned f=data[26]&15;
     if(!sectors||f>data[25]||(data[26]&0xf0)||data[29]||data[128+4*f]||data[129+4*f]||data[130+4*f]!=9)goto bad;
     struct cmd c={0};
@@ -90,7 +101,17 @@ static int probe(struct pci_device d){
 bad:fail();return -1;
 }
 static const struct pci_driver driver={0x1b36,0x0010,probe};
-int nvme_init(void){return pci_bind(&driver);}
+int nvme_init(void){if(attempted)return 0;attempted=1;return pci_bind(&driver);}
+int nvme_lab_init(void){
+#ifdef GHOST_HW_LAB
+    static const struct pci_driver biwin={0x1dee,0x1202,probe};
+    if(attempted||(!pci_is_kvm()&&!timer_clock_hz()))return -1;
+    attempted=lab_only=1;
+    return pci_bind(pci_is_kvm()?&driver:&biwin);
+#else
+    return -1;
+#endif
+}
 uint64_t nvme_capacity(void){return ready?sectors:0;}
 /* One aligned PRP page, up to eight 512-byte LBAs. Only the
  * explicitly selected and validated GhostFS backend calls writes. */

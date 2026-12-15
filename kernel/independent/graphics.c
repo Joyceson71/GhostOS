@@ -128,8 +128,28 @@ int graphics_init(uint32_t info){
     if(w<640||w>1920||h<480||h>1200||stride<w*4||stride>8192||(stride&3)||
        r>24||g>24||b>24||(r&7)||(g&7)||(b&7)||r==g||r==b||g==b)return 0;
     uint64_t addr=*(const uint64_t *)(tag+8);
-    if(addr&3)return 0;
-    uintptr_t mapped=paging_framebuffer(addr,(uint64_t)stride*h);
+    uint64_t bytes=(uint64_t)stride*h;
+    if(addr&3||addr>UINT64_MAX-bytes)return 0;
+    /* Firmware framebuffer must not overlap RAM explicitly marked usable.
+     * Compare complete mapped pages, not just visible pixels. */
+    uint64_t first=addr&~UINT64_C(4095);
+    if(addr+bytes>UINT64_MAX-4095)return 0;
+    uint64_t end=(addr+bytes+4095)&~UINT64_C(4095);
+    for(unsigned off=8;off+8<=total;){
+        const uint32_t *m=(const uint32_t *)(p+off);
+        if(!m[0])break;
+        if(m[0]==6){
+            if(m[1]<16||m[2]<24||(m[1]-16)%m[2])return 0;
+            for(unsigned i=16;i<m[1];i+=m[2]){
+                const uint8_t *e=p+off+i;
+                const uint64_t *q=(const uint64_t *)e;
+                if(*(const uint32_t *)(e+16)==1&&q[1]&&q[0]<end&&
+                   (q[0]>=first||q[1]>first-q[0]))return 0;
+            }
+        }
+        off+=(m[1]+7)&~7u;
+    }
+    uintptr_t mapped=paging_framebuffer(addr,bytes);
     if(!mapped)return 0;
     fb=(volatile uint8_t *)mapped;width=w;height=h;pitch=stride;rpos=r;gpos=g;bpos=b;
     terminal_clear();mouse_configure(w,h);return 1;

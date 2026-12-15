@@ -16,7 +16,7 @@ struct topology {
 static struct topology topo;
 static const uint8_t *mmap;
 static unsigned found,revision,tables,sleep_ok,reset_ok;
-static unsigned fadt_valid,c2_latency,c3_latency,acpi_profile;
+static unsigned fadt_valid,c2_latency,c3_latency,acpi_profile,fadt_flags,ssdt_count,ecdt_count,ivrs_count,dmar_count;
 static struct aml_summary aml_power;
 static int aml_result;
 static uint16_t pm1a,pm1b,smi,reset_port;
@@ -103,7 +103,7 @@ static int sleep_types(const uint8_t *p,unsigned n,uint8_t *a,uint8_t *b){
 static void fadt(const uint8_t *p){
     unsigned n=u32(p+4);
     if(n<116)return;
-    fadt_valid=1;acpi_profile=p[45];
+    fadt_valid=1;acpi_profile=p[45];fadt_flags=u32(p+112);
     c2_latency=p[96]|((unsigned)p[97]<<8);
     c3_latency=p[98]|((unsigned)p[99]<<8);
     uint32_t a=u32(p+64),b=u32(p+68),s=u32(p+48);
@@ -177,6 +177,8 @@ int acpi_init(uint32_t info){
         const uint8_t *t=table(addr,0);
         if(!t)continue;
         tables++;
+        ssdt_count+=eq(t,"SSDT",4);ecdt_count+=eq(t,"ECDT",4);
+        ivrs_count+=eq(t,"IVRS",4);dmar_count+=eq(t,"DMAR",4);
         if(eq(t,"APIC",4)){if(m)return 0;m=t;}
         if(eq(t,"FACP",4)){if(f)return 0;f=t;}
     }
@@ -323,6 +325,13 @@ void acpi_cpu_power_status(void){
         serial("\r\nFADT legacy C2/C3 latency us: ");console_number(c2_latency);
         serial("/");console_number(c3_latency);
     }
+    serial("\r\nValidated SSDT/ECDT/IVRS/DMAR counts: ");
+    console_number(ssdt_count);serial("/");console_number(ecdt_count);serial("/");console_number(ivrs_count);serial("/");console_number(dmar_count);
+    if(fadt_valid){
+        serial("\r\nFADT low-power S0 idle advertised: ");console_number((fadt_flags>>21)&1u);
+        serial("\r\nFADT hardware reduced ACPI: ");console_number((fadt_flags>>20)&1u);
+    }
+    serial("\r\nBattery/thermal methods: not evaluated");
     serial("\r\nAML static subset: ");
     serial(aml_result==1?"parsed":aml_result<0?"unsupported or malformed":"no DSDT");
     if(aml_result==1){

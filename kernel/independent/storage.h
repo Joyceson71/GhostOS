@@ -13,6 +13,7 @@ int gpt_sector(unsigned,unsigned,uint64_t);
 int storage_test(void);
 uint32_t storage_crc(const uint8_t *,unsigned);
 int nvme_init(void);
+int nvme_lab_init(void);
 uint64_t nvme_capacity(void);
 int nvme_read(uint64_t,uint8_t *);
 int nvme_read_many(uint64_t,unsigned,uint8_t *);
