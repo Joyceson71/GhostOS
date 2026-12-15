@@ -56,13 +56,13 @@ $(BUILD)/smp.o: smp.c smp.h acpi.h paging.h console.h hal.h memory.h mp_sched.h 
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/ap_start.o: ap_start.S | $(BUILD)
 	$(CC) -m64 -c $< -o $@
-$(BUILD)/acpi.o: acpi.c acpi.h dmar.h aml_static.h smp.h paging.h console.h hal.h | $(BUILD)
+$(BUILD)/acpi.o: acpi.c acpi.h dmar.h ivrs.h aml_static.h smp.h paging.h console.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/iommu.o: iommu.c iommu.h pci.h acpi.h paging.h layout.h hal.h console.h smp.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/storage.o: storage.c storage.h block.h scsi.h usb.h console.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/nvme.o: nvme.c iommu.h storage.h pci.h paging.h hal.h timer.h | $(BUILD)
+$(BUILD)/nvme.o: nvme.c iommu.h console.h storage.h pci.h paging.h hal.h timer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/ahci.o: ahci.c storage.h pci.h paging.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -76,7 +76,7 @@ $(BUILD)/fat32.o: fat32.c fat32.h scsi.h vfs.h storage.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/usb.o: usb.c usb.h keyboard.h mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/xhci.o: xhci.c usb.h scsi.h pci.h paging.h hal.h keyboard.h mouse.h console.h | $(BUILD)
+$(BUILD)/xhci.o: xhci.c usb.h scsi.h pci.h iommu.h paging.h hal.h keyboard.h mouse.h console.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/virtio_net.o: virtio_net.c netdev.h pci.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@

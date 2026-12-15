@@ -4,6 +4,7 @@
 int acpi_test(void);
 int acpi_init(uint32_t info);
 uint64_t acpi_dmar_base(void);
+uint64_t acpi_ivrs_device(unsigned,unsigned *,unsigned *);
 uint64_t acpi_dmar_device(unsigned sid);
 void acpi_status(void);
 void acpi_cpu_power_status(void);

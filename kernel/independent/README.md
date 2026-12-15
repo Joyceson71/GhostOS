@@ -3648,3 +3648,83 @@ two ordinary NVMe/AHCI inspection cases, and one native image
 install/update/rollback case passed. Two preliminary UEFI attempts
 (missing DMAR and ordinary NVMe/AHCI inspection) timed out before the
 kernel banner and passed on retry; the firmware cause is unconfirmed.
+
+## AMD-Vi isolation laboratory
+
+This checkpoint adds a second, experimental IOMMU backend for QEMU's
+AMD IOMMU (`-device amd-iommu,intremap=off,dma-remap=on`). It does not
+activate real AMD-Vi hardware or enable physical PCI driver binding.
+The reference for the register/table encodings is AMD publication
+48882 (AMD I/O Virtualization Technology specification); QEMU's
+`hw/i386/amd_iommu.c` and `amd_iommu.h` were checked for emulator behavior.
+
+The bounded IVRS decoder validates ACPI checksum and lengths, accepts a
+single segment-zero IOMMU described by IVHD type 0x10 and/or 0x11 with
+consistent identity, MMIO base and selected endpoint coverage. It
+rejects alias/range entries, IVMD reserved regions, additional units,
+nonzero segments, unsupported types and non-bus-zero requesters. Only
+explicit direct selects or an all-device entry with zero settings are
+accepted. The laboratory additionally requires a bridge-free bus-zero
+PCI inventory and QEMU's AMD IOMMU PCI ID/capability and matching MMIO
+base. The four-page supervisor-only register aperture includes the
+command/event queue registers. Physical firmware will require a more
+general IVRS parser and driver, not this restricted decoder.
+
+A two-page device table covers all 256 possible bus-zero requesters.
+Unassigned entries are valid with translation invalid (V=1, TV=0),
+not V=0 passthrough entries. The selected device uses a three-level
+second-stage domain, with per-page DMA permissions; table, queue and
+CPU bookkeeping pages are not mapped to the device. The 256-entry
+command and event rings are each one page, with separate completion
+storage. Initialization invalidates all 256 DTEs, invalidates the
+selected domain and waits for an actual completion write and matching
+command head/tail; this exercises ring wraparound. No firmware takeover,
+interrupt remapping, ATS, hotplug, DMA to arbitrary allocator pages or
+multi-device domains are supported. PCI binding remains locked after
+activation begins. NVMe and xHCI must be tested on separate boots.
+
+    make -j2 HW_LAB=1 BUILD=build/amdvi hwlab-iso
+    python3 -B iommu_smoke.py build/amdvi/ghost-hwlab.iso --amd
+    python3 -B hwlab_smoke.py build/amdvi/ghost-hwlab.iso --amd
+
+`hw nvme-isolated confirm` selects VT-d if a supported DMAR is present,
+otherwise attempts AMD-Vi. `hw usb-isolated confirm` selects AMD-Vi
+only. `iommu` reports backend, mapping and command/event counters.
+NVMe retains five DMA pages and is read-only. xHCI separates ring
+metadata, device bookkeeping, context pages and bounce/report pages;
+the tested four-slot configuration maps 28 pages. Additional scratchpad
+pages are bounded (up to 32, untested nonzero configuration). USB storage
+remains read-only. Other bindings are rejected. The existing unisolated
+emulated device paths are retained for regression tests.
+
+On a DMA-related error the driver stops the device and revokes PCI bus
+mastering. The AMD backend sets its DTE to deny and invalidates the
+translation/domain with a completion fence; no automatic reattachment.
+The fault self-test checks event type/requester, sentinel bytes and
+bus-master revocation. QEMU 11.1.4 reported zero in the event address
+field in both BIOS and UEFI. The kernel returns -95 rather than claiming
+an exact event-address match in that case; the test independently checks
+the exact address in QEMU's `amdvi_page_fault` trace. Do not treat this
+emulator-assisted result as hardware event logging qualification.
+
+Parser fixtures and fuzz testing:
+
+    mkdir -p build/ivrs-corpus
+    clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=fuzzer,address,undefined ivrs_fuzz.c -o build/ivrs-fuzz
+    build/ivrs-fuzz -runs=20000 -max_len=4096 build/ivrs-corpus
+
+The parser completed 20,000 ASan/UBSan runs, with checksum repair on
+fuzz inputs to exercise record parsing. The Acer host's Linux IVRS
+inventory is not proof of native compatibility. Multi-unit and alias
+handling, real IOMMU capabilities/coherency and fault semantics,
+concurrent device domains, USB scratchpad/hub/USB3 qualification,
+physical NVMe writes, separate boot media and bare-metal testing remain
+mandatory gates. Installed Linux and the internal SSD are untouched.
+
+Validation checkpoint: AMD-Vi NVMe DMA/fallback (four BIOS/UEFI cases),
+AMD-Vi USB storage and enumeration (two), AMD-Vi HID input, ring wrap,
+GUI click/drag, detach and PS/2 fallback (two), legacy VT-d DMA/fallback
+(four), ordinary NVMe/AHCI inspection (two), and ordinary USB HID (two)
+passed. Both the lab and ordinary builds succeeded. The event-address
+limitation above was observed in both AMD-Vi NVMe fault cases; no exact
+physical-event or USB DMA-fault-injection result is claimed.

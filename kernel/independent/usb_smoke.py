@@ -17,7 +17,7 @@ IMAGE=ROOT/"build/ghost-graphics.iso"
 FIRMWARE=Path("/usr/share/edk2/x64")
 PROMPT=b"ghost> "
 
-def test(mode):
+def test(mode,amd=False):
     with tempfile.TemporaryDirectory(prefix="ghost-usb-") as work:
         path=Path(work)
         command=["qemu-system-x86_64","-machine","q35","-accel","kvm","-cpu","host","-smp","1","-m","128",
@@ -26,6 +26,7 @@ def test(mode):
                  "-device","qemu-xhci,id=xhci","-device","usb-tablet,bus=xhci.0,port=3,id=unsupported",
                  "-device","usb-kbd,bus=xhci.0,port=1,id=keyboard",
                  "-device","usb-mouse,bus=xhci.0,port=2,id=mouse"]
+        if amd:command += ["-device","amd-iommu,intremap=off,dma-remap=on"]
         if mode=="UEFI":
             shutil.copyfile(FIRMWARE/"OVMF_VARS.4m.fd",path/"vars.fd")
             command += ["-drive",f"if=pflash,format=raw,readonly=on,file={FIRMWARE/'OVMF_CODE.4m.fd'}",
@@ -49,6 +50,10 @@ def test(mode):
         try:
             boot=receive(PROMPT,60)
             assert b"GHOST_NATIVE_USB_OK" in boot and b"version=0.0.41 arch=x86_64" in boot,boot
+            if amd:
+                assert b"GhostOS hardware lab:" in boot
+                serial_command(b"hw usb-isolated confirm",b"\r\nok\r\n")
+                serial_command(b"iommu",b"AMD-Vi translation active: 1")
             status=serial_command(b"usb",b"xHCI: active (polling)\r\n")
             assert b"USB enumerated: 3\r\n" in status and b"USB keyboards: 1\r\n" in status and b"USB mice: 1\r\n" in status,status
             assert b"USB errors: 0\r\n" in status and b"USB ignored: 1\r\n" in status,status
@@ -132,9 +137,10 @@ def test(mode):
             assert b"USB errors: 0\r\n" in status,status
             type_keys("uname");key("ret")
             assert b"GhostOS 0.0.41 x86_64\r\n" in receive(PROMPT)
+            if amd:serial_command(b"iommu",b"AMD-Vi commands/events: 259/0")
             p.stdin.write(b"halt\r");receive(b"GhostOS halted\r\n")
             assert b"GHOST_NATIVE_PANIC" not in transcript and b"GHOST_NATIVE_USER_INVALID" not in transcript
-            print(f"{mode}: xHCI enumeration, USB keyboard/mouse, modifiers, ring wrap, GUI click/drag, unsupported HID, disconnect and PS/2 fallback PASS",flush=True)
+            print(f"{mode}: {'AMD-Vi isolated ' if amd else ''}xHCI enumeration, USB keyboard/mouse, modifiers, ring wrap, GUI click/drag, unsupported HID, disconnect and PS/2 fallback PASS",flush=True)
         finally:
             sock.close();p.terminate()
             try:p.wait(timeout=5)

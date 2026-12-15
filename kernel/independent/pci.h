@@ -11,6 +11,7 @@ void pci_command(struct pci_device d,uint16_t value);
 void pci_write(struct pci_device d,unsigned off,uint32_t value);
 int pci_scan(void);
 unsigned pci_count(void);
+int pci_bus_zero_only(void);
 int pci_has_vga(void);
 int pci_bind(const struct pci_driver *driver);
 unsigned pci_bound_count(void);

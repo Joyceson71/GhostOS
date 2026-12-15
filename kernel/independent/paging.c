@@ -934,10 +934,10 @@ int paging_context_test(void){
 }
 
 static uint64_t iommu_pt[ENTRIES] __attribute__((aligned(4096)));
-uintptr_t paging_iommu_mmio(uint64_t phys){
-    if(read_cr3()!=kernel_phys(pml4)||usb_pd[6]||phys<0x40000000ULL||phys>=0x100000000ULL||(phys&(PAGE-1)))return 0;
+uintptr_t paging_iommu_mmio(uint64_t phys,unsigned pages){
+    if(read_cr3()!=kernel_phys(pml4)||usb_pd[6]||!pages||pages>4||phys<0x40000000ULL||phys>0x100000000ULL-pages*PAGE||(phys&(PAGE-1)))return 0;
     if(pdpt[3]&&(pdpt[3]&~0xfffULL)!=kernel_phys(usb_pd))return 0;
-    iommu_pt[0]=phys|PRESENT|WRITE|NX|0x18;
+    for(unsigned i=0;i<pages;i++)iommu_pt[i]=(phys+i*PAGE)|PRESENT|WRITE|NX|0x18;
     usb_pd[6]=kernel_phys(iommu_pt)|PRESENT|WRITE;
     pdpt[3]=kernel_phys(usb_pd)|PRESENT|WRITE;
     __asm__ volatile("mov %0,%%cr3"::"r"(kernel_phys(pml4)):"memory");

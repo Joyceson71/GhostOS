@@ -5,6 +5,7 @@
 #include "hal.h"
 #include "aml_static.h"
 #include "dmar.h"
+#include "ivrs.h"
 #define MAX_TABLE 262144u
 #define CPU_MAX 64u
 struct cpu {uint32_t id,uid,flags;};
@@ -22,7 +23,15 @@ static struct aml_summary aml_power;
 static int aml_result;
 static uint64_t dmar_base;
 static const uint8_t *dmar_table;
-static unsigned dmar_length;
+static unsigned dmar_length,ivrs_length;
+static const uint8_t *ivrs_table;
+uint64_t acpi_ivrs_device(unsigned sid,unsigned *id,unsigned *cap){
+    struct ivrs_unit u;
+    if(!found||ivrs_count!=1||!ivrs_single(ivrs_table,ivrs_length,sid,&u))return 0;
+    if(id)*id=u.sid;
+    if(cap)*cap=u.cap;
+    return u.base;
+}
 uint64_t acpi_dmar_base(void){return found&&dmar_count==1?dmar_base:0;}
 uint64_t acpi_dmar_device(unsigned sid){return found&&dmar_count==1&&dmar_base?dmar_single(dmar_table,dmar_length,sid):0;}
 static uint16_t pm1a,pm1b,smi,reset_port;
@@ -184,7 +193,7 @@ int acpi_init(uint32_t info){
         if(!t)continue;
         tables++;
         ssdt_count+=eq(t,"SSDT",4);ecdt_count+=eq(t,"ECDT",4);
-        ivrs_count+=eq(t,"IVRS",4);
+        if(eq(t,"IVRS",4)){ivrs_count++;ivrs_table=t;ivrs_length=u32(t+4);}
         if(eq(t,"DMAR",4)){dmar_count++;dmar_table=t;dmar_length=u32(t+4);dmar_base=dmar_single(t,dmar_length,65536);}
         if(eq(t,"APIC",4)){if(m)return 0;m=t;}
         if(eq(t,"FACP",4)){if(f)return 0;f=t;}

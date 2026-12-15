@@ -4,7 +4,7 @@
 int paging_protect(void);
 int paging_layout_audit(void);
 uintptr_t paging_framebuffer(uint64_t phys,uint64_t bytes);
-uintptr_t paging_iommu_mmio(uint64_t phys);
+uintptr_t paging_iommu_mmio(uint64_t phys,unsigned pages);
 uintptr_t paging_usb_mmio(uint64_t phys,uint64_t bytes);
 uintptr_t paging_hda_mmio(uint64_t phys,uint64_t bytes);
 uintptr_t paging_storage_mmio(unsigned which,uint64_t phys,uint64_t bytes);

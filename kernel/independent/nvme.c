@@ -5,6 +5,7 @@
 #include "layout.h"
 #include "timer.h"
 #include "iommu.h"
+#include "console.h"
 #define N 16u
 #define LIMIT 8000000u
 struct cmd {uint32_t d[16];};
@@ -41,7 +42,9 @@ static int wait(unsigned want){
 static int fail(void){
     ready=0;sectors=0;
     if(mmio&&claimed){wr(0x14,0);(void)wait(0);}
-    pci_command(dev,claimed?old&~4u:old);return 0;
+    pci_command(dev,claimed?old&~4u:old);
+    if(isolated)iommu_device_stopped();
+    return 0;
 }
 static void qinit(struct queue *q,unsigned id){q->phase=1;q->id=id;}
 static int submit(struct queue *q,struct cmd c){
@@ -151,9 +154,11 @@ int nvme_dma_fault_test(void){
     struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)kernel_phys(forbidden);
     int ok=submit(&io,c);
     if(ok){fail();return -1;}
-    if(!iommu_write_fault(kernel_phys(forbidden)))return -1;
+    int fault=iommu_write_fault(kernel_phys(forbidden));
+    if(!fault)return -1;
     for(unsigned i=0;i<sizeof forbidden;i++)if(forbidden[i]!=0xa5)return -1;
     if(ready||(pci_read(dev,4)&4))return -1;
+    if(fault==2){serial("DMA denied; sentinel intact; device quarantined; exact event address unverified\r\n");return -95;}
     return 0;
 #else
     return -1;

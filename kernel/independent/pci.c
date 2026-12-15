@@ -31,6 +31,11 @@ int pci_scan(void){
     }
     return 1;
 }
+int pci_bus_zero_only(void){
+    if(!pci_scan())return 0;
+    for(unsigned i=0;i<count;i++)if(devices[i].address.bus||devices[i].class_code==0x0604)return 0;
+    return 1;
+}
 unsigned pci_count(void){return count;}
 unsigned pci_bound_count(void){return bound_count;}
 int pci_has_vga(void){

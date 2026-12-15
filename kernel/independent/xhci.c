@@ -1,6 +1,8 @@
 #include "usb.h"
 #include "scsi.h"
 #include "pci.h"
+#include "iommu.h"
+#include <stddef.h>
 #include "paging.h"
 #include "hal.h"
 #include "layout.h"
@@ -18,20 +20,25 @@
 struct trb {uint64_t ptr;uint32_t status,ctrl;};
 struct ring {
     struct trb trb[RING_N] __attribute__((aligned(4096)));
-    unsigned head,cycle;
+    unsigned head __attribute__((aligned(4096)));
+    unsigned cycle;
 };
-struct erst {uint64_t base;uint32_t size,reserved;};
+struct __attribute__((aligned(4096))) erst {uint64_t base;uint32_t size,reserved;};
 struct device {
     uint32_t output[32*16] __attribute__((aligned(4096)));
     uint32_t input[33*16] __attribute__((aligned(4096)));
     struct ring ep0,in,out;
-    uint8_t data[512] __attribute__((aligned(64)));
+    uint8_t data[512] __attribute__((aligned(4096)));
     uint8_t report[64] __attribute__((aligned(64)));
-    struct usb_hid hid;
+    struct usb_hid hid __attribute__((aligned(4096)));
     struct usb_bulk_disk disk;
     unsigned slot,port,speed,live,pending;
     uint64_t transfer;
 };
+_Static_assert(offsetof(struct ring,head)==4096,"ring metadata isolation");
+_Static_assert(offsetof(struct device,report)-offsetof(struct device,data)<4096,"report DMA page");
+_Static_assert(offsetof(struct device,hid)-offsetof(struct device,data)==4096,"USB metadata isolation");
+_Static_assert(sizeof(struct erst)==4096,"ERST isolation");
 static struct device devices[SLOTS];
 static struct device *storage;
 static int fail(void);
@@ -40,10 +47,10 @@ static int dispatch(struct trb e);
 static struct ring commands;
 static struct trb events[EVENT_N] __attribute__((aligned(4096)));
 static struct erst erst __attribute__((aligned(64)));
-static uint64_t dcbaa[256] __attribute__((aligned(4096)));
-static uint64_t scratch_ptr[SCRATCH_MAX] __attribute__((aligned(4096)));
+static uint64_t dcbaa[512] __attribute__((aligned(4096)));
+static uint64_t scratch_ptr[512] __attribute__((aligned(4096)));
 static uint8_t scratch[SCRATCH_MAX][4096] __attribute__((aligned(4096)));
-static unsigned scratch_count,claimed,attempted;
+static unsigned scratch_count,claimed,attempted,isolated;
 static uintptr_t mmio;
 static unsigned span,op,rt,db,ports,slots,stride,ev_head,ev_cycle,ready;
 static unsigned keyboard_count,mouse_count,enumerated,ignored,errors;
@@ -90,6 +97,7 @@ static void port_ack(unsigned p){
 static int await(unsigned type,uintptr_t ptr,unsigned slot,unsigned ep,struct trb *out){
     for(unsigned i=0;i<LIMIT;i++){
         struct trb e;
+        if(isolated&&iommu_fault_pending())return 0;
         if(!event(&e)){__asm__ volatile("pause");continue;}
         unsigned kind=(e.ctrl>>10)&63;
         if(kind==34){if(!dispatch(e))return 0;continue;}
@@ -202,6 +210,7 @@ static int fail(void){
         (void)wait_bits(op+4,1,1);
     }
     pci_command(controller,claimed?old_command&~4u:old_command);
+    if(isolated)iommu_device_stopped();
     return -1;
 }
 static int probe(struct pci_device d){
@@ -245,6 +254,27 @@ static int probe(struct pci_device d){
     if(scratch_count){
         for(unsigned i=0;i<scratch_count;i++){zero(scratch[i],4096);scratch_ptr[i]=kernel_phys(scratch[i]);}
         dcbaa[0]=kernel_phys(scratch_ptr);
+    }
+    if(isolated){
+        struct dma_page pages[64];unsigned n=0;
+        pages[n++]=(struct dma_page){commands.trb,1};
+        pages[n++]=(struct dma_page){events,2};
+        pages[n++]=(struct dma_page){&erst,1};
+        pages[n++]=(struct dma_page){dcbaa,1};
+        if(scratch_count){
+            pages[n++]=(struct dma_page){scratch_ptr,1};
+            for(unsigned i=0;i<scratch_count;i++)pages[n++]=(struct dma_page){scratch[i],3};
+        }
+        for(unsigned i=0;i<slots;i++){
+            struct device *u=&devices[i];
+            pages[n++]=(struct dma_page){u->output,3};
+            pages[n++]=(struct dma_page){u->input,1};
+            pages[n++]=(struct dma_page){u->ep0.trb,1};
+            pages[n++]=(struct dma_page){u->in.trb,1};
+            pages[n++]=(struct dma_page){u->out.trb,1};
+            pages[n++]=(struct dma_page){u->data,3};
+        }
+        if(n>64||!iommu_usb_domain(d,pages,n))return fail();
     }
     hal_barrier();pci_command(d,(old_command|6u|0x400u)&~1u);
     erst=(struct erst){kernel_phys(events),EVENT_N,0};
@@ -298,6 +328,14 @@ static int bind_usb(const struct pci_driver *d){
     attempted=1;int r=pci_bind(d);if(r==1&&storage)(void)scsi_attach(storage_io);return r;
 }
 int usb_init(void){return bind_usb(&driver);}
+int usb_lab_isolated(void){
+#ifdef GHOST_HW_LAB
+    if(attempted||!pci_is_kvm())return -1;
+    isolated=1;return bind_usb(&driver);
+#else
+    return -1;
+#endif
+}
 int usb_lab_init(unsigned device){
 #ifdef GHOST_HW_LAB
     static const struct pci_driver amd[]={ {0x1022,0x1503,probe},{0x1022,0x1504,probe},{0x1022,0x1505,probe} };
@@ -335,7 +373,7 @@ static int dispatch(struct trb e){
 }
 void usb_poll(void){
     if(!ready)return;
-    if(rd(op+4)&((1u<<2)|(1u<<12))){errors++;fail();return;}
+    if((isolated&&iommu_fault_pending())||(rd(op+4)&((1u<<2)|(1u<<12)))){errors++;fail();return;}
     for(unsigned i=0;i<32;i++){
         struct trb e;if(!event(&e))break;
         if(!dispatch(e)){errors++;fail();return;}

@@ -6,6 +6,7 @@ int usb_parse(const uint8_t *p,unsigned n,struct usb_hid *out);
 int usb_test(void);
 int usb_init(void);
 int usb_lab_init(unsigned);
+int usb_lab_isolated(void);
 void usb_poll(void);
 void usb_status(void);
 #endif
