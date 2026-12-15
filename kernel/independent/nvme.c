@@ -6,6 +6,7 @@
 #include "timer.h"
 #include "iommu.h"
 #include "console.h"
+#include "memory.h"
 #define N 16u
 #define LIMIT 8000000u
 struct cmd {uint32_t d[16];};
@@ -25,6 +26,9 @@ static uint64_t timeout_ns;
 static uint8_t forbidden[4096] __attribute__((aligned(4096)));
 #endif
 static unsigned isolated;
+#ifdef GHOST_HW_LAB
+static unsigned recovered;
+#endif
 static uint64_t sectors;
 static struct pci_device dev;
 static uint16_t old;
@@ -72,6 +76,27 @@ static int identify(unsigned ns,unsigned cns){
     return submit(&admin,c);
 }
 static uint64_t le64(const uint8_t *p){uint64_t v=0;for(unsigned i=0;i<8;i++)v|=(uint64_t)p[i]<<(i*8);return v;}
+/* Controller must be stopped; queue memory can now be reinitialized. */
+static int start_controller(void){
+    ready=0;
+    pci_command(dev,(old|6u|0x400u)&~1u);
+    admin=(struct queue){0};io=(struct queue){0};cid=0;
+    qinit(&admin,0);qinit(&io,1);
+    wr(0x24,((N-1)<<16)|(N-1));wr64(0x28,kernel_phys(admin.sq));wr64(0x30,kernel_phys(admin.cq));
+    wr(0x14,1|(6u<<16)|(4u<<20));if(!wait(1))return 0;
+    if(!identify(0,1))return 0;
+    /* Only namespace 1, conventional 512-byte LBA format, no metadata/PI. */
+    if(!identify(1,0))return 0;
+    sectors=le64(data);readonly=lab_only||(data[99]&1u);
+    unsigned f=data[26]&15;
+    if(!sectors||f>data[25]||(data[26]&0xf0)||data[29]||data[128+4*f]||data[129+4*f]||data[130+4*f]!=9)return 0;
+    struct cmd c={0};
+    c.d[0]=5;c.d[6]=(uint32_t)kernel_phys(io.cq);c.d[10]=((N-1)<<16)|1;c.d[11]=1;
+    if(!submit(&admin,c))return 0;
+    c=(struct cmd){0};c.d[0]=1;c.d[6]=(uint32_t)kernel_phys(io.sq);c.d[10]=((N-1)<<16)|1;c.d[11]=(1u<<16)|1;
+    if(!submit(&admin,c))return 0;
+    ready=1;return 1;
+}
 static int probe(struct pci_device d){
     dev=d;old=(uint16_t)pci_read(d,4);
     if((pci_read(d,8)>>8)!=0x010802)return -1;
@@ -97,22 +122,8 @@ static int probe(struct pci_device d){
         const struct dma_page pages[]={{admin.sq,1},{admin.cq,2},{io.sq,1},{io.cq,2},{data,3}};
         if(!iommu_nvme_domain(d,pages,5))goto bad;
     }
-    pci_command(d,(old|6u|0x400u)&~1u);
-    qinit(&admin,0);qinit(&io,1);
-    wr(0x24,((N-1)<<16)|(N-1));wr64(0x28,kernel_phys(admin.sq));wr64(0x30,kernel_phys(admin.cq));
-    wr(0x14,1|(6u<<16)|(4u<<20));if(!wait(1))goto bad;
-    if(!identify(0,1))goto bad;
-    /* Only namespace 1, conventional 512-byte LBA format, no metadata/PI. */
-    if(!identify(1,0))goto bad;
-    sectors=le64(data);readonly=lab_only||(data[99]&1u);
-    unsigned f=data[26]&15;
-    if(!sectors||f>data[25]||(data[26]&0xf0)||data[29]||data[128+4*f]||data[129+4*f]||data[130+4*f]!=9)goto bad;
-    struct cmd c={0};
-    c.d[0]=5;c.d[6]=(uint32_t)kernel_phys(io.cq);c.d[10]=((N-1)<<16)|1;c.d[11]=1;
-    if(!submit(&admin,c))goto bad;
-    c=(struct cmd){0};c.d[0]=1;c.d[6]=(uint32_t)kernel_phys(io.sq);c.d[10]=((N-1)<<16)|1;c.d[11]=(1u<<16)|1;
-    if(!submit(&admin,c))goto bad;
-    ready=1;return 1;
+    if(!start_controller())goto bad;
+    return 1;
 bad:fail();return -1;
 }
 static const struct pci_driver driver={0x1b36,0x0010,probe};
@@ -128,10 +139,29 @@ int nvme_lab_init(unsigned use_iommu){
 #endif
 }
 uint64_t nvme_capacity(void){return ready?sectors:0;}
+#ifdef GHOST_HW_LAB
+/* One bounded recovery attempt for an already stopped, read-only
+ * controller, at a synchronous I/O boundary. Never recover a DMA
+ * violation, unknown state, pending request, or writable root. */
+static int recover_stopped(void){
+    if(!lab_only||!isolated||!readonly||recovered||!iommu_recovery_allowed(dev)||
+       (rd(0x14)&1)||(rd(0x1c)&3))return 0;
+    recovered=1;
+    uint64_t expected=sectors;
+    if(!start_controller()||sectors!=expected){fail();return 0;}
+    serial("NVMe: stopped controller recovered within existing DMA domain\r\n");
+    return 1;
+}
+#endif
 /* One aligned PRP page, up to eight 512-byte LBAs. Only the
  * explicitly selected and validated GhostFS backend calls writes. */
 static int transfer(unsigned op,uint64_t lba,unsigned count,uint8_t *out,const uint8_t *in){
     if(!ready||!count||count>8||lba>=sectors||count>sectors-lba)return 0;
+#ifdef GHOST_HW_LAB
+    if(lab_only&&isolated&&(!(rd(0x14)&1)||!(rd(0x1c)&1))){
+        if(op!=2||!recover_stopped())return fail();
+    }
+#endif
     if(op==1){if(readonly||!in)return 0;for(unsigned i=0;i<count*512;i++)data[i]=in[i];}
     else if(op!=2||!out)return 0;
     struct cmd c={0};c.d[0]=op;c.d[1]=1;c.d[6]=(uint32_t)kernel_phys(data);
@@ -176,6 +206,57 @@ int nvme_dma_map_test(void){
         fail();return -1;
     }
     uint8_t sample[512];return nvme_read(0,sample)?0:-1;
+#else
+    return -1;
+#endif
+}
+
+int nvme_dma_alloc_test(void){
+#ifdef GHOST_HW_LAB
+    if(!ready||!isolated||iommu_fault_pending(dev))return -1;
+    unsigned before=physical_available();
+    struct dma_buffer b[16],extra={0},stale;
+    uint8_t reference[512];
+    if(!nvme_read(0,reference))return -1;
+    unsigned n=0;int ok=1;
+    for(;n<16;n++){
+        if(!iommu_buffer_alloc(dev,2,&b[n])){ok=0;break;}
+        uint8_t *p=(uint8_t *)b[n].cpu;
+        for(unsigned j=0;j<4096;j++)if(p[j])ok=0;
+        struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)b[n].iova;
+        if(!submit(&io,c))return -1;
+        for(unsigned j=0;j<512;j++)if(p[j]!=reference[j])ok=0;
+        for(unsigned j=512;j<4096;j++)if(p[j])ok=0;
+    }
+    if(n!=16||iommu_buffer_alloc(dev,2,&extra)||physical_available()!=before-16)ok=0;
+    if(extra.cpu&&!iommu_buffer_free(dev,&extra))return -1;
+    if(n){
+        stale=b[n-1];struct dma_buffer fake=stale;fake.token^=1;
+        if(iommu_buffer_free(dev,&fake))ok=0;
+        if(!iommu_buffer_free(dev,&b[--n])||iommu_buffer_free(dev,&stale))return -1;
+        if(!iommu_buffer_alloc(dev,2,&extra))return -1;
+        if(extra.iova!=stale.iova||extra.token==stale.token||iommu_buffer_free(dev,&stale))ok=0;
+        for(unsigned j=0;j<4096;j++)if(((uint8_t *)extra.cpu)[j])ok=0;
+        if(!iommu_buffer_free(dev,&extra))return -1;
+    }
+    while(n)if(!iommu_buffer_free(dev,&b[--n]))return -1;
+    if(physical_available()!=before||!memory_audit())ok=0;
+    if(ok)serial("DMA allocator: 16 real reads, exhaustion, stale handle rejection and exact frame accounting PASS\r\n");
+    return ok?0:-1;
+#else
+    return -1;
+#endif
+}
+
+int nvme_recovery_test(void){
+#ifdef GHOST_HW_LAB
+    if(!ready||!readonly||!lab_only||!isolated||recovered||!iommu_recovery_allowed(dev))return -1;
+    uint8_t before[512],after[512];
+    if(!nvme_read(0,before))return -1;
+    wr(0x14,0);if(!wait(0)){fail();return -1;}
+    if(!nvme_read(0,after)||!recovered)return -1;
+    for(unsigned i=0;i<512;i++)if(before[i]!=after[i])return -1;
+    return 0;
 #else
     return -1;
 #endif

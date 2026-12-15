@@ -100,4 +100,68 @@ static inline int ivrs_inventory_scan(const uint8_t *p,unsigned n,struct ivrs_in
     if(!v.units)return 0;
     *out=v;return 1;
 }
+/* Conservative, read-only requester lookup. No programming of device
+ * tables is authorized by this result. Reject conflicting descriptors,
+ * nonzero settings on a matching route, unsupported entries and loops. */
+struct ivrs_route {uint64_t base;unsigned unit,segment,requester,settings;};
+static inline int ivrs_route_equal(const struct ivrs_route *a,const struct ivrs_route *b){
+    return a->base==b->base&&a->unit==b->unit&&a->segment==b->segment&&
+           a->requester==b->requester&&a->settings==b->settings;
+}
+static inline int ivrs_route_one(const uint8_t *p,unsigned n,unsigned seg,unsigned sid,struct ivrs_route *out){
+    struct ivrs_inventory inv;
+    if(!out||sid>65535||seg>65535||!ivrs_inventory_scan(p,n,&inv)||inv.ivmd)return 0;
+    struct ivrs_route best={0};unsigned score=0;
+    /* A default/all entry is weaker than an explicit select or range.
+     * Duplicate matching IVHD formats must agree. */
+    for(unsigned i=48;i<n;){
+        unsigned type=p[i],size=dmar16(p+i+2),header=type==0x10?24:40;
+        unsigned segment=dmar16(p+i+16);
+        if(segment!=seg){i+=size;continue;}
+        struct ivrs_route candidate={dmar64(p+i+8),dmar16(p+i+4),segment,sid,0};
+        unsigned rank=0,start=0,range_type=0,alias=0,settings=0;
+        for(unsigned j=i+header;j<i+size;){
+            unsigned t=p[j],id=dmar16(p+j+1),bytes=t<0x40?4:8;
+            unsigned r=0,target=sid,flags=p[j+3];
+            if(t==1)r=1;
+            else if(t==2||t==0x42){if(id==sid){r=2;if(t==0x42)target=dmar16(p+j+5);}}
+            else if(t==3||t==0x43){start=id;range_type=t;settings=flags;alias=t==0x43?dmar16(p+j+5):0;}
+            else if(t==4){
+                if(!range_type)return 0;
+                if(sid>=start&&sid<=id){r=2;flags=settings;if(range_type==0x43)target=alias;}
+                range_type=0;
+            }else if(t==0x46||t==0x47){
+                /* Extended settings require semantics not implemented. */
+                return 0;
+            }else if(t!=0&&t!=0x40&&t!=0x48)return 0;
+            if(r){
+                if(flags)return 0;
+                if(r==rank&&(candidate.requester!=target||candidate.settings!=flags))return 0;
+                if(r>rank){rank=r;candidate.requester=target;candidate.settings=flags;}
+            }
+            j+=bytes;
+        }
+        if(rank){
+            if(rank==score&&!ivrs_route_equal(&best,&candidate))return 0;
+            if(rank>score){score=rank;best=candidate;}
+        }
+        i+=size;
+    }
+    if(!score)return 0;
+    *out=best;return 1;
+}
+static inline int ivrs_route_resolve(const uint8_t *p,unsigned n,unsigned seg,unsigned sid,struct ivrs_route *out){
+    if(!out)return 0;
+    struct ivrs_route first,next;
+    if(!ivrs_route_one(p,n,seg,sid,&first))return 0;
+    unsigned seen[16],count=0,current=sid;
+    for(;;){
+        if(count==16)return 0;
+        for(unsigned i=0;i<count;i++)if(seen[i]==current)return 0;
+        seen[count++]=current;
+        if(!ivrs_route_one(p,n,seg,current,&next)||next.base!=first.base||next.unit!=first.unit)return 0;
+        if(next.requester==current){first.requester=current;*out=first;return 1;}
+        current=next.requester;
+    }
+}
 #endif

@@ -3792,3 +3792,60 @@ Final hardened-build validation: both BIOS combined tests passed; an
 initial UEFI boot timed out before the kernel banner. Both UEFI cases
 then passed on an isolated retry with fresh disposable media. Earlier
 single-domain regression cases passed (4 VT-d, 4 AMD-Vi, 2 USB).
+
+## Allocator-backed AMD-Vi DMA buffers and bounded controller recovery
+
+The experimental AMD-Vi laboratory now has a separate 16-slot IOVA
+window per domain, backed by ordinary physical allocator frames. A
+`dma_buffer` handle carries its CPU address, IOVA and unique allocation
+token. Allocation installs the requested device permissions, fences
+translation invalidation and publishes the handle only on success.
+Release checks domain ownership, slot, frame and token, clears the PTE,
+fences invalidation and only then returns the frame to the allocator.
+On an uncertain fence, the frame stays pinned and DMA is globally
+blocked. The caller must finish all DMA before freeing; no scatter/gather,
+SMP mapping concurrency or automatic reclaim of quarantined buffers is
+implemented. This API is limited to 16 single-page allocations per
+active AMD-Vi domain; the ordinary driver buffers remain static.
+
+`hw dmaalloc confirm` exercises 16 actual NVMe reads through the dynamic
+IOVA window, zero-filled frames, bounded exhaustion, forged/stale handles,
+reuse with a different token and exact frame accounting. USB remains
+operational in the combined tests; dynamic USB transfers are not tested.
+
+`hw nvmerecover confirm` exercises a deliberate quiescent controller stop
+and the automatic read-path recovery. It permits one restart per boot
+only for the already stopped, read-only AMD-Vi lab controller with an
+unfaulted domain, no suspended mappings or allocated dynamic buffers,
+and unchanged namespace capacity. The queues are rebuilt and data is
+verified by reading a sector before and after restart. A DMA fault,
+unknown controller state, or failed restart still quarantines the device;
+no automatic reattachment after a security fault is allowed. This is not
+arbitrary timeout recovery or physical-device qualification.
+
+`acpi route DECIMAL_REQUESTER_ID` reports a diagnostic IVRS route in PCI
+segment zero. The conservative lookup handles ordinary select/range and
+alias select/range entries across the parsed units, uses explicit routes
+in preference to default entries, follows bounded same-unit alias chains
+and rejects ambiguous matches, cycles, missing targets, unsupported
+settings and IVMD. It is not a full firmware routing policy, and does
+not change the strict single-unit activation gate. The target's physical
+IVRS table is root-only and was not read. Multiple active units, full
+alias semantics, interrupt remapping, hardware DMA coherency, physical
+NVMe writes and bare-metal validation remain pending. No physical drive
+or installed operating system was modified.
+
+    make -j2 HW_LAB=1 BUILD=build/dma hwlab-iso
+    python3 -B multi_dma_smoke.py build/dma/ghost-hwlab.iso
+
+Final combined tests passed both initialization orders in BIOS and UEFI,
+including allocation/exhaustion/release, recovery, alias lookup and
+independent fault containment. An earlier UEFI fault assertion failed;
+an isolated rerun passed and all four final combined cases passed.
+The extended IVRS parser/resolver completed 20,000 ASan/UBSan fuzz runs.
+The ordinary system image was built and its install/upgrade/rollback
+smoke test passed, preserving the source disk and root contents.
+
+The final single-device regression suite also passed all four VT-d and
+four AMD-Vi isolation/fallback cases; one UEFI missing-IOMMU boot timed
+out before the kernel banner and passed on retry.

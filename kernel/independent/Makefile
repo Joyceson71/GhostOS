@@ -58,11 +58,11 @@ $(BUILD)/ap_start.o: ap_start.S | $(BUILD)
 	$(CC) -m64 -c $< -o $@
 $(BUILD)/acpi.o: acpi.c acpi.h dmar.h ivrs.h aml_static.h smp.h paging.h console.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/iommu.o: iommu.c iommu.h pci.h acpi.h paging.h layout.h hal.h console.h smp.h | $(BUILD)
+$(BUILD)/iommu.o: iommu.c iommu.h memory.h pci.h acpi.h paging.h layout.h hal.h console.h smp.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/storage.o: storage.c storage.h block.h scsi.h usb.h console.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/nvme.o: nvme.c iommu.h console.h storage.h pci.h paging.h hal.h timer.h | $(BUILD)
+$(BUILD)/nvme.o: nvme.c iommu.h memory.h console.h storage.h pci.h paging.h hal.h timer.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/ahci.o: ahci.c storage.h pci.h paging.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@

@@ -53,12 +53,22 @@ def test(image,mode,amd=True,usb_first=False):
             command(b"sector nvme 0",crc)
             command(b"hw dmamap confirm",b"\r\nok\r\n")
             command(b"iommu",b"AMD-Vi NVMe/USB mapping changes: 2/0")
+            command(b"hw dmaalloc confirm",b"DMA allocator: 16 real reads, exhaustion, stale handle rejection and exact frame accounting PASS",b"\r\nok\r\n")
+            command(b"iommu",b"AMD-Vi NVMe/USB allocated DMA frames: 0/0")
+            command(b"hw nvmerecover confirm",b"NVMe: stopped controller recovered within existing DMA domain",b"\r\nok\r\n")
+            command(b"hw nvmerecover confirm",b"error -1")
+            command(b"sector nvme 0",crc)
+            command(b"acpi route 16",b"IVRS routing diagnostic only; activation policy unchanged")
+            command(b"acpi route 65536",b"error -22")
             command(b"usb",b"xHCI: active",b"USB keyboards: 1",b"USB mice: 1",b"USB enumerated: 3")
             command(b"mount",b"\r\nok\r\n")
             command(b"fcat /HELLO.TXT",MESSAGE.rstrip())
             def fault(line,marker):
                 start=trace.stat().st_size if trace.exists() else 0
-                r=command(line,marker)
+                r=command(line)
+                if marker not in r:
+                    print("fault diagnostics",r,command(b"iommu"),command(b"storage"),trace.read_text()[start:],flush=True)
+                    raise AssertionError((line,r))
                 m=re.search(rb"exact match: (\d+)",r)
                 if m:
                     assert b"error -95" in r,r

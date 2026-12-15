@@ -161,6 +161,8 @@ int shell_run(unsigned root_mode,const uint8_t root_id[16]){
                 else if(equal(path,"nvme-isolated"))status(nvme_lab_init(1)==1?0:-19);
                 else if(equal(path,"dmafault"))status(nvme_dma_fault_test());
                 else if(equal(path,"dmamap"))status(nvme_dma_map_test());
+                else if(equal(path,"dmaalloc"))status(nvme_dma_alloc_test());
+                else if(equal(path,"nvmerecover"))status(nvme_recovery_test());
                 else if(equal(path,"usbfault"))status(usb_dma_fault_test());
                 else if(equal(path,"usb-isolated"))status(usb_lab_isolated()==1?0:-19);
                 else if(equal(path,"usb"))status(usb_lab_init(0)==1?0:-19);
@@ -291,6 +293,15 @@ int shell_run(unsigned root_mode,const uint8_t root_id[16]){
             serial("\r\nBSP monotonic ns: ");console_number(timer_clock_ns());
             serial("\r\n");
             if(!timer_clock_hz())serial("Continuous clock unavailable\r\n");
+        }
+        else if(equal(cmd,"acpi")&&equal(path,"route")){
+            unsigned sid=0,n=0,valid=1;
+            for(const char *p=tail;*p;p++){
+                if(*p<'0'||*p>'9'||n++>=5){valid=0;break;}
+                sid=sid*10+(unsigned)(*p-'0');
+            }
+            if(!valid||!n||sid>65535)error(-22);
+            else acpi_ivrs_route_status(sid);
         }
         else if(equal(cmd,"acpi")&&!*path)acpi_status();
         else if(equal(cmd,"acpi")&&equal(path,"power")&&!*tail){

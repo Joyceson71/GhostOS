@@ -2,10 +2,14 @@
 #define GHOST_IOMMU_H
 #include "pci.h"
 #include <stdint.h>
+struct dma_buffer {uintptr_t cpu,iova;uint64_t token;};
+int iommu_buffer_alloc(struct pci_device,unsigned,struct dma_buffer *);
+int iommu_buffer_free(struct pci_device,const struct dma_buffer *);
 struct dma_page {const volatile void *base;unsigned permissions;};
 int iommu_nvme_domain(struct pci_device,const struct dma_page *,unsigned);
 int iommu_usb_domain(struct pci_device,const struct dma_page *,unsigned);
 int iommu_can_bind(unsigned);
+int iommu_recovery_allowed(struct pci_device);
 int iommu_suspend_page(struct pci_device,const volatile void *);
 int iommu_resume_page(struct pci_device,const volatile void *);
 void iommu_device_stopped(struct pci_device);

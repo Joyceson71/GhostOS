@@ -32,6 +32,14 @@ uint64_t acpi_ivrs_device(unsigned sid,unsigned *id,unsigned *cap){
     if(cap)*cap=u.cap;
     return u.base;
 }
+void acpi_ivrs_route_status(unsigned sid){
+    struct ivrs_route r;
+    if(!found||ivrs_count!=1||!ivrs_route_resolve(ivrs_table,ivrs_length,0,sid,&r)){
+        serial("IVRS route unavailable or ambiguous\r\n");return;
+    }
+    serial("IVRS diagnostic unit/requester: ");console_number(r.unit);serial("/");
+    console_number(r.requester);serial("\r\nIVRS routing diagnostic only; activation policy unchanged\r\n");
+}
 uint64_t acpi_dmar_base(void){return found&&dmar_count==1?dmar_base:0;}
 uint64_t acpi_dmar_device(unsigned sid){return found&&dmar_count==1&&dmar_base?dmar_single(dmar_table,dmar_length,sid):0;}
 static uint16_t pm1a,pm1b,smi,reset_port;

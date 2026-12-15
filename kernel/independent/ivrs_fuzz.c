@@ -23,6 +23,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *p,size_t n){
     (void)ivrs_single(buf,(unsigned)n,16,&v);
     struct ivrs_inventory inventory;
     if(ivrs_inventory_scan(buf,(unsigned)n,&inventory))assert(inventory.units&&inventory.units<=16&&inventory.descriptors>=inventory.units);
+    struct ivrs_route route;
+    if(ivrs_route_resolve(buf,(unsigned)n,0,16,&route))assert(route.base&&route.segment==0&&route.requester<65536);
     return 0;
 }
 int LLVMFuzzerInitialize(int *argc,char ***argv){
@@ -51,6 +53,14 @@ int LLVMFuzzerInitialize(int *argc,char ***argv){
     struct ivrs_inventory info;
     assert(ivrs_inventory_scan(q,116,&info)&&info.units==2&&info.ranges==1&&info.aliases==1);
     assert(!ivrs_single(q,116,16,&u));
+    struct ivrs_route r;
+    assert(ivrs_route_resolve(q,116,0,0x25,&r)&&r.requester==16&&r.unit==0x18);
+    assert(ivrs_route_resolve(q,116,0,32,&r)==0); /* ambiguous overlapping routes */
+    q[117]=0;
+    q[113]=0x40;seal(q,116);
+    assert(ivrs_route_resolve(q,116,0,0x40,&r)&&r.unit==0x20&&r.base==0xfedc0000ULL);
+    assert(!ivrs_route_resolve(q,116,0,0x99,&r));
+    q[77]=0x99;seal(q,116);assert(!ivrs_route_resolve(q,116,0,0x25,&r));q[77]=16;
     q[80]=2;seal(q,116);assert(!ivrs_inventory_scan(q,116,&info));
     q[80]=4;q[81]=0x1f;seal(q,116);assert(!ivrs_inventory_scan(q,116,&info));
     return 0;
