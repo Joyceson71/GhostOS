@@ -932,3 +932,14 @@ int paging_context_test(void){
     }
     return physical_free(frame)&&physical_available()==before&&memory_audit();
 }
+
+static uint64_t iommu_pt[ENTRIES] __attribute__((aligned(4096)));
+uintptr_t paging_iommu_mmio(uint64_t phys){
+    if(read_cr3()!=kernel_phys(pml4)||usb_pd[6]||phys<0x40000000ULL||phys>=0x100000000ULL||(phys&(PAGE-1)))return 0;
+    if(pdpt[3]&&(pdpt[3]&~0xfffULL)!=kernel_phys(usb_pd))return 0;
+    iommu_pt[0]=phys|PRESENT|WRITE|NX|0x18;
+    usb_pd[6]=kernel_phys(iommu_pt)|PRESENT|WRITE;
+    pdpt[3]=kernel_phys(usb_pd)|PRESENT|WRITE;
+    __asm__ volatile("mov %0,%%cr3"::"r"(kernel_phys(pml4)):"memory");
+    return 0xc0c00000ULL;
+}

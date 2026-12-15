@@ -4,6 +4,7 @@
 #include "hal.h"
 #include "layout.h"
 #include "timer.h"
+#include "iommu.h"
 #define N 16u
 #define LIMIT 8000000u
 struct cmd {uint32_t d[16];};
@@ -11,13 +12,18 @@ struct cpl {uint32_t result,reserved;uint16_t sqhead,sqid,cid,status;};
 struct queue {
     struct cmd sq[N] __attribute__((aligned(4096)));
     struct cpl cq[N] __attribute__((aligned(4096)));
-    unsigned tail,head,phase,id;
+    unsigned tail __attribute__((aligned(4096)));
+    unsigned head,phase,id;
 };
 static struct queue admin,io;
 static uint8_t data[4096] __attribute__((aligned(4096)));
 static uintptr_t mmio;
 static unsigned span,stride,ready,cid,readonly,lab_only,attempted,claimed;
 static uint64_t timeout_ns;
+#ifdef GHOST_HW_LAB
+static uint8_t forbidden[4096] __attribute__((aligned(4096)));
+#endif
+static unsigned isolated;
 static uint64_t sectors;
 static struct pci_device dev;
 static uint16_t old;
@@ -51,6 +57,7 @@ static int submit(struct queue *q,struct cmd c){
             if(++q->head==N){q->head=0;q->phase^=1;}
             wr(0x1000+(2*q->id+1)*stride,q->head);return 1;
         }
+        if(iommu_fault_pending())break;
         if((rd(0x1c)&2)||(timeout_ns&&timer_clock_ns()-start>=timeout_ns))break;
         __asm__ volatile("pause");
     }
@@ -82,6 +89,10 @@ static int probe(struct pci_device d){
     }
     claimed=1;
     wr(0x0c,~0u);wr(0x14,0);if(!wait(0))goto bad;
+    if(isolated){
+        const struct dma_page pages[]={{admin.sq,1},{admin.cq,2},{io.sq,1},{io.cq,2},{data,3}};
+        if(!iommu_nvme_domain(d,pages,5))goto bad;
+    }
     pci_command(d,(old|6u|0x400u)&~1u);
     qinit(&admin,0);qinit(&io,1);
     wr(0x24,((N-1)<<16)|(N-1));wr64(0x28,kernel_phys(admin.sq));wr64(0x30,kernel_phys(admin.cq));
@@ -102,14 +113,13 @@ bad:fail();return -1;
 }
 static const struct pci_driver driver={0x1b36,0x0010,probe};
 int nvme_init(void){if(attempted)return 0;attempted=1;return pci_bind(&driver);}
-int nvme_lab_init(void){
+int nvme_lab_init(unsigned use_iommu){
 #ifdef GHOST_HW_LAB
-    static const struct pci_driver biwin={0x1dee,0x1202,probe};
-    if(attempted||(!pci_is_kvm()&&!timer_clock_hz()))return -1;
-    attempted=lab_only=1;
-    return pci_bind(pci_is_kvm()?&driver:&biwin);
+    if(attempted||!pci_is_kvm()||use_iommu>1)return -1;
+    attempted=lab_only=1;isolated=use_iommu;
+    return pci_bind(&driver);
 #else
-    return -1;
+    (void)use_iommu;return -1;
 #endif
 }
 uint64_t nvme_capacity(void){return ready?sectors:0;}
@@ -132,4 +142,20 @@ int nvme_writable(void){return ready&&!readonly;}
 int nvme_flush(void){
     if(!nvme_writable())return 0;
     struct cmd c={0};c.d[1]=1;return submit(&io,c);
+}
+
+int nvme_dma_fault_test(void){
+#ifdef GHOST_HW_LAB
+    if(!ready||!isolated||!iommu_active()||iommu_fault_pending())return -1;
+    for(unsigned i=0;i<sizeof forbidden;i++)forbidden[i]=0xa5;
+    struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)kernel_phys(forbidden);
+    int ok=submit(&io,c);
+    if(ok){fail();return -1;}
+    if(!iommu_write_fault(kernel_phys(forbidden)))return -1;
+    for(unsigned i=0;i<sizeof forbidden;i++)if(forbidden[i]!=0xa5)return -1;
+    if(ready||(pci_read(dev,4)&4))return -1;
+    return 0;
+#else
+    return -1;
+#endif
 }

@@ -11,6 +11,7 @@
 #include "keyboard.h"
 #include "vga.h"
 #include "pci.h"
+#include "iommu.h"
 #include "graphics.h"
 #include "mouse.h"
 #include "net.h"
@@ -146,7 +147,8 @@ int shell_run(unsigned root_mode,const uint8_t root_id[16]){
         char *cursor=line,*cmd=word(&cursor);
         if(!*cmd)continue;
         char *path=word(&cursor),*tail=rest(cursor);
-        if(equal(cmd,"help")&&!*path)serial("help hw uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play storage gpt sector partread acpi cpus apic smp shutdown reboot halt\r\n");
+        if(equal(cmd,"help")&&!*path)serial("help hw iommu uname pwd mem ls cat mkdir touch write rm run disk sync devices desktop gui workspace net ping udp dhcp dns http socket tcp firewall usb media mount umount fls fcat import audio volume tone play storage gpt sector partread acpi cpus apic smp shutdown reboot halt\r\n");
+        else if(equal(cmd,"iommu")&&!*path&&!*tail)iommu_status();
         else if(equal(cmd,"hw")){
             if(!*path&&!*tail){
                 pci_inventory();acpi_cpu_power_status();
@@ -155,7 +157,9 @@ int shell_run(unsigned root_mode,const uint8_t root_id[16]){
             }
             else if(root_mode==3&&mp_idle()&&equal(tail,"confirm")){
 #ifdef GHOST_HW_LAB
-                if(equal(path,"nvme"))status(nvme_lab_init()==1?0:-19);
+                if(equal(path,"nvme"))status(nvme_lab_init(0)==1?0:-19);
+                else if(equal(path,"nvme-isolated"))status(nvme_lab_init(1)==1?0:-19);
+                else if(equal(path,"dmafault"))status(nvme_dma_fault_test());
                 else if(equal(path,"usb"))status(usb_lab_init(0)==1?0:-19);
                 else if(equal(path,"usb1503"))status(usb_lab_init(1503)==1?0:-19);
                 else if(equal(path,"usb1504"))status(usb_lab_init(1504)==1?0:-19);

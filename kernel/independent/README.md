@@ -3576,3 +3576,75 @@ previous native build) passed. One UEFI HID attempt timed out before the
 kernel banner and passed on isolated retry. The nonzero scratchpad and
 above-4-GiB framebuffer paths were not exercised by these VM devices.
 Physical PCI-ID-specific probes have not executed on the Acer hardware.
+
+## Experimental NVMe DMA isolation (VT-d laboratory)
+
+This checkpoint is intentionally KVM/QEMU-only. All PCI driver binding
+on physical machines is blocked before probe/PCI command-register writes
+until a native isolation backend and hardware qualification exist. This
+supersedes the earlier physical `hw nvme` / `hw usb150x` probe workflow.
+Read-only PCI and ACPI inventory and firmware framebuffer diagnostics
+remain available. A read-only disk command does not imply read-only DMA:
+controller completions and read payloads write into RAM.
+
+    make -j2 HW_LAB=1 BUILD=build/iommu hwlab-iso
+    python3 -B iommu_smoke.py build/iommu/ghost-hwlab.iso
+
+Use a disposable Q35/KVM VM with `-device intel-iommu,intremap=off` and
+only emulated devices. Do not attach host PCI devices or host disks. The
+normal release does not enable translation. In the lab shell, `iommu`
+reports the candidate, setup stage, lock state, active state and number
+of mapped pages. `hw nvme-isolated confirm` explicitly selects the
+isolated read-only NVMe path. `hw dmafault confirm` is a destructive
+controller self-test (not a disk write): it asks the controller to DMA
+a sector into an unmapped sentinel page, checks a matching hardware
+fault record (requester, address, write-permission reason), verifies
+all sentinel bytes and revokes PCI bus mastering. It renders that
+controller unavailable until reboot. Do not run it outside the lab.
+
+The DMAR decoder validates checksum, length, address width, a single
+segment-zero DRHD and its bounded device scopes. Only an include-all
+unit or a matching direct endpoint scope is accepted; reserved memory
+regions, additional units, nonzero segments and unsupported structures
+are rejected. A supervisor-only MMIO mapping is used. The driver rejects
+active translation/queued or interrupt-remapping states, unsupported
+address width, and unsupported write-buffer flush requirements. Static
+legacy root/context and four-level second-stage tables are installed,
+with explicit global context-cache and IOTLB invalidations; noncoherent
+page-table walks receive cache-line flushes. Only the selected bus-zero
+NVMe requester has a present context. Its two submission queue pages
+are device-read-only, two completion pages device-write-only, and one
+bounce page read/write. Driver bookkeeping occupies separate pages.
+All other pages are unmapped in that domain. No further PCI driver
+bindings are allowed once activation starts; translation stays enabled
+on a fault. Missing/unsupported DMAR is rejected instead of silently
+falling back to an unisolated NVMe read. This is a single-device lab
+backend, not general system-wide DMA protection: no hotplug, dynamic
+mappings, interrupt remapping, ATS/PASID, firmware takeover, reserved
+regions, multiple units, or real device qualification. The existing
+unisolated emulated lab path remains available for legacy tests.
+
+The test boots BIOS and UEFI, checks a normal sector CRC, verifies five
+mapped pages, blocks subsequent USB binding, verifies the unmapped DMA
+write fault and controller shutdown, and checks the disk hash. Both
+firmware modes also test rejection without a DMAR. The parser has
+synthetic include-all/direct-scope/malformed fixtures and completed
+20,000 ASan/UBSan/libFuzzer iterations:
+
+    mkdir -p build/dmar-corpus
+    clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=fuzzer,address,undefined dmar_fuzz.c -o build/dmar-fuzz
+    build/dmar-fuzz -runs=20000 -max_len=4096 build/dmar-corpus
+
+Host inventory: Acer One Z14-55M exposes IVRS, not DMAR, and Linux
+reports 19 IOMMU groups. That does not establish native AMD-Vi support.
+The Intel IOMMU is emulated even though the KVM host CPU is AMD.
+AMD-Vi IVRS parsing/domain tables, physical DMA isolation, physical
+NVMe writes, driver qualification and separate-media native boot remain
+pending. No installed OS or physical storage/firmware settings changed.
+
+Final regression checkpoint: four VT-d/missing-DMAR cases, two legacy
+hardware-lab cases, twelve VirtIO snapshot persistence/recovery cases,
+two ordinary NVMe/AHCI inspection cases, and one native image
+install/update/rollback case passed. Two preliminary UEFI attempts
+(missing DMAR and ordinary NVMe/AHCI inspection) timed out before the
+kernel banner and passed on retry; the firmware cause is unconfirmed.

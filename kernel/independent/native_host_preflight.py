@@ -42,6 +42,9 @@ for p in sorted(Path("/sys/block").glob("nvme*n*")):
                   "physical_sector":read(p/"queue/physical_block_size")})
 report={
     "scope":"Linux host inventory only; not native execution evidence",
+    "native_physical_dma_activation":"blocked until native IOMMU and hardware qualification",
+    "firmware_iommu_tables":[x for x in ("IVRS","DMAR") if (Path("/sys/firmware/acpi/tables")/x).exists()],
+    "linux_iommu_groups":len(list(Path("/sys/kernel/iommu_groups").glob("[0-9]*"))),
     "system":read(Path("/sys/class/dmi/id/product_name")),
     "uefi":Path("/sys/firmware/efi").is_dir(),"secure_boot_enabled":secure,
     "devices":devices,"nvme_media":media,

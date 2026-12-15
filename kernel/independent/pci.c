@@ -1,4 +1,5 @@
 #include "pci.h"
+#include "iommu.h"
 #include "hal.h"
 #include "console.h"
 #define DEVICES 128
@@ -37,9 +38,11 @@ int pci_has_vga(void){
     for(unsigned i=0;i<count;i++)if(devices[i].class_code==0x0300)return 1;
     return 0;
 }
-/* Only a unique unbound match may be probed. No ambiguous device selection. */
+/* Drivers are VM-qualified only. No physical PCI DMA activation until a
+ * native isolation backend and controller qualification exist. After VT-d
+ * ownership begins, no additional driver bindings are permitted. */
 int pci_bind(const struct pci_driver *driver){
-    if(!driver||!driver->probe||!pci_scan()||driver_count==DRIVERS)return -1;
+    if(!pci_is_kvm()||iommu_locked()||!driver||!driver->probe||!pci_scan()||driver_count==DRIVERS)return -1;
     for(unsigned i=0;i<driver_count;i++)
         if(drivers[i]->vendor==driver->vendor&&drivers[i]->device==driver->device)return -1;
     drivers[driver_count++]=driver;
