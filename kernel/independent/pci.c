@@ -45,9 +45,9 @@ int pci_has_vga(void){
 }
 /* Drivers are VM-qualified only. No physical PCI DMA activation until a
  * native isolation backend and controller qualification exist. After VT-d
- * ownership begins, no additional driver bindings are permitted. */
-int pci_bind(const struct pci_driver *driver){
-    if(!pci_is_kvm()||iommu_locked()||!driver||!driver->probe||!pci_scan()||driver_count==DRIVERS)return -1;
+ * ownership begins, only the explicitly isolated AMD paths may bind. */
+static int bind(const struct pci_driver *driver,unsigned isolated){
+    if(!pci_is_kvm()||!iommu_can_bind(isolated)||!driver||!driver->probe||!pci_scan()||driver_count==DRIVERS)return -1;
     for(unsigned i=0;i<driver_count;i++)
         if(drivers[i]->vendor==driver->vendor&&drivers[i]->device==driver->device)return -1;
     drivers[driver_count++]=driver;
@@ -62,6 +62,8 @@ int pci_bind(const struct pci_driver *driver){
     devices[match].bound=1;bound_count++;return 1;
 }
 
+int pci_bind(const struct pci_driver *d){return bind(d,0);}
+int pci_bind_isolated(const struct pci_driver *d){return bind(d,1);}
 int pci_is_kvm(void){
     unsigned a,b,c,d;
     __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(1),"c"(0));

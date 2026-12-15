@@ -3728,3 +3728,67 @@ GUI click/drag, detach and PS/2 fallback (two), legacy VT-d DMA/fallback
 passed. Both the lab and ordinary builds succeeded. The event-address
 limitation above was observed in both AMD-Vi NVMe fault cases; no exact
 physical-event or USB DMA-fault-injection result is claimed.
+
+## Concurrent AMD-Vi device isolation
+
+This supersedes the separate-boot AMD-Vi restriction above. A single
+validated, bridge-free, segment-zero QEMU IOMMU can now host independent
+NVMe (domain 1) and xHCI (domain 2) translation tables concurrently.
+The second isolated driver may attach only to the same validated unit;
+its DMA pages must be disjoint from the other domain's pages. Unisolated
+bindings, other drivers and physical hardware activation remain blocked.
+The two domain tables and all IOMMU command/event bookkeeping are kept
+outside device mappings. A shared event ring is drained and attributed
+by requester ID. A fault in one domain does not invalidate the other's
+DTE. Malformed events, unknown requesters, overflow and failed fences
+instead enter global failure mode, revoke bus mastering on both known
+requesters and prohibit further attachment. Global failure injection is
+not yet tested. This is a serialized BSP-only laboratory, not an SMP
+IOMMU mapping service or a general multi-controller driver.
+
+Runtime mapping changes are restricted to one previously authorized
+page per domain. Suspend clears the PTE and fences DTE/IOTLB invalidation;
+resume restores only that same page and permissions, with another fence.
+Callers must quiesce their device first. No arbitrary allocator-backed
+DMA, IOVA allocator, live remapping of in-flight requests, or device
+reattachment is implemented.
+
+    make -j2 HW_LAB=1 BUILD=build/multi hwlab-iso
+    python3 -B multi_dma_smoke.py build/multi/ghost-hwlab.iso
+
+Manual lab commands: `hw nvme-isolated confirm`, `hw usb-isolated confirm`
+(in either order), `iommu`, and `hw dmamap confirm` (quiescent NVMe bounce
+page unmap/remap and sector read). `hw dmafault confirm` and `hw usbfault
+confirm` deliberately quarantine the corresponding emulated controller
+until reboot. The USB test halts xHCI, snapshots its event page, revokes
+the page mapping, restarts xHCI, and submits a no-op command that would
+write a completion event. It checks that the page is unchanged, the
+controller has stopped and bus mastering is revoked. A separate NVMe
+read or FAT32 read then demonstrates survival of the nonfaulting domain.
+QEMU's zero-address event limitation persists: the kernel returns -95
+when exact address verification is unavailable; the host test independently
+matches the faulting page in the QEMU trace. Neither test is a physical
+hardware qualification or an automatic recovery/restart mechanism.
+
+The read-only ACPI inventory now structurally parses bounded IVHD 0x10
+and 0x11 descriptor sets (up to 16 distinct units), direct/extended
+selects, ordinary/extended ranges, alias selects/ranges, special records
+and IVMD records of the supported fixed size. It checks lengths, range
+pairing/order and unit identity consistency and reports counts. Counts
+are descriptor-level, so duplicate IVHD formats may describe the same
+routes. It does not resolve aliases, validate overlapping routing policies,
+interpret all settings or support IVHD 0x40/HID records. The strict
+single-unit activation parser remains unchanged. Synthetic multi-unit,
+alias-range and malformed-range fixtures and 20,000 ASan/UBSan fuzz runs
+passed. Actual host IVRS contents were not read because the Linux sysfs
+table is root-only. Read-only PCI inventory confirms that the target
+Acer has IOMMU 1022:14b6 and NVMe/USB requesters on nonzero buses.
+Multiple active IOMMUs, full requester routing and alias resolution,
+interrupt remapping, physical DMA coherency and event qualification,
+physical NVMe writes and separate-media acceptance testing remain open.
+No external drive is attached; installed Arch and its SSD remain intact.
+
+Final hardened-build validation: both BIOS combined tests passed; an
+initial UEFI boot timed out before the kernel banner. Both UEFI cases
+then passed on an isolated retry with fresh disposable media. Earlier
+single-domain regression cases passed (4 VT-d, 4 AMD-Vi, 2 USB).

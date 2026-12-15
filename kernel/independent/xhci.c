@@ -97,7 +97,7 @@ static void port_ack(unsigned p){
 static int await(unsigned type,uintptr_t ptr,unsigned slot,unsigned ep,struct trb *out){
     for(unsigned i=0;i<LIMIT;i++){
         struct trb e;
-        if(isolated&&iommu_fault_pending())return 0;
+        if(isolated&&iommu_fault_pending(controller))return 0;
         if(!event(&e)){__asm__ volatile("pause");continue;}
         unsigned kind=(e.ctrl>>10)&63;
         if(kind==34){if(!dispatch(e))return 0;continue;}
@@ -210,7 +210,7 @@ static int fail(void){
         (void)wait_bits(op+4,1,1);
     }
     pci_command(controller,claimed?old_command&~4u:old_command);
-    if(isolated)iommu_device_stopped();
+    if(isolated)iommu_device_stopped(controller);
     return -1;
 }
 static int probe(struct pci_device d){
@@ -324,8 +324,8 @@ static int storage_io(int in,uint8_t *data,unsigned len){
 }
 static const struct pci_driver driver={0x1b36,0x000d,probe};
 static int bind_usb(const struct pci_driver *d){
-    if(attempted)return -1;
-    attempted=1;int r=pci_bind(d);if(r==1&&storage)(void)scsi_attach(storage_io);return r;
+    if(attempted||!iommu_can_bind(isolated))return -1;
+    attempted=1;int r=isolated?pci_bind_isolated(d):pci_bind(d);if(r==1&&storage)(void)scsi_attach(storage_io);return r;
 }
 int usb_init(void){return bind_usb(&driver);}
 int usb_lab_isolated(void){
@@ -373,7 +373,7 @@ static int dispatch(struct trb e){
 }
 void usb_poll(void){
     if(!ready)return;
-    if((isolated&&iommu_fault_pending())||(rd(op+4)&((1u<<2)|(1u<<12)))){errors++;fail();return;}
+    if((isolated&&iommu_fault_pending(controller))||(rd(op+4)&((1u<<2)|(1u<<12)))){errors++;fail();return;}
     for(unsigned i=0;i<32;i++){
         struct trb e;if(!event(&e))break;
         if(!dispatch(e)){errors++;fail();return;}
@@ -389,4 +389,31 @@ void usb_status(void){
     serial("\r\nUSB mouse reports: ");console_number(mouse_reports);
     serial("\r\nUSB errors: ");console_number(errors);
     serial("\r\nUSB stage: ");console_number(stage);serial("\r\nUSB scratchpad pages: ");console_number(scratch_count);serial("\r\n");
+}
+
+int usb_dma_fault_test(void){
+#ifdef GHOST_HW_LAB
+    if(!ready||!isolated||iommu_fault_pending(controller))return -1;
+    /* Halt before removing the event page. No outstanding DMA may
+     * legitimately write it until the controller is restarted. */
+    wr(op,rd(op)&~1u);
+    if(!wait_bits(op+4,1,1)){fail();return -1;}
+    uint64_t before[512];
+    const volatile uint64_t *words=(const volatile uint64_t *)events;
+    for(unsigned i=0;i<512;i++)before[i]=words[i];
+    if(!iommu_suspend_page(controller,events)){fail();return -1;}
+    wr(op,rd(op)|1);
+    if(!wait_bits(op+4,1,0)){fail();return -1;}
+    /* No-op command produces a completion event on the denied page. */
+    int ok=cmd(23,0,0,0);
+    fail();
+    if(ok)return -1;
+    int fault=iommu_write_fault(controller,kernel_phys(events));
+    for(unsigned i=0;i<512;i++)if(before[i]!=words[i])return -1;
+    if(!fault||ready||(pci_read(controller,4)&4))return -1;
+    serial("USB DMA denied; event page intact; controller quarantined\r\n");
+    return fault==2?-95:0;
+#else
+    return -1;
+#endif
 }

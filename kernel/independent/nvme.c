@@ -43,11 +43,12 @@ static int fail(void){
     ready=0;sectors=0;
     if(mmio&&claimed){wr(0x14,0);(void)wait(0);}
     pci_command(dev,claimed?old&~4u:old);
-    if(isolated)iommu_device_stopped();
+    if(isolated)iommu_device_stopped(dev);
     return 0;
 }
 static void qinit(struct queue *q,unsigned id){q->phase=1;q->id=id;}
 static int submit(struct queue *q,struct cmd c){
+    if(isolated&&iommu_fault_pending(dev))return fail();
     unsigned id=++cid&65535;
     c.d[0]|=id<<16;q->sq[q->tail]=c;
     hal_barrier();q->tail=(q->tail+1)%N;wr(0x1000+2*q->id*stride,q->tail);
@@ -60,7 +61,7 @@ static int submit(struct queue *q,struct cmd c){
             if(++q->head==N){q->head=0;q->phase^=1;}
             wr(0x1000+(2*q->id+1)*stride,q->head);return 1;
         }
-        if(iommu_fault_pending())break;
+        if(iommu_fault_pending(dev))break;
         if((rd(0x1c)&2)||(timeout_ns&&timer_clock_ns()-start>=timeout_ns))break;
         __asm__ volatile("pause");
     }
@@ -119,8 +120,9 @@ int nvme_init(void){if(attempted)return 0;attempted=1;return pci_bind(&driver);}
 int nvme_lab_init(unsigned use_iommu){
 #ifdef GHOST_HW_LAB
     if(attempted||!pci_is_kvm()||use_iommu>1)return -1;
+    if(!iommu_can_bind(use_iommu))return -1;
     attempted=lab_only=1;isolated=use_iommu;
-    return pci_bind(&driver);
+    return isolated?pci_bind_isolated(&driver):pci_bind(&driver);
 #else
     (void)use_iommu;return -1;
 #endif
@@ -149,17 +151,31 @@ int nvme_flush(void){
 
 int nvme_dma_fault_test(void){
 #ifdef GHOST_HW_LAB
-    if(!ready||!isolated||!iommu_active()||iommu_fault_pending())return -1;
+    if(!ready||!isolated||!iommu_active()||iommu_fault_pending(dev))return -1;
     for(unsigned i=0;i<sizeof forbidden;i++)forbidden[i]=0xa5;
     struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)kernel_phys(forbidden);
     int ok=submit(&io,c);
     if(ok){fail();return -1;}
-    int fault=iommu_write_fault(kernel_phys(forbidden));
+    int fault=iommu_write_fault(dev,kernel_phys(forbidden));
     if(!fault)return -1;
     for(unsigned i=0;i<sizeof forbidden;i++)if(forbidden[i]!=0xa5)return -1;
     if(ready||(pci_read(dev,4)&4))return -1;
     if(fault==2){serial("DMA denied; sentinel intact; device quarantined; exact event address unverified\r\n");return -95;}
     return 0;
+#else
+    return -1;
+#endif
+}
+
+int nvme_dma_map_test(void){
+#ifdef GHOST_HW_LAB
+    if(!ready||!isolated||iommu_fault_pending(dev))return -1;
+    /* Synchronous queue: no request outstanding at shell boundary. */
+    if(!iommu_suspend_page(dev,data)){if(iommu_fault_pending(dev))fail();return -1;}
+    if(iommu_suspend_page(dev,data)||iommu_resume_page(dev,forbidden)||!iommu_resume_page(dev,data)){
+        fail();return -1;
+    }
+    uint8_t sample[512];return nvme_read(0,sample)?0:-1;
 #else
     return -1;
 #endif

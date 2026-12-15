@@ -21,6 +21,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *p,size_t n){
     /* Repair checksum on a copy so mutations exercise record parsing. */
     uint8_t buf[4096];memcpy(buf,p,n);seal(buf,(unsigned)n);
     (void)ivrs_single(buf,(unsigned)n,16,&v);
+    struct ivrs_inventory inventory;
+    if(ivrs_inventory_scan(buf,(unsigned)n,&inventory))assert(inventory.units&&inventory.units<=16&&inventory.descriptors>=inventory.units);
     return 0;
 }
 int LLVMFuzzerInitialize(int *argc,char ***argv){
@@ -39,6 +41,18 @@ int LLVMFuzzerInitialize(int *argc,char ***argv){
     p[50]=28;p[76]=0x20;seal(p,120);assert(!ivrs_single(p,120,16,&u));
     p[72]=1;p[73]=0;seal(p,76);assert(ivrs_single(p,76,255,&u));
     p[9]^=1;assert(!ivrs_single(p,76,16,&u));
+    uint8_t q[128]={0};memcpy(q,"IVRS",4);
+    unit(q+48,0x10,16);q[50]=40;
+    q[72]=0x43;q[73]=0x20;q[77]=0x10;
+    q[80]=4;q[81]=0x2f;
+    q[84]=2;q[85]=0x10;
+    unit(q+88,0x10,32);q[92]=0x20;q[98]=0xdc;
+    seal(q,116);
+    struct ivrs_inventory info;
+    assert(ivrs_inventory_scan(q,116,&info)&&info.units==2&&info.ranges==1&&info.aliases==1);
+    assert(!ivrs_single(q,116,16,&u));
+    q[80]=2;seal(q,116);assert(!ivrs_inventory_scan(q,116,&info));
+    q[80]=4;q[81]=0x1f;seal(q,116);assert(!ivrs_inventory_scan(q,116,&info));
     return 0;
 }
 

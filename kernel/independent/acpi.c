@@ -343,6 +343,15 @@ void acpi_cpu_power_status(void){
     }
     serial("\r\nValidated SSDT/ECDT/IVRS/DMAR counts: ");
     console_number(ssdt_count);serial("/");console_number(ecdt_count);serial("/");console_number(ivrs_count);serial("/");console_number(dmar_count);
+    if(ivrs_count==1){
+        struct ivrs_inventory info;
+        if(ivrs_inventory_scan(ivrs_table,ivrs_length,&info)){
+            serial("\r\nIVRS inventory units/descriptors/ranges/aliases/special/IVMD: ");
+            console_number(info.units);serial("/");console_number(info.descriptors);serial("/");
+            console_number(info.ranges);serial("/");console_number(info.aliases);serial("/");
+            console_number(info.special);serial("/");console_number(info.ivmd);
+        }else serial("\r\nIVRS inventory: unsupported or malformed");
+    }
     if(fadt_valid){
         serial("\r\nFADT low-power S0 idle advertised: ");console_number((fadt_flags>>21)&1u);
         serial("\r\nFADT hardware reduced ACPI: ");console_number((fadt_flags>>20)&1u);

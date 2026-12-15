@@ -14,6 +14,7 @@ unsigned pci_count(void);
 int pci_bus_zero_only(void);
 int pci_has_vga(void);
 int pci_bind(const struct pci_driver *driver);
+int pci_bind_isolated(const struct pci_driver *driver);
 unsigned pci_bound_count(void);
 void pci_inventory(void);
 int pci_is_kvm(void);

@@ -5,11 +5,14 @@
 struct dma_page {const volatile void *base;unsigned permissions;};
 int iommu_nvme_domain(struct pci_device,const struct dma_page *,unsigned);
 int iommu_usb_domain(struct pci_device,const struct dma_page *,unsigned);
-void iommu_device_stopped(void);
+int iommu_can_bind(unsigned);
+int iommu_suspend_page(struct pci_device,const volatile void *);
+int iommu_resume_page(struct pci_device,const volatile void *);
+void iommu_device_stopped(struct pci_device);
 unsigned iommu_locked(void);
 unsigned iommu_active(void);
-unsigned iommu_fault_pending(void);
-int iommu_write_fault(uintptr_t);
+unsigned iommu_fault_pending(struct pci_device);
+int iommu_write_fault(struct pci_device,uintptr_t);
 void iommu_status(void);
 #endif
 

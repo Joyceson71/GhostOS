@@ -46,7 +46,7 @@ def test(image,mode,amd=False):
             if amd:
                 command(b"hw usb-isolated confirm",b"\r\nok\r\n")
                 command(b"iommu",b"AMD-Vi translation active: 1",b"USB mapped pages: 28",b"AMD-Vi commands/events: 259/0")
-                command(b"hw nvme-isolated confirm",b"error -19")
+                command(b"hw nvme confirm",b"error -19")
             else:
                 command(b"hw nvme confirm",b"\r\nok\r\n")
                 command(b"storage",b"nvme: 8192 sectors ro")
@@ -65,7 +65,7 @@ def test(image,mode,amd=False):
             try:p.wait(timeout=5)
             except subprocess.TimeoutExpired:p.kill();p.wait()
         assert before==[digest(p) for p in (nv,usb)]
-        print(mode+(": AMD-Vi isolated USB enumeration/FAT32, other binding blocked, unchanged disks PASS" if amd else ": inventory, explicit read-only NVMe/USB probes, FAT32, no persistent root, unchanged disk hashes PASS"),flush=True)
+        print(mode+(": AMD-Vi isolated USB enumeration/FAT32, unisolated binding blocked, unchanged disks PASS" if amd else ": inventory, explicit read-only NVMe/USB probes, FAT32, no persistent root, unchanged disk hashes PASS"),flush=True)
 if __name__=="__main__":
     import argparse
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("image",type=Path);p.add_argument("--amd",action="store_true");a=p.parse_args()
