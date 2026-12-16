@@ -1,0 +1,82 @@
+name: Native release qualification
+on:
+  workflow_dispatch:
+    inputs:
+      distribution:
+        description: Build distribution using pre-provisioned signed inputs
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  independent:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, ghostos-kvm]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify disposable KVM environment
+        run: |
+          test "$(id -u)" != 0
+          test -r /dev/kvm && test -w /dev/kvm
+          test -s /usr/share/edk2/x64/OVMF_CODE.4m.fd
+          test -s /usr/share/edk2/x64/OVMF_VARS.4m.fd
+      - name: Independent kernel build and regression
+        run: bash scripts/ci-independent-runtime.sh
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-kernel-test-logs
+          path: kernel/independent/build/ci-evidence/
+      - name: Reject tracked source changes
+        run: git diff --exit-code
+  distribution:
+    if: github.ref == 'refs/heads/main' && inputs.distribution
+    needs: independent
+    runs-on: [self-hosted, linux, x64, ghostos-release]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage trusted signed inputs (no private keys)
+        run: |
+          set -euo pipefail
+          test -n "${GHOSTOS_SIGNED_REPO:-}"
+          test -d "$GHOSTOS_SIGNED_REPO"
+          mkdir -p repo/x86_64
+          cp -a "$GHOSTOS_SIGNED_REPO"/. repo/x86_64/
+          bash scripts/check-build-host.sh
+      - name: Source and full validation
+        run: |
+          set -o pipefail
+          mkdir -p build/ci-evidence
+          bash scripts/validate-release.sh --source-only | tee build/ci-evidence/source.log
+          bash scripts/validate-release.sh --full | tee build/ci-evidence/full.log
+      - name: Build signed-input ISO (does not publish)
+        run: |
+          set -o pipefail
+          bash scripts/build-iso.sh 2>&1 | tee build/ci-evidence/build.log
+      - name: Verify candidate bytes and provenance
+        run: |
+          set -euo pipefail
+          ROOT="$PWD"
+          source scripts/release-profile.sh
+          (cd out && sha256sum --strict -c "$ISO.sha256")
+          python scripts/build-provenance.py verify "out/$ISO"
+          python scripts/release-evidence.py template "out/$ISO" "testing/release-evidence/$ISO.json"
+          echo "Runtime gates remain pending. This workflow does not certify a working desktop or installation."
+      - name: Preserve logs and candidate-bound pending report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: distribution-build-evidence
+          path: |
+            build/ci-evidence/
+            out/*.sha256
+            out/*.commit
+            out/*.build.json
+            testing/release-evidence/*.json

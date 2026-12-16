@@ -27,6 +27,21 @@ jobs:
           make -C kernel/independent/sdk BUILD="$PWD/kernel/independent/build/sdk" pie APP="$PWD/kernel/independent/sdk/examples/heap.c" OUT="$PWD/kernel/independent/build/sdk/pieheap.elf"
       - name: Fuzz native ELF parser and relocation planner
         run: bash kernel/independent/elf_fuzz.sh
+      - name: Fuzz independent IOMMU firmware parsers
+        run: |
+          set -o pipefail
+          mkdir -p kernel/independent/build/ci-fuzz
+          for parser in dmar ivrs; do
+            clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=fuzzer,address,undefined \
+              "kernel/independent/${parser}_fuzz.c" -o "kernel/independent/build/ci-fuzz/$parser"
+            "kernel/independent/build/ci-fuzz/$parser" -runs=20000 -max_len=4096 2>&1 | tee "kernel/independent/build/ci-fuzz/$parser.log"
+          done
+      - name: Preserve parser logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: independent-parser-logs
+          path: kernel/independent/build/ci-fuzz/*.log
       - name: Verify checkout was not modified
         run: git diff --exit-code
   kernel-package-fixtures:
