@@ -42,3 +42,8 @@ This is local source qualification, not an installed-system upgrade. Existing un
 
 - Regular native panel defers secondary desktop service queries while quick settings is closed; refreshes on opening and relevant visible-service events. Trace mode retains regression observability.
 - Prior temporary physical takeover and Waybar recovery succeeded. Actual physical suspend/reboot persistence and production acceptance remain pending. Memory target not met by Python panel.
+
+## Experimental Rust shell
+
+- Source: desktop/rust-shell; offline build via scripts/build-rust-shell.sh. Rust core uses existing GTK3/Wayland layer-shell C ABI plus JSON-GLib and one shared compositor event worker. Theme, clock, battery, workspace state/count, monitor lifecycle, explicit utility launch and signal cleanup implemented. No Python resident core or Cargo dependencies. Manual ABI bindings require further ownership/safety review.
+- Nested tests meet core memory and CPU targets, and physical nonexclusive preview passed. Exclusive Rust is test-harness-only. Port remaining capture, tray, media, notifications, quick settings, workspace gestures, accessibility and idle/sleep features before production comparison or integration with the supervisor/package.

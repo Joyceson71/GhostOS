@@ -44,3 +44,7 @@ Native nested single-output CPU 0.442%, PSS 35.42 MiB, startup 0.507s; dual-outp
 ### Phase 8 gate
 
 Prior temporary physical native takeover, preference restoration after supervisor restart, explicit and termination fallback passed. Installed Waybar restored. Actual suspend/reboot remains unqualified. Python PSS target remains open. Authenticated inputs missing.
+
+### Experimental compiled Rust core
+
+Rust prototype nested core PSS 9.86/10.14 MiB (one/two outputs), CPU 0.080/0.040%, startup 0.166s for single output. Physical preview passed. These are not full feature-equivalent measurements; the Python full-shell PSS gate remains open. Do not switch production default or publish the prototype. Physical suspend/reboot and authenticated release remain blocked/pending.
