@@ -6,7 +6,7 @@
 
 **Obsidian — a lightweight, keyboard-driven Arch Linux experience.**
 
-[![Development version](https://img.shields.io/badge/development-0.5.2--alpha-66D9E8?style=flat-square)](docs/releases/0.5.2-alpha.md)
+[![Development version](https://img.shields.io/badge/development-0.6.0--alpha-66D9E8?style=flat-square)](docs/releases/0.6.0-alpha.md)
 [![Published alpha](https://img.shields.io/badge/download-0.5.1--alpha-A78BFA?style=flat-square)](https://github.com/Joyceson71/GhostOS/releases/tag/v0.5.1-alpha)
 ![Architecture](https://img.shields.io/badge/architecture-x86__64-172638?style=flat-square)
 ![Base](https://img.shields.io/badge/base-Arch%20Linux-1793D1?style=flat-square)
@@ -42,7 +42,7 @@ GhostOS does not replace these components or claim to ship its own kernel.
 | Connectivity | Waybar network and Bluetooth status; on-demand settings instead of resident tray applets |
 | Management | GhostControl, GhostUpdate, GhostFS, GhostSecurity and GhostBoot diagnostics |
 | Recovery | Configuration backups, guarded migration, rollback and recovery readiness checks |
-| Native utilities | GhostEye, GhostShield, GhostCommand, GhostVault, GhostRitual, GhostTrace, GhostVoid, GhostRestore and performance reporting |
+| Native utilities | GhostEye, GhostShield, GhostCommand, GhostVault, GhostProfiles, GhostTrace, GhostVoid, GhostRestore and performance reporting |
 | Installation | Calamares on a restricted plain-ext4 installation path |
 
 The table describes the **current source tree**, not the contents of every
@@ -71,7 +71,7 @@ See [branding](docs/GHOST-BRAND.md) and [desktop recovery](docs/DESKTOP-RECOVERY
 | [GhostShield](docs/GHOSTSHIELD.md) | Ctrl+Alt+S | Read-only security review |
 | [GhostCommand](docs/GHOSTCOMMAND.md) | Super+Shift+D | Apps, windows, files and settings search |
 | [GhostVault](docs/GHOSTVAULT.md) | Ctrl+Alt+V | Per-file GnuPG encrypted copies |
-| [GhostRitual](docs/GHOSTRITUAL.md) | Ctrl+Alt+G | Editable application groups |
+| [GhostProfiles](docs/GHOSTPROFILES.md) | Ctrl+Alt+G | Editable application groups |
 | [GhostTrace](docs/GHOSTTRACE.md) | Ctrl+Alt+J | Session workspace timeline |
 | [GhostVoid](docs/GHOSTVOID.md) | Archived | Requires the retired GhostPresence shell |
 | [GhostRestore](docs/GHOSTRESTORE.md) | Ctrl+Alt+K | Verified desktop snapshots |
@@ -86,7 +86,7 @@ See [release readiness](docs/RELEASE-READINESS.md) for remaining gates.
 | Channel | Version | Status |
 | --- | --- | --- |
 | [Published release](https://github.com/Joyceson71/GhostOS/releases/tag/v0.5.1-alpha) | 0.5.1 Alpha | Experimental pre-release |
-| [Development branch](https://github.com/Joyceson71/GhostOS/tree/main) | 0.5.2 Alpha | Source development; fresh release validation pending |
+| [Development branch](https://github.com/Joyceson71/GhostOS/tree/main) | 0.6.0 Alpha (proposed) | Local qualification; distribution build blocked |
 
 The published 0.5.1 Alpha ISO is split into two parts because of the
 release asset size limit. Download **both numbered parts**, the signed
@@ -307,7 +307,7 @@ the exact ISO being considered for publication.
 
 | Guide | Topic |
 | --- | --- |
-| [Release notes](docs/releases/0.5.2-alpha.md) | Development changes |
+| [Release notes](docs/releases/0.6.0-alpha.md) | Development changes |
 | [Release checklist](docs/RELEASE-CHECKLIST.md) | Publication gates |
 | [Releasing](docs/RELEASING.md) | ISO build and verification |
 | [Signing keys](docs/SIGNING-KEYS.md) | Project trust |
@@ -356,7 +356,7 @@ Built for a responsive desktop, thoughtful customization and transparent system 
 
 The Haunt, Spectre Core, Holy Darkness, Luna Drift, Corpsefield and Celestial Phantom are the only desktop themes.
 Each uses its own bundled reference wallpaper, matching Waybar, launcher and application colors.
-Press **Ctrl+Alt+W** to open the theme picker. **Super+Alt+Right** advances and **Super+Alt+Left** goes back in the order listed above; **Alt+Shift+W** and the wallpaper button advance in the same order. Wallpaper switching selects the associated theme.
+Press **Ctrl+Alt+W** for the next theme, **Ctrl+Alt+Shift+W** for the previous theme, or **Super+Alt+T** for the theme picker. **Super+Alt+Right** advances and **Super+Alt+Left** goes back in the order listed above; **Alt+Shift+W** and the wallpaper button advance in the same order. Wallpaper switching selects the associated theme.
 Hover over the middle of the left edge to reveal the application sidebar. Floating desktop widgets have been removed.
 The six wallpapers and decorative assets are bundled, so no separate download is required.
 
