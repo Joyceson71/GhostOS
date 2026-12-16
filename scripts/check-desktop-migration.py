@@ -75,6 +75,16 @@ with tempfile.TemporaryDirectory(prefix="ghostos-migration-test-",dir=Path.home(
     m["rollback"](directory,{hypr,local},uid)
     assert hypr.read_text()==initial and local.read_text()=="old fetch"
     assert wall.read_text()=="personal"
+    # Legacy profile migration must preserve the existing data store byte-for-byte.
+    legacy_profile=home/".local/bin/ghost-ritual"
+    legacy_profile.write_text("old launcher")
+    store=config/"ghostos/rituals.json";store.parent.mkdir();store.write_text('{"Study":["terminal"]}')
+    hypr.write_text('bindcmd("CTRL + ALT + G", "ghost-ritual")\n')
+    changes=m["plan_user"](home,config,uid)
+    assert set(changes)=={hypr,legacy_profile,local}
+    assert b'ghost-profiles' in changes[hypr][1][0] and store not in changes
+    old_system=legacy/"ghost-ritual";old_system.write_text("legacy")
+    assert old_system in m["plan_system"](fake,uid,lambda p:"")
     fd=m["lock_state"](state,uid)
     reject(m["lock_state"],state,uid)
     os.close(fd)

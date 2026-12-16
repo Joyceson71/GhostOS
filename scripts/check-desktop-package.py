@@ -20,7 +20,8 @@ with tempfile.TemporaryDirectory() as temp:
     for dest,(source,mode) in files.items():
         assert (target/dest).read_bytes()==source.read_bytes()
         assert (target/dest).stat().st_mode & 0o777==mode
-        assert str(dest).startswith(("usr/bin/","usr/lib/ghostos/luna_core/","usr/lib/systemd/user/","usr/share/ghostos/desktop-defaults/","usr/share/icons/GhostOS-Apparition/"))
+        assert str(dest).startswith(("usr/bin/","usr/lib/ghostos/luna_core/","usr/lib/systemd/user/","usr/share/ghostos/desktop-defaults/","usr/share/icons/GhostOS-Apparition/","usr/share/applications/ghostos-profiles.desktop"))
+    assert (target/"usr/share/applications/ghostos-profiles.desktop").read_bytes()==(root/"installer/desktop/ghostos-profiles.desktop").read_bytes()
     assert not (target/"etc").exists()
     assert not (target/"usr/local").exists()
     try:
@@ -52,7 +53,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert "PrivateNetwork" not in service and "RestrictNamespaces" not in service
         assert (target/"usr/lib/systemd/user"/name).read_bytes()==unit.read_bytes()
     # Explicit coverage rather than comparing an incomplete inventory to itself.
-    native={"ghost-session-guard","ghost-sidebar","ghost-eye","ghost-shield","ghost-command","ghost-vault","ghost-ritual",
+    native={"ghost-session-guard","ghost-sidebar","ghost-eye","ghost-shield","ghost-command","ghost-vault","ghost-profiles",
             "ghost-trace","ghost-void","ghost-restore","ghost-performance"}
     assert native <= set(mod.TOOLS)
     migration=(root/"tools/ghost-desktop-migrate").read_text()

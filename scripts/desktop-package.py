@@ -10,7 +10,7 @@ TOOLS = (
     "ghost-render-wallpaper", "ghost-report", "ghost-session-guard", "ghost-shell", "ghost-sidebar", "ghost-theme",
     "ghost-update", "ghost-vm-check", "ghost-wallpaper", "ghost-wallpaper-cache",
     "ghost-desktop-status", "ghost-desktop-migrate", "ghost-hardware",
-    "ghost-eye", "ghost-shield", "ghost-command", "ghost-vault", "ghost-ritual",
+    "ghost-eye", "ghost-shield", "ghost-command", "ghost-vault", "ghost-profiles",
     "ghost-trace", "ghost-void", "ghost-restore", "ghost-performance",
 )
 DEFAULTS = Path("usr/share/ghostos/desktop-defaults")
@@ -18,6 +18,7 @@ DEFAULTS = Path("usr/share/ghostos/desktop-defaults")
 def inventory(root):
     files = {Path("usr/bin") / name: (root / "tools" / name, 0o755)
              for name in TOOLS}
+    files[Path("usr/share/applications/ghostos-profiles.desktop")] = (root/"installer/desktop/ghostos-profiles.desktop",0o644)
     for unit in ("ghostos-luna.service","ghostos-luna-wake.service","ghostos-luna-ui.service"):
         files[Path("usr/lib/systemd/user")/unit]=(root/"installer/systemd/user"/unit,0o644)
     for path in sorted((root / "lib/ghostos/luna_core").glob("*.py")):

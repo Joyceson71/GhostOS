@@ -5,8 +5,8 @@ import runpy
 import tempfile
 from unittest.mock import patch
 root=Path(__file__).resolve().parents[1]
-m=runpy.run_path(str(root/"tools/ghost-ritual"))
-error=m["RitualError"]
+m=runpy.run_path(str(root/"tools/ghost-profiles"))
+error=m["ProfileError"]
 def reject(fn,*args):
     try:fn(*args)
     except error:pass
@@ -52,6 +52,6 @@ with patch("shutil.which",side_effect=lambda name:None if name=="code" else "/fi
     with patch("subprocess.check_output",side_effect=OSError),patch("subprocess.Popen") as popen:
         reject(m["launch"],["browser"],{})
         popen.assert_not_called()
-assert 'bindcmd("CTRL + ALT + G", "ghost-ritual")' in (root/"config/hypr/hyprland.lua").read_text()
-assert '("ghost-ritual",)' in (root/"tools/ghost-command").read_text()
-print("GhostRitual fixtures: defaults, editing, private atomic saves, invalid profiles, missing apps, duplicate suppression and safe launch plans passed.")
+assert 'bindcmd("CTRL + ALT + G", "ghost-profiles")' in (root/"config/hypr/hyprland.lua").read_text()
+assert '("ghost-profiles",)' in (root/"tools/ghost-command").read_text()
+print("GhostProfiles fixtures: defaults, editing, private atomic saves, invalid profiles, missing apps, duplicate suppression and safe launch plans passed.")
