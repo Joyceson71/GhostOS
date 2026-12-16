@@ -109,3 +109,12 @@ Repository signature; local repository inventory; missing detached signatures fo
 - Physical inventory: saved mode classic, native not mapped, candidate files do not match installed session, no video nodes, two existing ALSA capture links observed. No capture, suspend, reboot or desktop changes performed.
 - BLOCKED: authorized release key and signed package inputs unavailable.
 - PASS: final source validation 193/193, zero failures (source-native-phase6.log).
+
+## Native GhostShell phase 7
+
+- PASS: idle lightweight sampling, explicit provider refresh and resume reset fixture, cache/capture fixture; source-only validation 193/193.
+- PASS: nested-desktop-21 targeted Haunt suite: no secondary contents allocated at startup, first-use and reuse, keyboard Tab/Escape, actual drag-to-workspace, media/tray and notification, virtual hotplug, idle protocol, five simulated resume events, saved preference restart and native crash fallback. Full six-theme/50-sidebar test not repeated in targeted mode.
+- PASS: read-only persistent PipeWire initial graph agrees with one-shot classification; wake pipe interrupts blocked selector and worker shutdown took approximately 0.003s. No recording or capture activation.
+- PASS: native-benchmark-4/benchmark.json, private nested Hyprland, Haunt, 8s warmup, native-only 65.67s per output count. Single: 0.442% CPU, RSS 71.07 MiB, panel PSS 35.42 MiB, tree PSS 35.47 MiB, startup 0.507s. Dual: 0.426% CPU, RSS 71.23 MiB, panel PSS 35.54 MiB, tree PSS 35.61 MiB, startup 0.349s. Single end-of-trial smaps PSS categories: heap/anonymous 23.79 MiB, GTK rendering 2.05, Python/bindings 2.83, other mapped files 6.55, other 0.12. Neither memory target met; one trial each; private services and connected-helper workloads not representative of full physical desktop.
+- PASS: python -B scripts/check-physical-preview.py --preview ~/ghost-release-audit/physical-preview-phase7. Real single physical output, nonexclusive surface 1342x40, Waybar unchanged, preview cleaned up. No installed configuration, interaction, device settings, suspend or reboot changed.
+- BLOCKED: build preflight exit 1 (build-host-phase7.log), all four unsigned inputs verified but signed database and four detached package signatures absent. Authorized signer absent. No trust policy changes or ISO created.

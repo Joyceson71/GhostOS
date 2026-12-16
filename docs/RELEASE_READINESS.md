@@ -6,7 +6,7 @@
 
 | Gate | Status | Evidence / remaining action |
 | --- | --- | --- |
-| Source validation | PASS | Latest complete recorded run: 193 passed, zero failed (source-native-phase6.log). |
+| Source validation | PASS | Latest complete recorded run: 193 passed, zero failed (source-native-phase7.log). |
 | Six canonical themes, exact order, forward/reverse shortcuts | PASS (fixtures) | Ten complete forward cycles and reverse cycle in fixtures; six live switches in isolated nested Linux session. |
 | Original wallpapers | PASS | Six original 1920x1080 PNG checksums; five historic blobs match 2562cb78. Full-resolution rendering path retained. |
 | GhostProfiles migration | PASS (fixtures) | Legacy data store retained; reversible retirement of obsolete executable overrides and exact old binding. Installed-package upgrade and legacy system launcher retirement still need verification. |
@@ -36,3 +36,7 @@ Nested single-output native idle CPU 0.594% of one core (previous 2.058%, approx
 ### Phase 6 performance gate
 
 Lazy GTK construction passed targeted graphical tests. Nested startup-before-use single-output CPU 0.346%, PSS 35.29 MiB; dual-output CPU 0.527%, PSS 35.40 MiB. Single-output CPU target met in this short trial; dual-output CPU and both memory targets not met. Whole panel process tree PSS 42.18/42.17 MiB. Waybar remains default. No physical candidate acceptance or authenticated ISO.
+
+### Phase 7 performance and physical preview gate
+
+Native nested single-output CPU 0.442%, PSS 35.42 MiB, startup 0.507s; dual-output CPU 0.426%, PSS 35.54 MiB, startup 0.349s, each 65.67s after 8s warmup. Both CPU targets met in these limited trials; PSS target failed. No concurrent Waybar benchmark for this phase; prior short samples are historical comparisons only. Connected PipeWire workload not qualified. Physical nonexclusive preview passed, but installed native takeover and physical suspend/reboot remain untested. Build preflight still rejects missing signed database and four package signatures; authorized signer unavailable. No distribution ISO.

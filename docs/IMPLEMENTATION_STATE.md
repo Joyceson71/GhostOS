@@ -30,3 +30,10 @@ This is local source qualification, not an installed-system upgrade. Existing un
 
 - Calendar, running-window contents and quick-settings widgets now constructed on first map and reused. Tray, workspace and privacy state remain live; Wayland idle protocol support initialized on first quick-settings opening. Shared periodic telemetry intervals are 15/30 seconds with event invalidation and on-open refresh.
 - Targeted nested input regression verified first-use controls, no premature construction, reopen reuse, actual keyboard focus and workspace drag. CPU reduced in single-output benchmark; two-output CPU and PSS target remain outstanding. See TEST_RESULTS.md.
+
+## Phase 7 idle-path optimization and physical preview
+
+- Regular closed-menu telemetry samples now use direct proc/sysfs readings without repeated secondary CLI queries. Initial sample, relevant D-Bus events, control actions, menu opening and 60-second reconciliation refresh external providers. CPU/memory/temperature/battery remain sampled; capture monitoring stays active.
+- Persistent PipeWire graph worker uses an interruptible blocking selector after initialization; recomputes privacy state only for changed graphs. Read-only host graph comparison and shutdown passed.
+- Both longer single/dual-output nested trials met the <0.5% one-core CPU target. Panel PSS remains above 30 MiB. Measured anonymous/heap mappings dominate PSS; further memory profiling needed.
+- Physical nonexclusive preview mapped on actual Acer output at 1342x40 and cleaned up, with Waybar unchanged. Not a native takeover, installed candidate, interaction, suspend or reboot test.
