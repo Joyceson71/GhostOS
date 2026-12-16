@@ -25,3 +25,8 @@ This is local source qualification, not an installed-system upgrade. Existing un
 - Persistent incremental read-only PipeWire graph monitor discards unrelated metadata, marks incomplete graphs unavailable/partial, retries disconnected service and shuts down on graceful panel termination. Host initial graph agrees with one-shot capture classification; no recording or device activation performed.
 - Shared GTK CSS provider and file monitor; unchanged telemetry, service, privacy and workspace presentation skipped. Native idle CPU improved in short nested benchmarks; PSS target not achieved. See TEST_RESULTS.md.
 - Waybar remains default; physical qualification and authenticated release inputs remain outstanding.
+
+## Phase 6 lazy GTK construction
+
+- Calendar, running-window contents and quick-settings widgets now constructed on first map and reused. Tray, workspace and privacy state remain live; Wayland idle protocol support initialized on first quick-settings opening. Shared periodic telemetry intervals are 15/30 seconds with event invalidation and on-open refresh.
+- Targeted nested input regression verified first-use controls, no premature construction, reopen reuse, actual keyboard focus and workspace drag. CPU reduced in single-output benchmark; two-output CPU and PSS target remain outstanding. See TEST_RESULTS.md.

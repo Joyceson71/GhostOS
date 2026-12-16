@@ -6,7 +6,7 @@
 
 | Gate | Status | Evidence / remaining action |
 | --- | --- | --- |
-| Source validation | PASS | Latest complete recorded run: 193 passed, zero failed (source-native-phase5.log). |
+| Source validation | PASS | Latest complete recorded run: 193 passed, zero failed (source-native-phase6.log). |
 | Six canonical themes, exact order, forward/reverse shortcuts | PASS (fixtures) | Ten complete forward cycles and reverse cycle in fixtures; six live switches in isolated nested Linux session. |
 | Original wallpapers | PASS | Six original 1920x1080 PNG checksums; five historic blobs match 2562cb78. Full-resolution rendering path retained. |
 | GhostProfiles migration | PASS (fixtures) | Legacy data store retained; reversible retirement of obsolete executable overrides and exact old binding. Installed-package upgrade and legacy system launcher retirement still need verification. |
@@ -32,3 +32,7 @@ No v0.6.0-alpha ISO, size, digest, split parts, signed metadata, or release evid
 ### Phase 5 performance gate
 
 Nested single-output native idle CPU 0.594% of one core (previous 2.058%, approximately 71% lower); PSS 36.29 MiB (previous 35.81 MiB), startup request-to-map 0.501 s. Two-output native CPU 0.528%, PSS 36.96 MiB, startup 0.518 s. Startup target met in these trials; CPU <0.5% and PSS <30 MiB targets not met. Waybar still more efficient. No physical candidate qualification; private session lacked working PipeWire/audio services, so connected-helper resource cost remains unmeasured. Keep native opt-in and release blocked.
+
+### Phase 6 performance gate
+
+Lazy GTK construction passed targeted graphical tests. Nested startup-before-use single-output CPU 0.346%, PSS 35.29 MiB; dual-output CPU 0.527%, PSS 35.40 MiB. Single-output CPU target met in this short trial; dual-output CPU and both memory targets not met. Whole panel process tree PSS 42.18/42.17 MiB. Waybar remains default. No physical candidate acceptance or authenticated ISO.
