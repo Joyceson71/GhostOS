@@ -47,3 +47,45 @@ assert n.monitor_state((0,0,1920,1080),monitors+[monitors[0]],ws)==(None,None,se
 assert n.monitor_state((0,0,0,0),[{"scale":0}],ws)==(None,None,set())
 assert n.workspace_snapshot(lambda *args:"invalid")==([],[])
 print("Native telemetry and per-monitor workspace fixtures passed (including malformed inputs, rotation, scale, mirrored geometry).")
+
+assert n.cpu_usage(n.cpu_sample("cpu 10 0 10 80 0 0 0 0 2 0"),n.cpu_sample("cpu 30 0 20 150 0 0 0 0 2 0"))=="30%"
+assert n.cpu_usage((1,)*8,(0,)*8)=="Unavailable"
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp);cpu=root/"hwmon0";gpu=root/"hwmon1";cpu.mkdir();gpu.mkdir()
+    (cpu/"name").write_text("k10temp");(cpu/"temp1_input").write_text("49375")
+    (gpu/"name").write_text("amdgpu");(gpu/"temp1_input").write_text("99999")
+    assert n.cpu_temperature(root)=="49.4 °C"
+    (cpu/"temp1_input").write_text("900000")
+    assert n.cpu_temperature(root)=="Unavailable"
+rows=[{"mapped":True,"monitor":1,"address":"0x123","title":"Example <app>"},
+      {"mapped":True,"monitor":0,"address":"0x456","title":"Other monitor"},
+      {"mapped":True,"monitor":1,"address":"0x12; command","title":"Invalid"}]
+assert n.running_apps(rows,1)==[("0x123","Example <app>")]
+assert n.control_command("volume",25)==["wpctl","set-volume","@DEFAULT_AUDIO_SINK@","25%"]
+assert n.control_command("brightness",5)==["brightnessctl","-c","backlight","set","5%"]
+assert n.control_command("mute",None)[-1]=="toggle"
+for kind,value in [("volume",101),("brightness",0),("volume",True),("mute",1),("other",50)]:
+    try:n.control_command(kind,value)
+    except ValueError:pass
+    else:raise AssertionError((kind,value))
+print("CPU delta/reset, CPU-only thermal sensors, running windows and bounded controls passed.")
+
+detector=n.ResumeDetector(1)
+assert not detector.update(1.01) and detector.update(11.0) and not detector.update(11.01)
+assert n.focus_window("0x123")[0:2]==["hyprctl","eval"]
+try:n.focus_window('0x123"; command')
+except ValueError:pass
+else:raise AssertionError("Invalid address accepted")
+print("Resume-clock detection and window-address validation passed.")
+
+# Exercise the execution boundary without changing physical audio or brightness.
+import subprocess
+calls=[]
+def fake_run(argv,**kwargs):
+    calls.append(argv);assert kwargs["timeout"]==3 and kwargs["check"] is True
+assert n.apply_control("volume",35,fake_run)
+assert n.apply_control("brightness",55,fake_run)
+assert calls==[["wpctl","set-volume","@DEFAULT_AUDIO_SINK@","35%"],["brightnessctl","-c","backlight","set","55%"]]
+def failed(*args,**kwargs):raise subprocess.TimeoutExpired("fixture",3)
+assert not n.apply_control("mute",None,failed)
+print("Interactive control execution boundary and backend failure passed.")

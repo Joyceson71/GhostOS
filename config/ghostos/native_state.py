@@ -99,3 +99,91 @@ def monitor_state(geometry,monitors,workspaces):
     occupied={w["id"] for w in workspaces if isinstance(w,dict) and w.get("monitor")==name
               and type(w.get("id")) is int and type(w.get("windows")) is int and w["windows"]>0}
     return name,ident if type(ident) is int else None,occupied
+
+def cpu_sample(text):
+    """Aggregate Linux CPU jiffies; guest times already included in user/nice."""
+    fields=text.splitlines()
+    if not fields:return None
+    row=fields[0].split()
+    if len(row)<9 or row[0]!="cpu":return None
+    try:values=[int(v) for v in row[1:9]]
+    except ValueError:return None
+    if any(v<0 for v in values):return None
+    return tuple(values)
+
+def cpu_usage(previous,current):
+    if previous is None or current is None:return "Unavailable"
+    changes=[b-a for a,b in zip(previous,current)]
+    total=sum(changes)
+    if total<=0 or min(changes)<0:return "Unavailable"
+    return f"{round(100*(total-changes[3]-changes[4])/total)}%"
+
+def cpu_temperature(root=Path("/sys/class/hwmon")):
+    """Only identified CPU sensors; never mislabel a GPU/NVMe sensor."""
+    values=[]
+    for path in root.glob("hwmon*"):
+        name=read(path/"name")
+        if name not in ("k10temp","coretemp","zenpower","cpu_thermal"):continue
+        for sensor in path.glob("temp*_input"):
+            try:v=int(read(sensor))
+            except ValueError:continue
+            if -20000<=v<=150000:values.append(v)
+    return f"{max(values)/1000:.1f} °C" if values else "Unavailable"
+
+class Sampler:
+    def __init__(self):self.previous=None
+    def reset(self):self.previous=None
+    def sample(self,query=command,proc=Path("/proc"),power=Path("/sys/class/power_supply"),hwmon=Path("/sys/class/hwmon")):
+        result=telemetry(query,proc,power)
+        now=cpu_sample(read(proc/"stat"))
+        result.update(cpu=cpu_usage(self.previous,now),temperature=cpu_temperature(hwmon))
+        self.previous=now
+        return result
+
+def running_apps(clients,monitor):
+    """Bounded window summaries, no title markup or shell evaluation."""
+    if not isinstance(clients,list) or type(monitor) is not int:return []
+    result=[]
+    for row in clients[:2048]:
+        if not isinstance(row,dict) or row.get("mapped") is not True or row.get("monitor")!=monitor:continue
+        address=row.get("address")
+        if not isinstance(address,str) or not re.fullmatch(r"0x[0-9a-fA-F]{1,16}",address):continue
+        title=row.get("title") or row.get("class") or "Window"
+        if not isinstance(title,str):continue
+        title=" ".join(title.split())[:80]
+        result.append((address,title))
+    return result[:64]
+
+def control_command(kind,value):
+    if kind=="mute" and value is None:return ["wpctl","set-mute","@DEFAULT_AUDIO_SINK@","toggle"]
+    if type(value) is not int:raise ValueError("Expected an integer percentage")
+    if kind=="volume" and 0<=value<=100:return ["wpctl","set-volume","@DEFAULT_AUDIO_SINK@",f"{value}%"]
+    if kind=="brightness" and 5<=value<=100:return ["brightnessctl","-c","backlight","set",f"{value}%"]
+    raise ValueError("Unsupported or out of range control")
+
+def percentage(text):
+    if not isinstance(text,str):return None
+    match=re.fullmatch(r"(\d{1,3})%(?: \(muted\))?",text)
+    return min(100,int(match[1])) if match else None
+
+def focus_window(address):
+    if not isinstance(address,str) or not re.fullmatch(r"0x[0-9a-fA-F]{1,16}",address):raise ValueError("Invalid window address")
+    return ["hyprctl","eval",f'local w=hl.get_window("address:{address}"); if w then hl.dispatch(hl.dsp.focus({{window=w}})) end']
+
+
+class ResumeDetector:
+    """Detect a sleep interval from CLOCK_BOOTTIME minus CLOCK_MONOTONIC."""
+    def __init__(self,delta):self.delta=delta
+    def update(self,delta):
+        resumed=delta-self.delta>1
+        self.delta=delta
+        return resumed
+
+
+def apply_control(kind,value,runner=subprocess.run):
+    """Only execute a bounded, user-selected control action."""
+    argv=control_command(kind,value)
+    try:
+        runner(argv,timeout=3,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        return True
+    except (OSError,subprocess.SubprocessError):return False
