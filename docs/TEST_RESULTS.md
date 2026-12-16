@@ -68,3 +68,15 @@ Repository signature; local repository inventory; missing detached signatures fo
 - CI: added private D-Bus tray fixture to source-validation workflow; local test passes; remote execution pending.
 - BLOCKED: authorized signing key absent. Full distribution ISO and Waybar parity remain outstanding. Host active desktop process identities unchanged.
 - PASS: source validation 191/191, zero failures (source-native-phase2.log). Independent tray D-Bus fixture additionally passed.
+
+## Native GhostShell phase 3
+
+- Preserved pending local phase-3 work from the review checkout. Initial nested-desktop-9 DBusMenu fixture failed; nested-desktop-10 and refreshed nested-desktop-11 passed.
+- PASS: check-native-services.py, including media selection, malformed/partial PipeWire graph handling, notification history, disk usage, microphone action and validated window-move command.
+- PASS: isolated D-Bus fixtures check-native-tray.py, check-native-media.py and check-native-idle.py. Real protocol requests verify tray pixmap conversion and ownership, MPRIS playback/track commands, and acquisition/release of an idle-only Unix FD lease. No host settings changed.
+- PASS: nested-desktop-11 full graphical regression: all six themes, 50 sidebar IPC cycles, tray registration/removal, standalone GTK DBusMenu layout and remote action, native media and notification delivery, real window focus/move/removal, virtual output lifecycle, CPU telemetry, five simulated logind resumes, persisted mode and explicit/crash fallback. Native surface 641x40 on 665x692 output.
+- Host read-only checks detected audio capture via matching PipeWire links, supported power profiles, and root disk usage; the test did not activate recording or change any device or power setting. No global camera/microphone assurance is implied.
+- LIMITATIONS: nested private system bus cannot qualify real audio, capture, power and Bluetooth services. Mouse drag gestures and keyboard accessibility not exercised end-to-end. DBusMenu fixture exercises GTK library rather than every application menu through the panel. Idle lease does not inhibit compositor blanking. Physical suspend/reboot and candidate ISO still untested.
+- Added playerctl and libdbusmenu-gtk3 build dependencies; locally installed packages verified. CI protocol fixtures configured, remote execution pending.
+- BLOCKED: signing key unavailable. Waybar remains default; no host modifications or pushes.
+- PASS: final complete source validation 192/192, zero failures (source-native-phase3-final.log).
