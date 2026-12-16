@@ -5,9 +5,10 @@ from pathlib import Path
 from gi.repository import Gio,GLib
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"config/ghostos"))
-from native_tray import Tray,NAME,PATH,ITEM,item_target
+from native_tray import Tray,NAME,PATH,ITEM,item_target,icon_pixmap
 XML="""<node><interface name="org.kde.StatusNotifierItem">
 <property name="Title" type="s" access="read"/><property name="IconName" type="s" access="read"/>
+<property name="Menu" type="o" access="read"/><property name="IconPixmap" type="a(iiay)" access="read"/>
 <property name="Status" type="s" access="read"/><property name="ItemIsMenu" type="b" access="read"/>
 <method name="Activate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
 <method name="ContextMenu"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
@@ -24,9 +25,9 @@ def connection():
     return Gio.DBusConnection.new_for_address_sync(os.environ["DBUS_SESSION_BUS_ADDRESS"],
         Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT|Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,None,None)
 def fake_item(bus):
-    values={"Title":"Ghost fixture","IconName":"dialog-information","Status":"Active","ItemIsMenu":False}
+    values={"Title":"Ghost fixture","IconName":"dialog-information","Status":"Active","ItemIsMenu":False,"Menu":"/FixtureMenu","IconPixmap":[(1,1,[128,10,20,30])]}
     events=[]
-    def prop(c,s,p,i,n):return GLib.Variant("b" if n=="ItemIsMenu" else "s",values[n])
+    def prop(c,s,p,i,n):return GLib.Variant({"ItemIsMenu":"b","Menu":"o","IconPixmap":"a(iiay)"}.get(n,"s"),values[n])
     def method(c,s,p,i,m,params,invocation):events.append(m);invocation.return_value(None)
     reg=bus.register_object("/Fixture",Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0],method,prop,None)
     assert reg
@@ -65,6 +66,8 @@ def main():
     denied=Tray(lambda:None);assert not denied.owned;denied.close()
     b.call_sync("org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","ReleaseName",
         GLib.Variant("(s)",(NAME,)),None,Gio.DBusCallFlags.NONE,500,None)
+    assert icon_pixmap([(1,1,[128,10,20,30])])==(1,1,bytes([10,20,30,128]))
+    assert icon_pixmap([(129,1,[0]*516),(2,2,[0]*4)]) is None
     tray=Tray(lambda:None)
     try:
         assert tray.owned
@@ -74,6 +77,7 @@ def main():
         assert register(item,"/Fixture");assert register(item,"/Fixture")
         pump(lambda:tray.items.get(key,{}).get("title")=="Ghost fixture")
         assert len(tray.items)==1 and tray.items[key]["icon"]=="dialog-information"
+        assert tray.items[key]["menu"]=="/FixtureMenu" and tray.items[key]["pixmap"]==(1,1,bytes([10,20,30,128]))
         tray.activate(key);tray.activate(key,True)
         pump(lambda:events==["Activate","ContextMenu"])
         values["Title"]="Updated";values["Status"]="NeedsAttention"

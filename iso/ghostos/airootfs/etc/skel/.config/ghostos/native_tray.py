@@ -1,7 +1,7 @@
 """Minimal KDE StatusNotifier watcher and host, using only the session bus.
 
-Named icons, item titles, activation/context-menu forwarding and owner cleanup.
-Does not steal another watcher, implement DBusMenu, or load arbitrary icon paths.
+Named icons, bounded ARGB pixmaps, item titles, activation and owner cleanup.
+DBusMenu rendering uses the optional GTK libdbusmenu binding. No arbitrary icon paths.
 """
 import re
 from gi.repository import Gio, GLib
@@ -30,6 +30,24 @@ def item_target(value,sender):
     if not Gio.dbus_is_name(service) or not GLib.Variant.is_object_path(path):
         raise ValueError("Invalid item address")
     return service,path
+
+def icon_pixmap(rows):
+    """Select a small, valid SNI ARGB network-byte-order pixmap, convert to RGBA."""
+    candidates=[]
+    if not isinstance(rows,(list,tuple)):return None
+    for row in rows[:16]:
+        if not isinstance(row,(list,tuple)) or len(row)!=3:continue
+        width,height,data=row
+        if type(width) is not int or type(height) is not int or not 1<=width<=128 or not 1<=height<=128:continue
+        if not isinstance(data,(bytes,list,tuple)) or len(data)!=width*height*4:continue
+        try:raw=bytes(data)
+        except (ValueError,TypeError):continue
+        candidates.append((width,height,raw))
+    if not candidates:return None
+    w,h,argb=min(candidates,key=lambda p:abs(max(p[:2])-24))
+    rgba=bytearray(len(argb))
+    rgba[0::4]=argb[1::4];rgba[1::4]=argb[2::4];rgba[2::4]=argb[3::4];rgba[3::4]=argb[0::4]
+    return w,h,bytes(rgba)
 
 class Tray:
     def __init__(self,changed):
@@ -102,6 +120,9 @@ class Tray:
             item["icon"]=icon if isinstance(icon,str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}",icon) else ""
             status=props.get("Status","Active");item["status"]=status if status in ("Active","Passive","NeedsAttention") else "Active"
             item["menu_only"]=props.get("ItemIsMenu") is True
+            path=props.get("Menu")
+            item["menu"]=path if isinstance(path,str) and path!="/" and GLib.Variant.is_object_path(path) else ""
+            item["pixmap"]=icon_pixmap(props.get("IconPixmap",[]))
             self.changed()
         self.bus.call(item["owner"],item["path"],"org.freedesktop.DBus.Properties","GetAll",
             GLib.Variant("(s)",(ITEM,)),GLib.VariantType.new("(a{sv})"),Gio.DBusCallFlags.NO_AUTO_START,1000,None,done)
