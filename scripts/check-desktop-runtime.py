@@ -125,6 +125,8 @@ def main(out):
             statefile=base/"state/ghostos/desktop.log"
             def trace_rows(prefix):
                 return [json.loads(line.split(" ",1)[1]) for line in statefile.read_text().splitlines() if line.startswith(prefix+" ")]
+            assert not trace_rows("GHOST_NATIVE_LAZY"),"Secondary popovers created before use"
+            print("PASS no secondary popovers allocated at startup",flush=True)
             wait_for(lambda: any(r["owned"] for r in trace_rows("GHOST_NATIVE_TRAY")))
             fixture=launch("tray-fixture",[sys.executable,"-B",str(ROOT/"scripts/check-native-tray.py"),"--item"])
             wait_for(lambda: any(r["count"]==1 for r in trace_rows("GHOST_NATIVE_TRAY")))
@@ -158,11 +160,27 @@ def main(out):
                     return run(sys.executable,"-B",str(ROOT/"scripts/nested_input.py"),json.dumps(actions),timeout=12)
                 def layout():return trace_rows("GHOST_NATIVE_LAYOUT")[-1]
                 initial=wait_for(lambda: (v:=layout()) and v["apps"] and v)
+                input_events(center(initial["clock"]),["button",1],["button",0])
+                wait_for(lambda:any(r["kind"]=="calendar" for r in trace_rows("GHOST_NATIVE_LAZY")))
+                input_events(["key",1])
+                input_events(center(initial["quick"]),["button",1],["button",0])
+                wait_for(lambda:any(r["kind"]=="quick" for r in trace_rows("GHOST_NATIVE_LAZY")))
+                wait_for(lambda:layout()["quick_open"])
+                shot("lazy-quick-controls")
+                input_events(["key",1])
+                wait_for(lambda:not layout()["quick_open"])
+                input_events(center(initial["quick"]),["button",1],["button",0])
+                time.sleep(.5)
+                assert sum(r["kind"]=="quick" for r in trace_rows("GHOST_NATIVE_LAZY"))==1
+                input_events(["key",1])
+                wait_for(lambda:not layout()["quick_open"])
+                print("PASS first-use calendar and quick controls, reopen without recreation",flush=True)
                 print("Click target",center(initial["apps"]),flush=True)
                 print(input_events(center(initial["apps"]),["button",1],["button",0]),flush=True)
                 print("Nested cursor:",run("hyprctl","cursorpos"),flush=True)
                 shot("after-click")
                 opened=wait_for(lambda:(v:=layout()) and v["menu"] and v["drag"] and v["drag"][0] and v["drop"]["8"] and v)
+                assert sum(r["kind"]=="apps" for r in trace_rows("GHOST_NATIVE_LAZY"))==1
                 shot("workspace-popover")
                 print("Nested input layout:",opened,flush=True)
                 # Tab moves keyboard focus within the real GTK popover; Escape dismisses it.
