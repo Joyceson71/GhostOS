@@ -57,3 +57,14 @@ Repository signature; local repository inventory; missing detached signatures fo
 - LIMITATION: geometry matching is conservative; mirrored or ambiguous geometry does not produce a workspace indicator. Physical monitor, mouse hover, popup controls, suspend/resume, reboot persistence and candidate ISO tests remain pending. Original active desktop process identities unchanged.
 - BLOCKED: authorized release signing key remains unavailable. No changes to signature enforcement.
 - PASS: complete source validation, 191 passed, zero failed (source-native-state.log).
+
+## Native GhostShell phase 2
+
+- PASS: CPU counter delta and reset, identified CPU thermal sensor, running-window/address validation, bounded controls and backend failure fixtures in check-native-state.py. Host read-only samples verified CPU load/temperature and audio. No physical volume or brightness changes made.
+- PASS: dbus-run-session -- python -B scripts/check-native-tray.py; existing watcher ownership preserved, owner spoof refused, registration/deduplication, named icon/title update, Activate/ContextMenu forwarding and disconnect. DBusMenu, pixmap-only icons, and application interoperability across watcher restarts remain incomplete.
+- PASS: nested-desktop-6 graphical runtime: six themes, 50 sidebar IPC cycles, native tray fixture registration/removal, real window indicator/focus/removal, CPU 18%, temperature 60.5 C, memory 51%, battery 100%, two virtual outputs, persisted mode restored on supervisor restart, explicit and crash fallback.
+- PASS: nested-desktop-7, private simulated system bus: five PrepareForSleep(false) events invoked actual native recovery handler. No physical suspend performed. Full graphical regressions repeated successfully; network/Bluetooth/audio intentionally unavailable on isolated bus.
+- PASS: persistent preference failure resets saved classic mode and safe-mode marker; normal native trial remains explicit. No physical reboot or login tested.
+- CI: added private D-Bus tray fixture to source-validation workflow; local test passes; remote execution pending.
+- BLOCKED: authorized signing key absent. Full distribution ISO and Waybar parity remain outstanding. Host active desktop process identities unchanged.
+- PASS: source validation 191/191, zero failures (source-native-phase2.log). Independent tray D-Bus fixture additionally passed.
