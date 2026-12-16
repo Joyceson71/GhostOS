@@ -17,6 +17,7 @@ int nvme_lab_init(unsigned);
 int nvme_dma_fault_test(void);
 int nvme_dma_map_test(void);
 int nvme_dma_alloc_test(void);
+int nvme_dma_scatter_test(void);
 int nvme_recovery_test(void);
 uint64_t nvme_capacity(void);
 int nvme_read(uint64_t,uint8_t *);

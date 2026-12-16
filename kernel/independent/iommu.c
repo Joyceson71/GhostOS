@@ -313,44 +313,67 @@ int iommu_resume_page(struct pci_device d,const volatile void *page){
 /* Allocation is serialized on the lab BSP, and the driver must have
  * completed all accesses before release. On uncertain invalidation
  * keep the physical frame pinned and disable further DMA. */
-int iommu_buffer_alloc(struct pci_device d,unsigned permissions,struct dma_buffer *out){
+int iommu_buffer_alloc_batch(struct pci_device d,const unsigned *permissions,struct dma_buffer *out,unsigned n){
 #ifdef GHOST_HW_LAB
-    if(!out||!permissions||permissions>3||!active||backend!=2||amd_bad||smp_ready())return 0;
+    if(!permissions||!out||!n||n>DMA_BATCH_MAX||!active||backend!=2||amd_bad||smp_ready())return 0;
     struct amd_space *s=space_for(d);
-    if(!s||s->revoked||s->fault||iommu_fault_pending(d)||dma_token==UINT64_MAX)return 0;
-    unsigned i=0;
-    for(;i<DMA_SLOTS;i++)if(!s->slots[i].frame)break;
-    if(i==DMA_SLOTS)return 0;
-    uintptr_t frame=physical_alloc();
-    if(!frame)return 0;
-    if(s->dynamic[i])memory_corruption(MEM_CORRUPT_METADATA);
-    uint64_t token=++dma_token;
-    s->slots[i]=(struct dma_slot){frame,token};s->allocated++;
+    if(!s||s->revoked||s->fault||iommu_fault_pending(d)||dma_token>UINT64_MAX-n)return 0;
+    unsigned indices[DMA_BATCH_MAX],found=0;
+    uintptr_t frames[DMA_BATCH_MAX];
+    for(unsigned i=0;i<n;i++)if(!permissions[i]||permissions[i]>3)return 0;
+    for(unsigned i=0;i<DMA_SLOTS&&found<n;i++)if(!s->slots[i].frame){
+        if(s->dynamic[i])memory_corruption(MEM_CORRUPT_METADATA);
+        indices[found++]=i;
+    }
+    if(found!=n||!physical_alloc_batch(frames,n))return 0;
     s->mid[DMA_IOVA>>21]=kernel_phys(s->dynamic)|AMD_PERM(3)|(1ULL<<9)|1;
-    s->dynamic[i]=frame|AMD_PERM(permissions)|1;hal_barrier();
+    for(unsigned j=0;j<n;j++){
+        unsigned i=indices[j];
+        s->slots[i]=(struct dma_slot){frames[j],++dma_token};
+        s->dynamic[i]=frames[j]|AMD_PERM(permissions[j])|1;
+    }
+    s->allocated+=n;hal_barrier();
+    /* A failed fence must not publish handles or release pinned frames. */
     if(!amd_invalidate(s->sid,did(s))){amd_global_fail();return 0;}
-    *out=(struct dma_buffer){frame,DMA_IOVA+i*PAGE,token};
+    for(unsigned j=0;j<n;j++){
+        unsigned i=indices[j];
+        out[j]=(struct dma_buffer){frames[j],DMA_IOVA+i*PAGE,s->slots[i].token};
+    }
     return 1;
 #else
-    (void)d;(void)permissions;(void)out;return 0;
+    (void)d;(void)permissions;(void)out;(void)n;return 0;
 #endif
 }
-int iommu_buffer_free(struct pci_device d,const struct dma_buffer *b){
+int iommu_buffer_free_batch(struct pci_device d,const struct dma_buffer *b,unsigned n){
 #ifdef GHOST_HW_LAB
-    if(!b||!active||backend!=2||amd_bad||smp_ready()||b->iova<DMA_IOVA||
-       b->iova>=DMA_IOVA+DMA_SLOTS*PAGE||(b->iova&(PAGE-1)))return 0;
+    if(!b||!n||n>DMA_BATCH_MAX||!active||backend!=2||amd_bad||smp_ready())return 0;
     struct amd_space *s=space_for(d);
     if(!s||s->revoked||s->fault||iommu_fault_pending(d))return 0;
-    unsigned i=(b->iova-DMA_IOVA)/PAGE;
-    struct dma_slot *slot=&s->slots[i];
-    if(!slot->frame||slot->frame!=b->cpu||slot->token!=b->token||!s->dynamic[i])return 0;
-    s->dynamic[i]=0;hal_barrier();
+    unsigned indices[DMA_BATCH_MAX],mask=0;
+    uintptr_t frames[DMA_BATCH_MAX];
+    /* Validate every handle before changing any PTE. */
+    for(unsigned j=0;j<n;j++){
+        if(b[j].iova<DMA_IOVA||b[j].iova>=DMA_IOVA+DMA_SLOTS*PAGE||(b[j].iova&(PAGE-1)))return 0;
+        unsigned i=(b[j].iova-DMA_IOVA)/PAGE;
+        struct dma_slot *slot=&s->slots[i];
+        if((mask&(1u<<i))||!slot->frame||slot->frame!=b[j].cpu||slot->token!=b[j].token||!s->dynamic[i])return 0;
+        mask|=1u<<i;indices[j]=i;frames[j]=slot->frame;
+    }
+    for(unsigned j=0;j<n;j++)s->dynamic[indices[j]]=0;
+    hal_barrier();
     if(!amd_invalidate(s->sid,did(s))){amd_global_fail();return 0;}
-    if(!physical_free(slot->frame))memory_corruption(MEM_CORRUPT_METADATA);
-    *slot=(struct dma_slot){0};s->allocated--;return 1;
+    if(!physical_free_batch(frames,n))memory_corruption(MEM_CORRUPT_METADATA);
+    for(unsigned j=0;j<n;j++)s->slots[indices[j]]=(struct dma_slot){0};
+    s->allocated-=n;return 1;
 #else
-    (void)d;(void)b;return 0;
+    (void)d;(void)b;(void)n;return 0;
 #endif
+}
+int iommu_buffer_alloc(struct pci_device d,unsigned permissions,struct dma_buffer *out){
+    return iommu_buffer_alloc_batch(d,&permissions,out,1);
+}
+int iommu_buffer_free(struct pci_device d,const struct dma_buffer *b){
+    return iommu_buffer_free_batch(d,b,1);
 }
 int iommu_recovery_allowed(struct pci_device d){
 #ifdef GHOST_HW_LAB

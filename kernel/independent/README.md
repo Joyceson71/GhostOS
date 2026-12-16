@@ -3904,3 +3904,46 @@ was not reclassified as a pass. Added explicit mismatched-event-address
 logging without relaxing fault checks. A later pre-kernel UEFI timeout
 passed on a separate retry with new disposable media. Physical DMA
 remains disabled.
+
+## Batched scatter/gather DMA and temporary USB transfer buffers
+
+The AMD-Vi emulated-device laboratory supports allocating and releasing
+up to eight independently owned DMA pages in one transaction, within the
+existing sixteen-slot per-domain IOVA window. Each page has its own DMA
+permissions and allocation token. Allocation validates all permissions
+and reserves every required slot before allocating frames, then publishes
+handles only after a completed translation invalidation. Release validates
+every handle (including duplicate slots, stale tokens and ownership)
+before clearing any translation. Physical frames are freed only after
+a successful invalidation fence. Failed fences pin the affected frames
+and disable further DMA through the global failure path. A caller must
+quiesce DMA before release; this is not a concurrent/SMP-safe DMA API.
+
+`hw dmascatter confirm` exercises a 24-sector NVMe read via a PRP list
+stored in its own device-readable page and three device-writable pages
+with deliberately nonadjacent IOVAs. Data is compared with independent
+single-sector reads. The test checks invalid allocation, forged, stale
+and duplicate release handles and verifies exact physical frame accounting.
+`hw usbdma confirm` exercises a USB SCSI read with separately allocated
+command, data and status buffers, each mapped with direction-specific
+permissions, released after validated completion. Normal static driver
+paths remain the default; no USB media writes are performed. Failed
+transfers quarantine the controller rather than recycling an uncertain
+DMA buffer.
+
+NVMe and xHCI completion handling now checks IOMMU fault state before
+accepting completion, including a second NVMe check after acknowledging
+the completion. This addresses a possible race found during regression;
+failed fault assertions are not reclassified as successful results.
+The test retries only pre-kernel firmware boot timeouts, with fresh
+emulated disks, not kernel failures. The physical DMA activation gate
+remains unchanged. The ordinary native and graphics ISO builds succeed.
+
+Validation of this checkpoint: both BIOS initialization orders and the
+UEFI NVMe-first case passed the complete combined test. The UEFI
+USB-first case timed out twice before the kernel banner, so that case
+remains unverified. Earlier builds also exposed intermittent NVMe fault
+assertion failures; the final three completed cases passed after adding
+completion-boundary fault checks, but a full regression pass is not
+claimed. No physical drive was modified. Keep this checkpoint separate
+from main pending the missing UEFI validation.

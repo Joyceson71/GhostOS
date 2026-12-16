@@ -3,6 +3,9 @@
 #include "pci.h"
 #include <stdint.h>
 struct dma_buffer {uintptr_t cpu,iova;uint64_t token;};
+#define DMA_BATCH_MAX 8u
+int iommu_buffer_alloc_batch(struct pci_device,const unsigned *,struct dma_buffer *,unsigned);
+int iommu_buffer_free_batch(struct pci_device,const struct dma_buffer *,unsigned);
 int iommu_buffer_alloc(struct pci_device,unsigned,struct dma_buffer *);
 int iommu_buffer_free(struct pci_device,const struct dma_buffer *);
 struct dma_page {const volatile void *base;unsigned permissions;};

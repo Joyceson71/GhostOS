@@ -8,6 +8,7 @@ int usb_init(void);
 int usb_lab_init(unsigned);
 int usb_lab_isolated(void);
 int usb_dma_fault_test(void);
+int usb_dma_alloc_test(void);
 void usb_poll(void);
 void usb_status(void);
 #endif

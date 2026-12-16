@@ -4,11 +4,18 @@ import os, re, select, shutil, subprocess, tempfile, time, zlib
 from pathlib import Path
 from removable_smoke import make_disk,digest,MESSAGE
 FW=Path("/usr/share/edk2/x64")
+class PreKernelTimeout(AssertionError): pass
 def test(image,mode,amd=True,usb_first=False):
+    for attempt in range(2):
+        try:return test_once(image,mode,amd,usb_first)
+        except PreKernelTimeout:
+            if attempt:raise
+            print(mode+": pre-kernel timeout; retry with fresh disposable disks",flush=True)
+def test_once(image,mode,amd=True,usb_first=False):
     with tempfile.TemporaryDirectory(prefix="ghost-hwlab-") as d:
         root=Path(d);nv=root/"nvme.raw";usb=root/"usb.raw"
         payload=bytes(i%251 for i in range(512))
-        with nv.open("xb") as f:f.write(payload);f.truncate(4*1024*1024)
+        with nv.open("xb") as f:f.write(payload+bytes((i*17+i//512)%251 for i in range(23*512)));f.truncate(4*1024*1024)
         make_disk(usb)
         before=[digest(p) for p in (nv,usb)]
         cmd=["qemu-system-x86_64","-machine","q35","-accel","kvm","-cpu","host","-smp","1","-m","128",
@@ -23,12 +30,14 @@ def test(image,mode,amd=True,usb_first=False):
             var=root/"vars.fd";shutil.copyfile(FW/"OVMF_VARS.4m.fd",var)
             cmd+=["-drive",f"if=pflash,format=raw,readonly=on,file={FW/'OVMF_CODE.4m.fd'}","-drive",f"if=pflash,format=raw,file={var}"]
         p=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,bufsize=0)
-        buf=bytearray()
+        buf=bytearray();booted=False
         def receive(marker):
             deadline=time.monotonic()+75
             while marker not in buf:
                 left=deadline-time.monotonic()
-                if left<=0 or not select.select([p.stdout],[],[],left)[0]:raise AssertionError((mode,bytes(buf[-3500:])))
+                if left<=0 or not select.select([p.stdout],[],[],left)[0]:
+                    exc=PreKernelTimeout if not booted and b"GHOST_NATIVE_" not in buf and b"GhostOS independent kernel" not in buf else AssertionError
+                    raise exc((mode,bytes(buf[-3500:])))
                 b=os.read(p.stdout.fileno(),4096)
                 if not b:raise AssertionError((mode,bytes(buf[-3500:])))
                 buf.extend(b)
@@ -40,6 +49,7 @@ def test(image,mode,amd=True,usb_first=False):
             return r
         try:
             assert b"GhostOS hardware lab: automatic DMA drivers and persistent root disabled" in receive(b"ghost> ")
+            booted=True
             command(b"hw",b"1b36:0010 class 010802 unbound",b"1b36:000d class 0c0330 unbound",b"Battery/thermal methods: not evaluated",b"PCI inventory complete")
             command(b"storage",b"nvme: 0 sectors ro")
             command(b"usb",b"xHCI: unavailable")
@@ -55,12 +65,16 @@ def test(image,mode,amd=True,usb_first=False):
             command(b"iommu",b"AMD-Vi NVMe/USB mapping changes: 2/0")
             command(b"hw dmaalloc confirm",b"DMA allocator: 16 real reads, exhaustion, stale handle rejection and exact frame accounting PASS",b"\r\nok\r\n")
             command(b"iommu",b"AMD-Vi NVMe/USB allocated DMA frames: 0/0")
+            command(b"hw dmascatter confirm",b"DMA scatter: 12 KiB PRP read across three nonadjacent IOVAs; batch rollback and frame accounting PASS",b"\r\nok\r\n")
+            command(b"iommu",b"AMD-Vi NVMe/USB allocated DMA frames: 0/0")
             command(b"hw nvmerecover confirm",b"NVMe: stopped controller recovered within existing DMA domain",b"\r\nok\r\n")
             command(b"hw nvmerecover confirm",b"error -1")
             command(b"sector nvme 0",crc)
             command(b"acpi route 16",b"IVRS routing diagnostic only; activation policy unchanged")
             command(b"acpi route 65536",b"error -22")
             command(b"usb",b"xHCI: active",b"USB keyboards: 1",b"USB mice: 1",b"USB enumerated: 3")
+            command(b"hw usbdma confirm",b"USB dynamic DMA: command, data and status transferred with direction-specific permissions PASS",b"\r\nok\r\n")
+            command(b"iommu",b"AMD-Vi NVMe/USB allocated DMA frames: 0/0")
             command(b"mount",b"\r\nok\r\n")
             command(b"fcat /HELLO.TXT",MESSAGE.rstrip())
             def fault(line,marker):
@@ -97,7 +111,7 @@ def test(image,mode,amd=True,usb_first=False):
             try:p.wait(timeout=5)
             except subprocess.TimeoutExpired:p.kill();p.wait()
         assert before==[digest(p) for p in (nv,usb)]
-        print(mode+f": {order!r} simultaneous domains, remap, independent faults, unchanged disks PASS",flush=True)
+        print(mode+f": {order!r} simultaneous domains, scatter/gather NVMe, dynamic USB, recovery, independent faults, unchanged disks PASS",flush=True)
 if __name__=="__main__":
     import argparse
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("image",type=Path);a=p.parse_args()

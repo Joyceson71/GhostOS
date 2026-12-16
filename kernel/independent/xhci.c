@@ -2,6 +2,7 @@
 #include "scsi.h"
 #include "pci.h"
 #include "iommu.h"
+#include "memory.h"
 #include <stddef.h>
 #include "paging.h"
 #include "hal.h"
@@ -51,6 +52,9 @@ static uint64_t dcbaa[512] __attribute__((aligned(4096)));
 static uint64_t scratch_ptr[512] __attribute__((aligned(4096)));
 static uint8_t scratch[SCRATCH_MAX][4096] __attribute__((aligned(4096)));
 static unsigned scratch_count,claimed,attempted,isolated;
+#ifdef GHOST_HW_LAB
+static unsigned dynamic_bulk,bulk_reads,bulk_writes;
+#endif
 static uintptr_t mmio;
 static unsigned span,op,rt,db,ports,slots,stride,ev_head,ev_cycle,ready;
 static unsigned keyboard_count,mouse_count,enumerated,ignored,errors;
@@ -105,6 +109,7 @@ static int await(unsigned type,uintptr_t ptr,unsigned slot,unsigned ep,struct tr
         if(kind!=type||e.ptr!=ptr||(slot&&(e.ctrl>>24)!=slot)||(ep&&((e.ctrl>>16)&31)!=ep)){
             errors++;return 0;
         }
+        if(isolated&&iommu_fault_pending(controller))return 0;
         *out=e;return 1;
     }
     errors++;return 0;
@@ -310,16 +315,31 @@ static int probe(struct pci_device d){
 static int storage_io(int in,uint8_t *data,unsigned len){
     if(!ready||!storage||!storage->live||!len||len>512)return -1;
     struct device *d=storage;
-    if(!in)for(unsigned i=0;i<len;i++)d->data[i]=data[i];
+    uint8_t *buffer=d->data;
+    uintptr_t dma=kernel_phys(d->data);
+#ifdef GHOST_HW_LAB
+    struct dma_buffer b={0};
+    if(dynamic_bulk){
+        if(!iommu_buffer_alloc(controller,in?2:1,&b)){fail();return -1;}
+        buffer=(uint8_t *)b.cpu;dma=b.iova;
+    }
+#endif
+    if(!in)for(unsigned i=0;i<len;i++)buffer[i]=data[i];
     unsigned ep=in?d->disk.in:d->disk.out;
-    uintptr_t ptr=push(in?&d->in:&d->out,kernel_phys(d->data),len,TYPE(1)|IOC|(in?4:0));
+    uintptr_t ptr=push(in?&d->in:&d->out,dma,len,TYPE(1)|IOC|(in?4:0));
     wr(db+4*d->slot,ep);
     struct trb e;
     if(!await(32,ptr,d->slot,ep,&e)||!d->live){fail();return -1;}
     unsigned cc=e.status>>24,left=e.status&0xffffff;
     if((cc!=1&&!(in&&cc==13))||left>len||(!in&&left)){errors++;fail();return -1;}
     unsigned n=len-left;
-    if(in)for(unsigned i=0;i<n;i++)data[i]=d->data[i];
+    if(in)for(unsigned i=0;i<n;i++)data[i]=buffer[i];
+#ifdef GHOST_HW_LAB
+    if(dynamic_bulk){
+        if(!iommu_buffer_free(controller,&b)){fail();return -1;}
+        if(in)bulk_reads++;else bulk_writes++;
+    }
+#endif
     return (int)n;
 }
 static const struct pci_driver driver={0x1b36,0x000d,probe};
@@ -413,6 +433,24 @@ int usb_dma_fault_test(void){
     if(!fault||ready||(pci_read(controller,4)&4))return -1;
     serial("USB DMA denied; event page intact; controller quarantined\r\n");
     return fault==2?-95:0;
+#else
+    return -1;
+#endif
+}
+
+int usb_dma_alloc_test(void){
+#ifdef GHOST_HW_LAB
+    if(!ready||!isolated||!scsi_capacity()||iommu_fault_pending(controller))return -1;
+    unsigned before=physical_available();
+    uint8_t baseline[512],sample[512];
+    if(!scsi_read(0,baseline))return -1;
+    bulk_reads=bulk_writes=0;dynamic_bulk=1;
+    int ok=scsi_read(0,sample);
+    dynamic_bulk=0;
+    if(!ok||bulk_reads!=2||bulk_writes!=1||physical_available()!=before||!memory_audit())return -1;
+    for(unsigned i=0;i<512;i++)if(baseline[i]!=sample[i])return -1;
+    serial("USB dynamic DMA: command, data and status transferred with direction-specific permissions PASS\r\n");
+    return 0;
 #else
     return -1;
 #endif

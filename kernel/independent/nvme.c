@@ -61,9 +61,12 @@ static int submit(struct queue *q,struct cmd c){
     for(unsigned i=0;i<(timeout_ns?500000000u:LIMIT);i++){
         if((e->status&1)==q->phase){
             hal_barrier();
+            if(isolated&&iommu_fault_pending(dev))return fail();
             if(e->cid!=id||e->sqid!=q->id||e->sqhead!=q->tail||(e->status>>1)&0x7ff)return fail();
             if(++q->head==N){q->head=0;q->phase^=1;}
-            wr(0x1000+(2*q->id+1)*stride,q->head);return 1;
+            wr(0x1000+(2*q->id+1)*stride,q->head);
+            if(isolated&&iommu_fault_pending(dev))return fail();
+            return 1;
         }
         if(iommu_fault_pending(dev))break;
         if((rd(0x1c)&2)||(timeout_ns&&timer_clock_ns()-start>=timeout_ns))break;
@@ -185,13 +188,13 @@ int nvme_dma_fault_test(void){
     for(unsigned i=0;i<sizeof forbidden;i++)forbidden[i]=0xa5;
     struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)kernel_phys(forbidden);
     int ok=submit(&io,c);
-    if(ok){fail();return -1;}
+    if(ok){serial("NVMe fault test: unexpected successful completion\r\n");fail();return -1;}
     int fault=iommu_write_fault(dev,kernel_phys(forbidden));
-    if(!fault)return -1;
-    for(unsigned i=0;i<sizeof forbidden;i++)if(forbidden[i]!=0xa5)return -1;
-    if(ready||(pci_read(dev,4)&4))return -1;
+    if(!fault){serial("NVMe fault test: event not verified\r\n");return -1;}
+    for(unsigned i=0;i<sizeof forbidden;i++)if(forbidden[i]!=0xa5){serial("NVMe fault test: sentinel changed\r\n");return -1;}
+    if(ready||(pci_read(dev,4)&4)){serial("NVMe fault test: quarantine incomplete\r\n");return -1;}
     if(fault==2){serial("DMA denied; sentinel intact; device quarantined; exact event address unverified\r\n");return -95;}
-    return 0;
+    serial("DMA denied; sentinel intact; device quarantined\r\n");return 0;
 #else
     return -1;
 #endif
@@ -257,6 +260,54 @@ int nvme_recovery_test(void){
     if(!nvme_read(0,after)||!recovered)return -1;
     for(unsigned i=0;i<512;i++)if(before[i]!=after[i])return -1;
     return 0;
+#else
+    return -1;
+#endif
+}
+
+int nvme_dma_scatter_test(void){
+#ifdef GHOST_HW_LAB
+    if(!ready||!isolated||!readonly||sectors<24||iommu_fault_pending(dev))return -1;
+    unsigned before=physical_available();
+    struct dma_buffer filler[8],holes[4],b[4],bad[4];
+    unsigned perm[8]={3,3,3,3,3,3,3,3};
+    int ok=1;
+    if(!iommu_buffer_alloc_batch(dev,perm,filler,8))return -1;
+    for(unsigned i=0;i<4;i++)holes[i]=filler[2*i];
+    if(!iommu_buffer_free_batch(dev,holes,4))return -1;
+    unsigned direction[4]={2,2,2,1};
+    if(!iommu_buffer_alloc_batch(dev,direction,b,4))return -1;
+    for(unsigned i=0;i<4;i++){
+        if(b[i].iova!=holes[i].iova||b[i].token==holes[i].token)ok=0;
+        bad[i]=b[i];
+    }
+    bad[2].token^=1;
+    if(iommu_buffer_free_batch(dev,bad,4))return -1;
+    bad[2]=bad[1];
+    if(iommu_buffer_free_batch(dev,bad,4)||iommu_buffer_free_batch(dev,holes,4))return -1;
+    unsigned invalid[2]={2,0};
+    struct dma_buffer untouched[2]={{0,0,123},{0,0,456}};
+    if(iommu_buffer_alloc_batch(dev,invalid,untouched,2)||untouched[0].token!=123||untouched[1].token!=456)ok=0;
+    if(physical_available()!=before-8)ok=0;
+    /* PRP1 addresses the first data page. PRP2 points to a separate
+     * read-only PRP list holding the remaining, nonadjacent IOVAs. */
+    uint64_t *list=(uint64_t *)b[3].cpu;
+    list[0]=b[1].iova;list[1]=b[2].iova;
+    struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)b[0].iova;
+    c.d[8]=(uint32_t)b[3].iova;c.d[12]=23;
+    if(!submit(&io,c))return -1;
+    uint8_t sample[512];
+    for(unsigned i=0;i<24;i++){
+        if(!nvme_read(i,sample))return -1;
+        const uint8_t *p=(const uint8_t *)b[i/8].cpu+(i%8)*512;
+        for(unsigned j=0;j<512;j++)if(p[j]!=sample[j])ok=0;
+    }
+    if(!iommu_buffer_free_batch(dev,b,4))return -1;
+    for(unsigned i=0;i<4;i++)holes[i]=filler[2*i+1];
+    if(!iommu_buffer_free_batch(dev,holes,4))return -1;
+    if(physical_available()!=before||!memory_audit())ok=0;
+    if(ok)serial("DMA scatter: 12 KiB PRP read across three nonadjacent IOVAs; batch rollback and frame accounting PASS\r\n");
+    return ok?0:-1;
 #else
     return -1;
 #endif

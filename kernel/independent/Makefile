@@ -76,7 +76,7 @@ $(BUILD)/fat32.o: fat32.c fat32.h scsi.h vfs.h storage.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/usb.o: usb.c usb.h keyboard.h mouse.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/xhci.o: xhci.c usb.h scsi.h pci.h iommu.h paging.h hal.h keyboard.h mouse.h console.h | $(BUILD)
+$(BUILD)/xhci.o: xhci.c memory.h usb.h scsi.h pci.h iommu.h paging.h hal.h keyboard.h mouse.h console.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/virtio_net.o: virtio_net.c netdev.h pci.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
