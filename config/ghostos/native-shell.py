@@ -123,8 +123,9 @@ def run(native=False):
         capture_state=data if available else None
         for panel in list(panels.values()):panel.update_privacy(capture_state)
     capture=CaptureMonitor(deliver_capture)
-    def collect_services():
+    def collect_services(force=False):
         nonlocal service_busy
+        if not force and not any(p.quick_menu.get_mapped() for p in panels.values()) and os.environ.get("GHOST_NATIVE_TRACE")!="1":return True
         if service_busy or service_action_busy:return True
         service_busy=True;generation=service_generation
         def worker():
@@ -163,7 +164,7 @@ def run(native=False):
     def changed(groups):
         nonlocal service_generation
         cache.invalidate(*groups)
-        if set(groups)&{"audio","brightness","network","bluetooth","battery"}:collect(full=True)
+        if set(groups)&{"audio","brightness","network","bluetooth","battery"}:collect(full=any(p.quick_menu.get_mapped() for p in panels.values()))
         if set(groups)&{"media","power","notices"}:
             service_generation+=1;collect_services()
     events=BusEvents(changed)
@@ -346,7 +347,7 @@ def run(native=False):
             column.pack_start(tray_scroll,False,False,0)
             def refresh_menu(*_):
                 cache.invalidate("audio","brightness","media","power","notices")
-                collect(full=True);collect_services()
+                collect(full=True);collect_services(force=True)
             self.refresh_menu=refresh_menu
             for label,key in (("Terminal","terminal"),("Files","files"),("Browser","browser"),
                               ("Clipboard history","clipboard"),("Save area screenshot","capture"),("Security review","shield"),
