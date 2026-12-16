@@ -75,6 +75,14 @@ def main(out):
             def panel_pid(namespace):
                 mapped=surfaces(namespace)
                 return mapped[0]["pid"] if mapped else None
+            if os.environ.get("GHOST_TEST_RUST")=="1":
+                env["GHOST_RUST_TRACE"]="1"
+                env["GHOST_RUST_TEST"]="1"
+                import importlib.util
+                spec=importlib.util.spec_from_file_location("rust_desktop",ROOT/"scripts/check-rust-desktop.py")
+                rust=importlib.util.module_from_spec(spec);spec.loader.exec_module(rust)
+                rust.qualify(ROOT,out,run,launch,stop,wait_for,surfaces,monitors,shot,supervisor,shell,config)
+                return
             if benchmarking:
                 run(str(ROOT/"tools/ghost-theme"),"haunt",timeout=20)
                 from desktop_benchmark import benchmark
