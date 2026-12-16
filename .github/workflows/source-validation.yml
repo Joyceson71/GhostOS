@@ -32,6 +32,13 @@ jobs:
           make -C kernel/independent/sdk BUILD="$PWD/kernel/independent/build/sdk" pie APP="$PWD/kernel/independent/sdk/examples/heap.c" OUT="$PWD/kernel/independent/build/sdk/pieheap.elf"
       - name: Fuzz native ELF parser and relocation planner
         run: bash kernel/independent/elf_fuzz.sh
+      - name: Validate independent DMA mapping plan and ring bounds
+        run: |
+          mkdir -p kernel/independent/build/ci-dma
+          clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined \
+            -I kernel/independent kernel/independent/tests/dma_policy_test.c \
+            -o kernel/independent/build/ci-dma/policy
+          kernel/independent/build/ci-dma/policy
       - name: Fuzz independent IOMMU firmware parsers
         run: |
           set -o pipefail
