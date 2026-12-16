@@ -48,7 +48,9 @@ def qualify(root,out,run,launch,stop,wait_for,surfaces,monitors,shot,supervisor,
                  "rss_mib_median":round(statistics.median(rss),2),"pss_mib_median":round(statistics.median(pss),2),
                  "tree_pss_mib_median":round(statistics.median(tree_pss),2)}
             rows.append(row);print("RUST_BENCH "+json.dumps(row),flush=True)
-            (out/"benchmark.json").write_text(json.dumps({"scope":"Rust core + telemetry, PipeWire worker and lazy quick settings; not full Python parity. Single output before first menu use; dual output after use. Private nested services, 5s warmup, 25 samples.","trials":rows},indent=2)+"\n")
+            (out/"benchmark.json").write_text(json.dumps({"scope":"Rust core + telemetry, PipeWire worker, StatusNotifier watcher, lazy quick settings, calendar and history; not full Python parity. Single output before first menu use; dual output after use. Private nested services, 5s warmup, 25 samples.","trials":rows},indent=2)+"\n")
+        assert "RUST_CALENDAR_CREATED" not in log.read_text()
+        print(run("/usr/bin/python","-B",str(root/"scripts/check-rust-tray.py"),str(log),timeout=25),flush=True)
         bench(1,startup)
         assert "RUST_QUICK_CREATED" not in log.read_text()
         wait_for(lambda:"RUST_METRICS " in log.read_text())
@@ -62,9 +64,22 @@ def qualify(root,out,run,launch,stop,wait_for,surfaces,monitors,shot,supervisor,
             x,y,w,h=r
             return run("/usr/bin/python","-B",str(root/"scripts/nested_input.py"),
                        json.dumps([["move",panel["x"]+x+w//2,panel["y"]+y+h//2,width,height],["button",1],["button",0]]),timeout=12)
+        click(wait_for(lambda:rect("RUST_CALENDAR_RECT")))
+        wait_for(lambda:"RUST_CALENDAR_OPEN" in log.read_text())
+        run("/usr/bin/python","-B",str(root/"scripts/nested_input.py"),json.dumps([["key",1]]),timeout=12)
+        click(wait_for(lambda:rect("RUST_CALENDAR_RECT")))
+        wait_for(lambda:log.read_text().splitlines().count("RUST_CALENDAR_OPEN")>=2)
+        assert log.read_text().splitlines().count("RUST_CALENDAR_CREATED")==1
+        run("/usr/bin/python","-B",str(root/"scripts/nested_input.py"),json.dumps([["key",1]]),timeout=12)
+        print("PASS Rust calendar first use and reuse",flush=True)
+        run("notify-send","Rust fixture","Disposable notification history")
+        run("dunstctl","close")
         click(wait_for(lambda:rect("RUST_MENU_RECT")))
         wait_for(lambda:"RUST_QUICK_OPEN" in log.read_text())
         wait_for(lambda:any("Playing · Ghost fixture" in l for l in log.read_text().splitlines() if l.startswith("RUST_DETAILS ")),timeout=30)
+        wait_for(lambda:any(int(l.split()[1])>=1 for l in log.read_text().splitlines() if l.startswith("RUST_NOTICES ")),timeout=25)
+        print("PASS Rust native notification history delivered",flush=True)
+        shot("rust-quick-settings")
         click(wait_for(lambda:rect("RUST_MEDIA_RECT")))
         wait_for(lambda:run("playerctl","-p","GhostFixture","status")=="Paused")
         print("PASS Rust lazy quick settings and real MPRIS play/pause",flush=True)
