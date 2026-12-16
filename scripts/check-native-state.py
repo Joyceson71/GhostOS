@@ -89,3 +89,21 @@ assert calls==[["wpctl","set-volume","@DEFAULT_AUDIO_SINK@","35%"],["brightnessc
 def failed(*args,**kwargs):raise subprocess.TimeoutExpired("fixture",3)
 assert not n.apply_control("mute",None,failed)
 print("Interactive control execution boundary and backend failure passed.")
+
+# Idle samples must not spawn secondary telemetry commands.
+with tempfile.TemporaryDirectory() as temp:
+    root=Path(temp);power=root/"power";power.mkdir();hwmon=root/"hwmon";hwmon.mkdir()
+    (root/"meminfo").write_text("MemTotal: 1000 kB\nMemAvailable: 500 kB")
+    (root/"stat").write_text("cpu 10 0 10 80 0 0 0 0\n")
+    calls=[]
+    def query(*argv):calls.append(argv);return ""
+    sampler=n.Sampler()
+    sampler.sample(query,root,power,hwmon,full=False)
+    assert calls;count=len(calls)
+    (root/"stat").write_text("cpu 20 0 20 160 0 0 0 0\n")
+    (root/"meminfo").write_text("MemTotal: 1000 kB\nMemAvailable: 250 kB")
+    result=sampler.sample(query,root,power,hwmon,full=False)
+    assert len(calls)==count and result["cpu"]=="20%" and result["memory"]=="75% used"
+    sampler.sample(query,root,power,hwmon,full=True);assert len(calls)>count
+    sampler.reset();count=len(calls);sampler.sample(query,root,power,hwmon,full=False);assert len(calls)>count
+print("Idle lightweight sampling, explicit refresh and resume reset passed.")

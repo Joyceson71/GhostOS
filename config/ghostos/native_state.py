@@ -131,10 +131,16 @@ def cpu_temperature(root=Path("/sys/class/hwmon")):
     return f"{max(values)/1000:.1f} °C" if values else "Unavailable"
 
 class Sampler:
-    def __init__(self):self.previous=None
-    def reset(self):self.previous=None
-    def sample(self,query=command,proc=Path("/proc"),power=Path("/sys/class/power_supply"),hwmon=Path("/sys/class/hwmon")):
-        result=telemetry(query,proc,power)
+    def __init__(self):self.previous=None;self.secondary={}
+    def reset(self):self.previous=None;self.secondary={}
+    def sample(self,query=command,proc=Path("/proc"),power=Path("/sys/class/power_supply"),hwmon=Path("/sys/class/hwmon"),full=True):
+        # Hidden controls need no repeated external command queries. Keep battery,
+        # CPU, memory and temperature fresh; refresh controls on open or events.
+        if full or not self.secondary:
+            self.secondary=telemetry(query,proc,power)
+        result=dict(self.secondary)
+        level,status=battery(power)
+        result.update(battery_label=level,battery=status,memory=memory(read(proc/"meminfo")))
         now=cpu_sample(read(proc/"stat"))
         result.update(cpu=cpu_usage(self.previous,now),temperature=cpu_temperature(hwmon))
         self.previous=now

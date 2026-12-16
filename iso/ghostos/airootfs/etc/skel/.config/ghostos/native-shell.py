@@ -71,14 +71,18 @@ def run(native=False):
             tray=Tray(tray_changed)
         except GLib.Error:pass
     polling=False;changing=False;sampler=Sampler();latest={};reset_pending=False;telemetry_dirty=False;cache=QueryCache(command)
-    def collect():
-        nonlocal polling,reset_pending,telemetry_dirty
+    full_pending=False
+    def collect(full=False):
+        nonlocal polling,reset_pending,telemetry_dirty,full_pending
+        full_pending=full_pending or full
         if polling or changing:telemetry_dirty=True;return True
         telemetry_dirty=False
         if reset_pending:sampler.reset();reset_pending=False
         polling=True
+        sample_full=full_pending or any(p.quick_menu.get_mapped() for p in list(panels.values()))
+        full_pending=False
         def worker():
-            try:data=sampler.sample(query=cache)
+            try:data=sampler.sample(query=cache,full=sample_full)
             except Exception:data={}
             GLib.idle_add(deliver,data)
         threading.Thread(target=worker,daemon=True).start()
@@ -109,7 +113,7 @@ def run(native=False):
             cache.invalidate("audio","brightness")
             for panel in list(panels.values()):
                 if panel.quick_built:panel.control_status.set_text("" if ok else "Control unavailable")
-            collect()
+            collect(full=True)
             return False
         threading.Thread(target=work,daemon=True).start()
     service_busy=False;service_data={};service_generation=0;service_action_busy=False
@@ -142,7 +146,7 @@ def run(native=False):
         if service_action_busy:return
         if kind=="power" and value not in service_data.get("profiles",[]):return
         if kind=="dnd" and service_data.get("paused") is None:return
-        if kind=="mic-mute" and percentage(latest.get("microphone")) is None:return
+        if kind=="mic-mute" and (polling or percentage(latest.get("microphone")) is None):return
         try:argv=action_command(kind,value,service_data.get("media",{}).get("player"))
         except ValueError:return
         service_action_busy=True;service_generation+=1
@@ -151,7 +155,7 @@ def run(native=False):
             nonlocal service_action_busy
             service_action_busy=False
             cache.invalidate("media","power","notices","audio")
-            collect()
+            collect(full=True)
             for panel in list(panels.values()):
                 if panel.quick_built:panel.control_status.set_text("" if ok else "Action unavailable")
             collect_services();return False
@@ -159,7 +163,7 @@ def run(native=False):
     def changed(groups):
         nonlocal service_generation
         cache.invalidate(*groups)
-        if set(groups)&{"audio","brightness","network","bluetooth","battery"}:collect()
+        if set(groups)&{"audio","brightness","network","bluetooth","battery"}:collect(full=True)
         if set(groups)&{"media","power","notices"}:
             service_generation+=1;collect_services()
     events=BusEvents(changed)
@@ -342,7 +346,7 @@ def run(native=False):
             column.pack_start(tray_scroll,False,False,0)
             def refresh_menu(*_):
                 cache.invalidate("audio","brightness","media","power","notices")
-                collect();collect_services()
+                collect(full=True);collect_services()
             self.refresh_menu=refresh_menu
             for label,key in (("Terminal","terminal"),("Files","files"),("Browser","browser"),
                               ("Clipboard history","clipboard"),("Save area screenshot","capture"),("Security review","shield"),
@@ -632,13 +636,14 @@ def run(native=False):
     resume_timer=GLib.timeout_add_seconds(3,resume_tick)
     services_timer=GLib.timeout_add_seconds(30,collect_services)
     timer=GLib.timeout_add_seconds(15,collect)
+    fallback_timer=GLib.timeout_add_seconds(60,lambda:collect(full=True))
     def terminate():
         Gtk.main_quit();return False
     term_source=GLib.unix_signal_add(GLib.PRIORITY_DEFAULT,signal.SIGTERM,terminate)
     try:Gtk.main()
     finally:
         if GLib.MainContext.default().find_source_by_id(term_source):GLib.source_remove(term_source)
-        GLib.source_remove(timer);GLib.source_remove(resume_timer);GLib.source_remove(services_timer);GLib.source_remove(workspace_timer);events.close();feed.close();capture.close();theme_monitor.cancel()
+        GLib.source_remove(timer);GLib.source_remove(fallback_timer);GLib.source_remove(resume_timer);GLib.source_remove(services_timer);GLib.source_remove(workspace_timer);events.close();feed.close();capture.close();theme_monitor.cancel()
         if bus and subscription:bus.signal_unsubscribe(subscription)
         if tray:tray.close()
         if idle:idle.close()

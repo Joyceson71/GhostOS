@@ -41,6 +41,7 @@ class CaptureMonitor:
         from gi.repository import GLib
         self.GL=GLib;self.deliver=deliver;self.stop=threading.Event()
         self.lock=threading.Lock();self.pending=False;self.latest=None;self.available=False
+        self.wake_read,self.wake_write=os.pipe2(os.O_NONBLOCK|os.O_CLOEXEC)
         self.thread=threading.Thread(target=self.work,daemon=True);self.thread.start()
     def publish(self,data,available):
         with self.lock:
@@ -63,15 +64,17 @@ class CaptureMonitor:
                 graph=Graph();decoder=codecs.getincrementaldecoder("utf-8")("strict")
                 started=time.monotonic();received=False;last=object()
                 with selectors.DefaultSelector() as selector:
-                    selector.register(p.stdout,selectors.EVENT_READ)
+                    selector.register(p.stdout,selectors.EVENT_READ,"graph")
+                    selector.register(self.wake_read,selectors.EVENT_READ,"stop")
                     while not self.stop.is_set():
-                        if not selector.select(.5):
-                            if not received and time.monotonic()-started>4:raise TimeoutError("No initial graph")
-                            continue
+                        # Once initialized, sleep until the graph changes or close wakes us.
+                        ready=selector.select(None if received else max(0,4-(time.monotonic()-started)))
+                        if not ready:raise TimeoutError("No initial graph")
+                        if self.stop.is_set() or any(k.data=="stop" for k,_ in ready):break
                         chunk=os.read(p.stdout.fileno(),65536)
                         if not chunk:break
                         decoded,changed=graph.feed(decoder.decode(chunk))
-                        if decoded:
+                        if decoded and (changed or not received):
                             value=graph.state()
                             if not received or value!=last:self.publish(value,True);last=value
                             received=True
@@ -86,4 +89,10 @@ class CaptureMonitor:
                 self.publish(None,False)
             self.stop.wait(30)
     def close(self):
-        self.stop.set();self.thread.join(timeout=2)
+        if self.stop.is_set():return
+        self.stop.set()
+        try:os.write(self.wake_write,b"x")
+        except OSError:pass
+        self.thread.join(timeout=3)
+        if not self.thread.is_alive():
+            os.close(self.wake_read);os.close(self.wake_write)
