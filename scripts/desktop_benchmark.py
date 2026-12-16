@@ -13,26 +13,53 @@ def sample(pid):
             key,value,_=line.split();memory[key[:-1]]=int(value)/1024
     return fields[19],cpu,memory
 
-def benchmark(shell,run,panel_pid,wait_for,out):
+def tree_sample(pid):
+    root_stamp,cpu,mem=sample(pid)
+    total=dict(mem);seen={pid};queue=[pid]
+    while queue:
+        parent=queue.pop()
+        children=set()
+        for task in (Path("/proc")/str(parent)/"task").glob("*"):
+            try:children.update((task/"children").read_text().split())
+            except OSError:continue
+        for child in map(int,children):
+            if child in seen:continue
+            seen.add(child);queue.append(child)
+            try:_,ticks,metrics=sample(child)
+            except (OSError,ValueError,IndexError):continue
+            cpu+=ticks
+            for key in total:total[key]+=metrics.get(key,0)
+    return root_stamp,cpu,total
+
+def benchmark(shell,run,panel_pid,wait_for,out,surfaces):
     rows=[];hz=os.sysconf("SC_CLK_TCK")
-    for mode in ("classic","native","native","classic"):
-        run(shell,mode)
+    def trial(mode,count,seconds):
         name="waybar" if mode=="classic" else "ghost-native"
-        pid=wait_for(lambda:panel_pid(name))
+        old=panel_pid(name);tstart=time.monotonic()
+        run(shell,"restart" if old else mode)
+        pid=wait_for(lambda:(v:=panel_pid(name)) and v!=old and len(surfaces(name))>=count and v)
+        startup=time.monotonic()-tstart
         time.sleep(8)
-        pid=wait_for(lambda:panel_pid(name))
-        start,first,mem=sample(pid);t0=time.monotonic()
-        rss=[];pss=[]
-        for _ in range(20):
+        stamp,first,mem=sample(pid);_,tree_first,_=tree_sample(pid);t0=time.monotonic()
+        rss=[];pss=[];tree_pss=[]
+        for _ in range(seconds):
             time.sleep(1)
-            stamp,last,mem=sample(pid)
-            assert stamp==start and panel_pid(name)==pid,"Panel restarted during measurement"
-            rss.append(mem["Rss"]);pss.append(mem["Pss"])
+            current,last,mem=sample(pid);_,tree_last,tree_mem=tree_sample(pid)
+            assert stamp==current and panel_pid(name)==pid,"Panel restarted during measurement"
+            rss.append(mem["Rss"]);pss.append(mem["Pss"]);tree_pss.append(tree_mem["Pss"])
         elapsed=time.monotonic()-t0
-        row={"mode":mode,"seconds":round(elapsed,2),"cpu_one_core_pct":round(100*(last-first)/hz/elapsed,3),
+        row={"mode":mode,"outputs":count,"seconds":round(elapsed,2),"startup_seconds":round(startup,3),
+             "cpu_one_core_pct":round(100*(last-first)/hz/elapsed,3),
+             "tree_cpu_one_core_pct":round(100*(tree_last-tree_first)/hz/elapsed,3),
              "rss_mib_median":round(statistics.median(rss),2),"pss_mib_median":round(statistics.median(pss),2),
-             "rss_mib_peak":round(max(rss),2)}
+             "tree_pss_mib_median":round(statistics.median(tree_pss),2)}
         rows.append(row);print("BENCH "+json.dumps(row),flush=True)
-    result={"conditions":"Same isolated single-output nested Hyprland, Haunt theme, idle, private D-Bus, 8s warmup, 20s per trial. CPU includes reaped children, excludes compositor and persistent external services; memory panel process only.","trials":rows}
-    (out/"benchmark.json").write_text(json.dumps(result,indent=2)+"\n")
-    print("PASS four alternating idle benchmark trials",flush=True)
+        (out/"benchmark.json").write_text(json.dumps({"conditions":"Haunt theme, isolated nested Hyprland, private D-Bus, 8s warmup. Startup is mode request to mapped surface, not boot time. CPU includes reaped children; tree includes live direct descendants; compositor and external services excluded.","trials":rows},indent=2)+"\n")
+    for mode in ("classic","native"):trial(mode,1,20)
+    original={m["name"] for m in json.loads(run("hyprctl","-j","monitors"))}
+    run("hyprctl","output","create","headless")
+    second=wait_for(lambda:[m["name"] for m in json.loads(run("hyprctl","-j","monitors")) if m["name"] not in original])
+    try:
+        for mode in ("native","classic"):trial(mode,2,15)
+    finally:run("hyprctl","output","remove",second[0])
+    print("PASS single and dual output benchmark trials",flush=True)

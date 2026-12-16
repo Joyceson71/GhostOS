@@ -216,6 +216,7 @@ check "Theme staging and rollback" python -B scripts/check-theme-transaction.py
 check "Shell supervisor lifecycle" python -B scripts/check-shell-lifecycle.py
 check "Native panel telemetry and monitor state" python -B scripts/check-native-state.py
 check "Native desktop service fixtures" python -B scripts/check-native-services.py
+check "Native event and capture cache fixtures" python -B scripts/check-native-events.py
 check "Shared dialog layout and safe power actions" python scripts/check-dialog-ui.py
 check "GhostPresence shell and telemetry" python scripts/check-presence.py
 check "Shared desktop action fixtures" python scripts/check-desktop-actions.py

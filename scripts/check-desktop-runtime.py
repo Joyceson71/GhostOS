@@ -78,7 +78,7 @@ def main(out):
             if benchmarking:
                 run(str(ROOT/"tools/ghost-theme"),"haunt",timeout=20)
                 from desktop_benchmark import benchmark
-                benchmark(shell,run,panel_pid,wait_for,out)
+                benchmark(shell,run,panel_pid,wait_for,out,surfaces)
                 return
             bar_pid=panel_pid("waybar")
             run(shell,"start")

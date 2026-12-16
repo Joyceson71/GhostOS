@@ -4,14 +4,15 @@ import datetime
 import json
 import os
 from pathlib import Path
-import socket
 import subprocess
 import threading
-import re
 import sys
+import signal
 sys.dont_write_bytecode=True
 from design import tokens,stylesheet
 from native_services import snapshot as service_snapshot,action_command,perform,move_window,privacy
+from native_events import QueryCache,BusEvents,WorkspaceFeed
+from native_capture import CaptureMonitor
 from native_state import Sampler,workspace_snapshot,monitor_state,running_apps,command,apply_control,percentage,focus_window,ResumeDetector
 
 CONFIG=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos"
@@ -67,14 +68,15 @@ def run(native=False):
             from native_tray import Tray
             tray=Tray(tray_changed)
         except GLib.Error:pass
-    polling=False;changing=False;sampler=Sampler();latest={};reset_pending=False
+    polling=False;changing=False;sampler=Sampler();latest={};reset_pending=False;telemetry_dirty=False;cache=QueryCache(command)
     def collect():
-        nonlocal polling,reset_pending
-        if polling or changing:return True
+        nonlocal polling,reset_pending,telemetry_dirty
+        if polling or changing:telemetry_dirty=True;return True
+        telemetry_dirty=False
         if reset_pending:sampler.reset();reset_pending=False
         polling=True
         def worker():
-            try:data=sampler.sample()
+            try:data=sampler.sample(query=cache)
             except Exception:data={}
             GLib.idle_add(deliver,data)
         threading.Thread(target=worker,daemon=True).start()
@@ -82,7 +84,7 @@ def run(native=False):
     def deliver(data):
         nonlocal polling
         polling=False
-        if reset_pending:collect();return False
+        if reset_pending or telemetry_dirty:collect();return False
         latest.clear();latest.update(data)
         for panel in list(panels.values()):panel.update_telemetry(data)
         return False
@@ -101,33 +103,24 @@ def run(native=False):
         def finished(ok):
             nonlocal changing
             changing=False
+            cache.invalidate("audio","brightness")
             for panel in list(panels.values()):panel.control_status.set_text("" if ok else "Control unavailable")
             collect()
             return False
         threading.Thread(target=work,daemon=True).start()
     service_busy=False;service_data={};service_generation=0;service_action_busy=False
-    capture_busy=False;capture_state=None
-    def collect_capture():
-        nonlocal capture_busy
-        if capture_busy:return True
-        capture_busy=True
-        def work():
-            try:data=privacy(command("pw-dump"))
-            except Exception:data=None
-            GLib.idle_add(deliver_capture,data)
-        threading.Thread(target=work,daemon=True).start()
-        return True
-    def deliver_capture(data):
-        nonlocal capture_busy,capture_state
-        capture_busy=False;capture_state=data
-        for panel in list(panels.values()):panel.update_privacy(data)
-        return False
+    capture_state=None
+    def deliver_capture(data,available):
+        nonlocal capture_state
+        capture_state=data if available else None
+        for panel in list(panels.values()):panel.update_privacy(capture_state)
+    capture=CaptureMonitor(deliver_capture)
     def collect_services():
         nonlocal service_busy
         if service_busy or service_action_busy:return True
         service_busy=True;generation=service_generation
         def worker():
-            try:data=service_snapshot(include_privacy=False)
+            try:data=service_snapshot(query=cache,include_privacy=False)
             except Exception:data={}
             GLib.idle_add(deliver_services,data,generation)
         threading.Thread(target=worker,daemon=True).start()
@@ -153,14 +146,46 @@ def run(native=False):
         def done(ok):
             nonlocal service_action_busy
             service_action_busy=False
+            cache.invalidate("media","power","notices","audio")
+            collect()
             for panel in list(panels.values()):panel.control_status.set_text("" if ok else "Action unavailable")
             collect_services();return False
         threading.Thread(target=work,daemon=True).start()
+    def changed(groups):
+        nonlocal service_generation
+        cache.invalidate(*groups)
+        if set(groups)&{"audio","brightness","network","bluetooth","battery"}:collect()
+        if set(groups)&{"media","power","notices"}:
+            service_generation+=1;collect_services()
+    events=BusEvents(changed)
+    workspace_busy=False;workspace_dirty=False
+    def collect_workspaces():
+        nonlocal workspace_busy,workspace_dirty
+        if workspace_busy:workspace_dirty=True;return
+        workspace_busy=True
+        def worker():
+            monitors,spaces=workspace_snapshot()
+            try:clients=json.loads(command("hyprctl","-j","clients"))
+            except ValueError:clients=[]
+            GLib.idle_add(deliver_workspaces,monitors,spaces,clients)
+        threading.Thread(target=worker,daemon=True).start()
+    def deliver_workspaces(monitors,spaces,clients):
+        nonlocal workspace_busy,workspace_dirty
+        workspace_busy=False
+        for panel in list(panels.values()):
+            g=panel.output.get_geometry()
+            name,active,occupied=monitor_state((g.x,g.y,g.width,g.height),monitors,spaces)
+            ident=next((m.get("id") for m in monitors if isinstance(m,dict) and m.get("name")==name),None)
+            panel.update(name,active,occupied,running_apps(clients,ident))
+        if workspace_dirty:workspace_dirty=False;feed.request()
+        return False
+    feed=WorkspaceFeed(collect_workspaces)
+    css=Gtk.CssProvider();style_data=None
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     class Panel:
         def __init__(self,monitor):
-            self.app_rows=None;self.tray_rows=None;self.notice_rows=None;self.output=monitor;self.closed=False;self.pending=False;self.dirty=False;self.events=None;self.watch=0;self.tick_source=0
-            self.css=Gtk.CssProvider()
-            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.telemetry_state=None;self.services_state=None;self.privacy_state=object();self.workspace_state=None;self.app_rows=None;self.tray_rows=None;self.notice_rows=None;self.output=monitor;self.closed=False;self.pending=False;self.dirty=False;self.events=None;self.watch=0;self.tick_source=0
+            self.css=css
             self.win=Gtk.Window();self.win.set_name("ghost-native-panel");self.win.set_decorated(False)
             self.win.set_resizable(False);self.win.set_accept_focus(False)
             Layer.init_for_window(self.win);Layer.set_monitor(self.win,monitor);Layer.set_namespace(self.win,"ghost-native" if native else "ghost-native-preview")
@@ -279,7 +304,10 @@ def run(native=False):
             tray_scroll.set_propagate_natural_height(True);tray_scroll.add(self.tray_list)
             column.pack_start(tray_scroll,False,False,0)
             self.update_tray()
-            menu.connect("show",lambda *_:(collect(),collect_services(),collect_capture()))
+            def refresh_menu(*_):
+                cache.invalidate("audio","brightness","media","power","notices")
+                collect();collect_services()
+            menu.connect("map",refresh_menu)
             for label,key in (("Terminal","terminal"),("Files","files"),("Browser","browser"),
                               ("Clipboard history","clipboard"),("Save area screenshot","capture"),("Security review","shield"),
                               ("Next wallpaper","wallpaper"),("System monitor","monitor"),("Root disk details","disk"),
@@ -298,11 +326,8 @@ def run(native=False):
             right.pack_start(quick,False,False,0)
             scroll.show_all();calendar.get_child().show_all()
             self.refresh_theme()
-            self.monitor=Gio.File.new_for_path(str(CONFIG)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES,None)
-            self.monitor.connect("changed",self.theme_changed)
             self.win.show_all();self.tick();self.refresh_workspaces()
             self.tick_source=GLib.timeout_add_seconds(15,self.tick)
-            self.connect_events()
         def trace_layout(self):
             if self.closed or os.environ.get("GHOST_NATIVE_TRACE")!="1":return False
             def rect(widget):
@@ -324,25 +349,28 @@ def run(native=False):
                 GLib.child_watch_add(pid,lambda p,status:GLib.spawn_close_pid(p))
             except GLib.Error:pass
         def refresh_theme(self):
+            nonlocal style_data
             t=tokens(CONFIG/"active-appearance.json")
-            self.css.load_from_data((stylesheet(t)+f"""
+            value=(stylesheet(t)+f"""
 #ghost-native-panel {{ background:alpha({t['background']},.96);border:1px solid alpha({t['accent']},.45);border-radius:12px; }}
 #ghost-native-panel button {{ padding:4px 5px; min-height:22px; min-width:14px; }}
 #ghost-native-panel button.active {{ background:alpha({t['accent']},.22);border-color:{t['accent']}; }}
 #ghost-native-panel button.occupied {{ border-bottom-color:{t['accent']}; }}
-""").encode())
+""").encode()
+            if value!=style_data:self.css.load_from_data(value);style_data=value
         def theme_changed(self,monitor,file,other,event):
             if file.get_basename()=="active-appearance.json" or (other and other.get_basename()=="active-appearance.json"):self.refresh_theme()
         def tick(self):
             if self.closed:return False
-            self.clock.set_label(datetime.datetime.now().strftime("%H:%M"))
+            label=datetime.datetime.now().strftime("%H:%M")
+            if self.clock.get_label()!=label:self.clock.set_label(label)
 
             # Fallback refresh when compositor event socket is unavailable.
-            if not self.events:self.connect_events()
-            self.refresh_workspaces()
+            if not feed.sock:feed.connect();feed.request()
             return True
         def update_telemetry(self,data):
-            if self.closed:return
+            if self.closed or data==self.telemetry_state:return
+            self.telemetry_state=dict(data)
             self.battery.set_label(data.get("battery_label","Power"))
             self.battery.set_tooltip_text(data.get("battery","Unavailable"))
             self.mic_button.set_sensitive(percentage(data.get("microphone")) is not None)
@@ -359,7 +387,8 @@ def run(native=False):
             self.compositor_button.set_sensitive(bool(compositor_idle and compositor_idle.available))
             self.compositor_button.set_label("Release display idle inhibitor" if compositor_idle and compositor_idle.enabled else "Prevent display idle")
         def update_privacy(self,privacy):
-            if self.closed:return
+            if self.closed or privacy==self.privacy_state:return
+            self.privacy_state=privacy
             active=[] if privacy is None else [label for key,label in (("audio","Audio capture"),("video","Video capture")) if privacy.get(key)]
             self.quick.set_label("AV" if len(active)==2 else "Mic" if "Audio capture" in active else "Video" if active else "Menu")
             self.quick.set_tooltip_text(", ".join(active) if active else "Quick settings and desktop controls")
@@ -367,7 +396,8 @@ def run(native=False):
             if privacy and privacy.get("incomplete"):self.privacy_label.set_text(", ".join(active)+" (partial graph)")
             self.privacy_label.set_tooltip_text("PipeWire graph only; not proof that all microphones or cameras are inactive")
         def update_services(self,data):
-            if self.closed:return
+            if self.closed or data==self.services_state:return
+            self.services_state=dict(data)
             media=data.get("media",{});status=media.get("status","Unavailable")
             self.media_label.set_text(status+(" · "+media.get("title","") if media.get("title") else ""))
             self.media_label.set_tooltip_text(media.get("artist",""))
@@ -434,24 +464,17 @@ def run(native=False):
             if os.environ.get("GHOST_NATIVE_TRACE")=="1":
                 print("GHOST_NATIVE_TRAY "+json.dumps({"owned":bool(tray and tray.owned),"count":len(visible)}),flush=True)
         def refresh_workspaces(self):
-            if self.closed:return
-            if self.pending:self.dirty=True;return
-            self.pending=True
-            g=self.output.get_geometry();geometry=(g.x,g.y,g.width,g.height)
-            def work():
-                monitors,spaces=workspace_snapshot();name,active,occupied=monitor_state(geometry,monitors,spaces)
-                ident=next((m.get("id") for m in monitors if isinstance(m,dict) and m.get("name")==name),None)
-                try:clients=json.loads(command("hyprctl","-j","clients"))
-                except ValueError:clients=[]
-                GLib.idle_add(self.update,name,active,occupied,running_apps(clients,ident))
-            threading.Thread(target=work,daemon=True).start()
+            if not self.closed:feed.request()
         def update(self,name,active,occupied,apps):
             self.pending=False
             if self.closed:return False
-            for i,b in self.workspaces.items():
-                context=b.get_style_context()
-                for css_class,enabled in (("active",i==active),("occupied",i in occupied)):
-                    (context.add_class if enabled else context.remove_class)(css_class)
+            state=(name,active,frozenset(occupied))
+            if self.workspace_state!=state:
+                self.workspace_state=state
+                for i,b in self.workspaces.items():
+                    context=b.get_style_context()
+                    for css_class,enabled in (("active",i==active),("occupied",i in occupied)):
+                        (context.add_class if enabled else context.remove_class)(css_class)
             if self.app_rows!=apps:
                 self.app_rows=apps;self.drag_widgets=[]
                 self.apps.set_label("Win"+(f" {len(apps)}" if apps else ""))
@@ -505,54 +528,43 @@ def run(native=False):
                 print("GHOST_NATIVE_WORKSPACE "+json.dumps({"monitor":name,"active":active,"occupied":sorted(occupied)}),flush=True)
             if self.dirty:self.dirty=False;self.refresh_workspaces()
             return False
-        def connect_events(self):
-            if self.events:return
-            signature=os.environ.get("HYPRLAND_INSTANCE_SIGNATURE","")
-            if not re.fullmatch(r"[A-Za-z0-9_]+",signature):return
-            try:
-                sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);sock.settimeout(1)
-                sock.connect(str(Path(os.environ["XDG_RUNTIME_DIR"])/"hypr"/signature/".socket2.sock"))
-                sock.setblocking(False);self.events=sock
-                self.watch=GLib.io_add_watch(sock.fileno(),GLib.PRIORITY_DEFAULT,GLib.IO_IN|GLib.IO_HUP|GLib.IO_ERR,self.event)
-            except (OSError,KeyError):
-                if 'sock' in locals():sock.close()
-        def event(self,fd,condition):
-            try:data=self.events.recv(8192)
-            except BlockingIOError:return True
-            except OSError:data=b""
-            if not data or condition & (GLib.IO_HUP|GLib.IO_ERR):
-                self.events.close();self.events=None;self.watch=0;return False
-            if any(key in data for key in (b"workspace",b"openwindow",b"closewindow",b"movewindow",b"focusedmon",b"windowtitle")):self.refresh_workspaces()
-            return True
         def cleanup(self,*_):
             if self.closed:return
             self.closed=True
             if compositor_idle:compositor_idle.remove(self.win)
             if self.tick_source:GLib.source_remove(self.tick_source);self.tick_source=0
-            if self.watch:GLib.source_remove(self.watch);self.watch=0
-            if self.events:self.events.close();self.events=None
-            self.monitor.cancel()
-            Gtk.StyleContext.remove_provider_for_screen(Gdk.Screen.get_default(),self.css)
+
     display=Gdk.Display.get_default()
     def add(_display,monitor):
         if monitor not in panels:
-            panels[monitor]=Panel(monitor);collect();collect_services();collect_capture()
+            panels[monitor]=Panel(monitor);panels[monitor].update_telemetry(latest);panels[monitor].update_services(service_data);collect();collect_services();feed.request()
     def remove(_display,monitor):
         panel=panels.pop(monitor,None)
         if panel:panel.win.destroy()
     for i in range(display.get_n_monitors()):add(display,display.get_monitor(i))
     if not panels:return 2
     display.connect("monitor-added",add);display.connect("monitor-removed",remove)
+    theme_monitor=Gio.File.new_for_path(str(CONFIG)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES,None)
+    def theme_changed(m,f,o,e):
+        if f.get_basename()=="active-appearance.json" or (o and o.get_basename()=="active-appearance.json"):
+            for panel in list(panels.values()):
+                panel.refresh_theme();break
+    theme_monitor.connect("changed",theme_changed)
+    def reconcile():
+        feed.connect();feed.request();return True
+    workspace_timer=GLib.timeout_add_seconds(60,reconcile)
     import time
     detector=ResumeDetector(time.clock_gettime(time.CLOCK_BOOTTIME)-time.monotonic())
     def wake():
         nonlocal reset_pending
         reset_pending=True
+        cache.invalidate("audio","brightness","network","bluetooth","media","power","notices")
         if os.environ.get("GHOST_NATIVE_TRACE")=="1":print("GHOST_NATIVE_RESUME",flush=True)
         if tray:tray.refresh()
-        collect_services();collect_capture()
+        collect_services()
         for panel in list(panels.values()):
-            panel.connect_events();panel.refresh_workspaces();panel.refresh_theme()
+            panel.refresh_workspaces();panel.refresh_theme()
+        feed.connect()
         collect()
     def resume_tick():
         now=time.clock_gettime(time.CLOCK_BOOTTIME)-time.monotonic()
@@ -568,15 +580,19 @@ def run(native=False):
     except GLib.Error:pass
     resume_timer=GLib.timeout_add_seconds(3,resume_tick)
     services_timer=GLib.timeout_add_seconds(15,collect_services)
-    capture_timer=GLib.timeout_add_seconds(5,collect_capture)
     timer=GLib.timeout_add_seconds(10,collect)
+    def terminate():
+        Gtk.main_quit();return False
+    term_source=GLib.unix_signal_add(GLib.PRIORITY_DEFAULT,signal.SIGTERM,terminate)
     try:Gtk.main()
     finally:
-        GLib.source_remove(timer);GLib.source_remove(resume_timer);GLib.source_remove(services_timer);GLib.source_remove(capture_timer)
+        if GLib.MainContext.default().find_source_by_id(term_source):GLib.source_remove(term_source)
+        GLib.source_remove(timer);GLib.source_remove(resume_timer);GLib.source_remove(services_timer);GLib.source_remove(workspace_timer);events.close();feed.close();capture.close();theme_monitor.cancel()
         if bus and subscription:bus.signal_unsubscribe(subscription)
         if tray:tray.close()
         if idle:idle.close()
         if compositor_idle:compositor_idle.close()
         for panel in list(panels.values()):panel.win.destroy()
+        Gtk.StyleContext.remove_provider_for_screen(Gdk.Screen.get_default(),css)
     return 0
 if __name__=="__main__":raise SystemExit(run("--native" in sys.argv[1:]))
