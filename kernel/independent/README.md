@@ -3947,3 +3947,9 @@ assertion failures; the final three completed cases passed after adding
 completion-boundary fault checks, but a full regression pass is not
 claimed. No physical drive was modified. Keep this checkpoint separate
 from main pending the missing UEFI validation.
+
+## Transactional AMD-Vi mapping validation and scatter qualification
+
+The lab validates the entire static DMA page plan before publishing any PTE, rejects duplicate pages, invalid permissions, cross-domain overlap and requesters with bus mastering still enabled. DTE domain metadata is written before its translating entry. Command-ring offsets are range/alignment checked; full rings get bounded backpressure handling; completion tokens cannot wrap and failed initialization fences enter the global DMA failure path. Host ASan/UBSan mapping-plan and ring-bound fixtures pass. The QEMU-only, single-unit, bus-zero policy is unchanged.
+
+All four combined BIOS/UEFI NVMe-first/USB-first tests now pass on build/dma-next/ghost-hwlab.iso, including 12 KiB PRP scatter reads, USB direction-specific DMA, bounded NVMe recovery, independent fault containment, exact frame accounting and unchanged disposable disk hashes. UEFI USB-first timed out once before the kernel and passed on a fresh retry; firmware boot reliability is not solved. Trace-based exact denied-page verification remains required when QEMU event addresses are unavailable. Normal check, native ISO, graphics ISO and bare-metal ISO builds passed. Multiple active controllers, full requester/alias policy, interrupt remapping and physical AMD-Vi/NVMe/USB qualification remain pending. No physical disk write or activation performed.

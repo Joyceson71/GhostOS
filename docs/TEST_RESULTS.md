@@ -151,3 +151,11 @@ Repository signature; local repository inventory; missing detached signatures fo
 - Final nested benchmarks (25.06 seconds each): single-output PSS 10.12 MiB, RSS 37.45 MiB, CPU 0.199%, startup 0.164 s; dual-output after menu use PSS 11.90 MiB, RSS 39.59 MiB, CPU 0.080%, hotplug 0.188 s. Tree PSS equal to panel PSS in samples. Not full parity or physical connected-device benchmark.
 - PASS: source-only release validation 194/194, zero failures (source-rust-main-next.log). Hosted Rust validation workflow added; remote CI has not yet been run/verified.
 - Physical Rust takeover, suspend/reboot, Wayland idle inhibition, native window drag, authenticated package signing and ISO build remain outstanding.
+
+## Independent kernel DMA qualification
+
+- Integrated the previously local scatter/gather DMA checkpoint and hardened static mapping preflight, DTE publication ordering, bus-master gating and command-ring handling.
+- PASS: ASan/UBSan host DMA mapping plan and ring offsets fixture. CI step added; hosted execution pending.
+- PASS: BIOS and UEFI, both initialization orders (4/4 complete cases), concurrent isolated NVMe/USB, 12 KiB PRP scatter read, USB dynamic buffers, bounded recovery, fault containment and unchanged disposable disk hashes. One UEFI pre-kernel timeout passed on a fresh retry.
+- PASS: normal Multiboot2/linkage check and native, graphics and bare-metal ISO builds. Hardware-lab ISO SHA-256 19a627f474639c9d14e24adcbdd1dcbdce194941ca6481c11d1e36003e1b4e23. Full normal runtime matrix not repeated.
+- Physical controller activation remains disabled. No distribution ISO or release signing claimed.
