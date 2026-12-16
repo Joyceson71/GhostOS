@@ -25,6 +25,8 @@ def main(out):
                  XDG_DATA_HOME=str(base/"data"),GDK_BACKEND="wayland",WAYLAND_DISPLAY=str(parent),GHOST_NATIVE_TRACE="1",
                  PATH=str(ROOT/"tools")+":"+os.environ["PATH"])
         for key in ("HYPRLAND_INSTANCE_SIGNATURE","DISPLAY"):env.pop(key,None)
+        benchmarking=os.environ.get("GHOST_BENCHMARK")=="1"
+        if benchmarking:env.pop("GHOST_NATIVE_TRACE",None)
         fake_resume=os.environ.get("GHOST_TEST_RESUME")=="1"
         if fake_resume:
             # This mode deliberately substitutes an isolated bus for system services.
@@ -73,6 +75,11 @@ def main(out):
             def panel_pid(namespace):
                 mapped=surfaces(namespace)
                 return mapped[0]["pid"] if mapped else None
+            if benchmarking:
+                run(str(ROOT/"tools/ghost-theme"),"haunt",timeout=20)
+                from desktop_benchmark import benchmark
+                benchmark(shell,run,panel_pid,wait_for,out)
+                return
             bar_pid=panel_pid("waybar")
             run(shell,"start")
             assert panel_pid("waybar")==bar_pid
@@ -84,7 +91,7 @@ def main(out):
                     client.sendall(action.encode()+b"\n");client.shutdown(socket.SHUT_WR)
                     return client.recv(4096).decode().strip()
             wait_for(lambda:json.loads(sidebar("state")))
-            for theme in THEMES:
+            for theme in (("haunt",) if os.environ.get("GHOST_TEST_INPUT")=="1" else THEMES):
                 run(str(ROOT/"tools/ghost-theme"),theme,timeout=20)
                 original=str(ROOT/"branding/wallpapers/concepts"/(theme+".png"))
                 wait_for(lambda:original in run("awww","query"))
@@ -95,17 +102,23 @@ def main(out):
                 wait_for(lambda:json.loads(sidebar("state"))["theme"]==json.loads((config/"ghostos/active-appearance.json").read_text())["label"])
                 shot(theme)
                 print("PASS real Waybar, original wallpaper, sidebar theme:",theme,[(s["w"],s["h"]) for s in mapped],flush=True)
-            for i in range(50):
-                assert sidebar("reveal")=="ok"
-                wait_for(lambda:json.loads(sidebar("state"))["revealed"] and surfaces("ghost-sidebar"))
-                assert sidebar("hide")=="ok"
-                wait_for(lambda:not json.loads(sidebar("state"))["revealed"] and not surfaces("ghost-sidebar"))
-            print("PASS 50 sidebar IPC reveal/hide cycles",flush=True)
+            if os.environ.get("GHOST_TEST_INPUT")!="1":
+                for i in range(50):
+                    assert sidebar("reveal")=="ok"
+                    wait_for(lambda:json.loads(sidebar("state"))["revealed"] and surfaces("ghost-sidebar"))
+                    assert sidebar("hide")=="ok"
+                    wait_for(lambda:not json.loads(sidebar("state"))["revealed"] and not surfaces("ghost-sidebar"))
+                print("PASS 50 sidebar IPC reveal/hide cycles",flush=True)
+            else:
+                stop(side)  # Isolate pointer gesture tests from the hover edge.
             # Check real supervised restart and native takeover on this isolated session.
             old=panel_pid("waybar")
             run(shell,"restart")
             wait_for(lambda:panel_pid("waybar") and panel_pid("waybar")!=old)
             print("PASS actual Waybar restart",flush=True)
+            idle_fixture=launch("wayland-idle-fixture",[sys.executable,"-B",str(ROOT/"scripts/check-native-wayland-idle.py")])
+            assert idle_fixture.wait(timeout=20)==0,(out/"wayland-idle-fixture.log").read_text()
+            print((out/"wayland-idle-fixture.log").read_text(),flush=True)
             run(shell,"native")
             mapped=wait_for(lambda:surfaces("ghost-native"))
             assert not surfaces("waybar")
@@ -136,6 +149,36 @@ def main(out):
             wait_for(lambda: any(r["count"]==1 for r in trace_rows("GHOST_NATIVE_APPS")))
             run("hyprctl","eval",f'local w=hl.get_window("address:{window["address"]}"); if w then hl.dispatch(hl.dsp.focus({{window=w}})) end')
             assert json.loads(run("hyprctl","-j","activewindow"))["address"]==window["address"]
+            if os.environ.get("GHOST_TEST_INPUT")=="1":
+                panel=surfaces("ghost-native")[0];width,height=monitors[0]["width"],monitors[0]["height"]
+                def center(rect):
+                    x,y,w,h=rect
+                    return ["move",panel["x"]+x+w//2,panel["y"]+y+h//2,width,height]
+                def input_events(*actions):
+                    return run(sys.executable,"-B",str(ROOT/"scripts/nested_input.py"),json.dumps(actions),timeout=12)
+                def layout():return trace_rows("GHOST_NATIVE_LAYOUT")[-1]
+                initial=wait_for(lambda: (v:=layout()) and v["apps"] and v)
+                print("Click target",center(initial["apps"]),flush=True)
+                print(input_events(center(initial["apps"]),["button",1],["button",0]),flush=True)
+                print("Nested cursor:",run("hyprctl","cursorpos"),flush=True)
+                shot("after-click")
+                opened=wait_for(lambda:(v:=layout()) and v["menu"] and v["drag"] and v["drag"][0] and v["drop"]["8"] and v)
+                shot("workspace-popover")
+                print("Nested input layout:",opened,flush=True)
+                # Tab moves keyboard focus within the real GTK popover; Escape dismisses it.
+                before=len(trace_rows("GHOST_NATIVE_FOCUS"))
+                input_events(["key",15])
+                wait_for(lambda:len(trace_rows("GHOST_NATIVE_FOCUS"))>before)
+                input_events(["key",1])
+                wait_for(lambda:not layout()["menu"])
+                print("PASS actual keyboard Tab focus and Escape dismissal",flush=True)
+                input_events(center(initial["apps"]),["button",1],["button",0])
+                opened=wait_for(lambda:(v:=layout()) and v["menu"] and v["drag"] and v["drag"][0] and v["drop"]["8"] and v)
+                a=center(opened["drag"][0]);b=center(opened["drop"]["8"])
+                mid=["move",(a[1]+b[1])//2,(a[2]+b[2])//2,width,height]
+                input_events(a,["button",1],mid,b,["button",0])
+                wait_for(lambda:next((r for r in json.loads(run("hyprctl","-j","clients")) if r.get("address")==window["address"] and r.get("workspace",{}).get("id")==8),None))
+                print("PASS end-to-end GTK drag and drop moved real window",flush=True)
             # Execute the same validated command used by the native Move-to selector.
             sys.path.insert(0,str(ROOT/"config/ghostos"))
             from native_services import move_window

@@ -45,7 +45,7 @@ def run(native=False):
     from gi.repository import Gtk,Gdk,Gio,GLib,GdkPixbuf,GtkLayerShell as Layer
     if not Layer.is_supported():return 2
     # One bounded asynchronous telemetry poll for all outputs; GTK never waits for commands.
-    panels={};tray=None;idle=None
+    panels={};tray=None;idle=None;compositor_idle=None
     def idle_changed():
         for panel in list(panels.values()):panel.update_idle()
     if native:
@@ -53,6 +53,13 @@ def run(native=False):
             from native_idle import IdleLease
             idle=IdleLease(Gio.bus_get_sync(Gio.BusType.SYSTEM,None),idle_changed)
         except GLib.Error:pass
+    def compositor_changed():
+        for panel in list(panels.values()):panel.update_compositor_idle()
+    if native:
+        try:
+            from native_wayland import CompositorIdle
+            compositor_idle=CompositorIdle(Gdk.Display.get_default(),compositor_changed)
+        except (OSError,ValueError,RuntimeError,AttributeError):pass
     def tray_changed():
         for panel in list(panels.values()):panel.update_tray()
     if native:
@@ -167,13 +174,15 @@ def run(native=False):
             else:
                 Layer.set_exclusive_zone(self.win,0);Layer.set_keyboard_mode(self.win,Layer.KeyboardMode.NONE)
             self.win.connect("destroy",self.cleanup)
-            self.popovers=[]
+            self.popovers=[];self.drop_widgets={};self.drag_widgets=[]
             def key_pressed(_window,event):
                 if event.keyval!=Gdk.KEY_Escape:return False
                 for popover in self.popovers:
                     if popover.get_visible():popover.popdown();return True
                 return False
             self.win.connect("key-press-event",key_pressed)
+            if os.environ.get("GHOST_NATIVE_TRACE")=="1":
+                self.win.connect("set-focus",lambda w,widget:print("GHOST_NATIVE_FOCUS "+json.dumps({"name":widget.get_accessible().get_name() if widget else None}),flush=True))
             # Compact controls fit narrow outputs; less-used actions are in a popover.
             root=Gtk.Box(spacing=4);root.set_border_width(4);self.win.add(root)
             left=Gtk.Box(spacing=3);middle=Gtk.Box(spacing=3);right=Gtk.Box(spacing=3)
@@ -186,23 +195,20 @@ def run(native=False):
             app_scroll.add(self.app_list)
             app_content=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3);app_content.pack_start(app_scroll,True,True,0)
             app_content.pack_start(Gtk.Label(label="Drag a window to a workspace"),False,False,0)
-            drop_targets=[Gtk.TargetEntry.new("application/x-ghost-window",Gtk.TargetFlags.SAME_APP,0)]
-            self.drag_targets=drop_targets
+            # In-panel workspace drag uses one GTK gesture, not a compositor
+            # data-device grab that can dismiss a modal popover mid-drag.
             for start in (1,6):
                 drop_row=Gtk.Box(spacing=3);app_content.pack_start(drop_row,False,False,0)
                 for index in range(start,start+5):
-                    target=Gtk.Button(label=str(index));target.get_accessible().set_name("Drop window on workspace "+str(index))
-                    target.drag_dest_set(Gtk.DestDefaults.ALL,drop_targets,Gdk.DragAction.MOVE)
-                    def dropped(widget,context,x,y,selection,info,timestamp,n=index):
-                        ok=False
-                        try:
-                            address=selection.get_data().decode("ascii")
-                            if address in {a for a,_ in self.app_rows or []}:
-                                self.launch(move_window(address,n));ok=True
-                        except (UnicodeError,AttributeError,ValueError):pass
-                        Gtk.drag_finish(context,ok,False,timestamp)
-                    target.connect("drag-data-received",dropped);drop_row.pack_start(target,True,True,0)
+                    target=Gtk.Button(label=str(index))
+                    target.get_accessible().set_name("Drop window on workspace "+str(index))
+                    self.drop_widgets[index]=target
+                    target.connect("clicked",lambda _,n=index:self.launch(workspace_command(n)))
+                    drop_row.pack_start(target,True,True,0)
             app_menu.add(app_content);self.apps.set_popover(app_menu);self.popovers.append(app_menu)
+            self.app_menu=app_menu
+            app_menu.connect("map",lambda *_:GLib.timeout_add(250,self.trace_layout))
+            app_menu.connect("unmap",lambda *_:GLib.timeout_add(100,self.trace_layout))
             left.pack_start(self.apps,False,False,0);app_content.show_all()
             self.workspaces={}
             for i in range(1,6):
@@ -256,6 +262,13 @@ def run(native=False):
             self.idle_button.set_tooltip_text("Logind idle inhibition only, not compositor screen blanking or manual suspend")
             self.idle_button.connect("clicked",lambda _:idle.toggle() if idle else None)
             column.pack_start(self.idle_button,False,False,0);self.update_idle()
+            self.compositor_button=Gtk.Button(label="Prevent display idle")
+            self.compositor_button.set_tooltip_text("Wayland idle inhibition while native panels are visible; does not block manual suspend")
+            self.compositor_button.connect("clicked",lambda _:compositor_idle.toggle([p.win for p in panels.values()]) if compositor_idle else None)
+            column.pack_start(self.compositor_button,False,False,0);self.update_compositor_idle()
+            if compositor_idle:
+                self.win.connect("map",lambda w:compositor_idle.add(w))
+                self.win.connect("unmap",lambda w:compositor_idle.remove(w))
             self.dnd=Gtk.Button(label="DND unavailable");self.dnd.set_sensitive(False)
             self.dnd.connect("clicked",lambda _:service_action("dnd",not service_data.get("paused")));column.pack_start(self.dnd,False,False,0)
             self.notice_list=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3);column.pack_start(self.notice_list,False,False,0)
@@ -290,6 +303,17 @@ def run(native=False):
             self.win.show_all();self.tick();self.refresh_workspaces()
             self.tick_source=GLib.timeout_add_seconds(15,self.tick)
             self.connect_events()
+        def trace_layout(self):
+            if self.closed or os.environ.get("GHOST_NATIVE_TRACE")!="1":return False
+            def rect(widget):
+                if not widget.get_mapped():return None
+                pos=widget.translate_coordinates(self.win,0,0)
+                if pos is None:return None
+                a=widget.get_allocation()
+                return [*pos,a.width,a.height]
+            print("GHOST_NATIVE_LAYOUT "+json.dumps({"apps":rect(self.apps),"menu":self.app_menu.get_mapped(),
+                "drag":[rect(w) for w in self.drag_widgets],"drop":{str(k):rect(v) for k,v in self.drop_widgets.items()}}),flush=True)
+            return False
         def button(self,parent,label,key,tooltip=None):
             b=Gtk.Button(label=label)
             if tooltip:b.set_tooltip_text(tooltip);b.get_accessible().set_name(tooltip)
@@ -331,6 +355,9 @@ def run(native=False):
             if not idle:return
             self.idle_button.set_sensitive(not idle.pending)
             self.idle_button.set_label("Release idle inhibitor" if idle.fd is not None else "Idle request pending" if idle.pending else "Idle unavailable; retry" if idle.error else "Prevent system idle")
+        def update_compositor_idle(self):
+            self.compositor_button.set_sensitive(bool(compositor_idle and compositor_idle.available))
+            self.compositor_button.set_label("Release display idle inhibitor" if compositor_idle and compositor_idle.enabled else "Prevent display idle")
         def update_privacy(self,privacy):
             if self.closed:return
             active=[] if privacy is None else [label for key,label in (("audio","Audio capture"),("video","Video capture")) if privacy.get(key)]
@@ -426,16 +453,40 @@ def run(native=False):
                 for css_class,enabled in (("active",i==active),("occupied",i in occupied)):
                     (context.add_class if enabled else context.remove_class)(css_class)
             if self.app_rows!=apps:
-                self.app_rows=apps
+                self.app_rows=apps;self.drag_widgets=[]
                 self.apps.set_label("Win"+(f" {len(apps)}" if apps else ""))
                 for child in self.app_list.get_children():child.destroy()
                 for address,title in apps:
                     b=Gtk.Button(label=title);b.set_tooltip_text(title)
                     b.connect("clicked",lambda _,a=address:self.launch(focus_window(a)))
-                    b.drag_source_set(Gdk.ModifierType.BUTTON1_MASK,self.drag_targets,Gdk.DragAction.MOVE)
-                    def provide(widget,context,selection,info,timestamp,a=address):
-                        selection.set(selection.get_target(),8,a.encode("ascii"))
-                    b.connect("drag-data-get",provide)
+                    self.drag_widgets.append(b)
+                    gesture=Gtk.GestureDrag.new(b);gesture.set_button(1)
+                    gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+                    b.ghost_drag=gesture
+                    drag={"active":False,"origin":None,"target":None}
+                    def begin(g,x,y,source=b,state=drag):
+                        state.update(active=False,origin=source.translate_coordinates(self.win,int(x),int(y)),target=None)
+                    def update_drag(g,dx,dy,state=drag):
+                        origin=state["origin"]
+                        if origin is None:return
+                        if not state["active"]:
+                            if abs(dx)+abs(dy)<10:return
+                            state["active"]=True;g.set_state(Gtk.EventSequenceState.CLAIMED)
+                        x,y=origin[0]+dx,origin[1]+dy;state["target"]=None
+                        for n,target in self.drop_widgets.items():
+                            pos=target.translate_coordinates(self.win,0,0)
+                            a=target.get_allocation()
+                            hit=pos is not None and pos[0]<=x<pos[0]+a.width and pos[1]<=y<pos[1]+a.height
+                            (target.get_style_context().add_class if hit else target.get_style_context().remove_class)("active")
+                            if hit:state["target"]=n
+                    def end_drag(g,dx,dy,state=drag,a=address,update=update_drag):
+                        if state["active"]:
+                            update(g,dx,dy)
+                            if state["target"] and a in {addr for addr,_ in self.app_rows or []}:
+                                self.launch(move_window(a,state["target"]))
+                        for target in self.drop_widgets.values():target.get_style_context().remove_class("active")
+                        state.update(active=False,origin=None,target=None)
+                    gesture.connect("drag-begin",begin);gesture.connect("drag-update",update_drag);gesture.connect("drag-end",end_drag)
                     row=Gtk.Box(spacing=3);row.pack_start(b,True,True,0)
                     move=Gtk.ComboBoxText();move.append("","Move to…")
                     for index in range(1,11):move.append(str(index),str(index))
@@ -448,6 +499,7 @@ def run(native=False):
                     self.app_list.pack_start(row,False,False,0)
                 if not apps:self.app_list.pack_start(Gtk.Label(label="No windows on this output"),False,False,0)
                 self.app_list.show_all()
+                GLib.timeout_add(250,self.trace_layout)
             if os.environ.get("GHOST_NATIVE_TRACE")=="1":
                 print("GHOST_NATIVE_APPS "+json.dumps({"monitor":name,"count":len(apps)}),flush=True)
                 print("GHOST_NATIVE_WORKSPACE "+json.dumps({"monitor":name,"active":active,"occupied":sorted(occupied)}),flush=True)
@@ -475,6 +527,7 @@ def run(native=False):
         def cleanup(self,*_):
             if self.closed:return
             self.closed=True
+            if compositor_idle:compositor_idle.remove(self.win)
             if self.tick_source:GLib.source_remove(self.tick_source);self.tick_source=0
             if self.watch:GLib.source_remove(self.watch);self.watch=0
             if self.events:self.events.close();self.events=None
@@ -523,6 +576,7 @@ def run(native=False):
         if bus and subscription:bus.signal_unsubscribe(subscription)
         if tray:tray.close()
         if idle:idle.close()
+        if compositor_idle:compositor_idle.close()
         for panel in list(panels.values()):panel.win.destroy()
     return 0
 if __name__=="__main__":raise SystemExit(run("--native" in sys.argv[1:]))
