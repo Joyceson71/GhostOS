@@ -2,10 +2,10 @@
 # shellcheck disable=SC2034
 
 iso_name="ghostos"
-iso_label="GHOSTOS_052_ALPHA"
+iso_label="GHOSTOS_060_ALPHA"
 iso_publisher="GhostOS Project"
 iso_application="GhostOS Obsidian"
-iso_version="0.5.2-alpha"
+iso_version="0.6.0-alpha"
 install_dir="arch"
 bootmodes=('bios.syslinux'
            'uefi.grub')
@@ -45,3 +45,5 @@ file_permissions["/usr/local/bin/ghost-session-guard"]="0:0:755"
 file_permissions["/usr/local/bin/ghostos-session"]="0:0:755"
 
 file_permissions["/usr/local/bin/ghost-control"]="0:0:755"
+
+file_permissions["/usr/local/bin/ghost-profiles"]="0:0:755"

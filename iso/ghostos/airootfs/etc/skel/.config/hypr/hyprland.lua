@@ -1,4 +1,4 @@
--- GhostOS 0.5.2 Alpha Obsidian
+-- GhostOS 0.6.0 Alpha Obsidian
 -- Desktop configuration
 
 hl.config({
@@ -275,7 +275,10 @@ hl.bind("CTRL + ALT + H",
     hl.dsp.exec_cmd("kitty ghost-health"))
 
 hl.bind("CTRL + ALT + W",
-    hl.dsp.exec_cmd("ghost-theme menu"))
+    hl.dsp.exec_cmd("ghost-theme next"))
+
+hl.bind("CTRL + ALT + SHIFT + W",
+    hl.dsp.exec_cmd("ghost-theme prev"))
 
 -- END GHOST VM INTEGRATION
 
@@ -284,7 +287,7 @@ bindcmd("CTRL + ALT + N", "ghost-command --network")
 bindcmd("CTRL + ALT + E", "ghost-eye")
 bindcmd("CTRL + ALT + S", "ghost-shield")
 bindcmd("CTRL + ALT + V", "ghost-vault")
-bindcmd("CTRL + ALT + G", "ghost-ritual")
+bindcmd("CTRL + ALT + G", "ghost-profiles")
 bindcmd("CTRL + ALT + J", "ghost-trace")
 bindcmd("CTRL + ALT + Z", "ghost-void toggle")
 bindcmd("CTRL + ALT + K", "ghost-restore")

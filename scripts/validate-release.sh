@@ -61,7 +61,7 @@ for tool in \
     ghost-shield \
     ghost-command \
     ghost-vault \
-    ghost-ritual \
+    ghost-profiles \
     ghost-trace \
     ghost-void \
     ghost-restore \
@@ -212,6 +212,11 @@ PY
 check "Live-boot regression checks" python scripts/check-live-regressions.py
 check "Installed locale compatibility" python scripts/check-locale.py
 check "Theme configuration regressions" python scripts/check-themes.py
+check "Theme staging and rollback" python -B scripts/check-theme-transaction.py
+check "Shell supervisor lifecycle" python -B scripts/check-shell-lifecycle.py
+check "Native panel telemetry and monitor state" python -B scripts/check-native-state.py
+check "Native desktop service fixtures" python -B scripts/check-native-services.py
+check "Native event and capture cache fixtures" python -B scripts/check-native-events.py
 check "Shared dialog layout and safe power actions" python scripts/check-dialog-ui.py
 check "GhostPresence shell and telemetry" python scripts/check-presence.py
 check "Shared desktop action fixtures" python scripts/check-desktop-actions.py
@@ -222,16 +227,18 @@ check "Luna service resource profiler" python scripts/check-luna-service-profile
 check "Luna workload profiling" python scripts/check-luna-workload-profile.py
 check "GhostOS VS Code theme fixtures" python scripts/check-vscode-themes.py
 check "GhostCommand search and launch fixtures" python scripts/check-ghost-palette-search.py
-check "GhostRitual profile and launch fixtures" python scripts/check-ghost-ritual.py
+check "GhostProfiles profile and launch fixtures" python scripts/check-ghost-profiles.py
 check "GhostTrace timeline and navigation fixtures" python scripts/check-ghost-trace.py
 check "GhostVoid focus and restoration fixtures" python scripts/check-ghost-void.py
 check "Performance report and shared motion policy" python scripts/check-ghost-performance.py
 
 check "ISO publication regression" bash scripts/test-publish-iso.sh
+check "Split ISO reconstruction fixtures" python -B scripts/check-release-assets.py
 check "Guest control regression" python scripts/check-vm-control.py
 check "Hardware and desktop integration" python scripts/check-hardware-desktop.py
 check "Obsidian migration rollback fixtures" python scripts/check-obsidian-migration.py
 check "GhostControl motion fixtures" python scripts/check-ghost-control.py
+check "Original wallpaper integrity" sha256sum --check scripts/original-wallpapers.sha256
 check "GhostWallpaper selection fixtures" python scripts/check-ghost-wallpaper.py
 check "GhostFetch terminal fixtures" python scripts/check-ghost-fetch.py
 check "Wallpaper palette and renderer fixtures" python scripts/check-ghost-palette.py

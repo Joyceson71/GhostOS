@@ -133,6 +133,7 @@ hyprpaper
 swaybg
 awww
 waybar
+libdbusmenu-gtk3
 kitty
 rofi
 dunst

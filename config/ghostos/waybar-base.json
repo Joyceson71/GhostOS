@@ -291,7 +291,8 @@
             "cpu",
             "disk",
             "power-profiles-daemon",
-            "idle_inhibitor"
+            "idle_inhibitor",
+            "temperature"
         ]
     },
     "custom/terminal": {
@@ -349,5 +350,12 @@
         "format": "{:%a\n%d %b}",
         "tooltip-format": "{:%A, %d %B %Y}",
         "interval": 60
+    },
+    "temperature": {
+        "interval": 30,
+        "critical-threshold": 90,
+        "format": "{temperatureC}°C",
+        "format-critical": "{temperatureC}°C",
+        "tooltip-format": "Temperature: {temperatureC}°C"
     }
 }

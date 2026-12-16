@@ -20,9 +20,10 @@ TOOLS = (
     "ghost-maintenance", "ghost-palette", "ghost-power", "ghost-recovery",
     "ghost-render-wallpaper", "ghost-report", "ghost-session-guard", "ghost-shell", "ghost-sidebar", "ghost-theme",
     "ghost-update", "ghost-vm-check", "ghost-wallpaper", "ghost-wallpaper-cache", "ghost-hardware",
-    "ghost-eye", "ghost-shield", "ghost-command", "ghost-vault", "ghost-ritual",
+    "ghost-eye", "ghost-shield", "ghost-command", "ghost-vault", "ghost-profiles",
     "ghost-trace", "ghost-void", "ghost-restore", "ghost-performance",
 )
+LEGACY_TOOLS = ("ghost-ritual",)
 PACKAGE = "ghostos-desktop"
 ID = re.compile(r"migration-[a-zA-Z0-9_-]+")
 # Only the literal development bindings previously installed by GhostOS.
@@ -90,7 +91,7 @@ def write_file(path, value, uid):
 
 def plan_system(root, uid, owned):
     changes = {}
-    for name in TOOLS:
+    for name in (*TOOLS, *LEGACY_TOOLS):
         p = root / "usr/local/bin" / name
         before = read_file(p, uid)
         if before is None:
@@ -109,9 +110,11 @@ def plan_user(home, config, uid):
         data, mode, gid = before
         text = data.decode()
         changed = BINDING.sub(lambda m: '"/usr/bin/' + m[1] + ' ' + m[2] + '"', text)
+        changed = changed.replace('bindcmd("CTRL + ALT + G", "ghost-ritual")',
+                                  'bindcmd("CTRL + ALT + G", "ghost-profiles")')
         if changed != text:
             changes[p] = (before, (changed.encode(), mode, gid))
-    for name in ("ghost-fetch", "ghost-wallpaper-cache"):
+    for name in ("ghost-fetch", "ghost-wallpaper-cache", *LEGACY_TOOLS):
         p = home / ".local/bin" / name
         before = read_file(p, uid)
         if before is not None:
@@ -244,14 +247,14 @@ def main():
         if Path(sys.argv[0]).resolve()!=Path("/usr/bin/ghost-desktop-migrate"):
             fail("Use the installed /usr/bin/ghost-desktop-migrate command.")
         state=Path("/var/lib/ghostos/desktop-migrations")
-        allowed={Path("/usr/local/bin")/n for n in TOOLS}
+        allowed={Path("/usr/local/bin")/n for n in (*TOOLS,*LEGACY_TOOLS)}
     else:
         home=Path.home()
         config=Path(os.environ.get("XDG_CONFIG_HOME") or home/".config")
         if not config.is_relative_to(home):
             fail("Only configuration directories within your home are supported.")
         state=home/".local/state/ghostos/desktop-migrations"
-        allowed={config/"hypr/hyprland.lua",home/".local/bin/ghost-fetch",home/".local/bin/ghost-wallpaper-cache"}
+        allowed={config/"hypr/hyprland.lua",home/".local/bin/ghost-fetch",home/".local/bin/ghost-wallpaper-cache",home/".local/bin/ghost-ritual"}
     if args.scope=="system":
         check_path(Path("/usr/bin/ghost-desktop-migrate"),0)
         if owner(Path("/usr/bin/ghost-desktop-migrate"))!=PACKAGE:
@@ -287,7 +290,7 @@ def main():
     else:
         changes=plan_user(home,config,uid)
         # Don't migrate the user's path until legacy system shadows are retired.
-        for name in TOOLS:
+        for name in (*TOOLS,*LEGACY_TOOLS):
             p=Path("/usr/local/bin")/name
             if p.exists() or p.is_symlink():
                 fail("Complete the administrator system migration first.")

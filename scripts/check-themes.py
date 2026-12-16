@@ -14,7 +14,7 @@ assert bar["height"]==70
 assert "group/presence" in bar["modules-left"] and "custom/ghost" not in bar
 assert bar["image#ghost"]["interval"]==0
 assert bar["group/presence"]["modules"]==["image#ghost","custom/windows","custom/wallpaper","custom/clipboard","custom/capture","custom/shield"]
-assert bar["group/heartbeat"]["modules"]==["cpu","disk","power-profiles-daemon","idle_inhibitor"]
+assert bar["group/heartbeat"]["modules"]==["cpu","disk","power-profiles-daemon","idle_inhibitor","temperature"]
 for group in ("group/presence","group/heartbeat"):
     drawer=bar[group]["drawer"]
     assert drawer["click-to-reveal"] is False and drawer["start-expanded"] is False
@@ -82,7 +82,8 @@ with tempfile.TemporaryDirectory() as temp:
     profiles=json.loads(profile_path.read_text())
     profile_path.write_text(json.dumps(dict(reversed(list(profiles.items())))))
     assert cycle("haunt")=="haunt"
-    assert [cycle("next") for _ in order]==order[1:]+order[:1]
+    for _ in range(10):
+        assert [cycle("next") for _ in order]==order[1:]+order[:1]
     assert [cycle("prev") for _ in order]==list(reversed(order[1:]))+order[:1]
     assert cycle("random")=="spectre-core"
     profile_path.write_text(json.dumps(profiles))

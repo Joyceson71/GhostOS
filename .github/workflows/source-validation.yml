@@ -17,9 +17,14 @@ jobs:
       - name: Install static validation tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y lua5.4 jq python3-yaml python3-pil python-is-python3 grub-common gnupg bubblewrap nftables clang libclang-rt-dev
+          sudo apt-get install -y lua5.4 jq python3-yaml python3-pil python-is-python3 grub-common gnupg bubblewrap nftables clang libclang-rt-dev python3-gi gir1.2-glib-2.0 dbus playerctl
       - name: Validate source and security regressions without private build inputs
         run: PATH=/usr/bin:$PATH bash scripts/validate-release.sh --source-only
+      - name: Native system tray protocol regression
+        run: |
+          dbus-run-session -- /usr/bin/python3 -B scripts/check-native-tray.py
+          dbus-run-session -- /usr/bin/python3 -B scripts/check-native-idle.py
+          dbus-run-session -- /usr/bin/python3 -B scripts/check-native-media.py
       - name: Build freestanding GhostOS independent kernel
         run: |
           make -C kernel/independent check sdk-examples sdk-wide
@@ -27,6 +32,21 @@ jobs:
           make -C kernel/independent/sdk BUILD="$PWD/kernel/independent/build/sdk" pie APP="$PWD/kernel/independent/sdk/examples/heap.c" OUT="$PWD/kernel/independent/build/sdk/pieheap.elf"
       - name: Fuzz native ELF parser and relocation planner
         run: bash kernel/independent/elf_fuzz.sh
+      - name: Fuzz independent IOMMU firmware parsers
+        run: |
+          set -o pipefail
+          mkdir -p kernel/independent/build/ci-fuzz
+          for parser in dmar ivrs; do
+            clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=fuzzer,address,undefined \
+              "kernel/independent/${parser}_fuzz.c" -o "kernel/independent/build/ci-fuzz/$parser"
+            "kernel/independent/build/ci-fuzz/$parser" -runs=20000 -max_len=4096 2>&1 | tee "kernel/independent/build/ci-fuzz/$parser.log"
+          done
+      - name: Preserve parser logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: independent-parser-logs
+          path: kernel/independent/build/ci-fuzz/*.log
       - name: Verify checkout was not modified
         run: git diff --exit-code
   kernel-package-fixtures:

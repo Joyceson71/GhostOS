@@ -11,8 +11,8 @@ navigation: widget,bottom
 strings:
     productName: GhostOS
     shortProductName: GhostOS
-    version: 0.5.2-alpha
-    shortVersion: "0.5.2"
+    version: 0.6.0-alpha
+    shortVersion: "0.6.0"
     versionedName: GhostOS Obsidian
     shortVersionedName: GhostOS Obsidian
     bootloaderEntryName: GhostOS

@@ -86,7 +86,6 @@ with tempfile.TemporaryDirectory() as tmp:
     for name,body in {
         "awww": '#!/bin/bash\nprintf "awww %s\\n" "$*" >> "$EVENTS"\nif [[ "$1" == query ]]; then test -e "$READY" && { if [[ -n "${CURRENT_WALL:-}" ]]; then echo ": fixture: currently displaying: image: $CURRENT_WALL"; fi; }; elif [[ "$1" == img ]]; then test "${FAIL_IMG:-0}" = 0; fi\n',
         "awww-daemon": '#!/bin/bash\necho daemon >> "$EVENTS"\ntouch "$READY"\n',
-        "pkill": '#!/bin/bash\necho "retire $*" >> "$EVENTS"\n',
     }.items():
         p=bin_dir/name
         p.write_text(body)
@@ -95,10 +94,20 @@ with tempfile.TemporaryDirectory() as tmp:
     env.pop("HYPRLAND_INSTANCE_SIGNATURE",None)
     env["XDG_CONFIG_HOME"]=str(config)
     render=[str(root/"tools/ghost-render-wallpaper"),str(img)]
-    subprocess.run(render,env=env,check=True)
+    # A real disposable process with the expected comm name tests scoped retirement.
+    sleeper=bin_dir/"swaybg"
+    shutil.copy2(shutil.which("sleep"),sleeper)
+    local=subprocess.Popen([str(sleeper),"60"],env=env)
+    foreign=subprocess.Popen([str(sleeper),"60"],env=dict(env,WAYLAND_DISPLAY="foreign"))
+    try:
+        subprocess.run(render,env=env,check=True)
+        assert local.wait(timeout=4)!=0 and foreign.poll() is None
+    finally:
+        for process in (local,foreign):
+            if process.poll() is None:process.terminate();process.wait(timeout=4)
     lines=log.read_text().splitlines()
     assert "daemon" in lines
-    assert next(i for i,s in enumerate(lines) if "--transition-type none" in s)<next(i for i,s in enumerate(lines) if s.startswith("retire"))
+    assert any("--transition-type none" in s for s in lines)
     log.write_text("")
     subprocess.run(render,env=env,check=True)
     lines=log.read_text().splitlines()
@@ -124,6 +133,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "--transition-type "+effect+" " in log.read_text()
     (config/"ghostos/wallpaper-transition").write_text("spectral\n")
     log.write_text("")
-    result=subprocess.run(render,env=dict(env,FAIL_IMG="1"))
-    assert result.returncode!=0 and "retire" not in log.read_text()
+    local=subprocess.Popen([str(sleeper),"60"],env=env)
+    try:
+        result=subprocess.run(render,env=dict(env,FAIL_IMG="1"))
+        assert result.returncode!=0 and local.poll() is None
+    finally:
+        if local.poll() is None:local.terminate();local.wait(timeout=4)
 print("Dynamic palette contrast and animated renderer ordering passed.")

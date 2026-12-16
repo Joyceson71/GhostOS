@@ -54,7 +54,7 @@ elif layout=="minimal":
  base["modules-left"]=left[:2]+["hyprland/workspaces"];base["modules-center"]=["custom/terminal","custom/files","custom/browser","mpris","clock"]
  right=[x for x in right if x not in ("group/heartbeat","memory","backlight","wireplumber#mic","bluetooth")]
  # Hide optional controls inside the ghost drawer, not remove functionality.
- base["group/presence"]["modules"]+=["cpu","memory","disk","power-profiles-daemon","idle_inhibitor","backlight","wireplumber#mic","bluetooth"]
+ base["group/presence"]["modules"]+=["cpu","memory","disk","temperature","power-profiles-daemon","idle_inhibitor","backlight","wireplumber#mic","bluetooth"]
  base["custom/wordmark"]["format"]="GHOSTOS  /  LUNA"
 elif layout=="field":
  base["modules-left"]=left+["hyprland/workspaces","group/heartbeat"];base["modules-center"]=["clock#date","clock"]

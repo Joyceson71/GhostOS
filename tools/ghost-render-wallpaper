@@ -5,11 +5,19 @@ wall="${1:?Wallpaper path required}"
 [[ -s "$wall" ]] || { echo "Missing wallpaper: $wall" >&2; exit 1; }
 [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]] || exit 0
 log="$XDG_RUNTIME_DIR/ghost-wallpaper.log"
-uid=$(id -u)
+# Load the shared session-aware process helper (repository, packaged or live profile).
+process_helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)/../config/ghostos/session-process.sh"
+if [[ ! -r "$process_helper" ]]; then process_helper=/usr/share/ghostos/desktop-defaults/config/ghostos/session-process.sh; fi
+if [[ ! -r "$process_helper" ]]; then process_helper="${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/session-process.sh"; fi
+[[ -r "$process_helper" ]] || { echo "GhostOS session helper missing." >&2; exit 1; }
+source "$process_helper"
+display_id=$(printf '%s' "$WAYLAND_DISPLAY" | sha256sum | cut -c1-16)
+exec 7>"$XDG_RUNTIME_DIR/ghost-wallpaper-$display_id.lock"
+flock -x 7
 if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
     fresh=0
     if ! awww query >/dev/null 2>&1; then
-        nohup awww-daemon 9>&- >"$log" 2>&1 </dev/null &
+        nohup awww-daemon 7>&- 9>&- >"$log" 2>&1 </dev/null &
         fresh=1
         ready=0
         for _ in {1..40}; do
@@ -52,10 +60,8 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
         fps=30
         duration=1.15
     fi
-    helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
     current=$(awww query 2>/dev/null || true)
-    active=$(printf '%s\n' "$current" | sed -n 's/^.*currently displaying: image: //p')
-    display_wall=$(GHOST_WALLPAPER_ACTIVE="$active" "$helper/ghost-wallpaper-cache" "$wall") || display_wall="$wall"
+    display_wall="$wall"
     # Avoid decoding, uploading and animating an already displayed image.
     # Only skip when every reported output is showing this exact cache version.
     if [[ -n "$current" ]] && (( ! fresh )); then
@@ -64,8 +70,8 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
             [[ "$line" == *"currently displaying: image: $display_wall" ]] || same=0
         done <<< "$current"
         if (( same )); then
-            pkill -x -u "$uid" swaybg || true
-            pkill -x -u "$uid" hyprpaper || true
+            ghost_session_signal swaybg TERM
+            ghost_session_signal hyprpaper TERM
             exit 0
         fi
     fi
@@ -78,18 +84,18 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
     if (( ! fresh )); then
         printf '%s\n' "$chosen" > "$state"
     fi
-    pkill -x -u "$uid" swaybg || true
-    pkill -x -u "$uid" hyprpaper || true
+    ghost_session_signal swaybg TERM
+    ghost_session_signal hyprpaper TERM
     exit 0
 fi
 # Static fallback: map the replacement before retiring earlier wallpaper layers.
 command -v swaybg >/dev/null || { echo "swaybg is required." >&2; exit 1; }
-mapfile -t old < <(pgrep -x -u "$uid" swaybg || true)
-nohup swaybg -m fill -i "$wall" 9>&- >"$log" 2>&1 </dev/null &
+mapfile -t old < <(ghost_session_pids swaybg)
+nohup swaybg -m fill -i "$wall" 7>&- 9>&- >"$log" 2>&1 </dev/null &
 pid=$!
 sleep .8
 kill -0 "$pid" 2>/dev/null || { echo "Wallpaper renderer failed; see $log" >&2; exit 1; }
 for previous in "${old[@]}"; do
     [[ "$previous" == "$pid" ]] || kill "$previous" 2>/dev/null || true
 done
-pkill -x -u "$uid" hyprpaper || true
+ghost_session_signal hyprpaper TERM

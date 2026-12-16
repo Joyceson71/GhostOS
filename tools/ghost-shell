@@ -1,49 +1,131 @@
 #!/usr/bin/env bash
-# One supervised Waybar. Historical mode names are recovery aliases.
+# One supervised panel; persistent native mode requires explicit opt-in.
 set -uo pipefail
 [[ -f /etc/ghostos-release ]] || { echo "GhostOS required."; exit 1; }
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/ghostos"
 RUNTIME="${XDG_RUNTIME_DIR:-}"
-[[ -n "$RUNTIME" ]] || { echo "Missing session runtime directory." >&2; exit 1; }
+[[ -n "$RUNTIME" && -d "$RUNTIME" && -O "$RUNTIME" && ! -L "$RUNTIME" ]] || { echo "Missing private session runtime directory." >&2; exit 1; }
+# Load the shared session-aware process helper (repository, packaged or live profile).
+process_helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)/../config/ghostos/session-process.sh"
+if [[ ! -r "$process_helper" ]]; then process_helper=/usr/share/ghostos/desktop-defaults/config/ghostos/session-process.sh; fi
+if [[ ! -r "$process_helper" ]]; then process_helper="${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/session-process.sh"; fi
+[[ -r "$process_helper" ]] || { echo "GhostOS session helper missing." >&2; exit 1; }
+source "$process_helper"
 DIR="$CONFIG/ghostos"
 mkdir -p "$STATE" "$DIR"
 LOG="$STATE/desktop.log"
-select_waybar() {
+display_id=$(printf '%s' "${WAYLAND_DISPLAY:-}" | sha256sum | cut -c1-16)
+REQUEST="$RUNTIME/ghost-shell-$display_id.request"
+PIDFILE="$RUNTIME/ghost-shell-$display_id.pid"
+atomic_text() {
     local tmp
-    tmp=$(mktemp "$DIR/.shell-mode.XXXXXXXX") || return 1
-    printf 'classic\n' > "$tmp" && mv -f -- "$tmp" "$DIR/shell-mode" || { rm -f -- "$tmp"; return 1; }
-    touch "$DIR/safe-mode"
+    tmp=$(mktemp "${1}.XXXXXXXX") || return 1
+    printf '%s\n' "$2" > "$tmp" && mv -f -- "$tmp" "$1" || { rm -f -- "$tmp"; return 1; }
+}
+select_waybar() {
+    atomic_text "$DIR/shell-mode" classic && touch "$DIR/safe-mode"
+}
+preference() {
+    local m
+    m=$(cat "$DIR/shell-mode" 2>/dev/null || true)
+    [[ "$m" == native && ! -e "$DIR/safe-mode" ]] && echo native || echo classic
+}
+mode() {
+    local m
+    m=$(cat "$REQUEST" 2>/dev/null || preference)
+    [[ "$m" == native ]] && echo native || echo classic
+}
+signal_supervisor() {
+    local pid stamp actual
+    read -r pid stamp < "$PIDFILE" 2>/dev/null || return 1
+    [[ "$pid" =~ ^[0-9]+$ && "$stamp" =~ ^[0-9]+$ && -O "/proc/$pid" ]] || return 1
+    actual=$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null) || return 1
+    [[ "$actual" == "$stamp" ]] || return 1
+    # The PID must still identify a supervisor of this script.
+    grep -zFxq "$0" "/proc/$pid/cmdline" 2>/dev/null || return 1
+    kill -USR1 "$pid" 2>/dev/null
+}
+request_mode() {
+    atomic_text "$REQUEST" "$1" || return 1
+    if ! signal_supervisor; then
+        if ghost_session_has waybar; then
+            atomic_text "$REQUEST" classic
+            echo "Existing unmanaged Waybar; no takeover or restart attempted." >&2
+            return 1
+        fi
+        nohup "$0" start </dev/null >/dev/null 2>&1 &
+    fi
 }
 case "${1:-start}" in
     start|"")
-        exec 9>"$RUNTIME/ghost-shell.lock"
+        exec 9>"$RUNTIME/ghost-shell-$display_id.lock"
         flock -n 9 || exit 0
-        # Do not start another bar if one is already running in this user's session.
-        if pgrep -x -u "$(id -u)" waybar >/dev/null; then
+        if ghost_session_has waybar; then
             echo "Waybar already running; no duplicate started."
             exit 0
         fi
-        select_waybar || exit 1
+        # Default to classic; only an explicit saved native preference opts in.
+        [[ -f "$REQUEST" ]] || atomic_text "$REQUEST" "$(preference)" || exit 1
+        atomic_text "$PIDFILE" "$$ $(awk '{print $22}' "/proc/$$/stat")" || exit 1
         if [[ -f "$LOG" ]] && (( $(stat -c %s "$LOG") > 1048576 )); then
             mv -f -- "$LOG" "$LOG.1"
         fi
         exec >>"$LOG" 2>&1
-        echo "=== GhostShell / Unseen $(date -Is) ==="
-        if ! pgrep -x -u "$(id -u)" dunst >/dev/null; then
+        echo "=== GhostShell $(date -Is) ==="
+        if ! ghost_session_has dunst; then
             dunst 9>&- &
         fi
-        waybar 9>&- &
-        child=$!
+        child="" switching=0
         stop_child() {
-            kill -TERM "$child" 2>/dev/null || true
-            wait "$child" 2>/dev/null || true
+            if [[ -n "$child" ]]; then
+                kill -TERM "$child" 2>/dev/null || true
+                wait "$child" 2>/dev/null || true
+            fi
+            rm -f -- "$PIDFILE" "$REQUEST"
+            exit 0
         }
-        trap 'stop_child; exit 0' TERM INT HUP
-        wait "$child"
-        rc=$?
-        echo "Waybar exited: $rc"
-        exit "$rc"
+        change_child() {
+            switching=1
+            if [[ -n "$child" ]]; then kill -TERM "$child" 2>/dev/null || true; fi
+        }
+        trap stop_child TERM INT HUP
+        trap change_child USR1
+        delay=1
+        while :; do
+            started=$SECONDS
+            selected=$(mode)
+            switching=0
+            if [[ "$selected" == native ]]; then
+                echo "Starting experimental native panel"
+                python "$DIR/native-shell.py" --native 9>&- &
+            else
+                waybar 9>&- &
+            fi
+            child=$!
+            wait "$child"
+            rc=$?
+            if (( switching )); then
+                wait "$child" 2>/dev/null || true
+                child=""
+                delay=1
+                continue
+            fi
+            child=""
+            if [[ "$selected" == native ]]; then
+                echo "Native panel exited ($rc); falling back to Waybar."
+                select_waybar && atomic_text "$REQUEST" classic || exit 1
+                delay=1
+                continue
+            fi
+            (( SECONDS - started >= 30 )) && delay=1
+            echo "Waybar exited ($rc). Restarting in ${delay}s."
+            sleep "$delay" 9>&- &
+            child=$!
+            wait "$child"
+            child=""
+            (( delay < 16 )) && delay=$((delay * 2))
+        done
         ;;
     preview)
         [[ -s "$DIR/native-shell.py" && -s "$DIR/design.py" ]] || { echo "Native panel files missing." >&2; exit 1; }
@@ -51,15 +133,35 @@ case "${1:-start}" in
         flock -n 8 || exit 0
         exec python "$DIR/native-shell.py"
         ;;
-    classic|fallback|safe|normal|ghostos|menu)
-        select_waybar || exit 1
-        nohup "$0" start </dev/null >/dev/null 2>&1 &
-        echo "Desktop: Unseen Waybar (single shell)."
+    native|persist-native)
+        [[ -n "${WAYLAND_DISPLAY:-}" && -s "$DIR/native-shell.py" && -s "$DIR/design.py" ]] || { echo "Native panel requires a graphical session and its configuration." >&2; exit 1; }
+        python -c 'import gi; gi.require_version("GtkLayerShell","0.1"); from gi.repository import GtkLayerShell' || exit 1
+        if [[ "$1" == persist-native ]]; then
+            atomic_text "$DIR/shell-mode" native && rm -f -- "$DIR/safe-mode" || exit 1
+        fi
+        if ! request_mode native; then
+            [[ "$1" != persist-native ]] || select_waybar
+            exit 1
+        fi
+        echo "Experimental native panel requested; failures reset to Waybar."
+        ;;
+    classic|persist-classic|fallback|safe|normal|ghostos|menu)
+        select_waybar && request_mode classic || exit 1
+        echo "Waybar requested."
+        ;;
+    restart)
+        request_mode "$(mode)"
         ;;
     status)
-        echo "Mode: classic (Unseen Waybar only)"
-        pgrep -a -u "$(id -u)" 'quickshell|qs|waybar|dunst' || true
+        echo "Requested session mode: $(mode) (default: classic)"
+        echo "Saved mode: $(preference)"
+        for name in quickshell qs waybar dunst; do
+            while IFS= read -r pid; do
+                [[ -n "$pid" ]] && ps -p "$pid" -o pid=,comm= || true
+            done < <(ghost_session_pids "$name")
+        done
+        [[ ! -f "$PIDFILE" ]] || { printf 'Supervisor identity: '; cat "$PIDFILE"; }
         ;;
     logs) tail -n 100 "$LOG" ;;
-    *) echo "Usage: ghost-shell start|menu|classic|ghostos|fallback|safe|normal|preview|status|logs"; exit 1 ;;
+    *) echo "Usage: ghost-shell start|menu|classic|native|persist-native|persist-classic|fallback|safe|normal|preview|status|logs|restart"; exit 1 ;;
 esac

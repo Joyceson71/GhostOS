@@ -29,7 +29,7 @@ ACTIONS = (
     ("tool","GhostEye","Network monitor traffic connections",("ghost-eye",)),
     ("tool","GhostShield","Security audit firewall listening sockets",("ghost-shield",)),
     ("tool","GhostVault","Encrypted files password protection",("ghost-vault",)),
-    ("tool","GhostRitual","Application profiles development security workspace",("ghost-ritual",)),
+    ("tool","GhostProfiles","Application profiles development security workspace",("ghost-profiles",)),
     ("tool","GhostTrace","Recent workspace visits timeline window navigation",("ghost-trace",)),
     ("tool","GhostVoid focus mode","Hide panels and pause notifications",("ghost-void","on")),
     ("tool","Exit GhostVoid","Restore desktop panels and notification state",("ghost-void","off")),
@@ -1260,7 +1260,7 @@ LAB_ACTIONS={
     "shield":("ghost-shield",),
     "eye":("ghost-eye",),
     "vault":("ghost-vault",),
-    "ritual":("ghost-ritual",),
+    "ritual":("ghost-profiles",),
     "terminal":("kitty",),
     "packets":("wireshark",),
 }
@@ -1345,7 +1345,7 @@ def lab_panel(Gtk,Gdk,GLib):
             for label,desc,key in (("GhostShield","Review local security posture and listening services","shield"),
                 ("GhostEye","Inspect local connections and network activity","eye"),
                 ("GhostVault","Encrypt and recover your own files","vault"),
-                ("GhostRitual","Launch your existing application profiles","ritual"),
+                ("GhostProfiles","Launch your existing application profiles","ritual"),
                 ("Terminal","Open a normal terminal; no commands run automatically","terminal"),
                 ("Wireshark","Open packet analysis if installed","packets")):
                 row=Gtk.Box(spacing=12);row.get_style_context().add_class("card")
