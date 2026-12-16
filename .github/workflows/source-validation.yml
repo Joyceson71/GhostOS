@@ -17,9 +17,11 @@ jobs:
       - name: Install static validation tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y lua5.4 jq python3-yaml python3-pil python-is-python3 grub-common gnupg bubblewrap nftables clang libclang-rt-dev
+          sudo apt-get install -y lua5.4 jq python3-yaml python3-pil python-is-python3 grub-common gnupg bubblewrap nftables clang libclang-rt-dev python3-gi gir1.2-glib-2.0 dbus
       - name: Validate source and security regressions without private build inputs
         run: PATH=/usr/bin:$PATH bash scripts/validate-release.sh --source-only
+      - name: Native system tray protocol regression
+        run: dbus-run-session -- /usr/bin/python3 -B scripts/check-native-tray.py
       - name: Build freestanding GhostOS independent kernel
         run: |
           make -C kernel/independent check sdk-examples sdk-wide

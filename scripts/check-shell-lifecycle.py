@@ -41,9 +41,11 @@ with tempfile.TemporaryDirectory() as temp:
         assert events.read_text().count("waybar")==1
         call("restart")
         wait_for(lambda:events.read_text().count("waybar")==2)
-        call("native")
+        call("persist-native")
         wait_for(lambda:"native" in events.read_text() and events.read_text().count("waybar")==3)
-        assert "classic" in call("status").stdout
+        assert "Saved mode: classic" in call("status").stdout
+        assert (config/"ghostos/safe-mode").exists()
+        assert (config/"ghostos/shell-mode").read_text().strip()=="classic"
         call("fallback")
         wait_for(lambda:events.read_text().count("waybar")==4)
     finally:

@@ -25,6 +25,10 @@ def main(out):
                  XDG_DATA_HOME=str(base/"data"),GDK_BACKEND="wayland",WAYLAND_DISPLAY=str(parent),GHOST_NATIVE_TRACE="1",
                  PATH=str(ROOT/"tools")+":"+os.environ["PATH"])
         for key in ("HYPRLAND_INSTANCE_SIGNATURE","DISPLAY"):env.pop(key,None)
+        fake_resume=os.environ.get("GHOST_TEST_RESUME")=="1"
+        if fake_resume:
+            # This mode deliberately substitutes an isolated bus for system services.
+            env["DBUS_SYSTEM_BUS_ADDRESS"]=os.environ["DBUS_SESSION_BUS_ADDRESS"]
         def launch(name,argv):
             with (out/(name+".log")).open("wb") as f:
                 p=subprocess.Popen(argv,env=env,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
@@ -105,6 +109,25 @@ def main(out):
             run(shell,"native")
             mapped=wait_for(lambda:surfaces("ghost-native"))
             assert not surfaces("waybar")
+            statefile=base/"state/ghostos/desktop.log"
+            def trace_rows(prefix):
+                return [json.loads(line.split(" ",1)[1]) for line in statefile.read_text().splitlines() if line.startswith(prefix+" ")]
+            wait_for(lambda: any(r["owned"] for r in trace_rows("GHOST_NATIVE_TRAY")))
+            fixture=launch("tray-fixture",[sys.executable,"-B",str(ROOT/"scripts/check-native-tray.py"),"--item"])
+            wait_for(lambda: any(r["count"]==1 for r in trace_rows("GHOST_NATIVE_TRAY")))
+            stop(fixture)
+            wait_for(lambda: trace_rows("GHOST_NATIVE_TRAY")[-1]["count"]==0)
+            print("PASS native tray item registration and disappearance",flush=True)
+            app=launch("window-fixture",["kitty","--config","NONE","--title","GhostRuntimeFixture","/usr/bin/sleep","60"])
+            def mapped_app():
+                return next((r for r in json.loads(run("hyprctl","-j","clients")) if r.get("title")=="GhostRuntimeFixture" and r.get("mapped")),None)
+            window=wait_for(mapped_app)
+            wait_for(lambda: any(r["count"]==1 for r in trace_rows("GHOST_NATIVE_APPS")))
+            run("hyprctl","eval",f'local w=hl.get_window("address:{window["address"]}"); if w then hl.dispatch(hl.dsp.focus({{window=w}})) end')
+            assert json.loads(run("hyprctl","-j","activewindow"))["address"]==window["address"]
+            stop(app)
+            wait_for(lambda: trace_rows("GHOST_NATIVE_APPS")[-1]["count"]==0)
+            print("PASS running-window indicator, focus and removal",flush=True)
             print("Native layer geometry:",mapped,flush=True)
             shot("native-panel")
             assert all(s["w"]<=max(m["width"] for m in monitors) for s in mapped),mapped
@@ -129,10 +152,15 @@ def main(out):
                 for line in reversed(statefile.read_text().splitlines()):
                     if line.startswith("GHOST_NATIVE_TELEMETRY "):
                         row=json.loads(line.split(" ",1)[1])
-                        if set(row)=={"battery_label","battery","audio","microphone","network","brightness","bluetooth","memory"} and all(isinstance(v,str) and v for v in row.values()):
+                        if set(row)=={"battery_label","battery","audio","microphone","network","brightness","bluetooth","memory","cpu","temperature"} and all(isinstance(v,str) and v for v in row.values()):
                             return row
-            data=wait_for(telemetry_trace)
+            data=wait_for(lambda: (v:=telemetry_trace()) and v["cpu"]!="Unavailable" and v,timeout=25)
             print("PASS native background telemetry delivered:",data,flush=True)
+            if fake_resume:
+                fake=launch("resume-fixture",[sys.executable,"-B",str(ROOT/"scripts/check-native-tray.py"),"--resume"])
+                assert fake.wait(timeout=12)==0
+                wait_for(lambda:statefile.read_text().splitlines().count("GHOST_NATIVE_RESUME")>=5)
+                print("PASS five simulated logind resume signals refreshed native state",flush=True)
             print("PASS monitor-local active workspace markers:",expected,flush=True)
             run("hyprctl","dispatch",'hl.dsp.focus({ workspace = "9" })')
             changed=wait_for(lambda: (v:=matching_workspaces()) and v!=expected and 9 in v.values() and v)
@@ -140,8 +168,17 @@ def main(out):
             run("hyprctl","output","remove",second[0]["name"])
             wait_for(lambda:len(surfaces("ghost-native"))==1)
             print("PASS native panel removed with virtual output",flush=True)
+            run(shell,"persist-native")
+            wait_for(lambda:(config/"ghostos/shell-mode").read_text().strip()=="native" and surfaces("ghost-native"))
+            stop(supervisor)
+            wait_for(lambda:not surfaces("ghost-native"))
+            supervisor=launch("supervisor-persisted",[shell,"start"])
+            wait_for(lambda:surfaces("ghost-native"))
+            print("PASS saved native preference restored after supervisor restart",flush=True)
             run(shell,"fallback")
             wait_for(lambda:surfaces("waybar") and not surfaces("ghost-native"))
+            assert (config/"ghostos/shell-mode").read_text().strip()=="classic"
+            assert (config/"ghostos/safe-mode").exists()
             print("PASS actual native-to-Waybar fallback",flush=True)
             run(shell,"native")
             native=wait_for(lambda:panel_pid("ghost-native"))

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One supervised panel; native takeover is an explicit session-only trial.
+# One supervised panel; persistent native mode requires explicit opt-in.
 set -uo pipefail
 [[ -f /etc/ghostos-release ]] || { echo "GhostOS required."; exit 1; }
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -26,9 +26,14 @@ atomic_text() {
 select_waybar() {
     atomic_text "$DIR/shell-mode" classic && touch "$DIR/safe-mode"
 }
+preference() {
+    local m
+    m=$(cat "$DIR/shell-mode" 2>/dev/null || true)
+    [[ "$m" == native && ! -e "$DIR/safe-mode" ]] && echo native || echo classic
+}
 mode() {
     local m
-    m=$(cat "$REQUEST" 2>/dev/null || true)
+    m=$(cat "$REQUEST" 2>/dev/null || preference)
     [[ "$m" == native ]] && echo native || echo classic
 }
 signal_supervisor() {
@@ -60,7 +65,8 @@ case "${1:-start}" in
             echo "Waybar already running; no duplicate started."
             exit 0
         fi
-        select_waybar || exit 1
+        # Default to classic; only an explicit saved native preference opts in.
+        [[ -f "$REQUEST" ]] || atomic_text "$REQUEST" "$(preference)" || exit 1
         atomic_text "$PIDFILE" "$$ $(awk '{print $22}' "/proc/$$/stat")" || exit 1
         if [[ -f "$LOG" ]] && (( $(stat -c %s "$LOG") > 1048576 )); then
             mv -f -- "$LOG" "$LOG.1"
@@ -108,7 +114,7 @@ case "${1:-start}" in
             child=""
             if [[ "$selected" == native ]]; then
                 echo "Native panel exited ($rc); falling back to Waybar."
-                atomic_text "$REQUEST" classic || exit 1
+                select_waybar && atomic_text "$REQUEST" classic || exit 1
                 delay=1
                 continue
             fi
@@ -127,13 +133,19 @@ case "${1:-start}" in
         flock -n 8 || exit 0
         exec python "$DIR/native-shell.py"
         ;;
-    native)
+    native|persist-native)
         [[ -n "${WAYLAND_DISPLAY:-}" && -s "$DIR/native-shell.py" && -s "$DIR/design.py" ]] || { echo "Native panel requires a graphical session and its configuration." >&2; exit 1; }
         python -c 'import gi; gi.require_version("GtkLayerShell","0.1"); from gi.repository import GtkLayerShell' || exit 1
-        request_mode native || exit 1
-        echo "Experimental native panel requested for this session; failures fall back to Waybar."
+        if [[ "$1" == persist-native ]]; then
+            atomic_text "$DIR/shell-mode" native && rm -f -- "$DIR/safe-mode" || exit 1
+        fi
+        if ! request_mode native; then
+            [[ "$1" != persist-native ]] || select_waybar
+            exit 1
+        fi
+        echo "Experimental native panel requested; failures reset to Waybar."
         ;;
-    classic|fallback|safe|normal|ghostos|menu)
+    classic|persist-classic|fallback|safe|normal|ghostos|menu)
         select_waybar && request_mode classic || exit 1
         echo "Waybar requested."
         ;;
@@ -142,6 +154,7 @@ case "${1:-start}" in
         ;;
     status)
         echo "Requested session mode: $(mode) (default: classic)"
+        echo "Saved mode: $(preference)"
         for name in quickshell qs waybar dunst; do
             while IFS= read -r pid; do
                 [[ -n "$pid" ]] && ps -p "$pid" -o pid=,comm= || true
@@ -150,5 +163,5 @@ case "${1:-start}" in
         [[ ! -f "$PIDFILE" ]] || { printf 'Supervisor identity: '; cat "$PIDFILE"; }
         ;;
     logs) tail -n 100 "$LOG" ;;
-    *) echo "Usage: ghost-shell start|menu|classic|native|fallback|safe|normal|preview|status|logs|restart"; exit 1 ;;
+    *) echo "Usage: ghost-shell start|menu|classic|native|persist-native|persist-classic|fallback|safe|normal|preview|status|logs|restart"; exit 1 ;;
 esac
