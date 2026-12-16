@@ -8,6 +8,9 @@ unsafe extern "C" {
     pub fn g_variant_new_boolean(v: i32) -> P;
     pub fn g_variant_new_tuple(values: *const P, n: usize) -> P;
     pub fn g_variant_new_strv(values: *const S, n: isize) -> P;
+    pub fn g_variant_new_variant(v: P) -> P;
+    pub fn g_variant_new_dict_entry(key: P, value: P) -> P;
+    pub fn g_variant_new_array(ty: P, values: *const P, n: usize) -> P;
     fn g_variant_get_child_value(v: P, i: usize) -> P;
     fn g_variant_n_children(v: P) -> usize;
     fn g_variant_get_type_string(v: P) -> S;

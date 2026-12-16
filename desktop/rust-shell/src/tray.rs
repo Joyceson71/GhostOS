@@ -109,6 +109,28 @@ fn emit(bus: P, name: &str, key: Option<&str>) {
         );
     }
 }
+fn properties_changed(bus: P, state: &Shared) {
+    let keys = state
+        .lock()
+        .map(|s| s.items.keys().cloned().collect::<Vec<_>>())
+        .unwrap_or_default();
+    unsafe {
+        let entry = g_variant_new_dict_entry(
+            string_variant("RegisteredStatusNotifierItems"),
+            g_variant_new_variant(strv(&keys)),
+        );
+        let dict = g_variant_new_array(NIL, &entry, 1);
+        g_dbus_connection_emit_signal(
+            bus,
+            ptr::null(),
+            c(PATH).as_ptr(),
+            c"org.freedesktop.DBus.Properties".as_ptr(),
+            c"PropertiesChanged".as_ptr(),
+            tuple(&[string_variant(NAME), dict, strv(&[])]),
+            ptr::null_mut(),
+        );
+    }
+}
 fn reject(inv: P) {
     unsafe {
         g_dbus_method_invocation_return_dbus_error(
@@ -200,6 +222,7 @@ unsafe extern "C" fn method(
     unsafe { g_dbus_method_invocation_return_value(inv, NIL) };
     if inserted {
         emit(bus, "StatusNotifierItemRegistered", Some(&key));
+        properties_changed(bus, state);
         fetch(bus, state, &key);
     }
 }
@@ -325,8 +348,11 @@ unsafe extern "C" fn changed(bus: P, sender: S, path: S, iface: S, _signal: S, p
             }
             keys
         };
-        for key in removed {
-            emit(bus, "StatusNotifierItemUnregistered", Some(&key));
+        if !removed.is_empty() {
+            for key in removed {
+                emit(bus, "StatusNotifierItemUnregistered", Some(&key));
+            }
+            properties_changed(bus, state);
         }
     } else if iface == ITEM {
         let (sender, path) = (text(sender), text(path));
