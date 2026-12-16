@@ -97,3 +97,7 @@ unsigned and is not an authenticity claim; independently authenticate
 the reviewed commit and expected digests before signing. This check
 does not replace the project signature or signed repository checks.
 Never transfer private signing keys or bypass the trust policy.
+
+### Candidate CI and asset reconstruction
+
+The manual native-release-validation workflow requires dedicated self-hosted Linux/KVM runners and a pre-provisioned signed repository (GHOSTOS_SIGNED_REPO). It does not provision private signing keys or certify a graphical installation. Source-only checks cannot substitute for the full trust gate. Review clean-tree build inputs before dispatch. Release staging verifies ordered parts with scripts/verify-split-iso.py and includes BUILD-INFO.json and RELEASE-NOTES.md in authenticated metadata. Do not upload until all candidate-bound acceptance evidence passes and publication is authorized.
