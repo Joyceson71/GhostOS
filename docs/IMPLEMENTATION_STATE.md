@@ -51,3 +51,7 @@ This is local source qualification, not an installed-system upgrade. Existing un
 ### Rust service integration
 
 - Rust CPU/RAM/thermal telemetry, incremental read-only capture graph, lazy quick settings, bounded audio/brightness/media/power/DND controls and provider availability are implemented. Real nested MPRIS pause and quick menu reuse passed. Idle PSS remains below target for this incomplete port. No default supervisor or package change.
+
+### Rust tray/history/calendar integration
+
+- Basic native StatusNotifier watcher, owner-validated registration and async item metadata, plain-text tray list, activation/context forwarding, native Dunst history, calendar and bounded asynchronous control feedback. Separate secondary-service tabs prevent the previous scrolling interaction regression. Eight Rust unit tests and actual nested D-Bus/GTK regressions pass. Not complete Python parity; keep exclusive Rust test-only.

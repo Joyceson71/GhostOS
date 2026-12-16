@@ -38,8 +38,8 @@ distribution package or authenticated ISO.
 
 ## Porting priorities
 
-1. Native tray and DBusMenu; further qualify the implemented capture monitor.
-2. Native notification history, calendar, window list and workspace dragging, idle inhibition; qualify implemented quick settings, media, audio, brightness and power controls on real hardware.
+1. Complete tray icon pixmaps and DBusMenu; qualify real application activation and capture monitoring.
+2. Native window list and workspace dragging, idle inhibition; qualify implemented calendar, notification history, quick settings, media, audio, brightness and power controls on real hardware.
 3. Event-driven service integration, suspend/reboot recovery, accessibility
    and packaging; repeat full feature-equivalent and connected-device tests.
 4. Only after qualification, consider supervised native Rust takeover.
@@ -50,4 +50,8 @@ release gate.
 
 ## Service integration checkpoint
 
-Rust now samples CPU/RAM/identified CPU thermal sensors, maintains a bounded read-only incremental PipeWire capture graph, and creates quick settings on first use. Provider queries run on a background worker while the menu is visible. Volume/microphone, brightness, default MPRIS transport, power profile and DND commands use bounded fixed arguments. Availability controls button sensitivity; failures are not yet reported in the UI. Native notification center and tray are still missing; the notification button launches the existing utility. No physical capture activation or hardware control test has been performed.
+Rust now samples CPU/RAM/identified CPU thermal sensors, maintains a bounded read-only incremental PipeWire capture graph, and creates quick settings on first use. Provider queries run on a background worker while the menu is visible. Volume/microphone, brightness, default MPRIS transport, power profile and DND commands use bounded fixed arguments. Availability controls button sensitivity; failures are not yet reported in the UI. The following integration checkpoint adds native notification history and a basic tray; the existing notification utility remains available. No physical capture activation or hardware control test has been performed.
+
+## Tray, history and calendar checkpoint
+
+The compiled panel owns the StatusNotifier watcher only when its name is unclaimed in exclusive test mode. Registration checks the D-Bus caller ownership; item metadata is fetched asynchronously and disconnected owners are removed. Quick settings has separate Controls, History and Tray tabs, bounded history rows, native action results and a lazy native calendar. Tray titles and activation/context forwarding are implemented; pixmaps and full DBusMenu rendering remain missing. The isolated fixture verifies registration, spoof rejection, passive/active updates and disconnect, not every application activation. The existing Python/Waybar fallback remains unchanged.

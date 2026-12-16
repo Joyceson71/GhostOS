@@ -142,3 +142,12 @@ Repository signature; local repository inventory; missing detached signatures fo
 - PASS: rust-desktop-3 real nested Wayland: lazy popover construction, real GTK pointer click pauses isolated MPRIS fixture, reopening reuses widgets, workspace changes, window count, monitor hotplug/removal, theme and restored Waybar.
 - Benchmark rust-desktop-3/benchmark.json: single-output pre-menu PSS 10.06 MiB, RSS 37.25 MiB, CPU 0.160%, startup 0.168s. Dual-output after menu use PSS 12.10 MiB, RSS 39.66 MiB, CPU 0.120%, hotplug 0.347s. 25-second samples, tree PSS equal to panel PSS during samples. Private session PipeWire unavailable; connected helper cost and physical controls not measured.
 - LIMITATIONS: tray/DBusMenu, native notification history, idle inhibition, calendar, drag-and-drop and actual suspend/reboot remain unported/unverified. Media uses default player; action failure feedback and full provider qualification pending. Existing Python and Waybar modes unchanged.
+
+## Rust tray, notification and calendar integration
+
+- PASS: locked offline build, 8 Rust unit tests, formatting and Clippy with warnings denied.
+- PASS: actual private D-Bus StatusNotifier registration, spoof rejection, deduplication, passive/active status updates and disconnect cleanup. Full DBusMenu, pixmap conversion and real application activation acceptance remain pending.
+- Initial rust-desktop-main-1 passed tray, calendar and history but failed the media click after adding an outer scrolled popover. Changed to separate Controls/History/Tray tabs; rust-desktop-main-2 passed real media click, lazy calendar and menu reuse, notification history delivery, workspace counts, output hotplug/removal, theme refresh and restoration of Waybar. Private session service activation and cleanup warnings remain; no host desktop replacement.
+- Final nested benchmarks (25.06 seconds each): single-output PSS 10.12 MiB, RSS 37.45 MiB, CPU 0.199%, startup 0.164 s; dual-output after menu use PSS 11.90 MiB, RSS 39.59 MiB, CPU 0.080%, hotplug 0.188 s. Tree PSS equal to panel PSS in samples. Not full parity or physical connected-device benchmark.
+- PASS: source-only release validation 194/194, zero failures (source-rust-main-next.log). Hosted Rust validation workflow added; remote CI has not yet been run/verified.
+- Physical Rust takeover, suspend/reboot, Wayland idle inhibition, native window drag, authenticated package signing and ISO build remain outstanding.
