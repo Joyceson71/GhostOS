@@ -2,6 +2,7 @@
 //! the UI thread, except independent JSON-GLib parsers. No Python runtime or
 //! external Cargo crates are loaded by the panel. This is NOT full Python parity.
 mod actions;
+mod calendar;
 mod notices;
 mod services;
 use services::{Control, Details, Metrics, Privacy};
@@ -734,7 +735,7 @@ struct Panel {
     monitor: P,
     win: P,
     apps: P,
-    clock: P,
+    clock: calendar::Calendar,
     power: P,
     spaces: Vec<P>,
     last: Option<Output>,
@@ -820,8 +821,8 @@ impl Panel {
                     b
                 })
                 .collect();
-            let clock = gtk_label_new(c"--:--".as_ptr());
-            gtk_box_set_center_widget(root, clock);
+            let clock = calendar::Calendar::new(trace);
+            gtk_box_set_center_widget(root, clock.button);
             let power = button(
                 "Power",
                 "Battery and charging",
@@ -1007,6 +1008,25 @@ impl Panel {
             }
             if trace {
                 let (mut x, mut y) = (0, 0);
+                if gtk_widget_get_mapped(self.clock.button) != 0
+                    && gtk_widget_translate_coordinates(
+                        self.clock.button,
+                        self.win,
+                        0,
+                        0,
+                        &mut x,
+                        &mut y,
+                    ) != 0
+                {
+                    println!(
+                        "RUST_CALENDAR_RECT {} {} {} {}",
+                        x,
+                        y,
+                        gtk_widget_get_allocated_width(self.clock.button),
+                        gtk_widget_get_allocated_height(self.clock.button)
+                    );
+                }
+                let (mut x, mut y) = (0, 0);
                 if gtk_widget_get_mapped(self.menu) != 0
                     && gtk_widget_translate_coordinates(self.menu, self.win, 0, 0, &mut x, &mut y)
                         != 0
@@ -1021,7 +1041,7 @@ impl Panel {
                 }
             }
             if self.time != clock {
-                gtk_label_set_text(self.clock, c(clock).as_ptr());
+                self.clock.set_time(clock);
                 self.time = clock.into()
             }
         }
