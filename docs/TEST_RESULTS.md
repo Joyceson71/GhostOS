@@ -134,3 +134,11 @@ Repository signature; local repository inventory; missing detached signatures fo
 - PASS: rust-physical-preview-1/result.json: actual Acer single output 1342x41 nonexclusive preview, original Waybar PID unchanged, clean preview cleanup.
 - Previous Python phase-8 source-only suite 193/193. New Rust crate separately validated; full source suite not repeated after adding optional prototype harness.
 - BLOCKED: authorized project signing key remains absent. Prototype not packaged or installed; Python/Waybar default and recovery unchanged.
+
+## Rust service integration
+
+- PASS: locked offline build, five unit tests (including CPU/memory, capture framing/partial graph, bounded controls), rustfmt and Clippy with warnings denied.
+- PASS: host read-only --privacy-check reports existing Mic active. No recording initiated.
+- PASS: rust-desktop-3 real nested Wayland: lazy popover construction, real GTK pointer click pauses isolated MPRIS fixture, reopening reuses widgets, workspace changes, window count, monitor hotplug/removal, theme and restored Waybar.
+- Benchmark rust-desktop-3/benchmark.json: single-output pre-menu PSS 10.06 MiB, RSS 37.25 MiB, CPU 0.160%, startup 0.168s. Dual-output after menu use PSS 12.10 MiB, RSS 39.66 MiB, CPU 0.120%, hotplug 0.347s. 25-second samples, tree PSS equal to panel PSS during samples. Private session PipeWire unavailable; connected helper cost and physical controls not measured.
+- LIMITATIONS: tray/DBusMenu, native notification history, idle inhibition, calendar, drag-and-drop and actual suspend/reboot remain unported/unverified. Media uses default player; action failure feedback and full provider qualification pending. Existing Python and Waybar modes unchanged.

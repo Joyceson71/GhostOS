@@ -47,3 +47,7 @@ This is local source qualification, not an installed-system upgrade. Existing un
 
 - Source: desktop/rust-shell; offline build via scripts/build-rust-shell.sh. Rust core uses existing GTK3/Wayland layer-shell C ABI plus JSON-GLib and one shared compositor event worker. Theme, clock, battery, workspace state/count, monitor lifecycle, explicit utility launch and signal cleanup implemented. No Python resident core or Cargo dependencies. Manual ABI bindings require further ownership/safety review.
 - Nested tests meet core memory and CPU targets, and physical nonexclusive preview passed. Exclusive Rust is test-harness-only. Port remaining capture, tray, media, notifications, quick settings, workspace gestures, accessibility and idle/sleep features before production comparison or integration with the supervisor/package.
+
+### Rust service integration
+
+- Rust CPU/RAM/thermal telemetry, incremental read-only capture graph, lazy quick settings, bounded audio/brightness/media/power/DND controls and provider availability are implemented. Real nested MPRIS pause and quick menu reuse passed. Idle PSS remains below target for this incomplete port. No default supervisor or package change.
