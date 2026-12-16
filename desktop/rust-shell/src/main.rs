@@ -1,6 +1,8 @@
 //! Experimental compiled GhostShell core. GTK/GLib C ABI calls are confined to
 //! the UI thread, except independent JSON-GLib parsers. No Python runtime or
 //! external Cargo crates are loaded by the panel. This is NOT full Python parity.
+mod actions;
+mod notices;
 mod services;
 use services::{Control, Details, Metrics, Privacy};
 use std::os::unix::net::UnixStream;
@@ -57,6 +59,13 @@ unsafe extern "C" {
     fn gtk_popover_popup(popover: P);
     fn gtk_widget_get_mapped(w: P) -> c_int;
     fn gtk_widget_set_sensitive(w: P, sensitive: c_int);
+    fn gtk_widget_get_sensitive(w: P) -> c_int;
+    fn gtk_scrolled_window_new(h: P, v: P) -> P;
+    fn gtk_scrolled_window_set_policy(w: P, h: c_int, v: c_int);
+    fn gtk_scrolled_window_set_max_content_height(w: P, h: c_int);
+    fn gtk_scrolled_window_set_propagate_natural_height(w: P, v: c_int);
+    fn gtk_container_get_children(w: P) -> P;
+
     fn gtk_widget_translate_coordinates(
         w: P,
         dest: P,
@@ -124,6 +133,7 @@ unsafe extern "C" {
     fn g_date_time_format(dt: P, format: S) -> *mut c_char;
     fn g_date_time_unref(dt: P);
     fn g_free(p: P);
+    fn g_list_free(p: P);
 }
 #[link(name = "atk-1.0")]
 unsafe extern "C" {
@@ -506,26 +516,18 @@ fn launch(a: &Action) {
         ],
         _ => return,
     };
-    let controlled = matches!(a, Action::Control(_));
+    if matches!(a, Action::Control(_)) {
+        actions::submit(argv);
+        return;
+    }
     let _ = thread::Builder::new().spawn(move || {
         if let Some((exe, args)) = argv.split_first()
-            && let Ok(mut p) = if controlled {
-                Command::new("timeout")
-                    .args(["--kill-after=1s", "3s"])
-                    .arg(exe)
-                    .args(args)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-            } else {
-                Command::new(exe)
-                    .args(args)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-            }
+            && let Ok(mut p) = Command::new(exe)
+                .args(args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
         {
             let _ = p.wait();
         }
@@ -567,10 +569,61 @@ unsafe extern "C" fn destroyed(_: P, data: P) {
 struct Quick {
     controls: Vec<(P, Control)>,
     details: Details,
+    history: P,
+    shown_notices: Option<Vec<notices::Notice>>,
     popover: P,
     summary: P,
     last: String,
     trace: bool,
+}
+#[repr(C)]
+struct ListNode {
+    data: P,
+    next: *mut ListNode,
+    prev: *mut ListNode,
+}
+impl Quick {
+    fn render_history(&mut self) {
+        unsafe {
+            if self.history.is_null() {
+                return;
+            }
+            let list = gtk_container_get_children(self.history).cast::<ListNode>();
+            let mut node = list;
+            while !node.is_null() {
+                gtk_widget_destroy((*node).data);
+                node = (*node).next;
+            }
+            g_list_free(list.cast());
+            let title = gtk_label_new(c"Notification history".as_ptr());
+            gtk_box_pack_start(self.history, title, 0, 0, 0);
+            match self.details.notices.as_ref() {
+                Some(rows) if !rows.is_empty() => {
+                    for row in rows {
+                        let label = format!("{}: {}", row.app, row.summary);
+                        let b = button(&label, &label, Action::Control(Control::Notice(row.id)));
+                        gtk_box_pack_start(self.history, b, 0, 0, 0);
+                    }
+                }
+                _ => {
+                    let text = if self.details.notices.is_some() {
+                        "No notifications"
+                    } else {
+                        "History unavailable"
+                    };
+                    gtk_box_pack_start(self.history, gtk_label_new(c(text).as_ptr()), 0, 0, 0);
+                }
+            }
+            self.shown_notices = self.details.notices.clone();
+            gtk_widget_show_all(self.history);
+            if self.trace {
+                println!(
+                    "RUST_NOTICES {}",
+                    self.details.notices.as_ref().map_or(-1, |v| v.len() as i32)
+                )
+            }
+        }
+    }
 }
 unsafe extern "C" fn open_quick(button: P, data: P) {
     unsafe {
@@ -580,11 +633,18 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
             g_object_ref(q.popover);
             let column = gtk_box_new(1, 4);
             gtk_container_set_border_width(column, 8);
-            gtk_container_add(q.popover, column);
+            let scroll = gtk_scrolled_window_new(NIL, NIL);
+            gtk_scrolled_window_set_policy(scroll, 2, 1);
+            gtk_scrolled_window_set_max_content_height(scroll, 460);
+            gtk_scrolled_window_set_propagate_natural_height(scroll, 1);
+            gtk_container_add(scroll, column);
+            gtk_container_add(q.popover, scroll);
             q.summary = gtk_label_new(c(&q.last).as_ptr());
             gtk_label_set_line_wrap(q.summary, 1);
             gtk_label_set_max_width_chars(q.summary, 32);
             gtk_box_pack_start(column, q.summary, 0, 0, 0);
+            q.history = gtk_box_new(1, 3);
+
             for (label, actions) in [
                 (
                     "Volume",
@@ -652,6 +712,8 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
                     0,
                 );
             }
+            gtk_box_pack_start(column, q.history, 0, 0, 0);
+            q.render_history();
             if q.trace {
                 println!("RUST_QUICK_CREATED")
             }
@@ -774,6 +836,8 @@ impl Panel {
             let mut quick = Box::new(Quick {
                 controls: Vec::new(),
                 details: Details::default(),
+                history: NIL,
+                shown_notices: None,
                 popover: NIL,
                 summary: NIL,
                 last: "Waiting for telemetry".into(),
@@ -865,6 +929,10 @@ impl Panel {
             }
             if self.quick.details != *details {
                 self.quick.details = details.clone();
+                if self.quick.shown_notices != details.notices {
+                    self.quick.render_history();
+                }
+
                 for (b, a) in &self.quick.controls {
                     gtk_widget_set_sensitive(*b, details.supports(*a) as i32);
                 }
@@ -872,13 +940,20 @@ impl Panel {
                     println!("RUST_DETAILS {}", details.summary().replace('\n', "|"));
                 }
             }
+            for (b, a) in &self.quick.controls {
+                let enabled = (!actions::busy() && details.supports(*a)) as i32;
+                if gtk_widget_get_sensitive(*b) != enabled {
+                    gtk_widget_set_sensitive(*b, enabled)
+                }
+            }
             let summary = format!(
-                "CPU {} · RAM {}\nCPU temperature {}\n{}\n{}",
+                "CPU {} · RAM {}\nCPU temperature {}\n{}\n{}\n{}",
                 state.metrics.cpu,
                 state.metrics.memory,
                 state.metrics.temperature,
                 privacy.label(),
-                details.summary()
+                details.summary(),
+                actions::result()
             );
             if self.quick.last != summary {
                 self.quick.last = summary;

@@ -373,6 +373,7 @@ pub enum Control {
     Media(&'static str),
     Profile(&'static str),
     Dnd(bool),
+    Notice(u32),
 }
 pub fn control_argv(a: Control) -> Option<Vec<String>> {
     let words: Vec<&str> = match a {
@@ -400,6 +401,13 @@ pub fn control_argv(a: Control) -> Option<Vec<String>> {
         }
         Control::Profile(s) if matches!(s, "balanced" | "power-saver" | "performance") => {
             vec!["powerprofilesctl", "set", s]
+        }
+        Control::Notice(id) if (1..=i32::MAX as u32).contains(&id) => {
+            return Some(vec![
+                "dunstctl".into(),
+                "history-pop".into(),
+                id.to_string(),
+            ]);
         }
         Control::Dnd(v) => vec!["dunstctl", "set-paused", if v { "true" } else { "false" }],
         _ => return None,
@@ -455,6 +463,7 @@ pub struct Details {
     pub profile: String,
     pub profiles: Vec<String>,
     pub dnd: String,
+    pub notices: Option<Vec<notices::Notice>>,
 }
 fn clean(s: &str) -> String {
     s.split_whitespace()
@@ -543,6 +552,7 @@ impl Details {
             },
             profiles,
             dnd,
+            notices: notices::parse(&command(&["dunstctl", "history"])),
         }
     }
     pub fn summary(&self) -> String {
@@ -572,15 +582,25 @@ impl Details {
             Control::Media(_) => ok(&self.player),
             Control::Profile(p) => self.profiles.iter().any(|v| v == p),
             Control::Dnd(_) => ok(&self.dnd),
+            Control::Notice(id) => self
+                .notices
+                .as_ref()
+                .is_some_and(|v| v.iter().any(|n| n.id == id)),
         }
     }
 }
 pub fn details_worker(open: Arc<AtomicBool>, shared: Arc<Mutex<Details>>) {
     let mut was_open = false;
     let mut last = Instant::now() - Duration::from_secs(60);
+    let mut generation = actions::generation();
     while !STOP.load(Ordering::Relaxed) {
         let visible = open.load(Ordering::Relaxed);
-        if visible && (!was_open || last.elapsed() >= Duration::from_secs(4)) {
+        if visible
+            && (!was_open
+                || last.elapsed() >= Duration::from_secs(4)
+                || generation != actions::generation())
+        {
+            generation = actions::generation();
             let data = Details::sample();
             if let Ok(mut current) = shared.lock() {
                 *current = data
