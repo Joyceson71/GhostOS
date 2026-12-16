@@ -63,6 +63,8 @@ unsafe extern "C" {
     fn gtk_widget_get_mapped(w: P) -> c_int;
     fn gtk_widget_set_sensitive(w: P, sensitive: c_int);
     fn gtk_widget_get_sensitive(w: P) -> c_int;
+    fn gtk_notebook_new() -> P;
+    fn gtk_notebook_append_page(n: P, child: P, label: P) -> c_int;
     fn gtk_scrolled_window_new(h: P, v: P) -> P;
     fn gtk_scrolled_window_set_policy(w: P, h: c_int, v: c_int);
     fn gtk_scrolled_window_set_max_content_height(w: P, h: c_int);
@@ -688,12 +690,9 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
             g_object_ref(q.popover);
             let column = gtk_box_new(1, 4);
             gtk_container_set_border_width(column, 8);
-            let scroll = gtk_scrolled_window_new(NIL, NIL);
-            gtk_scrolled_window_set_policy(scroll, 2, 1);
-            gtk_scrolled_window_set_max_content_height(scroll, 460);
-            gtk_scrolled_window_set_propagate_natural_height(scroll, 1);
-            gtk_container_add(scroll, column);
-            gtk_container_add(q.popover, scroll);
+            let notebook = gtk_notebook_new();
+            gtk_container_add(q.popover, notebook);
+            gtk_notebook_append_page(notebook, column, gtk_label_new(c"Controls".as_ptr()));
             q.summary = gtk_label_new(c(&q.last).as_ptr());
             gtk_label_set_line_wrap(q.summary, 1);
             gtk_label_set_max_width_chars(q.summary, 32);
@@ -768,9 +767,15 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
                     0,
                 );
             }
-            gtk_box_pack_start(column, q.history, 0, 0, 0);
+            for (child, label) in [(q.history, "History"), (q.tray_box, "Tray")] {
+                let scroll = gtk_scrolled_window_new(NIL, NIL);
+                gtk_scrolled_window_set_policy(scroll, 2, 1);
+                gtk_scrolled_window_set_max_content_height(scroll, 360);
+                gtk_scrolled_window_set_propagate_natural_height(scroll, 1);
+                gtk_container_add(scroll, child);
+                gtk_notebook_append_page(notebook, scroll, gtk_label_new(c(label).as_ptr()));
+            }
             q.render_history();
-            gtk_box_pack_start(column, q.tray_box, 0, 0, 0);
             q.render_tray();
             if q.trace {
                 println!("RUST_QUICK_CREATED")
