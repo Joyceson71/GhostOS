@@ -11,6 +11,7 @@ import re
 import sys
 sys.dont_write_bytecode=True
 from design import tokens,stylesheet
+from native_services import snapshot as service_snapshot,action_command,perform,move_window,privacy
 from native_state import Sampler,workspace_snapshot,monitor_state,running_apps,command,apply_control,percentage,focus_window,ResumeDetector
 
 CONFIG=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos"
@@ -27,6 +28,12 @@ ACTIONS={
     "lock":("hyprlock",),
     "power":("ghost-power",),
     "persist":("ghost-shell","persist-native"),
+    "terminal":("kitty","--single-instance","--instance-group","ghostos-hyde-console"),
+    "files":("dolphin",),"browser":("firefox",),"bluetooth":("blueman-manager",),
+    "clipboard":("bash",str(CONFIG/"desktop-actions.sh"),"clipboard"),
+    "capture":("bash",str(CONFIG/"desktop-actions.sh"),"capture-save"),
+    "shield":("ghost-shield",),"wallpaper":("ghost-wallpaper","next"),
+    "monitor":("kitty","btop"),"disk":("kitty","--hold","df","-h","/"),
 }
 def workspace_command(index):
     if type(index) is not int or not 1<=index<=10:raise ValueError("Invalid workspace")
@@ -35,10 +42,17 @@ def workspace_command(index):
 def run(native=False):
     import gi
     gi.require_version("Gtk","3.0");gi.require_version("GtkLayerShell","0.1")
-    from gi.repository import Gtk,Gdk,Gio,GLib,GtkLayerShell as Layer
+    from gi.repository import Gtk,Gdk,Gio,GLib,GdkPixbuf,GtkLayerShell as Layer
     if not Layer.is_supported():return 2
     # One bounded asynchronous telemetry poll for all outputs; GTK never waits for commands.
-    panels={};tray=None
+    panels={};tray=None;idle=None
+    def idle_changed():
+        for panel in list(panels.values()):panel.update_idle()
+    if native:
+        try:
+            from native_idle import IdleLease
+            idle=IdleLease(Gio.bus_get_sync(Gio.BusType.SYSTEM,None),idle_changed)
+        except GLib.Error:pass
     def tray_changed():
         for panel in list(panels.values()):panel.update_tray()
     if native:
@@ -84,9 +98,60 @@ def run(native=False):
             collect()
             return False
         threading.Thread(target=work,daemon=True).start()
+    service_busy=False;service_data={};service_generation=0;service_action_busy=False
+    capture_busy=False;capture_state=None
+    def collect_capture():
+        nonlocal capture_busy
+        if capture_busy:return True
+        capture_busy=True
+        def work():
+            try:data=privacy(command("pw-dump"))
+            except Exception:data=None
+            GLib.idle_add(deliver_capture,data)
+        threading.Thread(target=work,daemon=True).start()
+        return True
+    def deliver_capture(data):
+        nonlocal capture_busy,capture_state
+        capture_busy=False;capture_state=data
+        for panel in list(panels.values()):panel.update_privacy(data)
+        return False
+    def collect_services():
+        nonlocal service_busy
+        if service_busy or service_action_busy:return True
+        service_busy=True;generation=service_generation
+        def worker():
+            try:data=service_snapshot(include_privacy=False)
+            except Exception:data={}
+            GLib.idle_add(deliver_services,data,generation)
+        threading.Thread(target=worker,daemon=True).start()
+        return True
+    def deliver_services(data,generation):
+        nonlocal service_busy
+        service_busy=False
+        if generation!=service_generation:collect_services();return False
+        service_data.clear();service_data.update(data)
+        service_data["privacy"]=capture_state
+        for panel in list(panels.values()):panel.update_services(data)
+        return False
+    def service_action(kind,value=None):
+        nonlocal service_generation,service_action_busy
+        if service_action_busy:return
+        if kind=="power" and value not in service_data.get("profiles",[]):return
+        if kind=="dnd" and service_data.get("paused") is None:return
+        if kind=="mic-mute" and percentage(latest.get("microphone")) is None:return
+        try:argv=action_command(kind,value,service_data.get("media",{}).get("player"))
+        except ValueError:return
+        service_action_busy=True;service_generation+=1
+        def work():GLib.idle_add(done,perform(argv))
+        def done(ok):
+            nonlocal service_action_busy
+            service_action_busy=False
+            for panel in list(panels.values()):panel.control_status.set_text("" if ok else "Action unavailable")
+            collect_services();return False
+        threading.Thread(target=work,daemon=True).start()
     class Panel:
         def __init__(self,monitor):
-            self.app_rows=None;self.tray_rows=None;self.output=monitor;self.closed=False;self.pending=False;self.dirty=False;self.events=None;self.watch=0;self.tick_source=0
+            self.app_rows=None;self.tray_rows=None;self.notice_rows=None;self.output=monitor;self.closed=False;self.pending=False;self.dirty=False;self.events=None;self.watch=0;self.tick_source=0
             self.css=Gtk.CssProvider()
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
             self.win=Gtk.Window();self.win.set_name("ghost-native-panel");self.win.set_decorated(False)
@@ -102,32 +167,58 @@ def run(native=False):
             else:
                 Layer.set_exclusive_zone(self.win,0);Layer.set_keyboard_mode(self.win,Layer.KeyboardMode.NONE)
             self.win.connect("destroy",self.cleanup)
+            self.popovers=[]
+            def key_pressed(_window,event):
+                if event.keyval!=Gdk.KEY_Escape:return False
+                for popover in self.popovers:
+                    if popover.get_visible():popover.popdown();return True
+                return False
+            self.win.connect("key-press-event",key_pressed)
             # Compact controls fit narrow outputs; less-used actions are in a popover.
             root=Gtk.Box(spacing=4);root.set_border_width(4);self.win.add(root)
             left=Gtk.Box(spacing=3);middle=Gtk.Box(spacing=3);right=Gtk.Box(spacing=3)
             root.pack_start(left,False,False,0);root.set_center_widget(middle);root.pack_end(right,False,False,0)
             self.button(left,"Apps","applications","Application launcher")
-            self.apps=Gtk.MenuButton(label="Win");self.apps.set_tooltip_text("Running applications")
+            self.apps=Gtk.MenuButton(label="Win");self.apps.set_tooltip_text("Running applications");self.apps.get_accessible().set_name("Running applications")
             app_menu=Gtk.Popover.new(self.apps);self.app_list=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
             app_scroll=Gtk.ScrolledWindow();app_scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
             app_scroll.set_min_content_width(220);app_scroll.set_max_content_height(280);app_scroll.set_propagate_natural_height(True)
-            app_scroll.add(self.app_list);app_menu.add(app_scroll);self.apps.set_popover(app_menu)
-            left.pack_start(self.apps,False,False,0);app_scroll.show_all()
+            app_scroll.add(self.app_list)
+            app_content=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3);app_content.pack_start(app_scroll,True,True,0)
+            app_content.pack_start(Gtk.Label(label="Drag a window to a workspace"),False,False,0)
+            drop_targets=[Gtk.TargetEntry.new("application/x-ghost-window",Gtk.TargetFlags.SAME_APP,0)]
+            self.drag_targets=drop_targets
+            for start in (1,6):
+                drop_row=Gtk.Box(spacing=3);app_content.pack_start(drop_row,False,False,0)
+                for index in range(start,start+5):
+                    target=Gtk.Button(label=str(index));target.get_accessible().set_name("Drop window on workspace "+str(index))
+                    target.drag_dest_set(Gtk.DestDefaults.ALL,drop_targets,Gdk.DragAction.MOVE)
+                    def dropped(widget,context,x,y,selection,info,timestamp,n=index):
+                        ok=False
+                        try:
+                            address=selection.get_data().decode("ascii")
+                            if address in {a for a,_ in self.app_rows or []}:
+                                self.launch(move_window(address,n));ok=True
+                        except (UnicodeError,AttributeError,ValueError):pass
+                        Gtk.drag_finish(context,ok,False,timestamp)
+                    target.connect("drag-data-received",dropped);drop_row.pack_start(target,True,True,0)
+            app_menu.add(app_content);self.apps.set_popover(app_menu);self.popovers.append(app_menu)
+            left.pack_start(self.apps,False,False,0);app_content.show_all()
             self.workspaces={}
             for i in range(1,6):
-                b=Gtk.Button(label=str(i));b.set_tooltip_text("Workspace "+str(i))
+                b=Gtk.Button(label=str(i));b.set_tooltip_text("Workspace "+str(i));b.get_accessible().set_name("Workspace "+str(i))
                 b.connect("clicked",lambda _,n=i:self.launch(workspace_command(n)))
                 left.pack_start(b,False,False,0);self.workspaces[i]=b
-            self.clock=Gtk.MenuButton();self.clock.set_tooltip_text("Calendar")
+            self.clock=Gtk.MenuButton();self.clock.set_tooltip_text("Calendar");self.clock.get_accessible().set_name("Calendar")
             calendar=Gtk.Popover.new(self.clock);calendar.add(Gtk.Calendar())
-            self.clock.set_popover(calendar);middle.pack_start(self.clock,False,False,0)
+            self.clock.set_popover(calendar);self.popovers.append(calendar);middle.pack_start(self.clock,False,False,0)
             self.battery=self.button(right,"Power","battery","Battery and charging")
-            quick=Gtk.MenuButton(label="Menu");quick.set_tooltip_text("Quick settings and desktop controls")
+            quick=Gtk.MenuButton(label="Menu");self.quick=quick;quick.set_tooltip_text("Quick settings and desktop controls");quick.get_accessible().set_name("Quick settings and desktop controls")
             menu=Gtk.Popover.new(quick);column=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4)
             column.set_border_width(7)
             scroll=Gtk.ScrolledWindow();scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
             scroll.set_min_content_width(230);scroll.set_max_content_height(430);scroll.set_propagate_natural_height(True)
-            scroll.add(column);menu.add(scroll);quick.set_popover(menu)
+            scroll.add(column);menu.add(scroll);quick.set_popover(menu);self.popovers.append(menu)
             self.telemetry_labels={}
             for key,label in (("network","Network"),("audio","Volume"),("microphone","Microphone"),
                               ("brightness","Brightness"),("bluetooth","Bluetooth"),("memory","Memory"),("cpu","CPU"),("temperature","CPU temperature"),("battery","Battery")):
@@ -139,24 +230,52 @@ def run(native=False):
                 control=Gtk.Box(spacing=3);column.pack_start(control,False,False,0)
                 control.pack_start(Gtk.Label(label="Volume" if kind=="audio" else "Brightness"),True,True,0)
                 for label,step in steps:
-                    b=Gtk.Button(label=label);b.set_sensitive(False)
+                    b=Gtk.Button(label=label);b.set_sensitive(False);b.get_accessible().set_name(kind+" "+label)
                     b.connect("clicked",lambda _,k=kind,v=step:adjust(k if k!="audio" else "volume",v))
                     # audio telemetry is keyed by "audio", control kind by "volume"
                     self.control_buttons.append((kind,b));control.pack_start(b,False,False,0)
+            self.mic_button=Gtk.Button(label="Toggle microphone mute");self.mic_button.set_sensitive(False)
+            self.mic_button.connect("clicked",lambda _:service_action("mic-mute"));column.pack_start(self.mic_button,False,False,0)
             self.control_status=Gtk.Label(xalign=0);column.pack_start(self.control_status,False,False,0)
+            self.media_label=Gtk.Label(label="Media unavailable",xalign=0);self.media_label.set_line_wrap(True)
+            self.media_label.set_max_width_chars(28);column.pack_start(self.media_label,False,False,0)
+            media_row=Gtk.Box(spacing=3);column.pack_start(media_row,False,False,0);self.media_buttons=[]
+            for label,action in (("Previous","previous"),("Play/Pause","play-pause"),("Next","next")):
+                b=Gtk.Button(label=label);b.set_sensitive(False);b.connect("clicked",lambda _,a=action:service_action(a))
+                media_row.pack_start(b,True,True,0);self.media_buttons.append(b)
+            self.privacy_label=Gtk.Label(label="Capture status unavailable",xalign=0);self.privacy_label.set_line_wrap(True)
+            self.privacy_label.set_max_width_chars(28);column.pack_start(self.privacy_label,False,False,0)
+            self.disk_label=Gtk.Label(label="Root disk unavailable",xalign=0);self.disk_label.set_line_wrap(True)
+            self.disk_label.set_max_width_chars(28);column.pack_start(self.disk_label,False,False,0)
+            self.power_label=Gtk.Label(label="Power profile unavailable",xalign=0);column.pack_start(self.power_label,False,False,0)
+            profiles=Gtk.Box(spacing=3);column.pack_start(profiles,False,False,0);self.profile_buttons={}
+            for name,label in (("power-saver","Saver"),("balanced","Balanced"),("performance","Fast")):
+                b=Gtk.Button(label=label);b.set_sensitive(False);b.get_accessible().set_name(name)
+                b.connect("clicked",lambda _,n=name:service_action("power",n));profiles.pack_start(b,True,True,0);self.profile_buttons[name]=b
+            self.idle_button=Gtk.Button(label="Prevent system idle");self.idle_button.set_sensitive(idle is not None)
+            self.idle_button.set_tooltip_text("Logind idle inhibition only, not compositor screen blanking or manual suspend")
+            self.idle_button.connect("clicked",lambda _:idle.toggle() if idle else None)
+            column.pack_start(self.idle_button,False,False,0);self.update_idle()
+            self.dnd=Gtk.Button(label="DND unavailable");self.dnd.set_sensitive(False)
+            self.dnd.connect("clicked",lambda _:service_action("dnd",not service_data.get("paused")));column.pack_start(self.dnd,False,False,0)
+            self.notice_list=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3);column.pack_start(self.notice_list,False,False,0)
+            self.update_services(service_data)
             self.tray_label=Gtk.Label(label="Tray",xalign=0);column.pack_start(self.tray_label,False,False,0)
             self.tray_list=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=3)
             tray_scroll=Gtk.ScrolledWindow();tray_scroll.set_min_content_height(32);tray_scroll.set_max_content_height(120)
             tray_scroll.set_propagate_natural_height(True);tray_scroll.add(self.tray_list)
             column.pack_start(tray_scroll,False,False,0)
             self.update_tray()
-            menu.connect("show",lambda *_:collect())
-            for label,key in (("Audio","audio"),("Themes","theme"),("Sidebar","sidebar"),("Network","network"),
+            menu.connect("show",lambda *_:(collect(),collect_services(),collect_capture()))
+            for label,key in (("Terminal","terminal"),("Files","files"),("Browser","browser"),
+                              ("Clipboard history","clipboard"),("Save area screenshot","capture"),("Security review","shield"),
+                              ("Next wallpaper","wallpaper"),("System monitor","monitor"),("Root disk details","disk"),
+                              ("Bluetooth settings","bluetooth"),("Audio","audio"),("Themes","theme"),("Sidebar","sidebar"),("Network","network"),
                               ("Notifications","notifications"),("Settings","settings"),("Lock","lock"),("Power menu","power")):
                 b=self.button(column,label,key);b.connect("clicked",lambda *_:menu.popdown())
             row=Gtk.Box(spacing=3);column.pack_start(row,False,False,0)
             for i in range(6,11):
-                b=Gtk.Button(label=str(i));b.set_tooltip_text("Workspace "+str(i))
+                b=Gtk.Button(label=str(i));b.set_tooltip_text("Workspace "+str(i));b.get_accessible().set_name("Workspace "+str(i))
                 b.connect("clicked",lambda _,n=i:(self.launch(workspace_command(n)),menu.popdown()))
                 row.pack_start(b,True,True,0);self.workspaces[i]=b
             if native:
@@ -202,15 +321,55 @@ def run(native=False):
             if self.closed:return
             self.battery.set_label(data.get("battery_label","Power"))
             self.battery.set_tooltip_text(data.get("battery","Unavailable"))
+            self.mic_button.set_sensitive(percentage(data.get("microphone")) is not None)
             for key,b in self.control_buttons:b.set_sensitive(percentage(data.get(key)) is not None)
             for key,(label,widget) in self.telemetry_labels.items():
                 widget.set_text(label+": "+data.get(key,"Unavailable"))
             if os.environ.get("GHOST_NATIVE_TRACE")=="1":
                 print("GHOST_NATIVE_TELEMETRY "+json.dumps(data,sort_keys=True),flush=True)
+        def update_idle(self):
+            if not idle:return
+            self.idle_button.set_sensitive(not idle.pending)
+            self.idle_button.set_label("Release idle inhibitor" if idle.fd is not None else "Idle request pending" if idle.pending else "Idle unavailable; retry" if idle.error else "Prevent system idle")
+        def update_privacy(self,privacy):
+            if self.closed:return
+            active=[] if privacy is None else [label for key,label in (("audio","Audio capture"),("video","Video capture")) if privacy.get(key)]
+            self.quick.set_label("AV" if len(active)==2 else "Mic" if "Audio capture" in active else "Video" if active else "Menu")
+            self.quick.set_tooltip_text(", ".join(active) if active else "Quick settings and desktop controls")
+            self.privacy_label.set_text("PipeWire capture status unavailable" if privacy is None else ", ".join(active) or "No matching PipeWire capture links")
+            if privacy and privacy.get("incomplete"):self.privacy_label.set_text(", ".join(active)+" (partial graph)")
+            self.privacy_label.set_tooltip_text("PipeWire graph only; not proof that all microphones or cameras are inactive")
+        def update_services(self,data):
+            if self.closed:return
+            media=data.get("media",{});status=media.get("status","Unavailable")
+            self.media_label.set_text(status+(" · "+media.get("title","") if media.get("title") else ""))
+            self.media_label.set_tooltip_text(media.get("artist",""))
+            for b in self.media_buttons:b.set_sensitive(bool(media.get("player")))
+            privacy=capture_state
+            self.update_privacy(privacy)
+            self.disk_label.set_text("Root disk: "+data.get("disk","Unavailable"))
+            self.power_label.set_text("Power: "+(data.get("power") or "Unavailable"))
+            for name,b in self.profile_buttons.items():
+                b.set_sensitive(name in data.get("profiles",[]))
+                context=b.get_style_context()
+                (context.add_class if name==data.get("power") else context.remove_class)("active")
+            paused=data.get("paused");self.dnd.set_sensitive(paused is not None)
+            self.dnd.set_label("DND unavailable" if paused is None else "DND: On" if paused else "DND: Off")
+            rows=data.get("notices")
+            if rows!=self.notice_rows:
+                self.notice_rows=rows
+                for child in self.notice_list.get_children():child.destroy()
+                for ident,app,summary in rows or []:
+                    b=Gtk.Button(label=app+": "+summary[:35]);b.set_tooltip_text(summary)
+                    b.connect("clicked",lambda _,i=ident:service_action("notification",i));self.notice_list.pack_start(b,False,False,0)
+                if not rows:self.notice_list.pack_start(Gtk.Label(label="No recent notifications" if rows==[] else "History unavailable"),False,False,0)
+                self.notice_list.show_all()
+            if os.environ.get("GHOST_NATIVE_TRACE")=="1":
+                print("GHOST_NATIVE_SERVICES "+json.dumps({"media":bool(media.get("player")),"privacy_available":privacy is not None,"profiles":len(data.get("profiles",[])),"notices":None if rows is None else len(rows)}),flush=True)
         def update_tray(self):
             if self.closed:return
             visible=[] if not tray or not tray.owned else [(key,item) for key,item in sorted(tray.items.items()) if item["status"]!="Passive"]
-            fingerprint=(bool(tray and tray.owned),tuple((key,item["title"],item["icon"],item["status"]) for key,item in visible))
+            fingerprint=(bool(tray and tray.owned),tuple((key,item["title"],item["icon"],item["status"],item.get("pixmap"),item.get("menu"),item.get("menu_only")) for key,item in visible))
             if self.tray_rows==fingerprint:return
             self.tray_rows=fingerprint
             for child in self.tray_list.get_children():child.destroy()
@@ -219,8 +378,30 @@ def run(native=False):
                 row=Gtk.Box(spacing=3);button=Gtk.Button(label=item["title"])
                 if item["icon"] and Gtk.IconTheme.get_default().has_icon(item["icon"]):
                     button.set_image(Gtk.Image.new_from_icon_name(item["icon"],Gtk.IconSize.MENU));button.set_always_show_image(True)
-                button.connect("clicked",lambda _,k=key:tray.activate(k))
-                context=Gtk.Button(label="Menu");context.connect("clicked",lambda _,k=key:tray.activate(k,True))
+                elif item.get("pixmap"):
+                    width,height,rgba=item["pixmap"]
+                    pix=GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(rgba),GdkPixbuf.Colorspace.RGB,True,8,width,height,width*4)
+                    ratio=min(24/width,24/height,1)
+                    pix=pix.scale_simple(max(1,round(width*ratio)),max(1,round(height*ratio)),GdkPixbuf.InterpType.BILINEAR)
+                    button.set_image(Gtk.Image.new_from_pixbuf(pix));button.set_always_show_image(True)
+                def open_menu(widget,k=key):
+                    current=tray.items.get(k)
+                    if not current:return
+                    if current.get("menu"):
+                        try:
+                            gi.require_version("DbusmenuGtk3","0.4")
+                            from gi.repository import DbusmenuGtk3
+                            menu=DbusmenuGtk3.Menu.new(current["owner"],current["menu"])
+                            # Hold the GTK menu until it is dismissed.
+                            self.open_tray_menu=menu
+                            menu.connect("deactivate",lambda *_:setattr(self,"open_tray_menu",None))
+                            menu.show();menu.popup_at_widget(widget,Gdk.Gravity.NORTH_WEST,Gdk.Gravity.SOUTH_WEST,None)
+                            return
+                        except (ValueError,ImportError,GLib.Error):pass
+                    tray.activate(k,True)
+                if item.get("menu_only"):button.connect("clicked",open_menu)
+                else:button.connect("clicked",lambda _,k=key:tray.activate(k))
+                context=Gtk.Button(label="Menu");context.connect("clicked",open_menu)
                 row.pack_start(button,True,True,0);row.pack_start(context,False,False,0);self.tray_list.pack_start(row,False,False,0)
             self.tray_list.show_all()
             if os.environ.get("GHOST_NATIVE_TRACE")=="1":
@@ -251,7 +432,20 @@ def run(native=False):
                 for address,title in apps:
                     b=Gtk.Button(label=title);b.set_tooltip_text(title)
                     b.connect("clicked",lambda _,a=address:self.launch(focus_window(a)))
-                    self.app_list.pack_start(b,False,False,0)
+                    b.drag_source_set(Gdk.ModifierType.BUTTON1_MASK,self.drag_targets,Gdk.DragAction.MOVE)
+                    def provide(widget,context,selection,info,timestamp,a=address):
+                        selection.set(selection.get_target(),8,a.encode("ascii"))
+                    b.connect("drag-data-get",provide)
+                    row=Gtk.Box(spacing=3);row.pack_start(b,True,True,0)
+                    move=Gtk.ComboBoxText();move.append("","Move to…")
+                    for index in range(1,11):move.append(str(index),str(index))
+                    move.set_active(0);move.get_accessible().set_name("Move window to workspace")
+                    def selected(widget,a=address):
+                        target=widget.get_active_id()
+                        if target:
+                            self.launch(move_window(a,int(target)));widget.set_active(0)
+                    move.connect("changed",selected);row.pack_start(move,False,False,0)
+                    self.app_list.pack_start(row,False,False,0)
                 if not apps:self.app_list.pack_start(Gtk.Label(label="No windows on this output"),False,False,0)
                 self.app_list.show_all()
             if os.environ.get("GHOST_NATIVE_TRACE")=="1":
@@ -289,7 +483,7 @@ def run(native=False):
     display=Gdk.Display.get_default()
     def add(_display,monitor):
         if monitor not in panels:
-            panels[monitor]=Panel(monitor);collect()
+            panels[monitor]=Panel(monitor);collect();collect_services();collect_capture()
     def remove(_display,monitor):
         panel=panels.pop(monitor,None)
         if panel:panel.win.destroy()
@@ -303,6 +497,7 @@ def run(native=False):
         reset_pending=True
         if os.environ.get("GHOST_NATIVE_TRACE")=="1":print("GHOST_NATIVE_RESUME",flush=True)
         if tray:tray.refresh()
+        collect_services();collect_capture()
         for panel in list(panels.values()):
             panel.connect_events();panel.refresh_workspaces();panel.refresh_theme()
         collect()
@@ -319,12 +514,15 @@ def run(native=False):
             "/org/freedesktop/login1",None,Gio.DBusSignalFlags.NONE,sleep_signal)
     except GLib.Error:pass
     resume_timer=GLib.timeout_add_seconds(3,resume_tick)
+    services_timer=GLib.timeout_add_seconds(15,collect_services)
+    capture_timer=GLib.timeout_add_seconds(5,collect_capture)
     timer=GLib.timeout_add_seconds(10,collect)
     try:Gtk.main()
     finally:
-        GLib.source_remove(timer);GLib.source_remove(resume_timer)
+        GLib.source_remove(timer);GLib.source_remove(resume_timer);GLib.source_remove(services_timer);GLib.source_remove(capture_timer)
         if bus and subscription:bus.signal_unsubscribe(subscription)
         if tray:tray.close()
+        if idle:idle.close()
         for panel in list(panels.values()):panel.win.destroy()
     return 0
 if __name__=="__main__":raise SystemExit(run("--native" in sys.argv[1:]))

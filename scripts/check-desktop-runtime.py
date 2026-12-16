@@ -118,6 +118,17 @@ def main(out):
             stop(fixture)
             wait_for(lambda: trace_rows("GHOST_NATIVE_TRAY")[-1]["count"]==0)
             print("PASS native tray item registration and disappearance",flush=True)
+            menu_fixture=launch("menu-fixture",[sys.executable,"-B",str(ROOT/"scripts/check-native-menu.py")])
+            assert menu_fixture.wait(timeout=15)==0,(out/"menu-fixture.log").read_text()
+            print("PASS GTK DBusMenu layout and remote action fixture",flush=True)
+            media_fixture=launch("media-fixture",[sys.executable,"-B",str(ROOT/"scripts/check-native-media.py"),"--serve"])
+            wait_for(lambda:"Ready" in (out/"media-fixture.log").read_text())
+            # Private D-Bus session: notify only the disposable Dunst instance.
+            run("notify-send","Ghost fixture","Disposable native notification")
+            run("dunstctl","close")
+            wait_for(lambda: any(v["media"] and v["notices"] is not None and v["notices"]>=1 for v in trace_rows("GHOST_NATIVE_SERVICES")),timeout=35)
+            print("PASS native MPRIS and notification history delivered",flush=True)
+            stop(media_fixture)
             app=launch("window-fixture",["kitty","--config","NONE","--title","GhostRuntimeFixture","/usr/bin/sleep","60"])
             def mapped_app():
                 return next((r for r in json.loads(run("hyprctl","-j","clients")) if r.get("title")=="GhostRuntimeFixture" and r.get("mapped")),None)
@@ -125,6 +136,12 @@ def main(out):
             wait_for(lambda: any(r["count"]==1 for r in trace_rows("GHOST_NATIVE_APPS")))
             run("hyprctl","eval",f'local w=hl.get_window("address:{window["address"]}"); if w then hl.dispatch(hl.dsp.focus({{window=w}})) end')
             assert json.loads(run("hyprctl","-j","activewindow"))["address"]==window["address"]
+            # Execute the same validated command used by the native Move-to selector.
+            sys.path.insert(0,str(ROOT/"config/ghostos"))
+            from native_services import move_window
+            run(*move_window(window["address"],8))
+            wait_for(lambda:next((r for r in json.loads(run("hyprctl","-j","clients")) if r.get("address")==window["address"] and r.get("workspace",{}).get("id")==8),None))
+            print("PASS native workspace move command on real disposable window",flush=True)
             stop(app)
             wait_for(lambda: trace_rows("GHOST_NATIVE_APPS")[-1]["count"]==0)
             print("PASS running-window indicator, focus and removal",flush=True)
@@ -156,6 +173,8 @@ def main(out):
                             return row
             data=wait_for(lambda: (v:=telemetry_trace()) and v["cpu"]!="Unavailable" and v,timeout=25)
             print("PASS native background telemetry delivered:",data,flush=True)
+            services=wait_for(lambda: (r:=trace_rows("GHOST_NATIVE_SERVICES")) and any(v["notices"] is not None for v in r) and r[-1],timeout=30)
+            print("PASS native desktop service snapshot delivered:",services,flush=True)
             if fake_resume:
                 fake=launch("resume-fixture",[sys.executable,"-B",str(ROOT/"scripts/check-native-tray.py"),"--resume"])
                 assert fake.wait(timeout=12)==0
