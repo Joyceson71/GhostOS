@@ -1,7 +1,7 @@
-# GhostRitual
+# GhostProfiles
 
 Phase 05: editable application groups. Open with Ctrl+Alt+G, GhostCommand,
-or ghost-ritual.
+or ghost-profiles.
 
 Starter profiles:
 - Development: terminal, Vim, file manager, Firefox.
@@ -34,5 +34,5 @@ restorer. No persistent daemon, polling, project-specific commands or
 automated security testing. Launching several apps consumes their normal
 RAM and CPU.
 
-Run ghost-ritual --check for provider counts only. Run
-python scripts/check-ghost-ritual.py for mocked launch and persistence tests.
+Run ghost-profiles --check for provider counts only. Run
+python scripts/check-ghost-profiles.py for mocked launch and persistence tests.

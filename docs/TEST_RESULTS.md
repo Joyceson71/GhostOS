@@ -1,0 +1,50 @@
+# GhostOS local qualification evidence — 2026-12-16
+
+Host: Acer One Z14-55M, installed Arch Linux 7.3.8-arch1-1. Logs: ~/ghost-release-audit/. Source base: a6e0863; dirty local source, not a published build.
+
+| Status | Command / evidence | Result |
+| --- | --- | --- |
+| PASS | bash scripts/validate-release.sh --source-only | Initial 186/186; later complete runs 188/188 and 190/190 (baseline-source.log, final-source.log, source-continued.log). |
+| FAIL | bash scripts/validate-release.sh --full | 192 pass, six fail (final-full.log), all signed repository/package checks. |
+| PASS | bash scripts/check-build-host.sh (unsigned consistency subsection) | Four unsigned packages match expected contents; overall command blocked. |
+| BLOCKED | bash scripts/build-iso.sh | Exit 1 before mkarchiso; same missing authenticated inputs (build-iso.log). |
+| PASS | sha256sum -c scripts/original-wallpapers.sha256 | All six originals; five Git blobs separately matched restoration commit 2562cb78. |
+| PASS | python -B scripts/check-themes.py | Ten forward cycles, reverse cycle, generated themes, contrast checks in fixtures. |
+| PASS | python -B scripts/check-theme-transaction.py | Staging failure and publication failure rollback, symlink rejection. |
+| PASS | python -B scripts/check-shell-lifecycle.py | Singleton, restart, native failure/fallback and cleanup using fake panel commands. |
+| PASS | python -B scripts/check-ghost-profiles.py; desktop migration/package fixtures | Private profile storage, launch planning, reversible legacy migration and packaging. |
+| PASS | python -B scripts/check-release-assets.py | Synthetic split reconstruction, digest, order, extra part and symlink rejection; added after the above complete validation runs. |
+| PASS | python -B scripts/check-release-architecture.py | Release gate and metadata fixture regressions. |
+| PASS | python -B scripts/sync-profile.py; git diff --check | Managed overlay consistent; no whitespace errors. |
+| PASS | make -j2 BUILD=build/release-060 check iso graphics-iso system-image; make -j2 BUILD=build/release-060 baremetal-iso (kernel/independent) | Fresh independent kernel images. |
+| PASS | Python QEMU functional harness (kernel-functional.log) | BIOS and UEFI: core, storage, graphics, USB, network; 10/10. |
+| PASS | kernel/independent/smoke.sh (kernel-defensive.log) | BIOS and UEFI test/panic/write/rodata/nx/null, 12/12. ISO hashes unchanged. |
+| PASS | install_smoke.py (kernel-install.log) | Disposable independent disk, cold boot, preserved root during staged upgrade, rollback, damaged GPT rejection, 1/1. |
+| PASS (operator report, prior image) | Earlier independent bare-metal core boot on Acer | Operator saw expected output; no captured serial transcript. Not physical storage/USB/network driver acceptance. |
+| PASS (inventory only) | lsblk, lspci, DMI, power supply and process checks | Installed Linux enumerates Radeon 610M, RTL8821CE, BIWIN NVMe, AMD IOMMU, USB/audio and AC/battery; one Waybar process observed. |
+| UNTESTED | Distribution candidate live/installed/recovery, physical driver tests, physical hover behavior, 5 suspend/resume, reboot persistence and full native GUI parity | Candidate ISO not available. |
+
+## Independent artifacts (not the GhostOS distribution ISO)
+
+Directory: ~/GhostOS/kernel/independent/build/release-060/
+
+| Filename | Exact bytes | SHA-256 |
+| --- | ---: | --- |
+| ghost-native.iso | 34170880 | 5bc952704dc0004d4b0c31d52fba4f4b6fa8bfce58a4845d0720c7baf4271400 |
+| ghost-graphics.iso | 34170880 | 63fb1a90a244b3eb4814778277aa6df4a135e52a9ff169b15dd0115f1de0bd9e |
+| ghost-baremetal.iso | 34170880 | b911300d2f917221f48bba0f6fe36f0c1f44caf8839461771752704e4317616e |
+| ghost-system.raw | 71303168 | fa35563b49f650d235363d9b2eb64e830eb02644ce79684ebb89fa06bba04490 |
+
+23 independent kernel QEMU cases passed. These artifacts do not satisfy the distribution release gates. Actual v0.6.0-alpha ISO and checksum: unavailable.
+
+## Six full validation failures
+Repository signature; local repository inventory; missing detached signatures for calamares-3.4.2-2-x86_64.pkg.tar.zst, ghostctl-0.6.0-1-any.pkg.tar.zst, ghostos-memory-0.1.0-1-any.pkg.tar.zst, linux-ghostos-7.3.7.arch1-1.1-x86_64.pkg.tar.zst.
+
+
+## Continued desktop runtime qualification
+
+- BLOCKED: scripts/check-build-host.sh --signer: authorized project signing key unavailable on this Linux host. No matching saved package/database signatures found within searched home directories. No key creation, import or signing attempted.
+- FAIL then PASS: first isolated Hyprland run identified native panel overflow (1284x52 on 665x692 output). Compact controls fixed this to 641x40.
+- PASS: dbus-run-session -- python -B scripts/check-desktop-runtime.py ~/ghost-release-audit/nested-desktop-3. Actual ghost-theme, ghost-render-wallpaper and ghost-shell tools; six theme/wallpaper switches, 50 sidebar IPC show/hide cycles with real mapped surfaces, supervisor singleton/restart, native takeover, virtual output add/remove, fallback and recovery after terminating native child. Seven PNG screenshots captured from nested compositor only. Existing host compositor/panel/notification/wallpaper process identities unchanged.
+- PASS: scripts/check-ghost-palette.py now uses actual same-session and foreign-session sentinel processes; renderer retires only the matching process after successful image handoff, leaves both other-session and failed-handoff processes alive.
+- LIMITATION: nested session has a private D-Bus, no working PipeWire integration, and no full login, installer, physical suspend, or reboot. D-Bus activation and AT-SPI warnings recorded; GUI layers and runtime checks passed nevertheless. Sidebar IPC cycles are not physical mouse-hover tests. The distribution release remains BLOCKED.

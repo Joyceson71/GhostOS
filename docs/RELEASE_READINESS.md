@@ -1,0 +1,30 @@
+# GhostOS 0.6.0-alpha qualification — 2026-12-16
+
+**BLOCKED — do not publish.** Main and origin/main both resolve to a6e08636da74aa6236231a9d6bf6d122627ee530. The working tree contained pre-existing local changes, preserved during qualification. All changes in main working directory remain local and uncommitted; a separate local review snapshot may be used for a clean signing handoff. No tags, pushes, merges, issues, releases or uploads were performed.
+
+## Release gates
+
+| Gate | Status | Evidence / remaining action |
+| --- | --- | --- |
+| Source validation | PASS | Latest complete recorded run: 190 passed, zero failed (source-continued.log). |
+| Six canonical themes, exact order, forward/reverse shortcuts | PASS (fixtures) | Ten complete forward cycles and reverse cycle in fixtures; six live switches in isolated nested Linux session. |
+| Original wallpapers | PASS | Six original 1920x1080 PNG checksums; five historic blobs match 2562cb78. Full-resolution rendering path retained. |
+| GhostProfiles migration | PASS (fixtures) | Legacy data store retained; reversible retirement of obsolete executable overrides and exact old binding. Installed-package upgrade and legacy system launcher retirement still need verification. |
+| Theme rollback | PASS (fixtures) | Staged generation, individual atomic replacements and rollback on injected failure; not a journaled multi-file transaction across power loss. |
+| Waybar supervision | PASS (fixtures) | Singleton, restart and fallback verified in isolated nested Linux session; actual candidate desktop not booted. |
+| Native Linux GhostShell | EXPERIMENTAL | Actual nested native takeover, restart/fallback and virtual monitor add/remove verified. Waybar remains default; full graphical parity, physical monitor and keyboard/accessibility acceptance pending. |
+| Independent kernel | PASS (QEMU subset) | 10 functional cases, 12 defensive boot/fault cases, 1 disposable-image installation/upgrade/rollback case. Separate kernel version 0.0.41, not the Arch-based release. |
+| Full validation | FAIL | 192 passed, six failed: repository signature, local repository inventory and four package signatures. |
+| Distribution ISO | BLOCKED | build-iso.sh exits 1 at authenticated-input preflight; no candidate ISO produced. |
+| Distribution BIOS/UEFI live, SDDM, desktop, Calamares install, reboot/recovery | BLOCKED | Need the exact authenticated candidate ISO. |
+| Split reconstruction and metadata | PASS (fixture only) | Strict ordered parts, checksums and reconstruction; no candidate parts or signing. |
+| Physical hardware | UNTESTED (candidate) | Earlier independent bare-metal core boot operator-confirmed; current installed Linux hardware inventory is not candidate driver qualification. |
+| Publish | BLOCKED | All mandatory acceptance gates and explicit approval required. |
+
+## Authenticated build dependencies
+
+The existing unsigned Calamares 3.4.2-2, ghostctl 0.6.0-1, ghostos-memory 0.1.0-1 and linux-ghostos 7.3.7.arch1-1.1 package bytes passed consistency checks. Missing: the signed local database (ghostos.db.tar.gz and detached signature, plus required repository aliases) and detached signatures for all four package archives. Restore authenticated inputs through the established signing handoff in RELEASING.md; do not relax signature policy. Authorized key availability check failed on this host; no signing was attempted. Review/commit the source changes before running the clean-tree build gate.
+
+Latest published release v0.5.1-alpha contains two ISO parts (1,992,294,400 and 320,159,744 bytes), SHA256SUMS, SHA256PARTS, both detached signatures, instructions and public key. Asset inventory checked only, not historical ISO reconstruction.
+
+No v0.6.0-alpha ISO, size, digest, split parts, signed metadata, or release evidence exists yet. Candidate-specific release evidence must remain pending until real tests complete. See TEST_RESULTS.md for independent artifacts and actual commands.
