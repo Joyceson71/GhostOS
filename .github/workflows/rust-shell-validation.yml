@@ -1,0 +1,38 @@
+name: GhostShell Rust validation
+
+on:
+  push:
+    paths:
+      - 'desktop/rust-shell/**'
+      - 'scripts/build-rust-shell.sh'
+      - 'scripts/check-rust-*.py'
+      - '.github/workflows/rust-shell-validation.yml'
+  pull_request:
+    paths:
+      - 'desktop/rust-shell/**'
+      - 'scripts/build-rust-shell.sh'
+      - 'scripts/check-rust-*.py'
+      - '.github/workflows/rust-shell-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install GTK and Wayland build libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgtk-3-dev libgtk-layer-shell-dev libjson-glib-dev
+      - name: Select stable Rust with formatter and linter
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Build and run Rust unit tests offline
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: bash scripts/build-rust-shell.sh
+      - name: Verify source tree unchanged
+        run: git diff --exit-code
