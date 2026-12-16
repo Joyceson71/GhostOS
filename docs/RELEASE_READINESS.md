@@ -6,13 +6,13 @@
 
 | Gate | Status | Evidence / remaining action |
 | --- | --- | --- |
-| Source validation | PASS | Latest complete recorded run: 190 passed, zero failed (source-continued.log). |
+| Source validation | PASS | Latest complete recorded run: 191 passed, zero failed (source-native-state.log). |
 | Six canonical themes, exact order, forward/reverse shortcuts | PASS (fixtures) | Ten complete forward cycles and reverse cycle in fixtures; six live switches in isolated nested Linux session. |
 | Original wallpapers | PASS | Six original 1920x1080 PNG checksums; five historic blobs match 2562cb78. Full-resolution rendering path retained. |
 | GhostProfiles migration | PASS (fixtures) | Legacy data store retained; reversible retirement of obsolete executable overrides and exact old binding. Installed-package upgrade and legacy system launcher retirement still need verification. |
 | Theme rollback | PASS (fixtures) | Staged generation, individual atomic replacements and rollback on injected failure; not a journaled multi-file transaction across power loss. |
 | Waybar supervision | PASS (fixtures) | Singleton, restart and fallback verified in isolated nested Linux session; actual candidate desktop not booted. |
-| Native Linux GhostShell | EXPERIMENTAL | Actual nested native takeover, restart/fallback and virtual monitor add/remove verified. Waybar remains default; full graphical parity, physical monitor and keyboard/accessibility acceptance pending. |
+| Native Linux GhostShell | EXPERIMENTAL | Actual nested native takeover, restart/fallback, virtual monitor add/remove, monitor-local workspace updates and asynchronous telemetry delivery verified. Waybar remains default; full graphical parity, physical monitor and keyboard/accessibility acceptance pending. |
 | Independent kernel | PASS (QEMU subset) | 10 functional cases, 12 defensive boot/fault cases, 1 disposable-image installation/upgrade/rollback case. Separate kernel version 0.0.41, not the Arch-based release. |
 | Full validation | FAIL | 192 passed, six failed: repository signature, local repository inventory and four package signatures. |
 | Distribution ISO | BLOCKED | build-iso.sh exits 1 at authenticated-input preflight; no candidate ISO produced. |
