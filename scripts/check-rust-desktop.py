@@ -48,8 +48,33 @@ def qualify(root,out,run,launch,stop,wait_for,surfaces,monitors,shot,supervisor,
                  "rss_mib_median":round(statistics.median(rss),2),"pss_mib_median":round(statistics.median(pss),2),
                  "tree_pss_mib_median":round(statistics.median(tree_pss),2)}
             rows.append(row);print("RUST_BENCH "+json.dumps(row),flush=True)
-            (out/"benchmark.json").write_text(json.dumps({"scope":"Compiled core only; same nested compositor and GTK layer shell, not feature-equivalent to Python. No Python tray/privacy/quick settings loaded. 5s warmup, 25 samples.","trials":rows},indent=2)+"\n")
+            (out/"benchmark.json").write_text(json.dumps({"scope":"Rust core + telemetry, PipeWire worker and lazy quick settings; not full Python parity. Single output before first menu use; dual output after use. Private nested services, 5s warmup, 25 samples.","trials":rows},indent=2)+"\n")
         bench(1,startup)
+        assert "RUST_QUICK_CREATED" not in log.read_text()
+        wait_for(lambda:"RUST_METRICS " in log.read_text())
+        fixture=launch("rust-media-fixture",["/usr/bin/python","-B",str(root/"scripts/check-native-media.py"),"--serve"])
+        wait_for(lambda:"Ready" in (out/"rust-media-fixture.log").read_text())
+        def rect(prefix):
+            for line in reversed(log.read_text().splitlines()):
+                if line.startswith(prefix+" "):return list(map(int,line.split()[1:]))
+        panel=mapped[0];width,height=monitors[0]["width"],monitors[0]["height"]
+        def click(r):
+            x,y,w,h=r
+            return run("/usr/bin/python","-B",str(root/"scripts/nested_input.py"),
+                       json.dumps([["move",panel["x"]+x+w//2,panel["y"]+y+h//2,width,height],["button",1],["button",0]]),timeout=12)
+        click(wait_for(lambda:rect("RUST_MENU_RECT")))
+        wait_for(lambda:"RUST_QUICK_OPEN" in log.read_text())
+        wait_for(lambda:any("Playing · Ghost fixture" in l for l in log.read_text().splitlines() if l.startswith("RUST_DETAILS ")),timeout=30)
+        click(wait_for(lambda:rect("RUST_MEDIA_RECT")))
+        wait_for(lambda:run("playerctl","-p","GhostFixture","status")=="Paused")
+        print("PASS Rust lazy quick settings and real MPRIS play/pause",flush=True)
+        run("/usr/bin/python","-B",str(root/"scripts/nested_input.py"),json.dumps([["key",1]]),timeout=12)
+        click(wait_for(lambda:rect("RUST_MENU_RECT")))
+        wait_for(lambda:log.read_text().splitlines().count("RUST_QUICK_OPEN")>=2)
+        assert log.read_text().splitlines().count("RUST_QUICK_CREATED")==1
+        run("/usr/bin/python","-B",str(root/"scripts/nested_input.py"),json.dumps([["key",1]]),timeout=12)
+        stop(fixture)
+        print("PASS Rust quick settings reuse",flush=True)
         run("hyprctl","dispatch",'hl.dsp.focus({ workspace = "9" })')
         changed=wait_for(lambda:(v:=matched()) and v!=first and 9 in v.values() and v)
         print("PASS Rust workspace event updates:",changed,flush=True)
