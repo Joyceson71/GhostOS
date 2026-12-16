@@ -1,7 +1,10 @@
 //! Experimental compiled GhostShell core. GTK/GLib C ABI calls are confined to
 //! the UI thread, except independent JSON-GLib parsers. No Python runtime or
 //! external Cargo crates are loaded by the panel. This is NOT full Python parity.
+mod services;
+use services::{Control, Details, Metrics, Privacy};
 use std::os::unix::net::UnixStream;
+use std::sync::{Arc, Mutex};
 use std::{
     ffi::{CStr, CString, c_char, c_int, c_uint, c_void},
     fs,
@@ -50,6 +53,23 @@ unsafe extern "C" {
     fn gtk_label_new(text: S) -> P;
     fn gtk_label_set_text(w: P, text: S);
     fn gtk_widget_show_all(w: P);
+    fn gtk_popover_new(relative_to: P) -> P;
+    fn gtk_popover_popup(popover: P);
+    fn gtk_widget_get_mapped(w: P) -> c_int;
+    fn gtk_widget_set_sensitive(w: P, sensitive: c_int);
+    fn gtk_widget_translate_coordinates(
+        w: P,
+        dest: P,
+        x: c_int,
+        y: c_int,
+        dx: *mut c_int,
+        dy: *mut c_int,
+    ) -> c_int;
+    fn gtk_widget_get_allocated_width(w: P) -> c_int;
+    fn gtk_widget_get_allocated_height(w: P) -> c_int;
+    fn gtk_label_set_line_wrap(w: P, wrap: c_int);
+    fn gtk_label_set_max_width_chars(w: P, width: c_int);
+
     fn gtk_widget_destroy(w: P);
     fn gtk_widget_get_style_context(w: P) -> P;
     fn gtk_style_context_add_class(c: P, name: S);
@@ -353,6 +373,7 @@ struct Snapshot {
     outputs: Vec<Output>,
     battery: String,
     style: String,
+    metrics: Metrics,
 }
 static STOP: AtomicBool = AtomicBool::new(false);
 fn event_socket() -> Option<PathBuf> {
@@ -378,7 +399,9 @@ fn worker(tx: mpsc::SyncSender<Snapshot>) {
         outputs: vec![],
         battery: String::new(),
         style: String::new(),
+        metrics: Metrics::default(),
     };
+    let mut sampler = services::Sampler::new();
     let path = event_socket();
     while !STOP.load(Ordering::Relaxed) {
         if sock.is_none()
@@ -397,6 +420,7 @@ fn worker(tx: mpsc::SyncSender<Snapshot>) {
             pending = false;
         }
         if last_meta.elapsed() >= Duration::from_secs(5) {
+            state.metrics = sampler.sample();
             state.battery = battery(Path::new("/sys/class/power_supply"));
             state.style = css(&read(config().join("active-appearance.json")));
             last_meta = Instant::now();
@@ -466,9 +490,14 @@ fn worker(tx: mpsc::SyncSender<Snapshot>) {
 enum Action {
     Command(&'static [&'static str]),
     Workspace(u8),
+    Control(Control),
 }
 fn launch(a: &Action) {
     let argv: Vec<String> = match a {
+        Action::Control(a) => match services::control_argv(*a) {
+            Some(v) => v,
+            None => return,
+        },
         Action::Command(v) => v.iter().map(|v| v.to_string()).collect(),
         Action::Workspace(n) if (1..=10).contains(n) => vec![
             "hyprctl".into(),
@@ -477,14 +506,26 @@ fn launch(a: &Action) {
         ],
         _ => return,
     };
+    let controlled = matches!(a, Action::Control(_));
     let _ = thread::Builder::new().spawn(move || {
         if let Some((exe, args)) = argv.split_first()
-            && let Ok(mut p) = Command::new(exe)
-                .args(args)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
+            && let Ok(mut p) = if controlled {
+                Command::new("timeout")
+                    .args(["--kill-after=1s", "3s"])
+                    .arg(exe)
+                    .args(args)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+            } else {
+                Command::new(exe)
+                    .args(args)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+            }
         {
             let _ = p.wait();
         }
@@ -522,6 +563,109 @@ unsafe extern "C" fn destroyed(_: P, data: P) {
         unsafe { *data.cast::<bool>() = true }
     }
 }
+// Popover state stays on GTK's thread. The signal closure owns its box.
+struct Quick {
+    controls: Vec<(P, Control)>,
+    details: Details,
+    popover: P,
+    summary: P,
+    last: String,
+    trace: bool,
+}
+unsafe extern "C" fn open_quick(button: P, data: P) {
+    unsafe {
+        let q = &mut *data.cast::<Quick>();
+        if q.popover.is_null() {
+            q.popover = gtk_popover_new(button);
+            g_object_ref(q.popover);
+            let column = gtk_box_new(1, 4);
+            gtk_container_set_border_width(column, 8);
+            gtk_container_add(q.popover, column);
+            q.summary = gtk_label_new(c(&q.last).as_ptr());
+            gtk_label_set_line_wrap(q.summary, 1);
+            gtk_label_set_max_width_chars(q.summary, 32);
+            gtk_box_pack_start(column, q.summary, 0, 0, 0);
+            for (label, actions) in [
+                (
+                    "Volume",
+                    vec![
+                        ("25%", Control::Volume(25)),
+                        ("50%", Control::Volume(50)),
+                        ("75%", Control::Volume(75)),
+                        ("Mute", Control::Mute),
+                    ],
+                ),
+                (
+                    "Brightness",
+                    vec![
+                        ("25%", Control::Brightness(25)),
+                        ("50%", Control::Brightness(50)),
+                        ("100%", Control::Brightness(100)),
+                    ],
+                ),
+                (
+                    "Media",
+                    vec![
+                        ("Prev", Control::Media("previous")),
+                        ("Play/pause", Control::Media("play-pause")),
+                        ("Next", Control::Media("next")),
+                    ],
+                ),
+                (
+                    "Power",
+                    vec![
+                        ("Saver", Control::Profile("power-saver")),
+                        ("Balanced", Control::Profile("balanced")),
+                        ("Fast", Control::Profile("performance")),
+                    ],
+                ),
+                (
+                    "Privacy & alerts",
+                    vec![
+                        ("Mic mute", Control::MicMute),
+                        ("DND on", Control::Dnd(true)),
+                        ("DND off", Control::Dnd(false)),
+                    ],
+                ),
+            ] {
+                let title = gtk_label_new(c(label).as_ptr());
+                gtk_box_pack_start(column, title, 0, 0, 0);
+                let row = gtk_box_new(0, 3);
+                gtk_box_pack_start(column, row, 0, 0, 0);
+                for (name, action) in actions {
+                    let b = super_button(name, label, Action::Control(action));
+                    gtk_widget_set_sensitive(b, q.details.supports(action) as i32);
+                    q.controls.push((b, action));
+                    gtk_box_pack_start(row, b, 1, 1, 0);
+                }
+            }
+            for (name, args) in [
+                ("Notifications", &["ghost-command", "--notifications"][..]),
+                ("Settings", &["ghost-command", "--center"][..]),
+                ("Network", &["ghost-command", "--network"][..]),
+            ] {
+                gtk_box_pack_start(
+                    column,
+                    super_button(name, name, Action::Command(args)),
+                    0,
+                    0,
+                    0,
+                );
+            }
+            if q.trace {
+                println!("RUST_QUICK_CREATED")
+            }
+        }
+        gtk_widget_show_all(q.popover);
+        gtk_popover_popup(q.popover);
+        if q.trace {
+            println!("RUST_QUICK_OPEN")
+        }
+    }
+}
+fn super_button(label: &str, name: &str, action: Action) -> P {
+    button(label, name, action)
+}
 struct Panel {
     destroyed: Box<bool>,
     destroy_handler: usize,
@@ -534,9 +678,14 @@ struct Panel {
     last: Option<Output>,
     battery: String,
     time: String,
+    menu: P,
+    quick: Box<Quick>,
+    quick_handler: usize,
+    privacy: P,
+    privacy_state: Privacy,
 }
 impl Panel {
-    fn new(m: P, native: bool) -> Self {
+    fn new(m: P, native: bool, trace: bool) -> Self {
         unsafe {
             g_object_ref(m);
             let win = gtk_window_new(0);
@@ -617,12 +766,31 @@ impl Panel {
                 Action::Command(&["ghost-command", "--battery"]),
             );
             gtk_box_pack_start(right, power, 0, 0, 0);
-            let b = button(
-                "Menu",
-                "Desktop controls (GhostCenter)",
-                Action::Command(&["ghost-command", "--center"]),
+            let privacy = gtk_label_new(c"Capture ?".as_ptr());
+            gtk_box_pack_start(right, privacy, 0, 0, 0);
+            let menu = gtk_button_new_with_label(c"Menu".as_ptr());
+            g_object_ref(menu);
+            atk_object_set_name(gtk_widget_get_accessible(menu), c"Quick settings".as_ptr());
+            let mut quick = Box::new(Quick {
+                controls: Vec::new(),
+                details: Details::default(),
+                popover: NIL,
+                summary: NIL,
+                last: "Waiting for telemetry".into(),
+                trace,
+            });
+            let cb = std::mem::transmute::<unsafe extern "C" fn(P, P), unsafe extern "C" fn()>(
+                open_quick,
             );
-            gtk_box_pack_start(right, b, 0, 0, 0);
+            let quick_handler = g_signal_connect_data(
+                menu,
+                c"clicked".as_ptr(),
+                cb,
+                (&mut *quick as *mut Quick).cast(),
+                None,
+                0,
+            );
+            gtk_box_pack_start(right, menu, 0, 0, 0);
             gtk_widget_show_all(win);
             Self {
                 destroyed: closed,
@@ -636,10 +804,22 @@ impl Panel {
                 last: None,
                 battery: String::new(),
                 time: String::new(),
+                menu,
+                quick,
+                quick_handler,
+                privacy,
+                privacy_state: Privacy::Unavailable,
             }
         }
     }
-    fn refresh(&mut self, state: &Snapshot, clock: &str, trace: bool) {
+    fn refresh(
+        &mut self,
+        state: &Snapshot,
+        clock: &str,
+        trace: bool,
+        privacy: Privacy,
+        details: &Details,
+    ) {
         unsafe {
             let mut g = Rect::default();
             gdk_monitor_get_geometry(self.monitor, &mut g);
@@ -683,6 +863,88 @@ impl Panel {
                 gtk_button_set_label(self.power, c(&state.battery).as_ptr());
                 self.battery = state.battery.clone()
             }
+            if self.quick.details != *details {
+                self.quick.details = details.clone();
+                for (b, a) in &self.quick.controls {
+                    gtk_widget_set_sensitive(*b, details.supports(*a) as i32);
+                }
+                if trace {
+                    println!("RUST_DETAILS {}", details.summary().replace('\n', "|"));
+                }
+            }
+            let summary = format!(
+                "CPU {} · RAM {}\nCPU temperature {}\n{}\n{}",
+                state.metrics.cpu,
+                state.metrics.memory,
+                state.metrics.temperature,
+                privacy.label(),
+                details.summary()
+            );
+            if self.quick.last != summary {
+                self.quick.last = summary;
+                if !self.quick.summary.is_null() {
+                    gtk_label_set_text(self.quick.summary, c(&self.quick.last).as_ptr())
+                }
+                if trace {
+                    println!(
+                        "RUST_METRICS {}|{}|{}|{}",
+                        state.metrics.cpu,
+                        state.metrics.memory,
+                        state.metrics.temperature,
+                        privacy.label()
+                    );
+                }
+            }
+            if self.privacy_state != privacy {
+                self.privacy_state = privacy;
+                gtk_label_set_text(
+                    self.privacy,
+                    c(match privacy {
+                        Privacy::Unavailable => "?",
+                        Privacy::Idle => "Idle",
+                        Privacy::Audio | Privacy::PartialAudio => "Mic",
+                        Privacy::Video | Privacy::PartialVideo => "Vid",
+                        _ => "AV",
+                    })
+                    .as_ptr(),
+                );
+                gtk_widget_set_tooltip_text(self.privacy, c(privacy.label()).as_ptr());
+            }
+            if trace
+                && !self.quick.popover.is_null()
+                && gtk_widget_get_mapped(self.quick.popover) != 0
+            {
+                for (b, a) in &self.quick.controls {
+                    if matches!(a, Control::Media("play-pause")) {
+                        let (mut x, mut y) = (0, 0);
+                        if gtk_widget_translate_coordinates(*b, self.win, 0, 0, &mut x, &mut y) != 0
+                        {
+                            println!(
+                                "RUST_MEDIA_RECT {} {} {} {}",
+                                x,
+                                y,
+                                gtk_widget_get_allocated_width(*b),
+                                gtk_widget_get_allocated_height(*b)
+                            );
+                        }
+                    }
+                }
+            }
+            if trace {
+                let (mut x, mut y) = (0, 0);
+                if gtk_widget_get_mapped(self.menu) != 0
+                    && gtk_widget_translate_coordinates(self.menu, self.win, 0, 0, &mut x, &mut y)
+                        != 0
+                {
+                    println!(
+                        "RUST_MENU_RECT {} {} {} {}",
+                        x,
+                        y,
+                        gtk_widget_get_allocated_width(self.menu),
+                        gtk_widget_get_allocated_height(self.menu)
+                    );
+                }
+            }
             if self.time != clock {
                 gtk_label_set_text(self.clock, c(clock).as_ptr());
                 self.time = clock.into()
@@ -695,6 +957,14 @@ impl Drop for Panel {
         unsafe {
             if g_signal_handler_is_connected(self.win, self.destroy_handler) != 0 {
                 g_signal_handler_disconnect(self.win, self.destroy_handler)
+            }
+            if g_signal_handler_is_connected(self.menu, self.quick_handler) != 0 {
+                g_signal_handler_disconnect(self.menu, self.quick_handler);
+            }
+            g_object_unref(self.menu);
+            if !self.quick.popover.is_null() {
+                gtk_widget_destroy(self.quick.popover);
+                g_object_unref(self.quick.popover);
             }
             gtk_widget_destroy(self.win);
             g_object_unref(self.win);
@@ -710,6 +980,9 @@ struct Ui {
     style: String,
     native: bool,
     trace: bool,
+    privacy: Arc<Mutex<Privacy>>,
+    details: Arc<Mutex<Details>>,
+    menu_open: Arc<AtomicBool>,
 }
 impl Ui {
     fn tick(&mut self) {
@@ -733,7 +1006,7 @@ impl Ui {
             }
             for m in monitors {
                 if !self.panels.iter().any(|p| p.monitor == m) {
-                    self.panels.push(Panel::new(m, self.native));
+                    self.panels.push(Panel::new(m, self.native, self.trace));
                 }
             }
             if self.style != self.state.style {
@@ -764,8 +1037,16 @@ impl Ui {
                 }
                 g_date_time_unref(dt)
             }
+            let privacy = self.privacy.lock().map(|v| *v).unwrap_or_default();
+            self.menu_open.store(
+                self.panels.iter().any(|p| {
+                    !p.quick.popover.is_null() && gtk_widget_get_mapped(p.quick.popover) != 0
+                }),
+                Ordering::Relaxed,
+            );
+            let details = self.details.lock().map(|v| v.clone()).unwrap_or_default();
             for p in &mut self.panels {
-                p.refresh(&self.state, &time, self.trace)
+                p.refresh(&self.state, &time, self.trace, privacy, &details)
             }
         }
     }
@@ -791,6 +1072,13 @@ fn run(native: bool) -> i32 {
         gtk_style_context_add_provider_for_screen(screen, provider, 600);
         let (tx, rx) = mpsc::sync_channel(2);
         let worker = thread::spawn(move || worker(tx));
+        let privacy = Arc::new(Mutex::new(Privacy::Unavailable));
+        let capture = privacy.clone();
+        let capture_worker = thread::spawn(move || services::capture_worker(capture));
+        let details = Arc::new(Mutex::new(Details::default()));
+        let menu_open = Arc::new(AtomicBool::new(false));
+        let (data, opened) = (details.clone(), menu_open.clone());
+        let detail_worker = thread::spawn(move || services::details_worker(opened, data));
         let mut ui = Box::new(Ui {
             panels: vec![],
             rx,
@@ -798,8 +1086,12 @@ fn run(native: bool) -> i32 {
                 outputs: vec![],
                 battery: "Power".into(),
                 style: css(&read(config().join("active-appearance.json"))),
+                metrics: Metrics::default(),
             },
             provider,
+            privacy,
+            details,
+            menu_open,
             style: String::new(),
             native,
             trace: std::env::var("GHOST_RUST_TRACE").as_deref() == Ok("1"),
@@ -818,17 +1110,23 @@ fn run(native: bool) -> i32 {
         g_object_unref(provider);
         drop(ui);
         let _ = worker.join();
+        let _ = capture_worker.join();
+        let _ = detail_worker.join();
         0
     }
 }
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["--privacy-check"] {
+        println!("{}", services::inspect().label());
+        return;
+    }
     if args == ["--version"] {
         println!("ghostshell-rust 0.1.0 (experimental core)");
         return;
     }
     if !args.is_empty() && args != ["--native"] {
-        eprintln!("Usage: ghostshell-rust [--native|--version]");
+        eprintln!("Usage: ghostshell-rust [--native|--version|--privacy-check]");
         std::process::exit(2)
     }
     let native = args == ["--native"];
