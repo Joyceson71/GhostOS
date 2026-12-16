@@ -11,6 +11,7 @@ import re
 import sys
 sys.dont_write_bytecode=True
 from design import tokens,stylesheet
+from native_state import telemetry,workspace_snapshot,monitor_state
 
 CONFIG=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos"
 ACTIONS={
@@ -30,31 +31,32 @@ def workspace_command(index):
     if type(index) is not int or not 1<=index<=10:raise ValueError("Invalid workspace")
     return ["hyprctl","dispatch",f'hl.dsp.focus({{ workspace = "{index}" }})']
 
-def workspace_state():
-    try:
-        active=json.loads(subprocess.check_output(["hyprctl","-j","activeworkspace"],timeout=2,text=True))
-        rows=json.loads(subprocess.check_output(["hyprctl","-j","workspaces"],timeout=2,text=True))
-        ident=active.get("id")
-        return ident if type(ident) is int else None,{r["id"] for r in rows if type(r.get("id")) is int and r.get("windows",0)>0}
-    except (OSError,ValueError,TypeError,AttributeError,KeyError,subprocess.SubprocessError):return None,set()
-
-def battery_text(root=Path("/sys/class/power_supply")):
-    for path in sorted(root.glob("*")):
-        try:
-            if (path/"type").read_text().strip()!="Battery":continue
-            level=int((path/"capacity").read_text())
-            if 0<=level<=100:return str(level)+"%"
-        except (OSError,ValueError):continue
-    return "Power"
-
 def run(native=False):
     import gi
     gi.require_version("Gtk","3.0");gi.require_version("GtkLayerShell","0.1")
     from gi.repository import Gtk,Gdk,Gio,GLib,GtkLayerShell as Layer
     if not Layer.is_supported():return 2
+    # One bounded asynchronous telemetry poll for all outputs; GTK never waits for commands.
+    panels={}
+    polling=False
+    def collect():
+        nonlocal polling
+        if polling:return True
+        polling=True
+        def worker():
+            try:data=telemetry()
+            except Exception:data={}
+            GLib.idle_add(deliver,data)
+        threading.Thread(target=worker,daemon=True).start()
+        return True
+    def deliver(data):
+        nonlocal polling
+        polling=False
+        for panel in list(panels.values()):panel.update_telemetry(data)
+        return False
     class Panel:
         def __init__(self,monitor):
-            self.closed=False;self.pending=False;self.dirty=False;self.events=None;self.watch=0;self.tick_source=0
+            self.output=monitor;self.closed=False;self.pending=False;self.dirty=False;self.events=None;self.watch=0;self.tick_source=0
             self.css=Gtk.CssProvider()
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
             self.win=Gtk.Window();self.win.set_name("ghost-native-panel");self.win.set_decorated(False)
@@ -88,6 +90,13 @@ def run(native=False):
             quick=Gtk.MenuButton(label="Menu");quick.set_tooltip_text("Quick settings and desktop controls")
             menu=Gtk.Popover.new(quick);column=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4)
             column.set_border_width(7);menu.add(column);quick.set_popover(menu)
+            self.telemetry_labels={}
+            for key,label in (("network","Network"),("audio","Volume"),("microphone","Microphone"),
+                              ("brightness","Brightness"),("bluetooth","Bluetooth"),("memory","Memory"),("battery","Battery")):
+                text=Gtk.Label(label=label+": Unavailable",xalign=0)
+                text.get_style_context().add_class("muted");column.pack_start(text,False,False,0)
+                self.telemetry_labels[key]=(label,text)
+            menu.connect("show",lambda *_:collect())
             for label,key in (("Audio","audio"),("Themes","theme"),("Sidebar","sidebar"),("Network","network"),
                               ("Notifications","notifications"),("Settings","settings"),("Lock","lock"),("Power menu","power")):
                 b=self.button(column,label,key);b.connect("clicked",lambda *_:menu.popdown())
@@ -128,23 +137,34 @@ def run(native=False):
         def tick(self):
             if self.closed:return False
             self.clock.set_label(datetime.datetime.now().strftime("%H:%M"))
-            self.battery.set_label(battery_text())
+
             # Fallback refresh when compositor event socket is unavailable.
             if not self.events:self.refresh_workspaces()
             return True
+        def update_telemetry(self,data):
+            if self.closed:return
+            self.battery.set_label(data.get("battery_label","Power"))
+            self.battery.set_tooltip_text(data.get("battery","Unavailable"))
+            for key,(label,widget) in self.telemetry_labels.items():
+                widget.set_text(label+": "+data.get(key,"Unavailable"))
+            if os.environ.get("GHOST_NATIVE_TRACE")=="1":
+                print("GHOST_NATIVE_TELEMETRY "+json.dumps(data,sort_keys=True),flush=True)
         def refresh_workspaces(self):
             if self.closed:return
             if self.pending:self.dirty=True;return
             self.pending=True
-            def work():GLib.idle_add(self.update,*workspace_state())
+            g=self.output.get_geometry();geometry=(g.x,g.y,g.width,g.height)
+            def work():GLib.idle_add(self.update,*monitor_state(geometry,*workspace_snapshot()))
             threading.Thread(target=work,daemon=True).start()
-        def update(self,active,occupied):
+        def update(self,name,active,occupied):
             self.pending=False
             if self.closed:return False
             for i,b in self.workspaces.items():
                 context=b.get_style_context()
-                for name,enabled in (("active",i==active),("occupied",i in occupied)):
-                    (context.add_class if enabled else context.remove_class)(name)
+                for css_class,enabled in (("active",i==active),("occupied",i in occupied)):
+                    (context.add_class if enabled else context.remove_class)(css_class)
+            if os.environ.get("GHOST_NATIVE_TRACE")=="1":
+                print("GHOST_NATIVE_WORKSPACE "+json.dumps({"monitor":name,"active":active,"occupied":sorted(occupied)}),flush=True)
             if self.dirty:self.dirty=False;self.refresh_workspaces()
             return False
         def connect_events(self):
@@ -174,17 +194,19 @@ def run(native=False):
             self.monitor.cancel()
             Gtk.StyleContext.remove_provider_for_screen(Gdk.Screen.get_default(),self.css)
     display=Gdk.Display.get_default()
-    panels={}
     def add(_display,monitor):
-        if monitor not in panels:panels[monitor]=Panel(monitor)
+        if monitor not in panels:
+            panels[monitor]=Panel(monitor);collect()
     def remove(_display,monitor):
         panel=panels.pop(monitor,None)
         if panel:panel.win.destroy()
     for i in range(display.get_n_monitors()):add(display,display.get_monitor(i))
     if not panels:return 2
     display.connect("monitor-added",add);display.connect("monitor-removed",remove)
+    timer=GLib.timeout_add_seconds(10,collect)
     try:Gtk.main()
     finally:
+        GLib.source_remove(timer)
         for panel in list(panels.values()):panel.win.destroy()
     return 0
 if __name__=="__main__":raise SystemExit(run("--native" in sys.argv[1:]))

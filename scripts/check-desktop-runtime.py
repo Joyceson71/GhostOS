@@ -22,7 +22,7 @@ def main(out):
         conf.write_text('hl.monitor({output="",mode="preferred",position="auto",scale=1})\nhl.config({animations={enabled=false}})\n')
         env=dict(os.environ,HOME=str(home),XDG_RUNTIME_DIR=str(rt),XDG_CONFIG_HOME=str(config),
                  XDG_CACHE_HOME=str(base/"cache"),XDG_STATE_HOME=str(base/"state"),
-                 XDG_DATA_HOME=str(base/"data"),GDK_BACKEND="wayland",WAYLAND_DISPLAY=str(parent),
+                 XDG_DATA_HOME=str(base/"data"),GDK_BACKEND="wayland",WAYLAND_DISPLAY=str(parent),GHOST_NATIVE_TRACE="1",
                  PATH=str(ROOT/"tools")+":"+os.environ["PATH"])
         for key in ("HYPRLAND_INSTANCE_SIGNATURE","DISPLAY"):env.pop(key,None)
         def launch(name,argv):
@@ -113,6 +113,30 @@ def main(out):
             second=wait_for(lambda:[m for m in json.loads(run("hyprctl","-j","monitors")) if m["name"] not in {old["name"] for old in monitors}])
             wait_for(lambda:len(surfaces("ghost-native"))>=2)
             print("PASS native panel added on second virtual output:",second[0]["name"],flush=True)
+            statefile=base/"state/ghostos/desktop.log"
+            def monitor_trace():
+                data={}
+                for line in statefile.read_text().splitlines():
+                    if line.startswith("GHOST_NATIVE_WORKSPACE "):
+                        row=json.loads(line.split(" ",1)[1]);data[row["monitor"]]=row
+                return data
+            def matching_workspaces():
+                actual=json.loads(run("hyprctl","-j","monitors"));trace=monitor_trace()
+                expected={m["name"]:m["activeWorkspace"]["id"] for m in actual}
+                return expected if len(set(expected.values()))>=2 and all(trace.get(k,{}).get("active")==v for k,v in expected.items()) else None
+            expected=wait_for(matching_workspaces)
+            def telemetry_trace():
+                for line in reversed(statefile.read_text().splitlines()):
+                    if line.startswith("GHOST_NATIVE_TELEMETRY "):
+                        row=json.loads(line.split(" ",1)[1])
+                        if set(row)=={"battery_label","battery","audio","microphone","network","brightness","bluetooth","memory"} and all(isinstance(v,str) and v for v in row.values()):
+                            return row
+            data=wait_for(telemetry_trace)
+            print("PASS native background telemetry delivered:",data,flush=True)
+            print("PASS monitor-local active workspace markers:",expected,flush=True)
+            run("hyprctl","dispatch",'hl.dsp.focus({ workspace = "9" })')
+            changed=wait_for(lambda: (v:=matching_workspaces()) and v!=expected and 9 in v.values() and v)
+            print("PASS live workspace event updates:",changed,flush=True)
             run("hyprctl","output","remove",second[0]["name"])
             wait_for(lambda:len(surfaces("ghost-native"))==1)
             print("PASS native panel removed with virtual output",flush=True)
