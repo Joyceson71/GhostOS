@@ -18,3 +18,10 @@ This is local source qualification, not an installed-system upgrade. Existing un
 - BLOCKED: missing signed package repository and four detached package signatures. Existing clean-tree and trust checks retained.
 - Independent kernel source unchanged in this qualification. Previous independent development version 0.0.41 compiled; 23 QEMU test cases passed. Original physical core boot remains operator-confirmed, not full device qualification.
 - No installed configuration, primary bootloader, partitions, USB or firmware modified. No GitHub changes made.
+
+## Phase 5 optimization
+
+- Shared debounced Hyprland event feed and snapshot; D-Bus invalidation and bounded query cache with expiry and in-flight invalidation protection. Audio/brightness still use bounded reconciliation and refresh on menu open; CPU/thermal remain sampled.
+- Persistent incremental read-only PipeWire graph monitor discards unrelated metadata, marks incomplete graphs unavailable/partial, retries disconnected service and shuts down on graceful panel termination. Host initial graph agrees with one-shot capture classification; no recording or device activation performed.
+- Shared GTK CSS provider and file monitor; unchanged telemetry, service, privacy and workspace presentation skipped. Native idle CPU improved in short nested benchmarks; PSS target not achieved. See TEST_RESULTS.md.
+- Waybar remains default; physical qualification and authenticated release inputs remain outstanding.

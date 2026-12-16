@@ -6,7 +6,7 @@
 
 | Gate | Status | Evidence / remaining action |
 | --- | --- | --- |
-| Source validation | PASS | Latest complete recorded run: 192 passed, zero failed (source-native-phase4.log). |
+| Source validation | PASS | Latest complete recorded run: 193 passed, zero failed (source-native-phase5.log). |
 | Six canonical themes, exact order, forward/reverse shortcuts | PASS (fixtures) | Ten complete forward cycles and reverse cycle in fixtures; six live switches in isolated nested Linux session. |
 | Original wallpapers | PASS | Six original 1920x1080 PNG checksums; five historic blobs match 2562cb78. Full-resolution rendering path retained. |
 | GhostProfiles migration | PASS (fixtures) | Legacy data store retained; reversible retirement of obsolete executable overrides and exact old binding. Installed-package upgrade and legacy system launcher retirement still need verification. |
@@ -28,3 +28,7 @@ The existing unsigned Calamares 3.4.2-2, ghostctl 0.6.0-1, ghostos-memory 0.1.0-
 Latest published release v0.5.1-alpha contains two ISO parts (1,992,294,400 and 320,159,744 bytes), SHA256SUMS, SHA256PARTS, both detached signatures, instructions and public key. Asset inventory checked only, not historical ISO reconstruction.
 
 No v0.6.0-alpha ISO, size, digest, split parts, signed metadata, or release evidence exists yet. Candidate-specific release evidence must remain pending until real tests complete. See TEST_RESULTS.md for independent artifacts and actual commands.
+
+### Phase 5 performance gate
+
+Nested single-output native idle CPU 0.594% of one core (previous 2.058%, approximately 71% lower); PSS 36.29 MiB (previous 35.81 MiB), startup request-to-map 0.501 s. Two-output native CPU 0.528%, PSS 36.96 MiB, startup 0.518 s. Startup target met in these trials; CPU <0.5% and PSS <30 MiB targets not met. Waybar still more efficient. No physical candidate qualification; private session lacked working PipeWire/audio services, so connected-helper resource cost remains unmeasured. Keep native opt-in and release blocked.

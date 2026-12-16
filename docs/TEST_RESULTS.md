@@ -91,3 +91,12 @@ Repository signature; local repository inventory; missing detached signatures fo
 - Added check-physical-desktop.py for read-only before/after boot ID, suspend clock delta, candidate source identity, native panel mapping and theme persistence checkpoints. Synthetic compare fixtures passed. Actual suspend/reboot not performed; candidate must be trialed or installed before qualifying physical persistence.
 - BLOCKED: authorized signing key still absent. No authenticated distribution ISO, full Waybar replacement, or release publication. Host desktop process identities unchanged.
 - PASS: complete source validation 192/192, zero failures (source-native-phase4.log).
+
+## Native GhostShell phase 5
+
+- PASS: new check-native-events.py cache expiry, invalidation and in-flight race fixtures, event classification, fragmented and concatenated JSON frames, incremental capture add/remove, missing port and malformed frame bounds. Existing state/service fixtures pass.
+- PASS: nested-desktop-17 integration; nested-desktop-18 final full graphical regression including six themes, 50 sidebar cycles, compositor idle inhibition, tray/menu/media/notification fixtures, window focus/movement, virtual output hotplug, monitor-local event updates, five simulated resume events, preference restart and fallback.
+- PASS: read-only host persistent PipeWire initial graph classification matches one-shot snapshot, and monitor thread shuts down cleanly. No capture activation.
+- Benchmark: native-benchmark-2/benchmark.json (Haunt, nested compositor, private D-Bus, 8s warmup, one trial per mode/output count; measured before final graceful SIGTERM cleanup). Single-output Waybar CPU 0.099%, PSS 25.51 MiB, RSS 71.09 MiB, startup 0.187s; native CPU 0.594%, PSS 36.29 MiB, RSS 72.06 MiB, startup 0.501s (20.19s each). Dual-output Waybar CPU 0.264%, PSS 26.71 MiB, RSS 72.54 MiB, startup 0.348s; native CPU 0.528%, PSS 36.96 MiB, RSS 72.90 MiB, startup 0.518s (approximately 15.15s each). CPU includes reaped children; panel-only memory comparison excludes compositor and external services. No connected PipeWire worker survived sampling in private session; tree sampler subsequently extended to enumerate all threads for future measurements. Prior baseline was two trials per mode; short samples do not establish production performance. Startup target met; PSS and CPU targets not met.
+- BLOCKED: authorized release signing key unavailable; physical desktop remains unchanged.
+- PASS: complete source validation 193/193, zero failures (source-native-phase5.log).
