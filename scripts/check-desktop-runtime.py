@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Nested graphical smoke test. No host panel signals, real disks, or root.
+Run: dbus-run-session -- python -B scripts/check-desktop-runtime.py NEW_LOG_DIR
+"""
+import json, os, signal, shutil, socket, subprocess, sys, tempfile, time
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+THEMES=("haunt","spectre-core","holy-darkness","luna-drift","corpsefield","celestial-phantom")
+
+def main(out):
+    out.mkdir(mode=0o700,parents=True,exist_ok=False)
+    parent=Path(os.environ["XDG_RUNTIME_DIR"])/os.environ["WAYLAND_DISPLAY"]
+    if os.geteuid()==0 or not parent.is_socket():
+        raise ValueError("Run as ordinary user from a Wayland desktop")
+    processes=[]
+    with tempfile.TemporaryDirectory(prefix="gos-",dir="/tmp") as d:
+        base=Path(d); rt=base/"rt";rt.mkdir(mode=0o700)
+        home=base/"home";home.mkdir(); config=home/".config"
+        shutil.copytree(ROOT/"config",config)
+        conf=base/"hyprland.lua"
+        conf.write_text('hl.monitor({output="",mode="preferred",position="auto",scale=1})\nhl.config({animations={enabled=false}})\n')
+        env=dict(os.environ,HOME=str(home),XDG_RUNTIME_DIR=str(rt),XDG_CONFIG_HOME=str(config),
+                 XDG_CACHE_HOME=str(base/"cache"),XDG_STATE_HOME=str(base/"state"),
+                 XDG_DATA_HOME=str(base/"data"),GDK_BACKEND="wayland",WAYLAND_DISPLAY=str(parent),
+                 PATH=str(ROOT/"tools")+":"+os.environ["PATH"])
+        for key in ("HYPRLAND_INSTANCE_SIGNATURE","DISPLAY"):env.pop(key,None)
+        def launch(name,argv):
+            with (out/(name+".log")).open("wb") as f:
+                p=subprocess.Popen(argv,env=env,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
+            processes.append(p)
+            return p
+        def run(*args,timeout=12):
+            return subprocess.check_output(args,env=env,stderr=subprocess.STDOUT,text=True,timeout=timeout).strip()
+        def wait_for(fn,timeout=12):
+            end=time.monotonic()+timeout;last=None
+            while time.monotonic()<end:
+                try:
+                    result=fn()
+                    if result:return result
+                except (OSError,ValueError,subprocess.SubprocessError) as exc:last=exc
+                time.sleep(.15)
+            raise RuntimeError(f"Timed out: {last}")
+        def stop(p):
+            if p.poll() is None:os.killpg(p.pid,signal.SIGTERM)
+            try:p.wait(timeout=4)
+            except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
+        def layers():
+            return json.loads(run("hyprctl","-j","layers"))
+        def surfaces(namespace):
+            return [entry for monitor in layers().values() for level in monitor["levels"].values() for entry in level if entry.get("namespace")==namespace and entry.get("w",0)>0 and entry.get("h",0)>0]
+        def shot(name):
+            try:run("grim",str(out/(name+".png")))
+            except (OSError,subprocess.SubprocessError) as exc:print("Screenshot unavailable:",exc,flush=True)
+        try:
+            compositor=launch("compositor",["Hyprland","--config",str(conf)])
+            display=wait_for(lambda:next((p for p in rt.glob("wayland-*") if p.is_socket()),None))
+            sig=wait_for(lambda:next((p.name for p in (rt/"hypr").glob("*") if (p/".socket.sock").is_socket()),None))
+            env.update(WAYLAND_DISPLAY=display.name,HYPRLAND_INSTANCE_SIGNATURE=sig)
+            monitors=wait_for(lambda:json.loads(run("hyprctl","-j","monitors")))
+            print("Nested outputs:",[(m["name"],m["width"],m["height"]) for m in monitors],flush=True)
+            assert not run("hyprctl","configerrors")
+            if not Path("/etc/ghostos-release").is_file():
+                raise RuntimeError("GhostOS release marker required for actual runtime tools")
+            (config/"ghostos/wallpaper-transition").write_text("off\n")
+            shell=str(ROOT/"tools/ghost-shell")
+            supervisor=launch("supervisor",[shell,"start"])
+            wait_for(lambda:surfaces("waybar"))
+            def panel_pid(namespace):
+                mapped=surfaces(namespace)
+                return mapped[0]["pid"] if mapped else None
+            bar_pid=panel_pid("waybar")
+            run(shell,"start")
+            assert panel_pid("waybar")==bar_pid
+            print("PASS actual Waybar supervisor singleton",flush=True)
+            side=launch("sidebar",[sys.executable,"-B",str(config/"ghostos/sidebar.py"),"serve"])
+            def sidebar(action):
+                with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as client:
+                    client.settimeout(2);client.connect(str(rt/("ghost-sidebar-"+display.name+".sock")))
+                    client.sendall(action.encode()+b"\n");client.shutdown(socket.SHUT_WR)
+                    return client.recv(4096).decode().strip()
+            wait_for(lambda:json.loads(sidebar("state")))
+            for theme in THEMES:
+                run(str(ROOT/"tools/ghost-theme"),theme,timeout=20)
+                original=str(ROOT/"branding/wallpapers/concepts"/(theme+".png"))
+                wait_for(lambda:original in run("awww","query"))
+                time.sleep(.25)
+                mapped=wait_for(lambda:surfaces("waybar"))
+                assert supervisor.poll() is None
+                assert all(s["w"]<=max(m["width"] for m in monitors) for s in mapped),mapped
+                wait_for(lambda:json.loads(sidebar("state"))["theme"]==json.loads((config/"ghostos/active-appearance.json").read_text())["label"])
+                shot(theme)
+                print("PASS real Waybar, original wallpaper, sidebar theme:",theme,[(s["w"],s["h"]) for s in mapped],flush=True)
+            for i in range(50):
+                assert sidebar("reveal")=="ok"
+                wait_for(lambda:json.loads(sidebar("state"))["revealed"] and surfaces("ghost-sidebar"))
+                assert sidebar("hide")=="ok"
+                wait_for(lambda:not json.loads(sidebar("state"))["revealed"] and not surfaces("ghost-sidebar"))
+            print("PASS 50 sidebar IPC reveal/hide cycles",flush=True)
+            # Check real supervised restart and native takeover on this isolated session.
+            old=panel_pid("waybar")
+            run(shell,"restart")
+            wait_for(lambda:panel_pid("waybar") and panel_pid("waybar")!=old)
+            print("PASS actual Waybar restart",flush=True)
+            run(shell,"native")
+            mapped=wait_for(lambda:surfaces("ghost-native"))
+            assert not surfaces("waybar")
+            print("Native layer geometry:",mapped,flush=True)
+            shot("native-panel")
+            assert all(s["w"]<=max(m["width"] for m in monitors) for s in mapped),mapped
+            # Add a virtual output only to the nested compositor, not the host.
+            run("hyprctl","output","create","headless")
+            second=wait_for(lambda:[m for m in json.loads(run("hyprctl","-j","monitors")) if m["name"] not in {old["name"] for old in monitors}])
+            wait_for(lambda:len(surfaces("ghost-native"))>=2)
+            print("PASS native panel added on second virtual output:",second[0]["name"],flush=True)
+            run("hyprctl","output","remove",second[0]["name"])
+            wait_for(lambda:len(surfaces("ghost-native"))==1)
+            print("PASS native panel removed with virtual output",flush=True)
+            run(shell,"fallback")
+            wait_for(lambda:surfaces("waybar") and not surfaces("ghost-native"))
+            print("PASS actual native-to-Waybar fallback",flush=True)
+            run(shell,"native")
+            native=wait_for(lambda:panel_pid("ghost-native"))
+            # The PID comes only from this nested compositor's mapped surface.
+            os.kill(native,signal.SIGTERM)
+            wait_for(lambda:surfaces("waybar") and not surfaces("ghost-native"))
+            print("PASS actual native process termination recovers Waybar",flush=True)
+        finally:
+            # Stop only our launched child groups, plus detached session-matching helpers.
+            for p in reversed(processes):stop(p)
+            if env.get("WAYLAND_DISPLAY")!=str(parent):
+                subprocess.run(["bash","-c",'source "$1"; for name in awww-daemon swaybg hyprpaper dunst waybar; do ghost_session_signal "$name" TERM; done',"bash",str(ROOT/"config/ghostos/session-process.sh")],env=env,timeout=8,check=False)
+            state=base/"state/ghostos/desktop.log"
+            if state.is_file():shutil.copyfile(state,out/"desktop-supervisor.log")
+
+if __name__=="__main__":
+    if len(sys.argv)!=2:raise SystemExit(__doc__)
+    main(Path(sys.argv[1]).resolve())
