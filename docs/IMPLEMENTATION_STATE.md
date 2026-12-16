@@ -37,3 +37,8 @@ This is local source qualification, not an installed-system upgrade. Existing un
 - Persistent PipeWire graph worker uses an interruptible blocking selector after initialization; recomputes privacy state only for changed graphs. Read-only host graph comparison and shutdown passed.
 - Both longer single/dual-output nested trials met the <0.5% one-core CPU target. Panel PSS remains above 30 MiB. Measured anonymous/heap mappings dominate PSS; further memory profiling needed.
 - Physical nonexclusive preview mapped on actual Acer output at 1342x40 and cleaned up, with Waybar unchanged. Not a native takeover, installed candidate, interaction, suspend or reboot test.
+
+## Phase 8 physical takeover and deferred service polling
+
+- Regular native panel defers secondary desktop service queries while quick settings is closed; refreshes on opening and relevant visible-service events. Trace mode retains regression observability.
+- Prior temporary physical takeover and Waybar recovery succeeded. Actual physical suspend/reboot persistence and production acceptance remain pending. Memory target not met by Python panel.

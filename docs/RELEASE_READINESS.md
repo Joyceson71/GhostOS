@@ -6,7 +6,7 @@
 
 | Gate | Status | Evidence / remaining action |
 | --- | --- | --- |
-| Source validation | PASS | Latest complete recorded run: 193 passed, zero failed (source-native-phase7.log). |
+| Source validation | PASS | Latest complete recorded run: 193 passed, zero failed (source-native-phase8.log). |
 | Six canonical themes, exact order, forward/reverse shortcuts | PASS (fixtures) | Ten complete forward cycles and reverse cycle in fixtures; six live switches in isolated nested Linux session. |
 | Original wallpapers | PASS | Six original 1920x1080 PNG checksums; five historic blobs match 2562cb78. Full-resolution rendering path retained. |
 | GhostProfiles migration | PASS (fixtures) | Legacy data store retained; reversible retirement of obsolete executable overrides and exact old binding. Installed-package upgrade and legacy system launcher retirement still need verification. |
@@ -40,3 +40,7 @@ Lazy GTK construction passed targeted graphical tests. Nested startup-before-use
 ### Phase 7 performance and physical preview gate
 
 Native nested single-output CPU 0.442%, PSS 35.42 MiB, startup 0.507s; dual-output CPU 0.426%, PSS 35.54 MiB, startup 0.349s, each 65.67s after 8s warmup. Both CPU targets met in these limited trials; PSS target failed. No concurrent Waybar benchmark for this phase; prior short samples are historical comparisons only. Connected PipeWire workload not qualified. Physical nonexclusive preview passed, but installed native takeover and physical suspend/reboot remain untested. Build preflight still rejects missing signed database and four package signatures; authorized signer unavailable. No distribution ISO.
+
+### Phase 8 gate
+
+Prior temporary physical native takeover, preference restoration after supervisor restart, explicit and termination fallback passed. Installed Waybar restored. Actual suspend/reboot remains unqualified. Python PSS target remains open. Authenticated inputs missing.
