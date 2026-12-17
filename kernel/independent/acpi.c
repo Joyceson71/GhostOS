@@ -6,6 +6,7 @@
 #include "aml_static.h"
 #include "dmar.h"
 #include "ivrs.h"
+#include "ivrs_topology.h"
 #define MAX_TABLE 262144u
 #define CPU_MAX 64u
 struct cpu {uint32_t id,uid,flags;};
@@ -32,9 +33,17 @@ uint64_t acpi_ivrs_device(unsigned sid,unsigned *id,unsigned *cap){
     if(cap)*cap=u.cap;
     return u.base;
 }
+/* Strict runtime lookup is diagnostic only. The activation gate above
+ * intentionally remains independent of this broader firmware model. */
+static int acpi_ivrs_resolve(unsigned sid,struct ivrs_route *out){
+    struct ivrs_topology top;
+    return found&&ivrs_count==1&&sid<=65535&&
+           ivrs_topology_read(ivrs_table,ivrs_length,&top)&&
+           ivrs_strict_resolve(ivrs_table,ivrs_length,&top,0,sid,out);
+}
 uint64_t acpi_ivrs_route_info(unsigned sid,unsigned *unit,unsigned *requester,unsigned *cap){
     struct ivrs_route r;
-    if(!found||ivrs_count!=1||!ivrs_route_resolve(ivrs_table,ivrs_length,0,sid,&r))return 0;
+    if(!acpi_ivrs_resolve(sid,&r))return 0;
     if(unit)*unit=r.unit;
     if(requester)*requester=r.requester;
     if(cap)*cap=r.cap;
@@ -42,7 +51,7 @@ uint64_t acpi_ivrs_route_info(unsigned sid,unsigned *unit,unsigned *requester,un
 }
 void acpi_ivrs_route_status(unsigned sid){
     struct ivrs_route r;
-    if(!found||ivrs_count!=1||!ivrs_route_resolve(ivrs_table,ivrs_length,0,sid,&r)){
+    if(!acpi_ivrs_resolve(sid,&r)){
         serial("IVRS route unavailable or ambiguous\r\n");return;
     }
     serial("IVRS diagnostic unit/requester: ");console_number(r.unit);serial("/");
