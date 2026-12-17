@@ -63,7 +63,9 @@ static uint64_t amd_cmd[256][2] __attribute__((aligned(PAGE)));
 static volatile uint64_t amd_evt[256][2] __attribute__((aligned(PAGE)));
 static volatile uint64_t amd_completion __attribute__((aligned(PAGE)));
 static unsigned amd_tail,amd_head,amd_commands,amd_events,amd_bad;
-#define DMA_SLOTS 16u
+#define DMA_SLOTS DMA_LAB_SLOTS
+_Static_assert(DMA_SLOTS<=IOVA_MAX_PAGES,"IOVA planner capacity");
+_Static_assert(DMA_SLOTS<=512,"single dynamic leaf capacity");
 #define DMA_IOVA 0x1000000u
 struct dma_slot {uintptr_t frame;uint64_t token;};
 struct amd_space {
@@ -380,15 +382,16 @@ int iommu_buffer_free_batch(struct pci_device d,const struct dma_buffer *b,unsig
     if(!b||!n||n>DMA_BATCH_MAX||!active||backend!=2||amd_bad||smp_ready())return 0;
     struct amd_space *s=space_for(d);
     if(!s||s->revoked||s->fault||iommu_fault_pending(d))return 0;
-    unsigned indices[DMA_BATCH_MAX],mask=0;
+    unsigned indices[DMA_BATCH_MAX];
+    struct iova_occupancy seen={0};
     uintptr_t frames[DMA_BATCH_MAX];
     /* Validate every handle before changing any PTE. */
     for(unsigned j=0;j<n;j++){
         if(b[j].iova<DMA_IOVA||b[j].iova>=DMA_IOVA+DMA_SLOTS*PAGE||(b[j].iova&(PAGE-1)))return 0;
         unsigned i=(b[j].iova-DMA_IOVA)/PAGE;
         struct dma_slot *slot=&s->slots[i];
-        if((mask&(1u<<i))||!slot->frame||slot->frame!=b[j].cpu||slot->token!=b[j].token||!s->dynamic[i])return 0;
-        mask|=1u<<i;indices[j]=i;frames[j]=slot->frame;
+        if(iova_used(&seen,i)||!slot->frame||slot->frame!=b[j].cpu||slot->token!=b[j].token||!s->dynamic[i])return 0;
+        iova_mark(&seen,i);indices[j]=i;frames[j]=slot->frame;
     }
     for(unsigned j=0;j<n;j++)s->dynamic[indices[j]]=0;
     hal_barrier();

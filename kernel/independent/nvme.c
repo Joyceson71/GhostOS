@@ -218,11 +218,11 @@ int nvme_dma_alloc_test(void){
 #ifdef GHOST_HW_LAB
     if(!ready||!isolated||iommu_fault_pending(dev))return -1;
     unsigned before=physical_available();
-    struct dma_buffer b[16],extra={0},stale;
+    struct dma_buffer b[DMA_LAB_SLOTS],extra={0},stale;
     uint8_t reference[512];
     if(!nvme_read(0,reference))return -1;
     unsigned n=0;int ok=1;
-    for(;n<16;n++){
+    for(;n<DMA_LAB_SLOTS;n++){
         if(!iommu_buffer_alloc(dev,2,&b[n])){ok=0;break;}
         uint8_t *p=(uint8_t *)b[n].cpu;
         for(unsigned j=0;j<4096;j++)if(p[j])ok=0;
@@ -231,8 +231,14 @@ int nvme_dma_alloc_test(void){
         for(unsigned j=0;j<512;j++)if(p[j]!=reference[j])ok=0;
         for(unsigned j=512;j<4096;j++)if(p[j])ok=0;
     }
-    if(n!=16||iommu_buffer_alloc(dev,2,&extra)||physical_available()!=before-16)ok=0;
+    if(n!=DMA_LAB_SLOTS||iommu_buffer_alloc(dev,2,&extra)||physical_available()!=before-DMA_LAB_SLOTS)ok=0;
     if(extra.cpu&&!iommu_buffer_free(dev,&extra))return -1;
+    if(n>32){
+        /* Verify that a duplicate high-index handle cannot partially release
+         * a batch. All valid handles remain owned after rejection. */
+        struct dma_buffer duplicate[2]={b[n-1],b[n-1]};
+        if(iommu_buffer_free_batch(dev,duplicate,2)||physical_available()!=before-n)ok=0;
+    }
     if(n){
         stale=b[n-1];struct dma_buffer fake=stale;fake.token^=1;
         if(iommu_buffer_free(dev,&fake))ok=0;
@@ -244,7 +250,7 @@ int nvme_dma_alloc_test(void){
     }
     while(n)if(!iommu_buffer_free(dev,&b[--n]))return -1;
     if(physical_available()!=before||!memory_audit())ok=0;
-    if(ok)serial("DMA allocator: 16 real reads, exhaustion, stale handle rejection and exact frame accounting PASS\r\n");
+    if(ok)serial("DMA allocator: 64 real reads, exhaustion, stale handle rejection and exact frame accounting PASS\r\n");
     return ok?0:-1;
 #else
     return -1;

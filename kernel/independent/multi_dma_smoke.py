@@ -63,7 +63,7 @@ def test_once(image,mode,amd=True,usb_first=False):
             command(b"sector nvme 0",crc)
             command(b"hw dmamap confirm",b"\r\nok\r\n")
             command(b"iommu",b"AMD-Vi NVMe/USB mapping changes: 2/0")
-            command(b"hw dmaalloc confirm",b"DMA allocator: 16 real reads, exhaustion, stale handle rejection and exact frame accounting PASS",b"\r\nok\r\n")
+            command(b"hw dmaalloc confirm",b"DMA allocator: 64 real reads, exhaustion, stale handle rejection and exact frame accounting PASS",b"\r\nok\r\n")
             command(b"iommu",b"AMD-Vi NVMe/USB allocated DMA frames: 0/0")
             command(b"hw dmascatter confirm",b"DMA scatter: 12 KiB PRP read across three nonadjacent IOVAs; batch rollback and frame accounting PASS",b"\r\nok\r\n")
             command(b"iommu",b"AMD-Vi NVMe/USB allocated DMA frames: 0/0")
