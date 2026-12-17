@@ -172,3 +172,10 @@ Repository signature; local repository inventory; missing detached signatures fo
 - PASS: 64-page lab allocator, 64 actual NVMe reads, exhaustion, duplicate high-index release rejection, stale handles and exact frame accounting in all four combined BIOS/UEFI cases. All four completed without a pre-kernel retry; historical intermittent firmware timeout is not considered resolved. Disposable disk hashes unchanged.
 - PASS: BIOS and UEFI read-only diagnostic image with emulated AMD-Vi capability matches. Normal Multiboot2/linkage and native/graphics/bare-metal ISO builds passed. Hardware-lab ISO SHA-256 4c0dcdb7a0ae087ea3028df5fa17d6206c3023f3b9ccc23d3438b520f587b0e6.
 - Current read-only Linux inventory: one IOMMU, four storage/USB endpoints in distinct Linux IOMMU groups. Not GhostOS physical hardware qualification. Single active lab controller, segment-zero diagnostic lookup, BSP-only mappings and physical activation restrictions preserved. Full normal runtime matrix not repeated.
+
+## Controller context, contiguous IOVA and PCI synchronization
+
+- PASS: independent controller alignment/state fixture, IOVA placement fixture, eight-thread spin guard stress (160,000 updates), ASan/UBSan.
+- PASS: final combined DMA laboratory matrix 4/4, including aligned contiguous four-page extent reads, existing scatter/read, exhaustion and exact frame accounting tests; disposable disk hashes unchanged. No retries in final run.
+- PASS: BIOS/UEFI read-only AMD-Vi diagnostic boots and normal Multiboot2/linkage/native/graphics/bare-metal builds. Lab ISO SHA-256 b8abee31d95899bc69531032cb0536e4a13d9c12736952c5ead9499915048a4c. Diagnostic ISO SHA-256 4ef8e8a66c24fda831c4c2adfb9d0247bd801454b59a7964acf66c9ab55c015a.
+- LIMITATIONS: one instantiated controller, existing 64-page IOVA window and eight-page batch, no active alias routing, no full SMP DMA qualification or physical activation. Historical intermittent UEFI timeout not considered fixed. Hosted CI and full normal runtime matrix not verified in this phase.
