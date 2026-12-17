@@ -7,6 +7,9 @@ struct dma_buffer {uintptr_t cpu,iova;uint64_t token;};
 /* QEMU lab capacity; physical activation remains disabled. */
 #define DMA_LAB_SLOTS 64u
 int iommu_buffer_alloc_batch(struct pci_device,const unsigned *,struct dma_buffer *,unsigned);
+/* Contiguous device virtual addresses, not necessarily contiguous RAM.
+ * Alignment and optional boundary are measured in pages. */
+int iommu_buffer_alloc_extent(struct pci_device,const unsigned *,struct dma_buffer *,unsigned,unsigned,unsigned);
 int iommu_buffer_free_batch(struct pci_device,const struct dma_buffer *,unsigned);
 int iommu_buffer_alloc(struct pci_device,unsigned,struct dma_buffer *);
 int iommu_buffer_free(struct pci_device,const struct dma_buffer *);

@@ -313,6 +313,23 @@ int nvme_dma_scatter_test(void){
     if(!iommu_buffer_free_batch(dev,holes,4))return -1;
     if(physical_available()!=before||!memory_audit())ok=0;
     if(ok)serial("DMA scatter: 12 KiB PRP read across three nonadjacent IOVAs; batch rollback and frame accounting PASS\r\n");
+    if(!ok)return -1;
+    struct dma_buffer prefix[3],extent[4],untouched_extent[1]={{0,0,789}};
+    unsigned read_perms[4]={2,2,2,2};
+    if(!iommu_buffer_alloc_batch(dev,read_perms,prefix,3))return -1;
+    if(iommu_buffer_alloc_extent(dev,read_perms,untouched_extent,1,3,0)||untouched_extent[0].token!=789)ok=0;
+    if(!iommu_buffer_alloc_extent(dev,read_perms,extent,4,8,16))return -1;
+    if((extent[0].iova/4096)%8||extent[0].iova/65536!=extent[3].iova/65536)ok=0;
+    for(unsigned i=0;i<4;i++){
+        if(extent[i].iova!=extent[0].iova+i*4096)ok=0;
+        struct cmd read_cmd={0};read_cmd.d[0]=2;read_cmd.d[1]=1;read_cmd.d[6]=(uint32_t)extent[i].iova;
+        if(!submit(&io,read_cmd))return -1;
+        if(!nvme_read(0,sample))return -1;
+        for(unsigned j=0;j<512;j++)if(((uint8_t *)extent[i].cpu)[j]!=sample[j])ok=0;
+    }
+    if(!iommu_buffer_free_batch(dev,extent,4)||!iommu_buffer_free_batch(dev,prefix,3))return -1;
+    if(physical_available()!=before||!memory_audit())ok=0;
+    if(ok)serial("DMA extent: aligned contiguous IOVA reservation, four reads and exact frame accounting PASS\r\n");
     return ok?0:-1;
 #else
     return -1;

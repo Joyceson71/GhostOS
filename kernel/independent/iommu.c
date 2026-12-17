@@ -1,6 +1,7 @@
 #include "iommu.h"
 #include "dma_policy.h"
 #include "iova_plan.h"
+#include "amd_controller.h"
 #include "acpi.h"
 #include "paging.h"
 #include "layout.h"
@@ -58,11 +59,14 @@ static int map_page(const struct dma_page *p){
 #define AMD_EVT_HEAD 0x2010
 #define AMD_EVT_TAIL 0x2018
 #define AMD_STATUS 0x2020
-static uint64_t amd_dte[256][4] __attribute__((aligned(PAGE)));
-static uint64_t amd_cmd[256][2] __attribute__((aligned(PAGE)));
-static volatile uint64_t amd_evt[256][2] __attribute__((aligned(PAGE)));
-static volatile uint64_t amd_completion __attribute__((aligned(PAGE)));
-static unsigned amd_tail,amd_head,amd_commands,amd_events,amd_bad;
+static struct amd_controller amd0;
+/* AMD MMIO is owned by its controller context, not the Intel backend. */
+static uint64_t amd_read(struct amd_controller *c,unsigned off){return *(volatile uint64_t *)(c->regs+off);}
+static void amd_write(struct amd_controller *c,unsigned off,uint64_t value){*(volatile uint64_t *)(c->regs+off)=value;}
+static int amd_wait_status(struct amd_controller *c,uint64_t mask,uint64_t value){
+    for(unsigned i=0;i<LIMIT;i++){if((amd_read(c,AMD_STATUS)&mask)==value)return 1;__asm__ volatile("pause");}
+    return 0;
+}
 #define DMA_SLOTS DMA_LAB_SLOTS
 _Static_assert(DMA_SLOTS<=IOVA_MAX_PAGES,"IOVA planner capacity");
 _Static_assert(DMA_SLOTS<=512,"single dynamic leaf capacity");
@@ -77,8 +81,6 @@ struct amd_space {
     uintptr_t address;
 } __attribute__((aligned(PAGE)));
 static struct amd_space spaces[2];
-static uint64_t amd_base;
-static unsigned amd_unit,amd_cap;
 static unsigned sid_of(struct pci_device d){return ((unsigned)d.bus<<8)|(d.slot<<3)|d.fn;}
 static struct amd_space *space_for(struct pci_device d){
     unsigned sid=sid_of(d);
@@ -90,46 +92,46 @@ static unsigned did(struct amd_space *s){return (unsigned)(s-spaces)+1;}
  * mastering on both known requesters immediately. Keep translation on
  * and never attach another device after this global failure. */
 static void amd_global_fail(void){
-    amd_bad=1;
+    amd0.bad=1;
     for(unsigned i=0;i<2;i++)if(spaces[i].live){
         unsigned sid=spaces[i].sid;
         struct pci_device d={(uint8_t)(sid>>8),(uint8_t)((sid>>3)&31),(uint8_t)(sid&7)};
         pci_command(d,(uint16_t)pci_read(d,4)&~4u);
     }
 }
-static uint64_t amd_cookie,dma_token;
-static int amd_enqueue(uint64_t first,uint64_t second){
-    unsigned next=(amd_tail+16)&4095;
+static uint64_t dma_token;
+static int amd_enqueue(struct amd_controller *ctl,uint64_t first,uint64_t second){
+    unsigned next=(ctl->tail+16)&4095;
     /* A full ring is normal under load. Wait boundedly for a validated
      * consumer offset instead of treating temporary backpressure as failure. */
     unsigned ready=0;
     for(unsigned i=0;i<LIMIT;i++){
-        uint64_t head=rd64(AMD_CMD_HEAD);
+        uint64_t head=amd_read(ctl,AMD_CMD_HEAD);
         if(!dma_ring_offset(head))return 0;
         if(head!=next){ready=1;break;}
         __asm__ volatile("pause");
     }
     if(!ready)return 0;
-    amd_cmd[amd_tail/16][0]=first;amd_cmd[amd_tail/16][1]=second;
-    hal_barrier();amd_tail=next;wr64(AMD_CMD_TAIL,amd_tail);amd_commands++;return 1;
+    ctl->cmd[ctl->tail/16][0]=first;ctl->cmd[ctl->tail/16][1]=second;
+    hal_barrier();ctl->tail=next;amd_write(ctl,AMD_CMD_TAIL,ctl->tail);ctl->commands++;return 1;
 }
-static int amd_fence(void){
-    if(amd_cookie==UINT64_MAX)return 0;
-    uint64_t cookie=++amd_cookie;
-    if(!amd_enqueue((1ULL<<60)|kernel_phys(&amd_completion)|1,cookie))return 0;
+static int amd_fence(struct amd_controller *ctl){
+    if(ctl->cookie==UINT64_MAX)return 0;
+    uint64_t cookie=++ctl->cookie;
+    if(!amd_enqueue(ctl,(1ULL<<60)|kernel_phys(&ctl->completion)|1,cookie))return 0;
     for(unsigned i=0;i<LIMIT;i++){
-        uint64_t head=rd64(AMD_CMD_HEAD);
+        uint64_t head=amd_read(ctl,AMD_CMD_HEAD);
         if(!dma_ring_offset(head))return 0;
-        if(amd_completion==cookie&&head==amd_tail){hal_barrier();return 1;}
+        if(ctl->completion==cookie&&head==ctl->tail){hal_barrier();return 1;}
         __asm__ volatile("pause");
     }
     return 0;
 }
-static int amd_invalidate(unsigned sid,unsigned domain){
+static int amd_invalidate(struct amd_controller *ctl,unsigned sid,unsigned domain){
     /* Invalidate the DTE, domain 1 translations, then wait for a
      * hardware-written completion token (not merely command submission). */
-    return amd_enqueue((2ULL<<60)|sid,0)&&
-           amd_enqueue((3ULL<<60)|((uint64_t)domain<<32),0x7ffffffffffff003ULL)&&amd_fence();
+    return amd_enqueue(ctl,(2ULL<<60)|sid,0)&&
+           amd_enqueue(ctl,(3ULL<<60)|((uint64_t)domain<<32),0x7ffffffffffff003ULL)&&amd_fence(ctl);
 }
 static int amd_prepare(struct amd_space *s,const struct dma_page *pages,unsigned n){
     struct dma_plan_page plan[DMA_STATIC_MAX];
@@ -155,16 +157,16 @@ static int amd_prepare(struct amd_space *s,const struct dma_page *pages,unsigned
     return 1;
 }
 static int amd_attach(struct pci_device dev,const struct dma_page *pages,unsigned n,unsigned usb){
-    if(usb>=2||dev.bus||dev.slot>=32||dev.fn>=8||amd_bad||space_for(dev))return 0;
+    if(usb>=2||dev.bus||dev.slot>=32||dev.fn>=8||amd0.bad||space_for(dev))return 0;
     struct amd_space *s=&spaces[usb];
     /* Never stage translations for a requester still mastering the bus. */
     if((pci_read(dev,4)&4)||!amd_prepare(s,pages,n))return 0;
     s->sid=sid_of(dev);
     s->top[0]=kernel_phys(s->mid)|AMD_PERM(3)|(2ULL<<9)|1;
     s->live=1;
-    amd_dte[s->sid][1]=did(s);
+    amd0.dte[s->sid][1]=did(s);
     hal_barrier();
-    amd_dte[s->sid][0]=kernel_phys(s->top)|AMD_PERM(3)|(3ULL<<9)|3;
+    amd0.dte[s->sid][0]=kernel_phys(s->top)|AMD_PERM(3)|(3ULL<<9)|3;
     hal_barrier();
     return 1;
 }
@@ -174,9 +176,9 @@ static int amd_domain(struct pci_device dev,const struct dma_page *pages,unsigne
     if(!base||!pci_bus_zero_only())return 0;
     if(!locked&&pci_bound_count())return 0;
     if(locked){
-        if(!active||backend!=2||amd_bad||base!=amd_base||unit!=amd_unit||cap!=amd_cap)return 0;
+        if(!active||backend!=2||amd0.bad||base!=amd0.base||unit!=amd0.unit||cap!=amd0.cap)return 0;
         if(!amd_attach(dev,pages,n,usb))return 0;
-        if(!amd_invalidate(sid_of(dev),usb+1)){amd_global_fail();return 0;}
+        if(!amd_invalidate(&amd0,sid_of(dev),usb+1)){amd_global_fail();return 0;}
         return 1;
     }
     struct pci_device ivhd={0,(uint8_t)(unit>>3),(uint8_t)(unit&7)};
@@ -185,39 +187,39 @@ static int amd_domain(struct pci_device dev,const struct dma_page *pages,unsigne
     if(id!=0x14191022u||(c&255)!=0x0f||((c>>16)&7)!=3)return 0;
     uint64_t bar=((uint64_t)pci_read(ivhd,cap+8)<<32)|(pci_read(ivhd,cap+4)&~0x3fffULL);
     if(bar!=base)return 0;
-    regs=paging_iommu_mmio(base,4);if(!regs)return 0;
+    amd0.regs=paging_iommu_mmio(base,4);if(!amd0.regs)return 0;
     stage=2;
-    if(rd64(0x18)&((1ULL<<12)|5)||rd64(AMD_STATUS)&24||rd64(0x20)&1)return 0;
+    if(amd_read(&amd0,0x18)&((1ULL<<12)|5)||amd_read(&amd0,AMD_STATUS)&24||amd_read(&amd0,0x20)&1)return 0;
     locked=1;backend=2;stage=3;
-    amd_base=base;amd_unit=unit;amd_cap=cap;
-    for(unsigned i=0;i<256;i++)amd_dte[i][0]=1;
+    amd0.base=base;amd0.unit=unit;amd0.cap=cap;
+    for(unsigned i=0;i<256;i++)amd0.dte[i][0]=1;
     if(!amd_attach(dev,pages,n,usb))return 0;
     hal_barrier();
-    wr64(0x00,kernel_phys(amd_dte)|1); /* two 4KiB pages */
-    wr64(0x08,kernel_phys(amd_cmd)|(8ULL<<56)); /* 256 16-byte entries */
-    wr64(0x10,kernel_phys(amd_evt)|(8ULL<<56));
-    wr64(AMD_CMD_HEAD,0);wr64(AMD_CMD_TAIL,0);
-    wr64(AMD_EVT_HEAD,0);wr64(AMD_EVT_TAIL,0);wr64(AMD_STATUS,7);
-    stage=4;wr64(0x18,(1ULL<<12)|5);
-    if(!wait32(AMD_STATUS,24,24)||!(rd64(0x18)&1)){amd_global_fail();return 0;}
+    amd_write(&amd0,0x00,kernel_phys(amd0.dte)|1); /* two 4KiB pages */
+    amd_write(&amd0,0x08,kernel_phys(amd0.cmd)|(8ULL<<56)); /* 256 16-byte entries */
+    amd_write(&amd0,0x10,kernel_phys(amd0.evt)|(8ULL<<56));
+    amd_write(&amd0,AMD_CMD_HEAD,0);amd_write(&amd0,AMD_CMD_TAIL,0);
+    amd_write(&amd0,AMD_EVT_HEAD,0);amd_write(&amd0,AMD_EVT_TAIL,0);amd_write(&amd0,AMD_STATUS,7);
+    stage=4;amd_write(&amd0,0x18,(1ULL<<12)|5);
+    if(!amd_wait_status(&amd0,24,24)||!(amd_read(&amd0,0x18)&1)){amd_global_fail();return 0;}
     stage=5;
-    for(unsigned i=0;i<256;i++)if(!amd_enqueue((2ULL<<60)|i,0)){amd_global_fail();return 0;}
-    if(!amd_invalidate(sid_of(dev),usb+1)||rd64(AMD_EVT_TAIL)){amd_global_fail();return 0;}
+    for(unsigned i=0;i<256;i++)if(!amd_enqueue(&amd0,(2ULL<<60)|i,0)){amd_global_fail();return 0;}
+    if(!amd_invalidate(&amd0,sid_of(dev),usb+1)||amd_read(&amd0,AMD_EVT_TAIL)){amd_global_fail();return 0;}
     stage=8;active=1;return 1;
 }
 static int amd_revoke(struct amd_space *s){
     if(s->revoked)return s->revoked==1;
-    amd_dte[s->sid][0]=1;amd_dte[s->sid][1]=0;hal_barrier();
-    s->revoked=amd_invalidate(s->sid,did(s))?1:2;
+    amd0.dte[s->sid][0]=1;amd0.dte[s->sid][1]=0;hal_barrier();
+    s->revoked=amd_invalidate(&amd0,s->sid,did(s))?1:2;
     if(s->revoked!=1)amd_global_fail();
     return s->revoked==1;
 }
 static void amd_drain(void){
-    uint64_t tail=rd64(AMD_EVT_TAIL);
-    if(!dma_ring_offset(tail)||(rd64(AMD_STATUS)&1)){amd_global_fail();return;}
+    uint64_t tail=amd_read(&amd0,AMD_EVT_TAIL);
+    if(!dma_ring_offset(tail)||(amd_read(&amd0,AMD_STATUS)&1)){amd_global_fail();return;}
     hal_barrier();
-    for(unsigned count=0;amd_head!=tail&&count<256;count++){
-        uint64_t first=amd_evt[amd_head/16][0],addr=amd_evt[amd_head/16][1];
+    for(unsigned count=0;amd0.head!=tail&&count<256;count++){
+        uint64_t first=amd0.evt[amd0.head/16][0],addr=amd0.evt[amd0.head/16][1];
         unsigned found=0;
         for(unsigned i=0;i<2;i++){
             struct amd_space *s=&spaces[i];
@@ -226,14 +228,14 @@ static void amd_drain(void){
             }
         }
         if(!found)amd_global_fail();
-        amd_head=(amd_head+16)&4095;amd_events++;
+        amd0.head=(amd0.head+16)&4095;amd0.events++;
     }
-    wr64(AMD_EVT_HEAD,amd_head);
+    amd_write(&amd0,AMD_EVT_HEAD,amd0.head);
 }
 static int amd_fault(struct amd_space *s,uintptr_t address){
     amd_drain();
     int inv=amd_revoke(s);
-    if(amd_bad||!inv||!s->fault)return 0;
+    if(amd0.bad||!inv||!s->fault)return 0;
     if(s->address&&(s->address&~4095ULL)==(address&~4095ULL))return 1;
     if(s->zero&&!s->address){
         serial("AMD-Vi event address unavailable; lab trace required for exact match: ");
@@ -315,13 +317,13 @@ int iommu_usb_domain(struct pci_device dev,const struct dma_page *pages,unsigned
  * No arbitrary physical-page mapping or cross-domain reuse. */
 int iommu_suspend_page(struct pci_device d,const volatile void *page){
 #ifdef GHOST_HW_LAB
-    if(!active||backend!=2||amd_bad||smp_ready())return 0;
+    if(!active||backend!=2||amd0.bad||smp_ready())return 0;
     struct amd_space *s=space_for(d);uintptr_t addr=kernel_phys(page);
     if(!s||s->revoked||s->fault||s->suspended||addr<0x100000||addr>=0x1000000||(addr&4095))return 0;
     uint64_t *pte=&s->pt[addr>>21][(addr>>12)&511];
     if(!(*pte&1))return 0;
     s->suspended=addr;s->saved=*pte;*pte=0;hal_barrier();
-    if(!amd_invalidate(s->sid,did(s))){amd_global_fail();return 0;}
+    if(!amd_invalidate(&amd0,s->sid,did(s))){amd_global_fail();return 0;}
     s->changes++;return 1;
 #else
     (void)d;(void)page;return 0;
@@ -329,13 +331,13 @@ int iommu_suspend_page(struct pci_device d,const volatile void *page){
 }
 int iommu_resume_page(struct pci_device d,const volatile void *page){
 #ifdef GHOST_HW_LAB
-    if(!active||backend!=2||amd_bad||smp_ready())return 0;
+    if(!active||backend!=2||amd0.bad||smp_ready())return 0;
     struct amd_space *s=space_for(d);uintptr_t addr=kernel_phys(page);
     if(!s||s->revoked||s->fault||!s->suspended||s->suspended!=addr)return 0;
     uint64_t *pte=&s->pt[addr>>21][(addr>>12)&511];
     if(*pte)return 0;
     *pte=s->saved;hal_barrier();
-    if(!amd_invalidate(s->sid,did(s))){amd_global_fail();return 0;}
+    if(!amd_invalidate(&amd0,s->sid,did(s))){amd_global_fail();return 0;}
     s->saved=0;s->suspended=0;s->changes++;return 1;
 #else
     (void)d;(void)page;return 0;
@@ -344,9 +346,9 @@ int iommu_resume_page(struct pci_device d,const volatile void *page){
 /* Allocation is serialized on the lab BSP, and the driver must have
  * completed all accesses before release. On uncertain invalidation
  * keep the physical frame pinned and disable further DMA. */
-int iommu_buffer_alloc_batch(struct pci_device d,const unsigned *permissions,struct dma_buffer *out,unsigned n){
+static int buffer_alloc(struct pci_device d,const unsigned *permissions,struct dma_buffer *out,unsigned n,unsigned align,unsigned boundary,int extent){
 #ifdef GHOST_HW_LAB
-    if(!permissions||!out||!n||n>DMA_BATCH_MAX||!active||backend!=2||amd_bad||smp_ready())return 0;
+    if(!permissions||!out||!n||n>DMA_BATCH_MAX||!active||backend!=2||amd0.bad||smp_ready())return 0;
     struct amd_space *s=space_for(d);
     if(!s||s->revoked||s->fault||iommu_fault_pending(d)||dma_token>UINT64_MAX-n)return 0;
     unsigned indices[DMA_BATCH_MAX];
@@ -357,8 +359,13 @@ int iommu_buffer_alloc_batch(struct pci_device d,const unsigned *permissions,str
         if(s->slots[i].frame)iova_mark(&occupied,i);
         else if(s->dynamic[i])memory_corruption(MEM_CORRUPT_METADATA);
     }
-    if(!iova_pick_scatter((struct iova_window){DMA_IOVA,DMA_SLOTS},&occupied,n,indices)||
-       !physical_alloc_batch(frames,n))return 0;
+    struct iova_window window={DMA_IOVA,DMA_SLOTS};
+    if(extent){
+        unsigned start;
+        if(!iova_pick_extent(window,&occupied,n,align,boundary,&start))return 0;
+        for(unsigned i=0;i<n;i++)indices[i]=start+i;
+    }else if(!iova_pick_scatter(window,&occupied,n,indices))return 0;
+    if(!physical_alloc_batch(frames,n))return 0;
     s->mid[DMA_IOVA>>21]=kernel_phys(s->dynamic)|AMD_PERM(3)|(1ULL<<9)|1;
     for(unsigned j=0;j<n;j++){
         unsigned i=indices[j];
@@ -367,19 +374,25 @@ int iommu_buffer_alloc_batch(struct pci_device d,const unsigned *permissions,str
     }
     s->allocated+=n;hal_barrier();
     /* A failed fence must not publish handles or release pinned frames. */
-    if(!amd_invalidate(s->sid,did(s))){amd_global_fail();return 0;}
+    if(!amd_invalidate(&amd0,s->sid,did(s))){amd_global_fail();return 0;}
     for(unsigned j=0;j<n;j++){
         unsigned i=indices[j];
         out[j]=(struct dma_buffer){frames[j],DMA_IOVA+i*PAGE,s->slots[i].token};
     }
     return 1;
 #else
-    (void)d;(void)permissions;(void)out;(void)n;return 0;
+    (void)d;(void)permissions;(void)out;(void)n;(void)align;(void)boundary;(void)extent;return 0;
 #endif
+}
+int iommu_buffer_alloc_batch(struct pci_device d,const unsigned *permissions,struct dma_buffer *out,unsigned n){
+    return buffer_alloc(d,permissions,out,n,1,0,0);
+}
+int iommu_buffer_alloc_extent(struct pci_device d,const unsigned *permissions,struct dma_buffer *out,unsigned n,unsigned align,unsigned boundary){
+    return buffer_alloc(d,permissions,out,n,align,boundary,1);
 }
 int iommu_buffer_free_batch(struct pci_device d,const struct dma_buffer *b,unsigned n){
 #ifdef GHOST_HW_LAB
-    if(!b||!n||n>DMA_BATCH_MAX||!active||backend!=2||amd_bad||smp_ready())return 0;
+    if(!b||!n||n>DMA_BATCH_MAX||!active||backend!=2||amd0.bad||smp_ready())return 0;
     struct amd_space *s=space_for(d);
     if(!s||s->revoked||s->fault||iommu_fault_pending(d))return 0;
     unsigned indices[DMA_BATCH_MAX];
@@ -395,7 +408,7 @@ int iommu_buffer_free_batch(struct pci_device d,const struct dma_buffer *b,unsig
     }
     for(unsigned j=0;j<n;j++)s->dynamic[indices[j]]=0;
     hal_barrier();
-    if(!amd_invalidate(s->sid,did(s))){amd_global_fail();return 0;}
+    if(!amd_invalidate(&amd0,s->sid,did(s))){amd_global_fail();return 0;}
     if(!physical_free_batch(frames,n))memory_corruption(MEM_CORRUPT_METADATA);
     for(unsigned j=0;j<n;j++)s->slots[indices[j]]=(struct dma_slot){0};
     s->allocated-=n;return 1;
@@ -411,7 +424,7 @@ int iommu_buffer_free(struct pci_device d,const struct dma_buffer *b){
 }
 int iommu_recovery_allowed(struct pci_device d){
 #ifdef GHOST_HW_LAB
-    if(!active||backend!=2||amd_bad||smp_ready()||iommu_fault_pending(d))return 0;
+    if(!active||backend!=2||amd0.bad||smp_ready()||iommu_fault_pending(d))return 0;
     struct amd_space *s=space_for(d);
     return s&&!s->revoked&&!s->fault&&!s->suspended&&!s->allocated;
 #else
@@ -421,7 +434,7 @@ int iommu_recovery_allowed(struct pci_device d){
 int iommu_can_bind(unsigned isolated){
     if(!locked)return 1;
 #ifdef GHOST_HW_LAB
-    return isolated&&active&&backend==2&&!amd_bad;
+    return isolated&&active&&backend==2&&!amd0.bad;
 #else
     (void)isolated;return 0;
 #endif
@@ -435,7 +448,7 @@ void iommu_device_stopped(struct pci_device d){
 }
 unsigned iommu_fault_pending(struct pci_device d){
 #ifdef GHOST_HW_LAB
-    if(active&&backend==2){amd_drain();struct amd_space *s=space_for(d);return amd_bad||(s&&s->fault);}
+    if(active&&backend==2){amd_drain();struct amd_space *s=space_for(d);return amd0.bad||(s&&s->fault);}
     if(active&&backend==1&&sid_of(d)==requester)return rd32(0x34)&3;
 #else
     (void)d;
@@ -465,7 +478,7 @@ void iommu_status(void){
     serial("\r\nAMD-Vi single-unit candidate: ");console_number(acpi_ivrs_device(65536,0,0)!=0);
     serial("\r\nAMD-Vi translation active: ");console_number(active&&backend==2);
 #ifdef GHOST_HW_LAB
-    serial("\r\nAMD-Vi commands/events: ");console_number(amd_commands);serial("/");console_number(amd_events);
+    serial("\r\nAMD-Vi commands/events: ");console_number(amd0.commands);serial("/");console_number(amd0.events);
 #endif
     serial("\r\nNVMe mapped pages: ");
 #ifdef GHOST_HW_LAB
@@ -477,7 +490,7 @@ void iommu_status(void){
 #ifdef GHOST_HW_LAB
     console_number(spaces[1].pages);
     serial("\r\nAMD-Vi NVMe/USB quarantined: ");console_number(spaces[0].revoked);serial("/");console_number(spaces[1].revoked);
-    serial("\r\nAMD-Vi global fault: ");console_number(amd_bad);
+    serial("\r\nAMD-Vi global fault: ");console_number(amd0.bad);
     serial("\r\nAMD-Vi NVMe/USB mapping changes: ");console_number(spaces[0].changes);serial("/");console_number(spaces[1].changes);
     serial("\r\nAMD-Vi NVMe/USB allocated DMA frames: ");console_number(spaces[0].allocated);serial("/");console_number(spaces[1].allocated);
 #else
