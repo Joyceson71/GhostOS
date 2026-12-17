@@ -159,3 +159,10 @@ Repository signature; local repository inventory; missing detached signatures fo
 - PASS: BIOS and UEFI, both initialization orders (4/4 complete cases), concurrent isolated NVMe/USB, 12 KiB PRP scatter read, USB dynamic buffers, bounded recovery, fault containment and unchanged disposable disk hashes. One UEFI pre-kernel timeout passed on a fresh retry.
 - PASS: normal Multiboot2/linkage check and native, graphics and bare-metal ISO builds. Hardware-lab ISO SHA-256 19a627f474639c9d14e24adcbdd1dcbdce194941ca6481c11d1e36003e1b4e23. Full normal runtime matrix not repeated.
 - Physical controller activation remains disabled. No distribution ISO or release signing claimed.
+
+## IVRS topology and IOVA planning
+
+- PASS: ASan/UBSan fixtures for full-width requester IDs, segment-aware multi-unit catalogs, chained aliases, range aliases, ambiguous routes, duplicate descriptors, IOVA fragmentation, alignment, boundary and overflow rejection. Two IVRS fuzz campaigns, 30,000 iterations each; second seeded with synthetic multi-controller data.
+- PASS: offline read-only strict topology plan for four inventoried endpoints in the previously saved Acer firmware table. Not a fresh firmware capture or actual IOMMU activation.
+- PASS: all four combined DMA laboratory runtime cases, disposable disk hashes unchanged; one UEFI pre-kernel timeout passed on fresh retry. Hardware-lab ISO SHA-256 afa7d6222260611e7b82f6a0911bfc0ec08c41dfdee4dff590c57f1c78be5909. Native/graphics/bare-metal build and Multiboot2/linkage checks passed.
+- LIMITATIONS: host topology model only, live DMA scatter window remains 16 slots, larger window/extent planner not active, SMP gating unchanged. Physical NVMe/USB binding disabled, interrupt remapping and USB recovery pending. New hosted CI checks not yet verified.
