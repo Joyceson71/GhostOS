@@ -1,5 +1,6 @@
 #include "iommu.h"
 #include "dma_policy.h"
+#include "iova_plan.h"
 #include "acpi.h"
 #include "paging.h"
 #include "layout.h"
@@ -346,14 +347,16 @@ int iommu_buffer_alloc_batch(struct pci_device d,const unsigned *permissions,str
     if(!permissions||!out||!n||n>DMA_BATCH_MAX||!active||backend!=2||amd_bad||smp_ready())return 0;
     struct amd_space *s=space_for(d);
     if(!s||s->revoked||s->fault||iommu_fault_pending(d)||dma_token>UINT64_MAX-n)return 0;
-    unsigned indices[DMA_BATCH_MAX],found=0;
+    unsigned indices[DMA_BATCH_MAX];
+    struct iova_occupancy occupied={0};
     uintptr_t frames[DMA_BATCH_MAX];
     for(unsigned i=0;i<n;i++)if(!permissions[i]||permissions[i]>3)return 0;
-    for(unsigned i=0;i<DMA_SLOTS&&found<n;i++)if(!s->slots[i].frame){
-        if(s->dynamic[i])memory_corruption(MEM_CORRUPT_METADATA);
-        indices[found++]=i;
+    for(unsigned i=0;i<DMA_SLOTS;i++){
+        if(s->slots[i].frame)iova_mark(&occupied,i);
+        else if(s->dynamic[i])memory_corruption(MEM_CORRUPT_METADATA);
     }
-    if(found!=n||!physical_alloc_batch(frames,n))return 0;
+    if(!iova_pick_scatter((struct iova_window){DMA_IOVA,DMA_SLOTS},&occupied,n,indices)||
+       !physical_alloc_batch(frames,n))return 0;
     s->mid[DMA_IOVA>>21]=kernel_phys(s->dynamic)|AMD_PERM(3)|(1ULL<<9)|1;
     for(unsigned j=0;j<n;j++){
         unsigned i=indices[j];
