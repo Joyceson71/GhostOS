@@ -3963,3 +3963,11 @@ The reusable IOVA placement planner supports up to 512 pages of occupancy metada
 Host ASan/UBSan topology and IOVA fixtures passed, as did two 30,000-iteration IVRS fuzz campaigns (one with a synthetic multi-controller seed). The saved Acer IVRS snapshot resolved four inventoried storage/USB requester IDs to one controller and four distinct effective requester groups. This is offline evidence only; no current physical controller initialization or complete group qualification.
 
 All four combined BIOS/UEFI initialization-order tests passed after the IOVA integration, with one UEFI pre-kernel timeout followed by a successful fresh retry. Normal check, native ISO, graphics ISO and bare-metal ISO builds passed. No full normal runtime matrix, physical DMA activation, interrupt remapping or automatic USB recovery claimed.
+
+## Expanded DMA window and runtime routing diagnostics
+
+Kernel read-only ACPI requester lookup now uses the strict IVRS topology resolver for segment zero. PCI capability identity checks remain read-only and the existing single-unit bus-zero activation gate remains unchanged. This does not enable multi-controller device tables or alias-aware hardware attachment.
+
+The QEMU AMD-Vi laboratory dynamic window now contains 64 pages per domain (256 KiB), using the existing dedicated dynamic leaf. Batch release validation uses occupancy metadata rather than a 32-bit shift mask. The NVMe lab test performs 64 actual sector reads into allocated pages, checks exhaustion, rejects duplicate high-index handles atomically, verifies stale-handle rejection and exact physical-frame accounting. All four combined BIOS/UEFI initialization-order cases passed on the first attempt for this build. The read-only diagnostic image also passed BIOS and UEFI with emulated AMD-Vi capability identity checks. Normal check/native/graphics/bare-metal ISO builds passed.
+
+Read-only current Linux inventory reports ivhd0 and the existing nvme/xhci_hcd drivers on the four previously inventoried PCI endpoints, in groups 9, 14, 15 and 18. This is host Linux evidence, not GhostOS physical isolation or activation. Full independent controller tables, active alias routing, SMP synchronization, interrupt remapping and USB recovery remain outstanding. No physical controller activation, disk writes or firmware changes performed.

@@ -166,3 +166,9 @@ Repository signature; local repository inventory; missing detached signatures fo
 - PASS: offline read-only strict topology plan for four inventoried endpoints in the previously saved Acer firmware table. Not a fresh firmware capture or actual IOMMU activation.
 - PASS: all four combined DMA laboratory runtime cases, disposable disk hashes unchanged; one UEFI pre-kernel timeout passed on fresh retry. Hardware-lab ISO SHA-256 afa7d6222260611e7b82f6a0911bfc0ec08c41dfdee4dff590c57f1c78be5909. Native/graphics/bare-metal build and Multiboot2/linkage checks passed.
 - LIMITATIONS: host topology model only, live DMA scatter window remains 16 slots, larger window/extent planner not active, SMP gating unchanged. Physical NVMe/USB binding disabled, interrupt remapping and USB recovery pending. New hosted CI checks not yet verified.
+
+## Expanded DMA window and strict runtime diagnostics
+
+- PASS: 64-page lab allocator, 64 actual NVMe reads, exhaustion, duplicate high-index release rejection, stale handles and exact frame accounting in all four combined BIOS/UEFI cases. All four completed without a pre-kernel retry; historical intermittent firmware timeout is not considered resolved. Disposable disk hashes unchanged.
+- PASS: BIOS and UEFI read-only diagnostic image with emulated AMD-Vi capability matches. Normal Multiboot2/linkage and native/graphics/bare-metal ISO builds passed. Hardware-lab ISO SHA-256 4c0dcdb7a0ae087ea3028df5fa17d6206c3023f3b9ccc23d3438b520f587b0e6.
+- Current read-only Linux inventory: one IOMMU, four storage/USB endpoints in distinct Linux IOMMU groups. Not GhostOS physical hardware qualification. Single active lab controller, segment-zero diagnostic lookup, BSP-only mappings and physical activation restrictions preserved. Full normal runtime matrix not repeated.
