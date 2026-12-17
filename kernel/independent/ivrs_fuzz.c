@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "ivrs.h"
+#include "ivrs_topology.h"
 static void seal(uint8_t *p,unsigned n){
     p[4]=n&255;p[5]=(n>>8)&255;p[6]=n>>16;p[7]=n>>24;p[9]=0;
     unsigned sum=0;for(unsigned i=0;i<n;i++)sum+=p[i];p[9]=(uint8_t)(0-sum);
@@ -25,6 +26,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *p,size_t n){
     if(ivrs_inventory_scan(buf,(unsigned)n,&inventory))assert(inventory.units&&inventory.units<=16&&inventory.descriptors>=inventory.units);
     struct ivrs_route route;
     if(ivrs_route_resolve(buf,(unsigned)n,0,16,&route))assert(route.base&&route.segment==0&&route.requester<65536);
+    struct ivrs_topology topology;
+    if(ivrs_topology_read(buf,(unsigned)n,&topology)){
+        assert(topology.count>0&&topology.count<=IVRS_MAX_UNITS);
+        struct ivrs_endpoint e={0,16};struct ivrs_plan plan;
+        if(ivrs_plan_read(buf,(unsigned)n,&e,1,&plan)){
+            assert(plan.count==1&&plan.groups==1&&plan.entries[0].route.segment==0);
+            assert(plan.entries[0].route.requester<=65535);
+        }
+    }
     return 0;
 }
 int LLVMFuzzerInitialize(int *argc,char ***argv){
