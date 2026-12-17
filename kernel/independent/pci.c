@@ -3,6 +3,7 @@
 #include "acpi.h"
 #include "hal.h"
 #include "console.h"
+#include "spin_guard.h"
 #define DEVICES 128
 #define DRIVERS 8
 struct record {struct pci_device address;uint32_t id;uint16_t class_code;unsigned bound;};
@@ -12,9 +13,31 @@ static unsigned count,driver_count,bound_count,scanned,overflow;
 static void address(struct pci_device d,unsigned off){
     hal_out32(0xcf8,0x80000000u|((uint32_t)d.bus<<16)|((uint32_t)d.slot<<11)|((uint32_t)d.fn<<8)|(off&0xfc));
 }
-uint32_t pci_read(struct pci_device d,unsigned off){address(d,off);return hal_in32(0xcfc);}
-void pci_command(struct pci_device d,uint16_t value){address(d,4);hal_out16(0xcfc,value);}
-void pci_write(struct pci_device d,unsigned off,uint32_t value){address(d,off);hal_out32(0xcfc,value);}
+/* The legacy address/data ports form a single shared transaction.
+ * Disable local IRQs before acquiring the cross-CPU lock; these operations
+ * are not permitted from NMI handlers. Enumeration/binding still requires
+ * external serialization, and DMA remains BSP-only. */
+static struct spin_guard config_guard;
+static uintptr_t config_enter(void){
+    uintptr_t flags;
+    __asm__ volatile("pushfq; pop %0; cli":"=r"(flags)::"memory");
+    spin_guard_lock(&config_guard);
+    return flags;
+}
+static void config_leave(uintptr_t flags){
+    spin_guard_unlock(&config_guard);
+    if(flags&(1u<<9))__asm__ volatile("sti":::"memory");
+}
+uint32_t pci_read(struct pci_device d,unsigned off){
+    uintptr_t flags=config_enter();address(d,off);
+    uint32_t value=hal_in32(0xcfc);config_leave(flags);return value;
+}
+void pci_command(struct pci_device d,uint16_t value){
+    uintptr_t flags=config_enter();address(d,4);hal_out16(0xcfc,value);config_leave(flags);
+}
+void pci_write(struct pci_device d,unsigned off,uint32_t value){
+    uintptr_t flags=config_enter();address(d,off);hal_out32(0xcfc,value);config_leave(flags);
+}
 int pci_scan(void){
     if(scanned)return !overflow;
     scanned=1;
