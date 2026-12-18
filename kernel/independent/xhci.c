@@ -391,9 +391,38 @@ static int dispatch(struct trb e){
     else if(n>=3){mouse_move((int8_t)d->report[1],(int8_t)d->report[2],d->report[0]&7);mouse_reports++;}
     queue_report(d);return 1;
 }
+#ifdef GHOST_HW_LAB
+static unsigned restart_attempted,restarts;
+/* Polling occurs between synchronous transfers. Resume only a clean stop
+ * with the original rings intact. Never reset or rebuild a faulted domain. */
+static int resume_halt(void){
+    if(restart_attempted||dynamic_bulk||!claimed||!pci_is_kvm()||
+       rd(op)!=0||(pci_read(controller,4)&6)!=6||!iommu_recovery_allowed(controller))return 0;
+    restart_attempted=1;
+    hal_barrier();
+    wr(op,1);
+    if(!wait_bits(op+4,1,0)||!cmd(23,0,0,0)||
+       (rd(op+4)&(1u|4u|(1u<<11)|(1u<<12)))||!iommu_recovery_allowed(controller))return 0;
+    restarts++;
+    return 1;
+}
+int usb_halt_test(void){
+    if(!ready||!isolated||restart_attempted||dynamic_bulk||rd(op)!=1||
+       !iommu_recovery_allowed(controller))return -1;
+    wr(op,0);
+    if(!wait_bits(op+4,1,1))return fail();
+    usb_poll();
+    return ready&&restarts==1?0:-1;
+}
+#endif
 void usb_poll(void){
     if(!ready)return;
     if((isolated&&iommu_fault_pending(controller))||(rd(op+4)&((1u<<2)|(1u<<12)))){errors++;fail();return;}
+#ifdef GHOST_HW_LAB
+    if(isolated&&(rd(op+4)&1)){
+        if((rd(op+4)&((1u<<11)|(1u<<12)|4u))||!resume_halt()){errors++;fail();return;}
+    }
+#endif
     for(unsigned i=0;i<32;i++){
         struct trb e;if(!event(&e))break;
         if(!dispatch(e)){errors++;fail();return;}
@@ -407,6 +436,9 @@ void usb_status(void){
     serial("\r\nUSB mice: ");console_number(ready?mouse_count:0);
     serial("\r\nUSB keyboard reports: ");console_number(key_reports);
     serial("\r\nUSB mouse reports: ");console_number(mouse_reports);
+#ifdef GHOST_HW_LAB
+    serial("\r\nUSB clean halt restarts: ");console_number(restarts);
+#endif
     serial("\r\nUSB errors: ");console_number(errors);
     serial("\r\nUSB stage: ");console_number(stage);serial("\r\nUSB scratchpad pages: ");console_number(scratch_count);serial("\r\n");
 }

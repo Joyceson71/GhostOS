@@ -164,6 +164,7 @@ int shell_run(unsigned root_mode,const uint8_t root_id[16]){
                 else if(equal(path,"dmaalloc"))status(nvme_dma_alloc_test());
                 else if(equal(path,"dmascatter"))status(nvme_dma_scatter_test());
                 else if(equal(path,"nvmerecover"))status(nvme_recovery_test());
+                else if(equal(path,"usbhalt"))status(usb_halt_test());
                 else if(equal(path,"usbfault"))status(usb_dma_fault_test());
                 else if(equal(path,"usbdma"))status(usb_dma_alloc_test());
                 else if(equal(path,"usb-isolated"))status(usb_lab_isolated()==1?0:-19);
