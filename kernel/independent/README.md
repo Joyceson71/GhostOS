@@ -3981,3 +3981,25 @@ The dynamic allocator supports contiguous IOVA extents within the existing 64-pa
 Legacy PCI configuration address/data port transactions are protected by an IRQ-preserving atomic spin guard. Host eight-thread fixture completes 160,000 serialized updates. This is not full SMP DMA synchronization: driver enumeration/binding, read-modify-write sequences and mapping/queue lifecycle still require external serialization.
 
 Final laboratory build passed all four BIOS/UEFI initialization orders without retries, read-only AMD-Vi diagnostic boots in BIOS and UEFI, and native/graphics/bare-metal ISO builds. No physical activation, interrupt remapping or USB recovery implementation is claimed.
+
+### Full AMD requester table and command serialization
+
+The lab now pins 512 contiguous pages per initialized device table, with
+65,536 entries and a size field of 511. Allocation failure stops setup.
+The reservation lasts until reboot, including after a failed activation.
+The bootstrap limit stays at 16 MiB. Only bus zero is admitted and seeded
+for invalidation. One controller is active in the lab. A controller-local
+IRQ-preserving lock covers invalidation through completion. Mapping,
+event handling and recovery still require the existing BSP restrictions.
+
+    mkdir -p build
+    gcc -I. tests/amd_controller_test.c -o build/table-test && build/table-test
+    gcc -I. -O2 -c tests/controller_guard_fixture.c -o build/fixture.o
+    rustc --edition=2021 --test tests/controller_guard.rs -C link-arg=build/fixture.o -o build/guard-test
+    build/guard-test
+    make -j4 HW_LAB=1 BUILD=build/guard hwlab-iso
+    python3 -B multi_dma_smoke.py build/guard/ghost-hwlab.iso
+
+The Rust test uses two simulated rings without MMIO. The QEMU test
+uses one vCPU and both attachment orders under BIOS and UEFI.
+Neither qualifies physical hardware or concurrent kernel DMA.
