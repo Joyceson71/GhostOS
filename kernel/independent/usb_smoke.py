@@ -53,6 +53,8 @@ def test(mode,amd=False):
             if amd:
                 assert b"GhostOS hardware lab:" in boot
                 serial_command(b"hw usb-isolated confirm",b"\r\nok\r\n")
+                serial_command(b"hw usbhalt confirm",b"\r\nok\r\n")
+                serial_command(b"usb",b"USB clean halt restarts: 1")
                 serial_command(b"iommu",b"AMD-Vi translation active: 1")
             status=serial_command(b"usb",b"xHCI: active (polling)\r\n")
             assert b"USB enumerated: 3\r\n" in status and b"USB keyboards: 1\r\n" in status and b"USB mice: 1\r\n" in status,status
