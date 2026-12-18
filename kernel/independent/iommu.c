@@ -52,7 +52,7 @@ static int map_page(const struct dma_page *p){
 }
 /* AMD-Vi legacy host translation, QEMU only, bus 0 without bridges.
  * Valid non-translating DTEs are NOT deny entries; set V=1, TV=0 for
- * every unassigned requester. Never use this small table on real PCI. */
+ * every unassigned requester. Physical activation remains disabled. */
 #define AMD_PERM(n) ((uint64_t)(n)<<61)
 #define AMD_CMD_HEAD 0x2000
 #define AMD_CMD_TAIL 0x2008
@@ -192,10 +192,13 @@ static int amd_domain(struct pci_device dev,const struct dma_page *pages,unsigne
     if(amd_read(&amd0,0x18)&((1ULL<<12)|5)||amd_read(&amd0,AMD_STATUS)&24||amd_read(&amd0,0x20)&1)return 0;
     locked=1;backend=2;stage=3;
     amd0.base=base;amd0.unit=unit;amd0.cap=cap;
-    for(unsigned i=0;i<256;i++)amd0.dte[i][0]=1;
+    /* Allocator frames are identity mapped. Keep pinned even on timeout. */
+    amd0.dte=(uint64_t (*)[4])physical_pin_run(sizeof(amd_table)/PAGE);
+    if(!amd0.dte)return 0;
+    amd_init_table(&amd0);
     if(!amd_attach(dev,pages,n,usb))return 0;
     hal_barrier();
-    amd_write(&amd0,0x00,kernel_phys(amd0.dte)|1); /* two 4KiB pages */
+    amd_write(&amd0,0x00,(uintptr_t)amd0.dte|AMD_DTE_SIZE_FIELD);
     amd_write(&amd0,0x08,kernel_phys(amd0.cmd)|(8ULL<<56)); /* 256 16-byte entries */
     amd_write(&amd0,0x10,kernel_phys(amd0.evt)|(8ULL<<56));
     amd_write(&amd0,AMD_CMD_HEAD,0);amd_write(&amd0,AMD_CMD_TAIL,0);
@@ -203,6 +206,7 @@ static int amd_domain(struct pci_device dev,const struct dma_page *pages,unsigne
     stage=4;amd_write(&amd0,0x18,(1ULL<<12)|5);
     if(!amd_wait_status(&amd0,24,24)||!(amd_read(&amd0,0x18)&1)){amd_global_fail();return 0;}
     stage=5;
+    /* Only bus zero is admitted by pci_bus_zero_only above. */
     for(unsigned i=0;i<256;i++)if(!amd_enqueue(&amd0,(2ULL<<60)|i,0)){amd_global_fail();return 0;}
     if(!amd_invalidate(&amd0,sid_of(dev),usb+1)||amd_read(&amd0,AMD_EVT_TAIL)){amd_global_fail();return 0;}
     stage=8;active=1;return 1;
