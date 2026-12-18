@@ -4003,3 +4003,25 @@ event handling and recovery still require the existing BSP restrictions.
 The Rust test uses two simulated rings without MMIO. The QEMU test
 uses one vCPU and both attachment orders under BIOS and UEFI.
 Neither qualifies physical hardware or concurrent kernel DMA.
+
+### IVRS route agreement and domain planning
+
+Before attaching an AMD lab device the kernel requires agreement between
+the single-unit filter and strict lookup on MMIO base, controller ID,
+capability offset and direct requester identity. Aliases remain excluded
+from hardware attachment. The single-controller bus-zero limits still apply.
+
+Build the read-only host tools together in the same directory.
+
+    mkdir -p build
+    gcc -O2 -Wall -Wextra -Werror ivrs_plan_inspect.c -o build/ivrs-plan
+    rustc --edition=2021 -D warnings ivrs_domains.rs -o build/ivrs-domains
+    python3 -B tests/ivrs_domains_test.py build/ivrs-domains
+    build/ivrs-domains TABLE 0000:0100=1 0000:0303=2
+
+Replace TABLE with a readable IVRS capture. Segment and requester are hex,
+domain is decimal 1 through 65535. The Rust tool consumes the sibling
+inspector's text output and emits one binding per segment, controller and
+effective requester. Conflicts reject the entire proposal. Only supplied
+endpoints are checked. No device tables are written and no physical
+isolation or completeness of the supplied inventory is implied.

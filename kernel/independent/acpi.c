@@ -33,8 +33,8 @@ uint64_t acpi_ivrs_device(unsigned sid,unsigned *id,unsigned *cap){
     if(cap)*cap=u.cap;
     return u.base;
 }
-/* Strict runtime lookup is diagnostic only. The activation gate above
- * intentionally remains independent of this broader firmware model. */
+/* The lab requires strict route agreement in addition to the narrow
+ * activation filter above. A diagnostic route alone cannot enable DMA. */
 static int acpi_ivrs_resolve(unsigned sid,struct ivrs_route *out){
     struct ivrs_topology top;
     return found&&ivrs_count==1&&sid<=65535&&

@@ -180,8 +180,13 @@ static int amd_attach(struct pci_device dev,const struct dma_page *pages,unsigne
 }
 static int amd_domain(struct pci_device dev,const struct dma_page *pages,unsigned n,unsigned usb){
     unsigned unit,cap;
-    uint64_t base=acpi_ivrs_device((dev.slot<<3)|dev.fn,&unit,&cap);
+    unsigned sid=sid_of(dev),owner,effective,route_cap;
+    uint64_t base=acpi_ivrs_device(sid,&unit,&cap);
     if(!base||!pci_bus_zero_only())return 0;
+    /* Keep the narrow lab allowlist and require independent route agreement
+     * before touching PCI configuration, MMIO or a domain table. */
+    if(acpi_ivrs_route_info(sid,&owner,&effective,&route_cap)!=base||
+       owner!=unit||route_cap!=cap||effective!=sid)return 0;
     if(!locked&&pci_bound_count())return 0;
     if(locked){
         if(!active||backend!=2||amd0.bad||base!=amd0.base||unit!=amd0.unit||cap!=amd0.cap)return 0;
