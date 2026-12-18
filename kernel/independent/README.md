@@ -4025,3 +4025,24 @@ inspector's text output and emits one binding per segment, controller and
 effective requester. Conflicts reject the entire proposal. Only supplied
 endpoints are checked. No device tables are written and no physical
 isolation or completeness of the supplied inventory is implied.
+
+### Isolated xHCI clean-halt recovery
+
+In the single-vCPU KVM hardware lab, polling can restart a cleanly halted
+isolated xHCI controller once per boot. A restart requires a stopped run
+bit, enabled PCI memory and bus mastering, and an intact AMD domain with
+no suspended pages or dynamic allocations. The driver preserves rings and
+slots, waits for running state and verifies a no-op command completion.
+A failed restart, repeated halt or DMA fault follows the stop and revoke
+path. This does not reset or re-enumerate a wedged controller.
+
+The lab command `hw usbhalt confirm` injects one clean stop and calls
+the normal poll path. A second injection is rejected before stopping.
+Check `usb` for the restart count. Multi-device tests verify post-resume
+storage, independent NVMe access and subsequent fault quarantine. The
+isolated HID suite exercises input and disconnect after resume.
+
+    make -j4 HW_LAB=1 BUILD=build/resume hwlab-iso
+    python3 -B multi_dma_smoke.py build/resume/ghost-hwlab.iso
+    python3 -B -c 'import usb_smoke as u; u.IMAGE=u.ROOT/"build/resume/ghost-hwlab.iso"; u.test("BIOS",True); u.test("UEFI",True)'
+    python3 -B usb_smoke.py
