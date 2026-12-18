@@ -128,10 +128,18 @@ static int amd_fence(struct amd_controller *ctl){
     return 0;
 }
 static int amd_invalidate(struct amd_controller *ctl,unsigned sid,unsigned domain){
-    /* Invalidate the DTE, domain 1 translations, then wait for a
+    /* Boot-time ring seeding is exclusive. Once published, serialize the
+     * entire invalidation and completion transaction per controller. */
+    uintptr_t flags;
+    __asm__ volatile("pushfq; pop %0; cli":"=r"(flags)::"memory");
+    spin_guard_lock(&ctl->command_guard);
+    /* Invalidate the DTE, domain translations, then wait for a
      * hardware-written completion token (not merely command submission). */
-    return amd_enqueue(ctl,(2ULL<<60)|sid,0)&&
+    int ok=!ctl->bad&&amd_enqueue(ctl,(2ULL<<60)|sid,0)&&
            amd_enqueue(ctl,(3ULL<<60)|((uint64_t)domain<<32),0x7ffffffffffff003ULL)&&amd_fence(ctl);
+    spin_guard_unlock(&ctl->command_guard);
+    if(flags&(1u<<9))__asm__ volatile("sti":::"memory");
+    return ok;
 }
 static int amd_prepare(struct amd_space *s,const struct dma_page *pages,unsigned n){
     struct dma_plan_page plan[DMA_STATIC_MAX];

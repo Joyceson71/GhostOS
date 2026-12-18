@@ -2,6 +2,7 @@
 #define GHOST_AMD_CONTROLLER_H
 #include <stdint.h>
 #include <stddef.h>
+#include "spin_guard.h"
 /* Each controller owns its table, queues, fence word, cursors and identity.
  * The qualified backend currently instantiates exactly one of these objects.
  * Do not infer multi-unit activation from this layout. */
@@ -12,6 +13,7 @@ struct amd_controller {
     _Alignas(4096) uint64_t cmd[256][2];
     _Alignas(4096) volatile uint64_t evt[256][2];
     _Alignas(4096) volatile uint64_t completion;
+    struct spin_guard command_guard;
     uintptr_t regs;
     uint64_t base,cookie;
     unsigned unit,cap,tail,head,commands,events,bad;

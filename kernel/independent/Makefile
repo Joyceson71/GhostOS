@@ -58,7 +58,7 @@ $(BUILD)/ap_start.o: ap_start.S | $(BUILD)
 	$(CC) -m64 -c $< -o $@
 $(BUILD)/acpi.o: acpi.c acpi.h dmar.h ivrs.h ivrs_topology.h aml_static.h smp.h paging.h console.h hal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(BUILD)/iommu.o: iommu.c iommu.h dma_policy.h iova_plan.h amd_controller.h memory.h pci.h acpi.h paging.h layout.h hal.h console.h smp.h | $(BUILD)
+$(BUILD)/iommu.o: iommu.c iommu.h dma_policy.h iova_plan.h amd_controller.h spin_guard.h memory.h pci.h acpi.h paging.h layout.h hal.h console.h smp.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(BUILD)/storage.o: storage.c storage.h block.h scsi.h usb.h console.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
