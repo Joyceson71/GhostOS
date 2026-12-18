@@ -4,6 +4,7 @@
 int physical_init(uint32_t info);
 unsigned physical_atomic_mode(void);
 uintptr_t physical_alloc(void);
+uintptr_t physical_pin_run(unsigned pages);
 int physical_alloc_batch(uintptr_t *,unsigned);
 int physical_free_batch(const uintptr_t *,unsigned);
 unsigned physical_cache_stat(unsigned,unsigned);

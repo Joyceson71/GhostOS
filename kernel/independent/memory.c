@@ -117,6 +117,31 @@ static uintptr_t claim_frame_locked(unsigned i,int slab){
     unsigned z=zone(i);available--;zone_free[z]--;advance_hint(z);
     return p;
 }
+/* Permanent, contiguous controller storage. No partial claims on failure. */
+static uint64_t pinned[WORDS];
+uintptr_t physical_pin_run(unsigned pages){
+    if(!pages||pages>COUNT-LOW/PAGE)return 0;
+    unsigned run=0;
+    lock();
+    for(unsigned i=LOW/PAGE;i<COUNT;i++){
+        if(!bit(eligible,i)||bit(used,i)){run=0;continue;}
+        if(++run!=pages)continue;
+        unsigned first=i+1-pages;
+        for(unsigned j=first;j<=i;j++){
+            claim_frame_locked(j,0);
+            mark(pinned,j,1);
+        }
+        unlock();
+        for(unsigned j=first;j<=i;j++){
+            uintptr_t addr=(uintptr_t)j*PAGE;
+            page_fill(addr,0);
+            kasan_page_live(addr);
+        }
+        return (uintptr_t)first*PAGE;
+    }
+    unlock();
+    return 0;
+}
 static uintptr_t alloc_zone_locked(unsigned z,int slab){
     if(!zone_free[z])return 0;
     advance_hint(z);
@@ -183,7 +208,7 @@ static int free_valid(uintptr_t addr,int slab){
 #ifdef GHOST_TABLE_MAGAZINE
     if(bit(table_owned,i))return 0;
 #endif
-    return bit(eligible,i)&&bit(used,i)&&bit(slab_owned,i)==slab;
+    return !bit(pinned,i)&&bit(eligible,i)&&bit(used,i)&&bit(slab_owned,i)==slab;
 }
 static void free_locked(uintptr_t addr){
     unsigned i=addr/PAGE;
