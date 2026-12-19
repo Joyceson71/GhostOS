@@ -4046,3 +4046,48 @@ isolated HID suite exercises input and disconnect after resume.
     python3 -B multi_dma_smoke.py build/resume/ghost-hwlab.iso
     python3 -B -c 'import usb_smoke as u; u.IMAGE=u.ROOT/"build/resume/ghost-hwlab.iso"; u.test("BIOS",True); u.test("UEFI",True)'
     python3 -B usb_smoke.py
+
+### Full-leaf IOVA allocation and atomic frame reservations
+
+Both physical allocators support permanent contiguous controller storage.
+The atomic allocator claims an entire run of free bits before publishing
+pinned frame states, and rolls back a partial claim on collision. Pinned
+frames cannot be returned by the ordinary single-page or batch free path.
+The hardware lab boot performs a three-page reservation check and a
+quiescent memory audit before enabling any lab device.
+
+Each lab AMD domain now has 512 dynamic IOVA pages (2 MiB), up from 64.
+Scatter and contiguous batch APIs still accept at most eight pages per
+call. Slot metadata remains separate for each domain. Allocation audits
+the slot count and mapped/free metadata before choosing an extent.
+The NVMe test retains its handles in static lab-only storage to avoid a
+large scheduler stack allocation, fills the entire leaf with verified
+sector reads, tests exhaustion and handle reuse, and checks exact frame
+accounting on completion.
+
+    mkdir -p build
+    gcc -I. -O2 -Wall -Wextra -Werror tests/iova_plan_test.c -o build/iova-plan-c-test
+    build/iova-plan-c-test
+    gcc -I. -O2 -Wall -Wextra -Werror -c tests/iova_plan_fixture.c -o build/iova-plan-fixture.o
+    rustc --edition=2021 -D warnings --test tests/iova_plan.rs -C link-arg=build/iova-plan-fixture.o -o build/iova-plan-rust-test
+    build/iova-plan-rust-test
+    make -j2 HW_LAB=1 BUILD=build/full-window hwlab-iso
+    python3 -B multi_dma_smoke.py build/full-window/ghost-hwlab.iso
+    make -j2 HW_LAB=1 ATOMIC_PAGES=1 BUILD=build/atomic-window hwlab-iso
+    python3 -B multi_dma_smoke.py build/atomic-window/ghost-hwlab.iso
+
+The Rust reference model compares the C planner over exact boundary
+fixtures and 4,096 reproducible fragmented cases, including untouched
+output on failure. Both emulated allocator configurations use one vCPU,
+disposable media presented read-only to the guest and a single active AMD
+controller.
+Contiguous IOVA space remains limited to one leaf per domain, not a
+general address-space allocator. Concurrent DMA transactions, active
+multi-controller routing, alias attachment, interrupt remapping and
+physical driver activation remain unqualified.
+
+Validation: all four BIOS/UEFI attachment-order cases passed with each
+allocator (one atomic UEFI pre-kernel timeout passed on retry). Disk
+hashes remained unchanged. The regular native ELF and atomic native ISO
+built successfully; the atomic native ISO also passed the two-vCPU BIOS
+memory regression. This is not a concurrent DMA test.
