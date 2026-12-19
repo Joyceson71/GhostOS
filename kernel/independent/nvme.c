@@ -24,6 +24,8 @@ static unsigned span,stride,ready,cid,readonly,lab_only,attempted,claimed;
 static uint64_t timeout_ns;
 #ifdef GHOST_HW_LAB
 static uint8_t forbidden[4096] __attribute__((aligned(4096)));
+/* BSP-only lab metadata, not on the scheduler stack. */
+static struct dma_buffer alloc_test_buffers[DMA_LAB_SLOTS];
 #endif
 static unsigned isolated;
 #ifdef GHOST_HW_LAB
@@ -218,7 +220,8 @@ int nvme_dma_alloc_test(void){
 #ifdef GHOST_HW_LAB
     if(!ready||!isolated||iommu_fault_pending(dev))return -1;
     unsigned before=physical_available();
-    struct dma_buffer b[DMA_LAB_SLOTS],extra={0},stale;
+    struct dma_buffer *b=alloc_test_buffers;
+    struct dma_buffer extra={0},stale;
     uint8_t reference[512];
     if(!nvme_read(0,reference))return -1;
     unsigned n=0;int ok=1;
@@ -250,7 +253,7 @@ int nvme_dma_alloc_test(void){
     }
     while(n)if(!iommu_buffer_free(dev,&b[--n]))return -1;
     if(physical_available()!=before||!memory_audit())ok=0;
-    if(ok)serial("DMA allocator: 64 real reads, exhaustion, stale handle rejection and exact frame accounting PASS\r\n");
+    if(ok)serial("DMA allocator: 512 real reads, exhaustion, stale handle rejection and exact frame accounting PASS\r\n");
     return ok?0:-1;
 #else
     return -1;

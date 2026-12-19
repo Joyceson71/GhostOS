@@ -372,10 +372,14 @@ static int buffer_alloc(struct pci_device d,const unsigned *permissions,struct d
     struct iova_occupancy occupied={0};
     uintptr_t frames[DMA_BATCH_MAX];
     for(unsigned i=0;i<n;i++)if(!permissions[i]||permissions[i]>3)return 0;
+    unsigned allocated=0;
     for(unsigned i=0;i<DMA_SLOTS;i++){
-        if(s->slots[i].frame)iova_mark(&occupied,i);
-        else if(s->dynamic[i])memory_corruption(MEM_CORRUPT_METADATA);
+        if(s->slots[i].frame){
+            if(!s->slots[i].token||!s->dynamic[i])memory_corruption(MEM_CORRUPT_METADATA);
+            iova_mark(&occupied,i);allocated++;
+        }else if(s->slots[i].token||s->dynamic[i])memory_corruption(MEM_CORRUPT_METADATA);
     }
+    if(allocated!=s->allocated)memory_corruption(MEM_CORRUPT_METADATA);
     struct iova_window window={DMA_IOVA,DMA_SLOTS};
     if(extent){
         unsigned start;
@@ -509,6 +513,7 @@ void iommu_status(void){
     serial("\r\nAMD-Vi NVMe/USB quarantined: ");console_number(spaces[0].revoked);serial("/");console_number(spaces[1].revoked);
     serial("\r\nAMD-Vi global fault: ");console_number(amd0.bad);
     serial("\r\nAMD-Vi NVMe/USB mapping changes: ");console_number(spaces[0].changes);serial("/");console_number(spaces[1].changes);
+    serial("\r\nAMD-Vi dynamic pages per domain: ");console_number(DMA_SLOTS);
     serial("\r\nAMD-Vi NVMe/USB allocated DMA frames: ");console_number(spaces[0].allocated);serial("/");console_number(spaces[1].allocated);
 #else
     console_number(0);

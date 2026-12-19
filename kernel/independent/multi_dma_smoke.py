@@ -48,7 +48,9 @@ def test_once(image,mode,amd=True,usb_first=False):
             assert all(e in r for e in expected),(mode,line,r)
             return r
         try:
-            assert b"GhostOS hardware lab: automatic DMA drivers and persistent root disabled" in receive(b"ghost> ")
+            boot=receive(b"ghost> ")
+            assert b"GhostOS hardware lab: automatic DMA drivers and persistent root disabled" in boot
+            assert b"GHOST_NATIVE_PINNED_FRAMES_OK" in boot,boot
             booted=True
             command(b"hw",b"1b36:0010 class 010802 unbound",b"1b36:000d class 0c0330 unbound",b"Battery/thermal methods: not evaluated",b"PCI inventory complete")
             command(b"storage",b"nvme: 0 sectors ro")
@@ -57,13 +59,13 @@ def test_once(image,mode,amd=True,usb_first=False):
             command(b"storage scan",b"error -22")
             order=(b"usb",b"nvme") if usb_first else (b"nvme",b"usb")
             for dev in order:command(b"hw "+dev+b"-isolated confirm",b"\r\nok\r\n")
-            command(b"iommu",b"AMD-Vi translation active: 1",b"USB mapped pages: 28",b"NVMe mapped pages: 5",b"AMD-Vi commands/events: 262/0")
+            command(b"iommu",b"AMD-Vi translation active: 1",b"USB mapped pages: 28",b"NVMe mapped pages: 5",b"AMD-Vi commands/events: 262/0",b"AMD-Vi dynamic pages per domain: 512")
             command(b"storage",b"nvme: 8192 sectors ro")
             crc=f"sector CRC32: {zlib.crc32(payload)}".encode()
             command(b"sector nvme 0",crc)
             command(b"hw dmamap confirm",b"\r\nok\r\n")
             command(b"iommu",b"AMD-Vi NVMe/USB mapping changes: 2/0")
-            command(b"hw dmaalloc confirm",b"DMA allocator: 64 real reads, exhaustion, stale handle rejection and exact frame accounting PASS",b"\r\nok\r\n")
+            command(b"hw dmaalloc confirm",b"DMA allocator: 512 real reads, exhaustion, stale handle rejection and exact frame accounting PASS",b"\r\nok\r\n")
             command(b"iommu",b"AMD-Vi NVMe/USB allocated DMA frames: 0/0")
             command(b"hw dmascatter confirm",b"DMA scatter: 12 KiB PRP read across three nonadjacent IOVAs; batch rollback and frame accounting PASS",b"DMA extent: aligned contiguous IOVA reservation, four reads and exact frame accounting PASS",b"\r\nok\r\n")
             command(b"iommu",b"AMD-Vi NVMe/USB allocated DMA frames: 0/0")
