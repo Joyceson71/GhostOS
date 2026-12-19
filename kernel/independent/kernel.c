@@ -351,6 +351,10 @@ _Noreturn __attribute__((no_stack_protector)) void kernel_main(uint32_t magic,ui
     if(!paging_context_test())user_test_fault();
 #endif
     serial("GHOST_NATIVE_PAGING_OK\r\n");
+#ifdef GHOST_HW_LAB
+    if(!physical_pin_test()){serial("GHOST_NATIVE_PINNED_FRAMES_FAIL\r\n");stop(0x12);}
+    serial("GHOST_NATIVE_PINNED_FRAMES_OK\r\n");
+#endif
 #ifdef GHOST_TEST_MEMBENCH
     memory_benchmark();
 #endif

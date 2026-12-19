@@ -4,7 +4,11 @@
 int physical_init(uint32_t info);
 unsigned physical_atomic_mode(void);
 uintptr_t physical_alloc(void);
+/* Permanent reservation: no ordinary free, lifetime until reboot. */
 uintptr_t physical_pin_run(unsigned pages);
+#ifdef GHOST_HW_LAB
+int physical_pin_test(void);
+#endif
 int physical_alloc_batch(uintptr_t *,unsigned);
 int physical_free_batch(const uintptr_t *,unsigned);
 unsigned physical_cache_stat(unsigned,unsigned);

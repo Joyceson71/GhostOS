@@ -11,7 +11,7 @@
 #define WORD_BITS 64u
 #define WORDS (COUNT/WORD_BITS)
 #ifndef GHOST_ATOMIC_PAGES
-static uint64_t eligible[WORDS], used[WORDS], poisoned[WORDS], slab_owned[WORDS];
+static uint64_t eligible[WORDS], used[WORDS], poisoned[WORDS], slab_owned[WORDS], pinned[WORDS];
 #ifdef GHOST_TABLE_MAGAZINE
 static uint64_t table_owned[WORDS];
 #endif
@@ -92,7 +92,7 @@ int physical_init(uint32_t info) {
     }
     if(!mmap||mmap[1]<16||mmap[2]<24||(mmap[2]&7)||mmap[3]||
        (mmap[1]-16)%mmap[2]||mmap[1]==16)return 0;
-    for(unsigned i=0;i<WORDS;i++){eligible[i]=0;used[i]=0;poisoned[i]=0;slab_owned[i]=0;}
+    for(unsigned i=0;i<WORDS;i++){eligible[i]=0;used[i]=0;poisoned[i]=0;slab_owned[i]=0;pinned[i]=0;}
     for(int pass=0;pass<2;pass++) {
         for(uint32_t off=16;off<mmap[1];off+=mmap[2]){
             const struct mmap_entry *entry=(const struct mmap_entry *)((const uint8_t *)mmap+off);
@@ -118,7 +118,6 @@ static uintptr_t claim_frame_locked(unsigned i,int slab){
     return p;
 }
 /* Permanent, contiguous controller storage. No partial claims on failure. */
-static uint64_t pinned[WORDS];
 uintptr_t physical_pin_run(unsigned pages){
     if(!pages||pages>COUNT-LOW/PAGE)return 0;
     unsigned run=0;
@@ -566,10 +565,11 @@ int memory_audit(void){
     unsigned expected[2]={zone_end(0),zone_end(1)};
     for(unsigned w=0;w<WORDS;w++){
         uint64_t e=eligible[w],u=used[w],p=poisoned[w],slab=slab_owned[w];
-        if((u&~e)||(p&(~e|u))||(slab&(~e|~u)))ok=0;
+        uint64_t pin=pinned[w];
+        if((u&~e)||(p&(~e|u))||(slab&(~e|~u))||(pin&(~e|~u|slab|p)))ok=0;
 #ifdef GHOST_TABLE_MAGAZINE
         uint64_t t=table_owned[w];
-        if(t&(~e|~u|slab|p))ok=0;
+        if(t&(~e|~u|slab|p|pin))ok=0;
         pool_bits+=population(t);
 #endif
         unsigned z=zone(w*WORD_BITS);
@@ -597,3 +597,24 @@ int memory_audit(void){
 #endif
     slab_unlock();return ok;
 }
+
+
+#ifdef GHOST_HW_LAB
+/* Three-page permanent reservation in a disposable guest. Check counters
+ * and both release paths before any hardware tables use this allocator. */
+int physical_pin_test(void){
+    unsigned before=physical_available();
+    if(physical_pin_run(0)||physical_pin_run(UINT32_MAX)||physical_available()!=before)return 0;
+    uintptr_t base=physical_pin_run(3);
+    if(!base||(base&(PAGE-1))||physical_available()!=before-3)return 0;
+    for(unsigned i=0;i<3;i++){
+        uintptr_t p=base+i*PAGE;
+        if(!page_matches(p,0)||physical_free(p))return 0;
+    }
+    uintptr_t ordinary=physical_alloc();
+    if(!ordinary||(ordinary>=base&&ordinary<base+3*PAGE)||physical_available()!=before-4)return 0;
+    uintptr_t mixed[2]={ordinary,base+PAGE};
+    if(physical_free_batch(mixed,2)||physical_available()!=before-4||!physical_free(ordinary))return 0;
+    return physical_available()==before-3&&memory_audit();
+}
+#endif

@@ -3,7 +3,7 @@
  * ownership and poison lifecycle. No locks on allocation or release.
  * Audit and memory map initialization require quiescent callers. */
 #define ZONE_SPLIT (0x4000000u/PAGE)
-enum {FRAME_RESERVED,FRAME_VIRGIN,FRAME_POISON,FRAME_LIVE,FRAME_SLAB,FRAME_RETIRING};
+enum {FRAME_RESERVED,FRAME_VIRGIN,FRAME_POISON,FRAME_LIVE,FRAME_SLAB,FRAME_RETIRING,FRAME_PINNED};
 _Static_assert(__atomic_always_lock_free(1,0),"byte CAS required");
 _Static_assert(__atomic_always_lock_free(8,0),"64-bit CAS required");
 static uint8_t states[COUNT] __attribute__((aligned(64)));
@@ -86,6 +86,54 @@ static uintptr_t alloc_range(unsigned start,unsigned end,int slab){
     uintptr_t p=start<ZONE_SPLIT?take_zone(0,slab):0;
     return !p&&end>ZONE_SPLIT?take_zone(1,slab):p;
 }
+/* Reserve a contiguous run for permanent controller metadata. The free
+ * bit remains the exclusive claim token. Keep frame states unchanged until
+ * the whole run is claimed; a collision republishes only our own prefix.
+ * Audits, as elsewhere in this allocator, require quiescent callers. */
+static int pin_claim(unsigned i){
+    unsigned w=i/WORD_BITS;
+    uint64_t mask=UINT64_C(1)<<(i%WORD_BITS);
+    uint64_t old=__atomic_load_n(&free_bits[w],__ATOMIC_ACQUIRE);
+    while(old&mask){
+        if(!__atomic_compare_exchange_n(&free_bits[w],&old,old&~mask,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))continue;
+        uint8_t state=frame_state(i);
+        if(!(eligible[w]&mask)||(state!=FRAME_VIRGIN&&state!=FRAME_POISON))memory_corruption(MEM_CORRUPT_METADATA);
+        if(!__atomic_fetch_sub(&zone_free[zone(i)],1,__ATOMIC_RELAXED))memory_corruption(MEM_CORRUPT_METADATA);
+        return 1;
+    }
+    return 0;
+}
+static void pin_unclaim(unsigned i){
+    unsigned w=i/WORD_BITS;
+    uint64_t mask=UINT64_C(1)<<(i%WORD_BITS);
+    __atomic_fetch_add(&zone_free[zone(i)],1,__ATOMIC_RELAXED);
+    if(__atomic_fetch_or(&free_bits[w],mask,__ATOMIC_RELEASE)&mask)memory_corruption(MEM_CORRUPT_METADATA);
+}
+uintptr_t physical_pin_run(unsigned pages){
+    if(!pages||pages>COUNT-LOW/PAGE)return 0;
+    unsigned run=0;
+    for(unsigned i=LOW/PAGE;i<COUNT;i++){
+        uint64_t bits=__atomic_load_n(&free_bits[i/WORD_BITS],__ATOMIC_ACQUIRE);
+        if(!(bits&(UINT64_C(1)<<(i%WORD_BITS)))){run=0;continue;}
+        if(++run!=pages)continue;
+        unsigned first=i+1-pages,n=0;
+        for(;n<pages;n++)if(!pin_claim(first+n))break;
+        if(n!=pages){
+            i=first+n;
+            while(n)pin_unclaim(first+--n);
+            run=0;continue;
+        }
+        for(unsigned j=first;j<=i;j++){
+            uintptr_t p=(uintptr_t)j*PAGE;
+            uint8_t state=frame_state(j);
+            if(state==FRAME_POISON&&!page_matches(p,PAGE_POISON))memory_corruption(MEM_CORRUPT_PAGE);
+            page_fill(p,0);kasan_page_live(p);
+            if(!change_state(j,state,FRAME_PINNED))memory_corruption(MEM_CORRUPT_METADATA);
+        }
+        return (uintptr_t)first*PAGE;
+    }
+    return 0;
+}
 uintptr_t physical_alloc(void){return alloc_range(LOW/PAGE,COUNT,0);}
 uintptr_t physical_alloc_zone(unsigned z){return z<2?take_zone(z,0):0;}
 static void publish_free(uintptr_t p){
@@ -143,7 +191,7 @@ static int atomic_audit(unsigned *owned){
             uint64_t mask=UINT64_C(1)<<j;
             unsigned state=frame_state(w*WORD_BITS+j);
             if(!(eligible[w]&mask)){if(state!=FRAME_RESERVED)return 0;continue;}
-            if(state==FRAME_RESERVED||state>=FRAME_RETIRING)return 0;
+            if(state==FRAME_RESERVED||state==FRAME_RETIRING||state>FRAME_PINNED)return 0;
             if(!!(f&mask)!=(state==FRAME_VIRGIN||state==FRAME_POISON))return 0;
             *owned+=state==FRAME_SLAB;
         }
