@@ -227,6 +227,7 @@ int nvme_dma_alloc_test(void){
     unsigned n=0;int ok=1;
     for(;n<DMA_LAB_SLOTS;n++){
         if(!iommu_buffer_alloc(dev,2,&b[n])){ok=0;break;}
+        if(physical_available()!=before-(n+1)-(n/DMA_LAB_LEAF_PAGES+1))ok=0;
         uint8_t *p=(uint8_t *)b[n].cpu;
         for(unsigned j=0;j<4096;j++)if(p[j])ok=0;
         struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)b[n].iova;
@@ -234,7 +235,7 @@ int nvme_dma_alloc_test(void){
         for(unsigned j=0;j<512;j++)if(p[j]!=reference[j])ok=0;
         for(unsigned j=512;j<4096;j++)if(p[j])ok=0;
     }
-    if(n!=DMA_LAB_SLOTS||iommu_buffer_alloc(dev,2,&extra)||physical_available()!=before-DMA_LAB_SLOTS)ok=0;
+    if(n!=DMA_LAB_SLOTS||iommu_buffer_alloc(dev,2,&extra)||physical_available()!=before-DMA_LAB_SLOTS-DMA_LAB_LEAVES)ok=0;
     if(extra.cpu&&!iommu_buffer_free(dev,&extra))return -1;
     if(n==DMA_LAB_SLOTS&&ok){
         /* Free four adjacent IOVAs straddling the two hardware leaf
@@ -250,7 +251,7 @@ int nvme_dma_alloc_test(void){
         if(!iommu_buffer_free_batch(dev,stale_cross,4))return -1;
         if(iommu_buffer_alloc_extent(dev,perms,unchanged,4,1,DMA_LAB_LEAF_PAGES))return -1;
         for(unsigned j=0;j<4;j++)if(unchanged[j].cpu||unchanged[j].iova||unchanged[j].token!=123+j)ok=0;
-        if(physical_available()!=before-DMA_LAB_SLOTS+4)ok=0;
+        if(physical_available()!=before-DMA_LAB_SLOTS-DMA_LAB_LEAVES+4)ok=0;
         if(!iommu_buffer_alloc_extent(dev,perms,cross,4,1,0))return -1;
         if(iommu_buffer_free_batch(dev,stale_cross,4))return -1;
         for(unsigned j=0;j<4;j++){
@@ -263,14 +264,14 @@ int nvme_dma_alloc_test(void){
             for(unsigned k=0;k<512;k++)if(p[k]!=reference[k])ok=0;
             for(unsigned k=512;k<4096;k++)if(p[k])ok=0;
         }
-        if(physical_available()!=before-DMA_LAB_SLOTS)ok=0;
+        if(physical_available()!=before-DMA_LAB_SLOTS-DMA_LAB_LEAVES)ok=0;
         if(ok)serial("DMA cross-leaf extent: boundary rejection, four verified reads, stale handle rejection and frame accounting PASS\r\n");
     }
     if(n>32){
         /* Verify that a duplicate high-index handle cannot partially release
          * a batch. All valid handles remain owned after rejection. */
         struct dma_buffer duplicate[2]={b[n-1],b[n-1]};
-        if(iommu_buffer_free_batch(dev,duplicate,2)||physical_available()!=before-n)ok=0;
+        if(iommu_buffer_free_batch(dev,duplicate,2)||physical_available()!=before-n-(n+DMA_LAB_LEAF_PAGES-1)/DMA_LAB_LEAF_PAGES)ok=0;
     }
     if(n){
         stale=b[n-1];struct dma_buffer fake=stale;fake.token^=1;
@@ -281,8 +282,32 @@ int nvme_dma_alloc_test(void){
         for(unsigned j=0;j<4096;j++)if(((uint8_t *)extra.cpu)[j])ok=0;
         if(!iommu_buffer_free(dev,&extra))return -1;
     }
-    while(n)if(!iommu_buffer_free(dev,&b[--n]))return -1;
+    while(n){
+        if(!iommu_buffer_free(dev,&b[--n]))return -1;
+        if(physical_available()!=before-n-(n+DMA_LAB_LEAF_PAGES-1)/DMA_LAB_LEAF_PAGES)ok=0;
+    }
     if(physical_available()!=before||!memory_audit())ok=0;
+    if(ok){
+        /* Keep only a single high-leaf mapping live while the lower
+         * leaf is reclaimed, then attach the low leaf again. */
+        struct dma_buffer low,high,again;
+        unsigned perm=2;
+        if(!iommu_buffer_alloc(dev,2,&low))return -1;
+        if(physical_available()!=before-2)ok=0;
+        if(!iommu_buffer_alloc_extent(dev,&perm,&high,1,DMA_LAB_LEAF_PAGES,0))return -1;
+        if(high.iova!=low.iova+DMA_LAB_LEAF_PAGES*4096u||physical_available()!=before-4)ok=0;
+        if(!iommu_buffer_free(dev,&low))return -1;
+        if(physical_available()!=before-2)ok=0;
+        struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)high.iova;
+        if(!submit(&io,c))return -1;
+        for(unsigned j=0;j<512;j++)if(((const uint8_t *)high.cpu)[j]!=reference[j])ok=0;
+        if(!iommu_buffer_alloc(dev,2,&again))return -1;
+        if(again.iova!=low.iova||again.token==low.token||physical_available()!=before-4)ok=0;
+        if(iommu_buffer_free(dev,&low))return -1;
+        if(!iommu_buffer_free(dev,&high)||physical_available()!=before-2)ok=0;
+        if(!iommu_buffer_free(dev,&again)||physical_available()!=before||!memory_audit())ok=0;
+        if(ok)serial("DMA sparse leaves: lazy allocation, empty-leaf reclamation, surviving high-leaf read and reuse PASS\r\n");
+    }
     if(ok)serial("DMA allocator: 1024 real reads, exhaustion, stale handle rejection and exact frame accounting PASS\r\n");
     return ok?0:-1;
 #else
@@ -327,7 +352,7 @@ int nvme_dma_scatter_test(void){
     unsigned invalid[2]={2,0};
     struct dma_buffer untouched[2]={{0,0,123},{0,0,456}};
     if(iommu_buffer_alloc_batch(dev,invalid,untouched,2)||untouched[0].token!=123||untouched[1].token!=456)ok=0;
-    if(physical_available()!=before-8)ok=0;
+    if(physical_available()!=before-9)ok=0;
     /* PRP1 addresses the first data page. PRP2 points to a separate
      * read-only PRP list holding the remaining, nonadjacent IOVAs. */
     uint64_t *list=(uint64_t *)b[3].cpu;

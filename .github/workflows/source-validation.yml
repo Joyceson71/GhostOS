@@ -42,7 +42,7 @@ jobs:
       - name: Validate IOVA planner and IVRS diagnostic topology
         run: |
           mkdir -p kernel/independent/build/ci-dma
-          for test in iova_plan ivrs_topology amd_controller spin_guard; do
+          for test in iova_plan ivrs_topology amd_controller spin_guard dma_stage; do
             clang -std=c11 -Wall -Wextra -Werror -O1 -g -pthread -fsanitize=address,undefined \
               -I kernel/independent "kernel/independent/tests/${test}_test.c" \
               -o "kernel/independent/build/ci-dma/$test"

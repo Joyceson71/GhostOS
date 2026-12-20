@@ -4146,3 +4146,64 @@ out twice before any kernel output; both UEFI orders then passed in a
 separate sequential retry. Firmware boot reliability remains an open
 issue, not a kernel-runtime failure. All runs used a single vCPU and one
 active emulated AMD-Vi controller.
+
+### Allocator-backed sparse DMA leaves
+
+The fixed 4 MiB, 1,024-slot QEMU-only AMD-Vi window now uses allocator-owned
+leaf frames instead of permanently embedded 4 KiB tables. At domain
+attachment, both dynamic middle-level entries are absent. When a batch
+requires an absent leaf, the mapper stages every required table frame and
+all payload frames before changing slot metadata or publishing any
+hardware links. Allocation failure rolls back unpublished table frames
+and leaves handles untouched. Child entries are initialized before parent
+links become visible. Per-leaf occupancy, slot tokens, PTE addresses and
+middle-table links are audited before normal map and unmap operations.
+
+Release first validates the complete batch, removes its leaf entries,
+and removes a middle-table link if the corresponding leaf becomes empty.
+Data frames and empty leaf frames return to the allocator only after
+completed domain/PDE invalidation. A failed fence retains the uncertain
+frames and uses the existing global fail-closed path. Recovery eligibility
+requires no live dynamic tables or data mappings.
+
+The lab's full-window test accounts for both payload and table frames,
+verifies cross-leaf allocation and fragmentation, and exercises the
+independent empty-leaf lifecycle. A low leaf is removed while a high
+leaf remains mapped; an NVMe read through the remaining high leaf must
+succeed before the low range is reused with a new token. Returning all
+handles must restore exact physical frame accounting. Status reports
+allocated table pages separately and the combined DMA smoke test asserts
+zero retained dynamic leaves at quiescent boundaries for both devices.
+
+Host fixtures exercise a failure at each staged table reservation, a
+failed payload batch, untouched results, complete rollback, successful
+reservations and escalation of a rollback invariant failure. These use
+a simulated allocator, not forced physical OOM in the guest.
+
+    mkdir -p build/sparse-tests
+    gcc -I. -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined tests/dma_stage_test.c -o build/sparse-tests/dma-stage
+    build/sparse-tests/dma-stage
+    make -j2 HW_LAB=1 BUILD=build/sparse-leaf hwlab-iso
+    python3 -B multi_dma_smoke.py build/sparse-leaf/ghost-hwlab.iso
+    make -j2 HW_LAB=1 ATOMIC_PAGES=1 BUILD=build/sparse-leaf-atomic hwlab-iso
+    python3 -B multi_dma_smoke.py build/sparse-leaf-atomic/ghost-hwlab.iso
+    make -j1 BUILD=build/sparse-leaf-native check
+
+This is sparse hardware page-table backing within a bounded logical
+window, not an arbitrary sparse address-space allocator. Slot metadata
+remains dense and mapping/free operations are still serialized on the
+BSP. Multi-controller routing, concurrent transactions, alias-group
+attachment, interrupt remapping, real-hardware coherency and physical
+DMA activation remain unqualified.
+
+Validation: GCC and Clang ASan/UBSan staging fixtures, C IOVA planner
+fixtures, and both Rust planner reference tests passed (4,096 fragmented
+cases). The normal kernel check and both hardware-lab ISOs built. All
+eight BIOS/UEFI and attachment-order combinations passed across the
+regular and atomic frame allocators, including actual emulated NVMe
+reads, USB transfers, independent fault containment, exact table/data
+frame accounting, and unchanged disposable disk hashes. One regular
+UEFI run timed out before the kernel and passed on the automatic retry;
+firmware boot reliability is still unqualified. All DMA runs were
+single-vCPU emulation with one AMD-Vi controller. No physical activation
+or installed-system changes were performed.
