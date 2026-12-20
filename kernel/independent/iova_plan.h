@@ -2,7 +2,7 @@
 #define GHOST_IOVA_PLAN_H
 #include <stdint.h>
 #define IOVA_PAGE_SIZE 4096u
-#define IOVA_MAX_PAGES 512u
+#define IOVA_MAX_PAGES 1024u
 #define IOVA_WORDS (IOVA_MAX_PAGES/64u)
 /* Pure reservation metadata. Caller owns serialization; freeing a hardware
  * mapping requires device quiescence and a completed invalidation first.

@@ -236,6 +236,36 @@ int nvme_dma_alloc_test(void){
     }
     if(n!=DMA_LAB_SLOTS||iommu_buffer_alloc(dev,2,&extra)||physical_available()!=before-DMA_LAB_SLOTS)ok=0;
     if(extra.cpu&&!iommu_buffer_free(dev,&extra))return -1;
+    if(n==DMA_LAB_SLOTS&&ok){
+        /* Free four adjacent IOVAs straddling the two hardware leaf
+         * tables. A 2 MiB boundary forbids this only available extent;
+         * the unrestricted request must succeed across both leaves. */
+        const unsigned cut=DMA_LAB_LEAF_PAGES-2;
+        struct dma_buffer stale_cross[4],cross[4],unchanged[4]={{0}};
+        unsigned perms[4]={2,2,2,2};
+        for(unsigned j=0;j<4;j++){
+            stale_cross[j]=b[cut+j];
+            unchanged[j].token=123+j;
+        }
+        if(!iommu_buffer_free_batch(dev,stale_cross,4))return -1;
+        if(iommu_buffer_alloc_extent(dev,perms,unchanged,4,1,DMA_LAB_LEAF_PAGES))return -1;
+        for(unsigned j=0;j<4;j++)if(unchanged[j].cpu||unchanged[j].iova||unchanged[j].token!=123+j)ok=0;
+        if(physical_available()!=before-DMA_LAB_SLOTS+4)ok=0;
+        if(!iommu_buffer_alloc_extent(dev,perms,cross,4,1,0))return -1;
+        if(iommu_buffer_free_batch(dev,stale_cross,4))return -1;
+        for(unsigned j=0;j<4;j++){
+            b[cut+j]=cross[j];
+            if(cross[j].iova!=stale_cross[j].iova||cross[j].token==stale_cross[j].token)ok=0;
+            uint8_t *p=(uint8_t *)cross[j].cpu;
+            for(unsigned k=0;k<4096;k++)if(p[k])ok=0;
+            struct cmd c={0};c.d[0]=2;c.d[1]=1;c.d[6]=(uint32_t)cross[j].iova;
+            if(!submit(&io,c))return -1;
+            for(unsigned k=0;k<512;k++)if(p[k]!=reference[k])ok=0;
+            for(unsigned k=512;k<4096;k++)if(p[k])ok=0;
+        }
+        if(physical_available()!=before-DMA_LAB_SLOTS)ok=0;
+        if(ok)serial("DMA cross-leaf extent: boundary rejection, four verified reads, stale handle rejection and frame accounting PASS\r\n");
+    }
     if(n>32){
         /* Verify that a duplicate high-index handle cannot partially release
          * a batch. All valid handles remain owned after rejection. */
@@ -253,7 +283,7 @@ int nvme_dma_alloc_test(void){
     }
     while(n)if(!iommu_buffer_free(dev,&b[--n]))return -1;
     if(physical_available()!=before||!memory_audit())ok=0;
-    if(ok)serial("DMA allocator: 512 real reads, exhaustion, stale handle rejection and exact frame accounting PASS\r\n");
+    if(ok)serial("DMA allocator: 1024 real reads, exhaustion, stale handle rejection and exact frame accounting PASS\r\n");
     return ok?0:-1;
 #else
     return -1;

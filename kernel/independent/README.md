@@ -4091,3 +4091,58 @@ allocator (one atomic UEFI pre-kernel timeout passed on retry). Disk
 hashes remained unchanged. The regular native ELF and atomic native ISO
 built successfully; the atomic native ISO also passed the two-vCPU BIOS
 memory regression. This is not a concurrent DMA test.
+
+### Two-leaf IOVA allocation checkpoint
+
+The AMD-Vi QEMU laboratory now reserves a fixed 1,024-page (4 MiB)
+dynamic IOVA window per device domain. Two independently aligned 512-entry
+leaf tables are wired into each domain's middle-level table before DTE
+publication. Unallocated leaf entries stay zero. The static low-memory
+mappings and the new dynamic range remain disjoint, with compile-time
+checks on their boundaries and planner capacity. The logical allocator,
+token ownership, per-domain occupancy audits, and release validation now
+select the appropriate leaf for each page. The existing eight-page batch
+limit, bus-mastering restrictions, completion fences, and quarantine
+policy are unchanged.
+
+The NVMe lab fills all 1,024 slots with verified reads and then frees
+only four adjacent slots (510–513), crossing a 2 MiB page-table boundary.
+It verifies that an extent constrained to one 2 MiB boundary fails
+without changing caller output or allocating physical frames, while an
+unrestricted four-page extent succeeds, returns fresh handles, rejects
+stale handles and reads the expected sector through each new mapping.
+The remaining exhaustion, duplicate-handle, cleanup and frame-accounting
+checks still run. Host C sanitizer fixtures and the independent Rust
+planner model also cover exact boundary, oversized, fragmented, and
+full-window cases.
+
+Reproduction (unprivileged KVM; disposable emulated disks only):
+
+    mkdir -p build/cross-leaf-tests
+    gcc -I. -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined tests/iova_plan_test.c -o build/cross-leaf-tests/iova-plan-c
+    build/cross-leaf-tests/iova-plan-c
+    gcc -I. -O2 -Wall -Wextra -Werror -c tests/iova_plan_fixture.c -o build/cross-leaf-tests/iova-plan-fixture.o
+    rustc --edition=2021 -D warnings --test tests/iova_plan.rs -C link-arg=build/cross-leaf-tests/iova-plan-fixture.o -o build/cross-leaf-tests/iova-plan-rust
+    build/cross-leaf-tests/iova-plan-rust
+    make -j2 HW_LAB=1 BUILD=build/cross-leaf hwlab-iso
+    python3 -B multi_dma_smoke.py build/cross-leaf/ghost-hwlab.iso
+    make -j2 HW_LAB=1 ATOMIC_PAGES=1 BUILD=build/cross-leaf-atomic hwlab-iso
+    python3 -B multi_dma_smoke.py build/cross-leaf-atomic/ghost-hwlab.iso
+    make -j1 BUILD=build/cross-leaf-native check
+
+This remains a bounded, preallocated two-leaf window, not a general
+sparse IOVA address-space allocator. Allocation/release remains BSP-only;
+multi-controller activation, alias-group attachment, concurrent DMA
+transactions, interrupt remapping, and physical hardware qualification
+remain pending. No physical storage, USB or IOMMU device is activated by
+this change.
+
+Validation: host ASan/UBSan C fixtures and both Rust model tests passed
+(including 4,096 reproducible fragmented cases). Both hardware-lab ISOs
+built and the regular native kernel check passed. All eight allocator /
+BIOS-or-UEFI / attachment-order combinations passed, with unchanged
+disposable disk hashes. The regular allocator UEFI run initially timed
+out twice before any kernel output; both UEFI orders then passed in a
+separate sequential retry. Firmware boot reliability remains an open
+issue, not a kernel-runtime failure. All runs used a single vCPU and one
+active emulated AMD-Vi controller.

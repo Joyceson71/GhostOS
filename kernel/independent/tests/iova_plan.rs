@@ -1,7 +1,8 @@
 // Compare the kernel's pure IOVA planner against an independent Rust model.
 // No privileged operations, physical memory or hardware access.
 const PAGE: u64 = 4096;
-const CAP: usize = 512;
+const CAP: usize = 1024;
+const WORDS: usize = CAP / 64;
 const SENTINEL: u32 = u32::MAX;
 
 unsafe extern "C" {
@@ -17,8 +18,8 @@ fn valid(base: u64, pages: u32, n: u32) -> bool {
         && base.checked_add(u64::from(pages) * PAGE).is_some()
 }
 
-fn map_words(used: &[bool; CAP]) -> [u64; 8] {
-    let mut words = [0; 8];
+fn map_words(used: &[bool; CAP]) -> [u64; WORDS] {
+    let mut words = [0; WORDS];
     for (i, &busy) in used.iter().enumerate() {
         if busy { words[i / 64] |= 1 << (i % 64); }
     }
@@ -43,7 +44,7 @@ fn compare(base: u64, pages: u32, used: &[bool; CAP], n: u32, align: u32, bounda
     } else { None };
     let mut slots = [SENTINEL; CAP];
     let mut start = SENTINEL;
-    // SAFETY: map has eight words, slots has 512 entries, and start is writable.
+    // SAFETY: map has CAP / 64 words, slots has CAP entries, and start is writable.
     // The C planner validates pages and n before accessing buffers.
     let (scatter, extent) = unsafe {
         (fixture_scatter(base, pages, words.as_ptr(), n, slots.as_mut_ptr()),
@@ -64,12 +65,13 @@ fn compare(base: u64, pages: u32, used: &[bool; CAP], n: u32, align: u32, bounda
 fn full_window_and_rejected_requests() {
     let empty = [false; CAP];
     let mut tail = [true; CAP];
-    tail[511] = false;
+    tail[CAP - 1] = false;
     for (base, pages, n, align, boundary) in [
         (0x1000000, 512, 512, 512, 512),
         (0x1000000, 512, 513, 1, 0),
         (0, 0, 1, 1, 0),
-        (0, 513, 1, 1, 0),
+        (0x1000000, CAP as u32, CAP as u32, 512, 0),
+        (0, CAP as u32 + 1, 1, 1, 0),
         (0, 512, 0, 1, 0),
         (1, 512, 1, 1, 0),
         (u64::MAX - 4095, 1, 1, 1, 0),
@@ -79,8 +81,13 @@ fn full_window_and_rejected_requests() {
     ] {
         compare(base, pages, &empty, n, align, boundary);
     }
-    compare(0x1000000, 512, &tail, 1, 1, 0);
-    compare(0x1000000, 512, &tail, 2, 1, 0);
+    compare(0x1000000, CAP as u32, &tail, 1, 1, 0);
+    compare(0x1000000, CAP as u32, &tail, 2, 1, 0);
+    let mut cross = [true; CAP];
+    cross[510..514].fill(false);
+    compare(0x1000000, CAP as u32, &cross, 4, 1, 0);
+    compare(0x1000000, CAP as u32, &cross, 4, 1, 512);
+    compare(0x1000000, CAP as u32, &cross, 5, 1, 0);
 }
 
 fn random(seed: &mut u64) -> u64 {
@@ -94,7 +101,7 @@ fn random(seed: &mut u64) -> u64 {
 fn deterministic_fragmentation() {
     let mut seed = 0x1eaf_512c_2026_1234;
     for case in 0..4096 {
-        let pages = 1 + (random(&mut seed) % 512) as u32;
+        let pages = 1 + (random(&mut seed) % CAP as u64) as u32;
         let n = 1 + (random(&mut seed) % u64::from(pages + 1)) as u32;
         let base = (0x1000 + random(&mut seed) % 1024) * PAGE;
         let mut used = [false; CAP];

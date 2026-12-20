@@ -68,12 +68,15 @@ static int amd_wait_status(struct amd_controller *c,uint64_t mask,uint64_t value
     return 0;
 }
 #define DMA_SLOTS DMA_LAB_SLOTS
-_Static_assert(DMA_SLOTS<=IOVA_MAX_PAGES,"IOVA planner capacity");
-_Static_assert(DMA_SLOTS<=512,"single dynamic leaf capacity");
+#define DMA_LEAVES (DMA_SLOTS/DMA_LAB_LEAF_PAGES)
 #define DMA_IOVA 0x1000000u
+_Static_assert(DMA_SLOTS<=IOVA_MAX_PAGES,"IOVA planner capacity");
+_Static_assert(DMA_LAB_LEAF_PAGES==512u && DMA_SLOTS%DMA_LAB_LEAF_PAGES==0,"complete AMD-Vi leaves");
+_Static_assert(DMA_IOVA>=DMA_STATIC_HIGH && !(DMA_IOVA&((1u<<21)-1)),"dynamic IOVA must follow static mappings on a leaf boundary");
+_Static_assert((DMA_IOVA>>21)+DMA_LEAVES<=512u,"dynamic leaves must fit in the first middle-level table");
 struct dma_slot {uintptr_t frame;uint64_t token;};
 struct amd_space {
-    uint64_t top[512],mid[512],pt[8][512],dynamic[512];
+    uint64_t top[512],mid[512],pt[8][512],dynamic[DMA_LEAVES][DMA_LAB_LEAF_PAGES];
     struct dma_slot slots[DMA_SLOTS];
     unsigned allocated;
     unsigned sid,live,revoked,pages,fault,zero,changes;
@@ -81,6 +84,11 @@ struct amd_space {
     uintptr_t address;
 } __attribute__((aligned(PAGE)));
 static struct amd_space spaces[2];
+/* Every row of dynamic[] is exactly one aligned hardware page table.
+ * Slots are allocated in one logical IOVA window across these leaves. */
+static uint64_t *amd_dynamic_pte(struct amd_space *s,unsigned i){
+    return &s->dynamic[i/DMA_LAB_LEAF_PAGES][i%DMA_LAB_LEAF_PAGES];
+}
 static unsigned sid_of(struct pci_device d){return ((unsigned)d.bus<<8)|(d.slot<<3)|d.fn;}
 static struct amd_space *space_for(struct pci_device d){
     unsigned sid=sid_of(d);
@@ -170,6 +178,10 @@ static int amd_attach(struct pci_device dev,const struct dma_page *pages,unsigne
     /* Never stage translations for a requester still mastering the bus. */
     if((pci_read(dev,4)&4)||!amd_prepare(s,pages,n))return 0;
     s->sid=sid_of(dev);
+    /* Publish both empty dynamic leaf tables before the DTE is enabled.
+     * Unallocated pages retain zero PTEs (no DMA permissions). */
+    for(unsigned i=0;i<DMA_LEAVES;i++)
+        s->mid[(DMA_IOVA>>21)+i]=kernel_phys(s->dynamic[i])|AMD_PERM(3)|(1ULL<<9)|1;
     s->top[0]=kernel_phys(s->mid)|AMD_PERM(3)|(2ULL<<9)|1;
     s->live=1;
     amd0.dte[s->sid][1]=did(s);
@@ -375,9 +387,9 @@ static int buffer_alloc(struct pci_device d,const unsigned *permissions,struct d
     unsigned allocated=0;
     for(unsigned i=0;i<DMA_SLOTS;i++){
         if(s->slots[i].frame){
-            if(!s->slots[i].token||!s->dynamic[i])memory_corruption(MEM_CORRUPT_METADATA);
+            if(!s->slots[i].token||!*amd_dynamic_pte(s,i))memory_corruption(MEM_CORRUPT_METADATA);
             iova_mark(&occupied,i);allocated++;
-        }else if(s->slots[i].token||s->dynamic[i])memory_corruption(MEM_CORRUPT_METADATA);
+        }else if(s->slots[i].token||*amd_dynamic_pte(s,i))memory_corruption(MEM_CORRUPT_METADATA);
     }
     if(allocated!=s->allocated)memory_corruption(MEM_CORRUPT_METADATA);
     struct iova_window window={DMA_IOVA,DMA_SLOTS};
@@ -387,11 +399,10 @@ static int buffer_alloc(struct pci_device d,const unsigned *permissions,struct d
         for(unsigned i=0;i<n;i++)indices[i]=start+i;
     }else if(!iova_pick_scatter(window,&occupied,n,indices))return 0;
     if(!physical_alloc_batch(frames,n))return 0;
-    s->mid[DMA_IOVA>>21]=kernel_phys(s->dynamic)|AMD_PERM(3)|(1ULL<<9)|1;
     for(unsigned j=0;j<n;j++){
         unsigned i=indices[j];
         s->slots[i]=(struct dma_slot){frames[j],++dma_token};
-        s->dynamic[i]=frames[j]|AMD_PERM(permissions[j])|1;
+        *amd_dynamic_pte(s,i)=frames[j]|AMD_PERM(permissions[j])|1;
     }
     s->allocated+=n;hal_barrier();
     /* A failed fence must not publish handles or release pinned frames. */
@@ -424,10 +435,10 @@ int iommu_buffer_free_batch(struct pci_device d,const struct dma_buffer *b,unsig
         if(b[j].iova<DMA_IOVA||b[j].iova>=DMA_IOVA+DMA_SLOTS*PAGE||(b[j].iova&(PAGE-1)))return 0;
         unsigned i=(b[j].iova-DMA_IOVA)/PAGE;
         struct dma_slot *slot=&s->slots[i];
-        if(iova_used(&seen,i)||!slot->frame||slot->frame!=b[j].cpu||slot->token!=b[j].token||!s->dynamic[i])return 0;
+        if(iova_used(&seen,i)||!slot->frame||slot->frame!=b[j].cpu||slot->token!=b[j].token||!*amd_dynamic_pte(s,i))return 0;
         iova_mark(&seen,i);indices[j]=i;frames[j]=slot->frame;
     }
-    for(unsigned j=0;j<n;j++)s->dynamic[indices[j]]=0;
+    for(unsigned j=0;j<n;j++)*amd_dynamic_pte(s,indices[j])=0;
     hal_barrier();
     if(!amd_invalidate(&amd0,s->sid,did(s))){amd_global_fail();return 0;}
     if(!physical_free_batch(frames,n))memory_corruption(MEM_CORRUPT_METADATA);
@@ -514,6 +525,7 @@ void iommu_status(void){
     serial("\r\nAMD-Vi global fault: ");console_number(amd0.bad);
     serial("\r\nAMD-Vi NVMe/USB mapping changes: ");console_number(spaces[0].changes);serial("/");console_number(spaces[1].changes);
     serial("\r\nAMD-Vi dynamic pages per domain: ");console_number(DMA_SLOTS);
+    serial("\r\nAMD-Vi dynamic leaves per domain: ");console_number(DMA_LEAVES);
     serial("\r\nAMD-Vi NVMe/USB allocated DMA frames: ");console_number(spaces[0].allocated);serial("/");console_number(spaces[1].allocated);
 #else
     console_number(0);
