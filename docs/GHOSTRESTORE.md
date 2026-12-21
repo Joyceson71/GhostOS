@@ -7,7 +7,7 @@ The existing ghost-backup utility remains available for broader archives.
 Create a named snapshot, select it, preview the Create / Replace /
 Unchanged plan, then explicitly confirm restoration. Current settings
 are automatically snapshotted before any changed file is written.
-Files absent from a snapshot are not deleted. Newly created files can
+By default, files absent from a snapshot are not deleted. Newly created files can
 therefore remain when applying an earlier snapshot. Normal write failures
 attempt to roll back already touched files, with the pre-restore snapshot
 retained for manual recovery. This is not a power-loss-atomic transaction.
@@ -44,3 +44,18 @@ CLI:
     ghost-restore restore SNAPSHOT_ID --yes
 
 Run python scripts/check-ghost-restore.py for disposable fixture tests.
+
+## Explicit exact rollback
+
+Version-2 snapshots record which allowlisted paths were absent when captured.
+The default GUI and CLI restore remain additive. To fully undo a previous
+restore, preview the automatically created pre-restore snapshot in exact mode:
+
+    ghost-restore preview BACKUP_ID --exact
+    ghost-restore restore BACKUP_ID --exact --yes
+
+Review every Remove entry: exact mode deletes only allowlisted paths explicitly
+recorded absent. Paths outside the recorded scope remain untouched. An automatic
+pre-change snapshot is retained so this operation can itself be undone.
+Version-1 snapshots remain readable and restorable in normal mode but refuse
+exact mode because absence was not recorded. No automatic desktop reload.

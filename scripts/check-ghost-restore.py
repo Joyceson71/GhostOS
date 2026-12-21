@@ -44,6 +44,31 @@ with tempfile.TemporaryDirectory() as tmp:
         _,saved=m["verify"](store,backup)
         assert saved["hypr/hyprland.lua"]==(b"changed",0o600) and "kitty/kitty.conf" not in saved
         assert saved["rofi/config.rasi"][0]==b"new file"
+        exact_plan=dict(m["preview"](config,store,backup,True))
+        assert exact_plan["kitty/kitty.conf"]=="Remove"
+        current_before_exact=m["capture"](config)
+        real_apply=m["apply_item"]
+        def fail_after_remove(config,n,item):
+            real_apply(config,n,item)
+            if n=="kitty/kitty.conf" and item is None:
+                raise OSError("injected failure after removal")
+        with patch.dict(m["restore"].__globals__,{"apply_item":fail_after_remove}):
+            try:m["restore"](config,store,backup,True)
+            except err:pass
+            else:raise AssertionError("Expected exact rollback failure")
+        assert m["capture"](config)==current_before_exact
+        undo,n=m["restore"](config,store,backup,True)
+        assert n==2 and not second.exists() and first.read_text()=="changed"
+        assert added.read_text()=="new file" and secret.read_text()=="private"
+        assert m["verify"](store,undo)[0]["version"]==2
+        m["restore"](config,store,undo,True)
+        assert second.read_text()=="terminal" and first.read_text()=="original"
+        # Legacy snapshots remain readable but never infer absent paths.
+        manifest=store/sid/"manifest.json"
+        legacy=json.loads(manifest.read_text());legacy["version"]=1;legacy.pop("absent")
+        manifest.write_text(json.dumps(legacy))
+        assert len(m["verify"](store,sid)[1])==2
+        reject(m["preview"],config,store,sid,True)
         # Simulate a failure after one replacement, but only once.
         first.write_text("edited again");second.write_text("edited terminal")
         current=m["capture"](config)
