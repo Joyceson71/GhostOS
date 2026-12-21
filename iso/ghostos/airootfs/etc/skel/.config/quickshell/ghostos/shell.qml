@@ -51,6 +51,9 @@ ShellRoot {
     }
     property int trayMenus: 0
     property color accent: "#b9a9d4"
+    Behavior on accent {
+        ColorAnimation { duration: shell.motionDuration(440); easing.type: Easing.InOutCubic }
+    }
     readonly property color bg: "#090a0f"
     readonly property color surface: "#171821"
     readonly property color ink: "#e8e8ef"
@@ -198,11 +201,25 @@ ShellRoot {
             if (!dndReader.running) dndReader.running = true
         }
     }
+    // Watch the atomically published appearance; the existing IPC refresh
+    // remains a fallback. Animate the shared color itself, not each frame
+    // of the wallpaper or a resident overlay.
+    FileView {
+        path: shell.motionConfig + "active-appearance.json"
+        watchChanges: true; preload: true; printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const p = JSON.parse(text())
+                if (/^#[0-9A-Fa-f]{6}$/.test(p.accent)) shell.accent = p.accent
+            } catch(e) {}
+        }
+    }
     // Palette reads are on demand and at startup, never a permanent polling loop.
     Process {
         id: themeReader
         running: true
-        command: ["bash","-c","d=${XDG_CONFIG_HOME:-$HOME/.config}/ghostos; if [ -s \"$d/wallpaper-palette.json\" ]; then cat \"$d/wallpaper-palette.json\"; else t=$(cat \"$d/active-theme\" 2>/dev/null || echo luna-drift); jq -c --arg t \"$t\" '.[$t]' \"$d/themes.json\"; fi"]
+        command: ["bash","-c","d=${XDG_CONFIG_HOME:-$HOME/.config}/ghostos; if [ -s \"$d/active-appearance.json\" ]; then cat \"$d/active-appearance.json\"; elif [ -s \"$d/wallpaper-palette.json\" ]; then cat \"$d/wallpaper-palette.json\"; else t=$(cat \"$d/active-theme\" 2>/dev/null || echo luna-drift); jq -c --arg t \"$t\" '.[$t]' \"$d/themes.json\"; fi"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {

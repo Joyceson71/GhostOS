@@ -753,7 +753,7 @@ def network_panel(Gtk,Gdk,GLib):
 
 
 DESKTOP_PREFERENCES={
-    "transition":("Wallpaper transition",("spectral","dissolve","mist","portal","shadow","off"),"wallpaper-transition"),
+    "transition":("Wallpaper transition",("spectral","dissolve","mist","portal","shadow","eclipse","off"),"wallpaper-transition"),
     "sidebar":("Hover sidebar",("on","off"),"sidebar-disabled"),
 }
 

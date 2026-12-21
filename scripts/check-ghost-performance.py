@@ -11,7 +11,7 @@ assert m["utilization"]((100,50),(200,125))==25
 assert m["utilization"]((100,50),(100,50)) is None
 assert m["utilization"](None,(100,50)) is None
 s=(root/"config/quickshell/ghostos/shell.qml").read_text()
-assert s.count("watchChanges: true; preload: true")==3
+assert s.count("watchChanges: true; preload: true")==4
 assert 'readonly property bool motionEnabled: motionPreference === "on" || (motionPreference !== "off" && !lightweight)' in s
 assert 'function motionState(): string' in s
 assert 'duration: shell.motionDuration(210)' in s

@@ -32,15 +32,17 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
         mode=$(cat "$config/ghostos/performance-effective" 2>/dev/null || echo balanced)
     fi
     requested=$(cat "$config/ghostos/wallpaper-transition" 2>/dev/null || echo spectral)
-    state="$XDG_RUNTIME_DIR/ghost-wallpaper-effect"
+    motion=$(cat "$config/ghostos/phantom-motion" 2>/dev/null || echo auto)
+    state="$XDG_RUNTIME_DIR/ghost-wallpaper-effect-$display_id"
     previous=$(cat "$state" 2>/dev/null || true)
     chosen="$requested"
-    # Spectral cycles through four visually distinct reveals without a flash.
+    # Spectral cycles through five native reveals without a flash.
     if [[ "$requested" == spectral ]]; then
         case "$previous" in
             dissolve) chosen=mist ;;
             mist) chosen=portal ;;
             portal) chosen=shadow ;;
+            shadow) chosen=eclipse ;;
             *) chosen=dissolve ;;
         esac
     fi
@@ -53,10 +55,14 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
         mist) effect=wave; extra=(--transition-angle 215 --transition-wave 180,48) ;;
         portal) effect=grow; extra=(--transition-pos 0.72,0.48) ;;
         shadow) effect=outer; extra=(--transition-pos 0.35,0.55) ;;
+        eclipse) effect=wipe; duration=1.45; extra=(--transition-angle 135) ;;
         off) effect=none ;;
         *) chosen=dissolve; effect=fade; duration=1.8 ;;
     esac
-    if [[ "$mode" == lightweight ]]; then
+    if [[ "$motion" == off || ( "$mode" == lightweight && "$motion" != on ) ]]; then
+        effect=none
+        extra=()
+    elif [[ "$mode" == lightweight ]]; then
         fps=30
         duration=1.15
     fi
@@ -81,7 +87,7 @@ if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
         extra=()
     fi
     awww img --resize crop --filter Bilinear --transition-type "$effect" --transition-duration "$duration" --transition-fps "$fps" --transition-bezier "$bezier" "${extra[@]}" "$display_wall"
-    if (( ! fresh )); then
+    if (( ! fresh )) && [[ "$effect" != none ]]; then
         printf '%s\n' "$chosen" > "$state"
     fi
     ghost_session_signal swaybg TERM

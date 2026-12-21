@@ -37,14 +37,14 @@ case "${1:-menu}" in
     transition)
         if [[ $# == 1 ]]; then
             cat "$config/wallpaper-transition" 2>/dev/null || echo spectral
-        elif [[ $# == 2 && "$2" =~ ^(spectral|dissolve|mist|portal|shadow|off)$ ]]; then
+        elif [[ $# == 2 && "$2" =~ ^(spectral|dissolve|mist|portal|shadow|eclipse|off)$ ]]; then
             mkdir -p "$config"
             tmp=$(mktemp "$config/.transition.XXXXXXXX")
             printf '%s\n' "$2" > "$tmp"
             mv -fT -- "$tmp" "$config/wallpaper-transition"
             echo "Wallpaper transition: $2"
         else
-            echo "Choose spectral, dissolve, mist, portal, shadow or off." >&2
+            echo "Choose spectral, dissolve, mist, portal, shadow, eclipse or off." >&2
             exit 2
         fi ;;
     list) printf '%s.png\n' "${names[@]}" ;;
