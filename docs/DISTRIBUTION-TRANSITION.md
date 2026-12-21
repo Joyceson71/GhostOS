@@ -1,4 +1,4 @@
-# GhostOS distribution transition
+# Luna OS distribution transition
 
 ## Acceptance order
 
@@ -33,16 +33,16 @@ host inventories unnecessarily.
 
 | Layer | Current | Next acceptance milestone |
 | --- | --- | --- |
-| Identity and desktop | GhostOS configuration and shell | Package every maintained system component with ownership and upgrade tests |
+| Identity and desktop | Luna OS configuration and shell | Package every maintained system component with ownership and upgrade tests |
 | Kernel | GhostKernel candidate, stock host | Signed installation and recovery acceptance |
 | Signing | Pinned project public key; signer unavailable | Verified signer or separately authorized trust rotation |
-| Package manager | pacman/libalpm | Keep compatible; build GhostOS policy and tested transaction frontend |
-| Repositories | Arch core/extra, local unsigned GhostOS inputs | Signed GhostOS package/update repository with verified client configuration |
+| Package manager | pacman/libalpm | Keep compatible; build Luna OS policy and tested transaction frontend |
+| Repositories | Arch core/extra, local unsigned Luna OS inputs | Signed Luna OS package/update repository with verified client configuration |
 | Build infrastructure | Arch packaging and archiso | Isolated reproducible build workers, pinned inputs, signed provenance and tested installer |
 | Base userspace | Arch-packaged glibc/systemd/toolchain | Maintain upstream updates and licenses; evaluate staged rebuilds in isolated guests |
 | Security updates | Upstream Arch advisory and package ecosystem | Track upstream CVEs, rebuild and sign tested fixes; establish update SLA and rollback |
 
-First establish a reliable signed GhostOS repository. Retain upstream
+First establish a reliable signed Luna OS repository. Retain upstream
 repositories for dependencies until a complete, maintained replacement
 closure is verified. Never disable them on the running system to create
 an appearance of independence. A full independent distribution requires

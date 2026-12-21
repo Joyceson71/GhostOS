@@ -148,7 +148,7 @@
         "on-click-right": "ghost-power"
     },
     "image#ghost": {
-        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/reference-art/haunt.png\" \"GhostOS · hover for actions\"",
+        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/reference-art/haunt.png\" \"Luna OS · hover for actions\"",
         "size": 58,
         "interval": 0,
         "on-click": "ghost-command",
@@ -338,7 +338,7 @@
         "on-click": "systemctl suspend"
     },
     "custom/wordmark": {
-        "format": "GHOSTOS",
+        "format": "LUNA OS",
         "tooltip": true,
         "tooltip-format": "The Haunt · Right click: theme switcher",
         "on-click": "ghost-control",
@@ -353,7 +353,7 @@
     "custom/theme": {
         "format": "󰔎",
         "tooltip": true,
-        "tooltip-format": "Switch GhostOS appearance",
+        "tooltip-format": "Switch Luna OS appearance",
         "on-click": "ghost-theme menu"
     },
     "custom/power": {

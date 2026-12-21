@@ -2,7 +2,7 @@
 static volatile unsigned anchor=1;
 static void paint(unsigned w,unsigned error){
     fill(w,0,0,300,150,BG);
-    label(w,12,10,"GHOSTOS WORKSPACE",INK);
+    label(w,12,10,"LUNA OS WORKSPACE",INK);
     button(w,12,42,250,"1 FILE MANAGER",ACCENT);
     button(w,12,78,250,"2 TEXT EDITOR",ACCENT);
     label(w,12,122,error?"LAUNCH FAILED":"SELECT AN APPLICATION",INK);show(w);

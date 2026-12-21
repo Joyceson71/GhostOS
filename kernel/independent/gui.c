@@ -176,7 +176,7 @@ void gui_draw(void){
     dirty=0;
     graphics_rect(0,0,(int)sw,(int)sh,0x130d20);
     graphics_rect(0,0,(int)sw,44,0x251938);
-    graphics_text(18,14,"GHOSTOS / USER APPLICATIONS",2,0xe9deff);
+    graphics_text(18,14,"LUNA OS / USER APPLICATIONS",2,0xe9deff);
     for(unsigned j=0;j<count;j++){
         unsigned i=z[j];struct win *w=&wins[i];
         graphics_rect(w->x+5,w->y+5,(int)w->w+4,(int)w->h+34,0x08060e);

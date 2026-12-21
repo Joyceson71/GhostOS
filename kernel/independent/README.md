@@ -1,10 +1,10 @@
-# GhostOS independent kernel (experimental)
+# Luna OS independent kernel (experimental)
 
 Version 0.0.41 is a freestanding x86-64 kernel, separate from the
 Linux-derived GhostKernel. GRUB supplies the Multiboot2 handoff;
 the kernel itself is not Linux, does not link libc, and does not
 run as a process on another operating system. It is not yet a
-replacement for the existing GhostOS desktop.
+replacement for the existing Luna OS desktop.
 
 ## Build and test
 
@@ -2405,7 +2405,7 @@ fit. No dynamic linking, shared libraries, general stdio input,
 floating-point formatting, locale, time library, threads in the
 C runtime, compiler port or native on-OS compilation is implemented.
 The SDK currently uses a host x86-64 GCC/binutils toolchain to build
-native GhostOS executables. No installed-system or physical
+native Luna OS executables. No installed-system or physical
 hardware changes were made.
 
 All 104 final VM acceptance/regression cases passed (five new SDK
@@ -2501,7 +2501,7 @@ ASLR, ELF interpreter, symbol versioning, weak-symbol fallback,
 TLS relocations, constructors/destructors, RELRO, dlopen/dlsym,
 lazy binding, generic ET_DYN PIE application loading, or native
 compiler. The main executable has a fixed ET_EXEC layout.
-Existing Linux-based GhostOS desktop is not replaced. No physical
+Existing Linux-based Luna OS desktop is not replaced. No physical
 hardware qualification or installed-system modification was done.
 
 All 109 final VM acceptance/regression cases passed (five new ELF
@@ -2590,7 +2590,7 @@ Limitations: two allowlisted libraries, one runtime graph per isolated
 process, no dlclose, no general library search path, no full process
 ASLR, no lazy binding, no native thread-group dynamic loading, no
 persistent page cache, and no physical hardware qualification.
-The existing installed Linux-based GhostOS system is unchanged.
+The existing installed Linux-based Luna OS system is unchanged.
 
 All 114 final VM acceptance/regression cases passed (five new runtime
 linker cases and 109 existing cases). Clean kernel, graphical ISO,
@@ -3547,7 +3547,7 @@ pending. The lab image and no-driver core diagnostic are separate.
 ### Offline image installation, update and rollback
 
 `native_install.py install SOURCE OUTPUT --sha256 HASH` publishes a
-verified copy of a regular GhostOS disk image to a new regular file.
+verified copy of a regular Luna OS disk image to a new regular file.
 `stage SOURCE OUTPUT --sha256 HASH --kernel NEW_ELF --graphics NEW_ELF`
 creates a new UEFI image, retains the source root partition UUID and
 copies the root partition byte-for-byte. It verifies both GPT copies,
@@ -3970,7 +3970,7 @@ Kernel read-only ACPI requester lookup now uses the strict IVRS topology resolve
 
 The QEMU AMD-Vi laboratory dynamic window now contains 64 pages per domain (256 KiB), using the existing dedicated dynamic leaf. Batch release validation uses occupancy metadata rather than a 32-bit shift mask. The NVMe lab test performs 64 actual sector reads into allocated pages, checks exhaustion, rejects duplicate high-index handles atomically, verifies stale-handle rejection and exact physical-frame accounting. All four combined BIOS/UEFI initialization-order cases passed on the first attempt for this build. The read-only diagnostic image also passed BIOS and UEFI with emulated AMD-Vi capability identity checks. Normal check/native/graphics/bare-metal ISO builds passed.
 
-Read-only current Linux inventory reports ivhd0 and the existing nvme/xhci_hcd drivers on the four previously inventoried PCI endpoints, in groups 9, 14, 15 and 18. This is host Linux evidence, not GhostOS physical isolation or activation. Full independent controller tables, active alias routing, SMP synchronization, interrupt remapping and USB recovery remain outstanding. No physical controller activation, disk writes or firmware changes performed.
+Read-only current Linux inventory reports ivhd0 and the existing nvme/xhci_hcd drivers on the four previously inventoried PCI endpoints, in groups 9, 14, 15 and 18. This is host Linux evidence, not Luna OS physical isolation or activation. Full independent controller tables, active alias routing, SMP synchronization, interrupt remapping and USB recovery remain outstanding. No physical controller activation, disk writes or firmware changes performed.
 
 ## Controller-owned state and aligned IOVA allocation
 

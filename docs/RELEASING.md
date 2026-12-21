@@ -1,4 +1,4 @@
-# GhostOS releases
+# Luna OS releases
 
 ## Recover the existing 0.5.1 alpha download
 

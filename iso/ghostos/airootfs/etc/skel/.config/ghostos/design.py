@@ -1,9 +1,9 @@
-"""Shared GhostOS interface tokens. Theme colors, stable interaction design."""
+"""Shared Luna OS interface tokens. Theme colors, stable interaction design."""
 import json
 from pathlib import Path
 import re
 
-DEFAULT={"background":"#080910","surface":"#131522","foreground":"#E9E8F6","accent":"#C5B6ED","label":"GhostOS"}
+DEFAULT={"background":"#080910","surface":"#131522","foreground":"#E9E8F6","accent":"#C5B6ED","label":"Luna OS"}
 def tokens(path):
     result=DEFAULT.copy()
     try:

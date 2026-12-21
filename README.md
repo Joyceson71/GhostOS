@@ -1,8 +1,10 @@
 <div align="center">
 
-<img src="branding/identity/logo.png" alt="GhostOS spectral ghost emblem" width="120">
+<img src="branding/identity/logo.png" alt="Luna OS spectral ghost emblem" width="120">
 
-# GhostOS
+# Luna OS
+
+Luna OS is the continuation of GhostOS. Existing package names, commands, configuration paths, device identifiers and repository URLs continue to use their legacy identifiers for compatibility.
 
 **Obsidian — a lightweight, keyboard-driven Arch Linux experience.**
 
@@ -16,18 +18,18 @@
 
 </div>
 
-> **Alpha software:** GhostOS is an experimental personal distribution, not a production-ready or security-hardened operating system. Use disposable virtual machines for installation testing. Keep backups and rescue media available.
+> **Alpha software:** Luna OS is an experimental personal distribution, not a production-ready or security-hardened operating system. Use disposable virtual machines for installation testing. Keep backups and rescue media available.
 
-## What is GhostOS?
+## What is Luna OS?
 
-GhostOS combines the upstream Arch Linux software ecosystem with a cohesive
+Luna OS combines the upstream Arch Linux software ecosystem with a cohesive
 Hyprland desktop, original spectral branding, system diagnostics and
 recovery-oriented utilities. Its goal is a responsive daily computing
 environment with a small desktop footprint, practical developer tools and
 transparent system maintenance.
 
 The current distribution uses upstream Linux, systemd, Pacman and ext4.
-GhostOS does not replace these components or claim to ship its own kernel.
+Luna OS does not replace these components or claim to ship its own kernel.
 
 ## Features
 
@@ -36,7 +38,7 @@ GhostOS does not replace these components or claim to ship its own kernel.
 | Desktop | Hyprland, one transparent Unseen Waybar, Rofi, Kitty and Dunst |
 | Appearance | Obsidian themes, adaptive wallpaper palettes and original ghost branding |
 | Boot | Visitor GRUB theme, Plymouth splash, visible three-second countdown on new installations |
-| Login | SDDM with matching GhostOS branding |
+| Login | SDDM with matching Luna OS branding |
 | Cursor | Ghost-shaped Xcursor in 24, 32, 48 and 64 px; Adwaita fallback for specialist cursors |
 | Performance | Lightweight, balanced and hardware-aware automatic motion profiles |
 | Connectivity | Waybar network and Bluetooth status; on-demand settings instead of resident tray applets |
@@ -102,7 +104,7 @@ See [release instructions](docs/RELEASING.md) for details. Do not install
 an unverified image or use the alpha installer on a disk containing
 important data.
 
-## GhostOS commands
+## Luna OS commands
 
 The current core package provides the following commands. For a source
 checkout before package deployment, use `bash tools/ghostctl` in place of
@@ -204,7 +206,7 @@ git pull --ff-only origin main
 bash scripts/validate-release.sh --source-only
 ```
 
-On supported installed GhostOS systems, the reviewed branding and fastboot
+On supported installed Luna OS systems, the reviewed branding and fastboot
 helpers require administrator authorization:
 
 ```bash
@@ -328,14 +330,14 @@ The custom kernel, full system restoration and security hardening are
 not completed features. A passing source suite is not proof of reliable
 installation or booting on all hardware.
 
-GhostOS includes original project assets and upstream free/open-source
+Luna OS includes original project assets and upstream free/open-source
 components governed by their respective licenses. A project-wide licensing
 and redistribution review is still required.
 
 ## Contributing
 
 Report reproducible issues through [GitHub Issues](https://github.com/Joyceson71/GhostOS/issues).
-Include the GhostOS version, source commit, relevant hardware, exact
+Include the Luna OS version, source commit, relevant hardware, exact
 reproduction steps and sanitized logs. Never include passwords or private
 keys.
 
@@ -346,13 +348,13 @@ suite and document limitations or unverified behavior.
 
 <div align="center">
 
-**GhostOS · Obsidian**
+**Luna OS · Obsidian**
 
 Built for a responsive desktop, thoughtful customization and transparent system maintenance.
 
 </div>
 
-## Six GhostOS themes
+## Six Luna OS themes
 
 The Haunt, Spectre Core, Holy Darkness, Luna Drift, Corpsefield and Celestial Phantom are the only desktop themes.
 Each uses its own bundled reference wallpaper, matching Waybar, launcher and application colors.
@@ -375,7 +377,7 @@ unchanged.
 
 ### GhostCenter
 
-Open system settings with **Super+Alt+C**, the sidebar settings button, or the GhostOS emblem's right-click action. GhostCenter provides network and Bluetooth shortcuts, volume and brightness adjustments, power and animation policies, themes, diagnostics and backup tools. Settings are read on demand and applied only through explicit Apply actions. The previous menu remains available as `ghost-control legacy-menu`.
+Open system settings with **Super+Alt+C**, the sidebar settings button, or the Luna OS emblem's right-click action. GhostCenter provides network and Bluetooth shortcuts, volume and brightness adjustments, power and animation policies, themes, diagnostics and backup tools. Settings are read on demand and applied only through explicit Apply actions. The previous menu remains available as `ghost-control legacy-menu`.
 
 ### No-reboot maintenance interfaces
 
@@ -403,7 +405,7 @@ On an installed Arch system, install Ollama using the normal system
 package manager after reviewing the transaction. Start its local server
 manually when needed and install a small local model separately. Luna
 shows a clear unavailable state if the service is not running. Neither a
-startup service nor an AI model is required by the GhostOS desktop.
+startup service nor an AI model is required by the Luna OS desktop.
 
 ### GhostBattery saver
 
@@ -428,13 +430,13 @@ open only when explicitly selected; use them only on authorized systems.
 
 #### Kali-style security toolkit
 
-GhostOS uses signed Arch repository packages rather than mixing Debian/Kali
+Luna OS uses signed Arch repository packages rather than mixing Debian/Kali
 repositories into the system. The standard ISO includes the core networking
 and web-security toolkit in `packages/security.txt`. Wireshark/TShark and
 password-auditing utilities are optional (`packages/security-extra.txt`).
 GhostLab's Tool inventory tab groups executables, shows availability, and
 copies explicit install commands. It never starts scans or installs packages
-automatically. Packet capture privileges are not granted by GhostOS.
+automatically. Packet capture privileges are not granted by Luna OS.
 On installed systems, review the full Arch upgrade and package transaction:
 
 ```bash
@@ -515,21 +517,21 @@ The native Luna CLI provides local Ollama streaming and opt-in persistent
 SQLite conversations. See [Luna documentation](docs/luna.md) for setup,
 privacy controls, commands, tests and implementation status.
 
-### GhostOS for Visual Studio Code
+### Luna OS for Visual Studio Code
 
 The local `ghostos-local.ghostos-themes` extension provides six color and file-icon
-themes generated from the desktop palettes, plus original GhostOS
+themes generated from the desktop palettes, plus original Luna OS
 product symbols for the activity bar and selected controls. Its optional
 `ghostos.followDesktop` setting follows changes to
 `~/.config/ghostos/active-appearance.json` (or XDG_CONFIG_HOME) using a
 file watcher inside VS Code. Disable this setting to select a color theme
 manually; disable ghostos.followIcons for manual icon-theme selection.
-The GhostOS status-bar item opens a branded developer walkthrough. No CSS injection, editor patching, or external service is used.
+The Luna OS status-bar item opens a branded developer walkthrough. No CSS injection, editor patching, or external service is used.
 
 Install VS Code separately using the official Linux distribution from
 Microsoft or your distribution's package manager. For a user-local
 Microsoft archive installation, extract to ~/.local/opt/vscode and expose
-its bin/code launcher on PATH. The binary is not vendored in GhostOS.
+its bin/code launcher on PATH. The binary is not vendored in Luna OS.
 
 Install the local theme extension from a trusted checkout:
 
@@ -578,14 +580,14 @@ No resident switcher daemon or extra desktop bar is required.
 
 Super+P opens the searchable project picker. Enter opens the selected
 project in VS Code, Ctrl+Enter opens a terminal at its directory, and
-Shift+Enter opens it in Dolphin. Project discovery is bounded to GhostOS
+Shift+Enter opens it in Dolphin. Project discovery is bounded to Luna OS
 and immediate visible folders under ~/Projects, ~/projects, ~/Code and
 ~/code. No background indexing or project commands are executed.
 Super+Ctrl+Escape opens the existing btop resource monitor. Application,
 window and project launcher modes use separate application IDs so a
 different invocation cannot simply activate the wrong picker.
 
-### GhostOS Apparition cursor
+### Luna OS Apparition cursor
 
 The desktop defaults to an animated Xcursor extracted from the approved
 eight-frame spectral ghost concept. The apparition's pointed hood is the

@@ -1,5 +1,5 @@
-NAME="GhostOS"
-PRETTY_NAME="GhostOS 0.6.0 Alpha Obsidian"
+NAME="Luna OS"
+PRETTY_NAME="Luna OS 0.6.0 Alpha Obsidian"
 ID=ghostos
 ID_LIKE=arch
 VERSION="0.6.0-alpha (Obsidian)"

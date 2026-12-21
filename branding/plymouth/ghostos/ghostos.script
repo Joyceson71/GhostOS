@@ -11,7 +11,7 @@ background = Sprite(background_image);
 background.SetZ(-100);
 
 title = Sprite(
-    Image.Text("GhostOS", 0.53, 0.43, 0.73)
+    Image.Text("Luna OS", 0.53, 0.43, 0.73)
 );
 
 title.SetPosition(

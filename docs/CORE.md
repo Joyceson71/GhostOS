@@ -1,6 +1,6 @@
-# GhostOS core management
+# Luna OS core management
 
-GhostOS currently uses the upstream Arch Linux kernel, systemd, Pacman and
+Luna OS currently uses the upstream Arch Linux kernel, systemd, Pacman and
 ext4. This phase adds a desktop-independent core management CLI, not a
 custom kernel or a replacement package manager.
 

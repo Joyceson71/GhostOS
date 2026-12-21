@@ -341,9 +341,9 @@
         "on-click": "systemctl suspend"
     },
     "custom/wordmark": {
-        "format": "GHOSTOS\n<span size='x-small' foreground='#b0a5b0'>T H E   H A U N T</span>",
+        "format": "LUNA OS\n<span size='x-small' foreground='#b0a5b0'>T H E   H A U N T</span>",
         "tooltip": true,
-        "tooltip-format": "GhostOS · Control center",
+        "tooltip-format": "Luna OS · Control center",
         "on-click": "ghost-control"
     },
     "clock#date": {

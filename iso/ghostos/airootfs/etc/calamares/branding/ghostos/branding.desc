@@ -9,13 +9,13 @@ sidebar: widget,left
 navigation: widget,bottom
 
 strings:
-    productName: GhostOS
-    shortProductName: GhostOS
+    productName: Luna OS
+    shortProductName: Luna OS
     version: 0.6.0-alpha
     shortVersion: "0.6.0"
-    versionedName: GhostOS Obsidian
-    shortVersionedName: GhostOS Obsidian
-    bootloaderEntryName: GhostOS
+    versionedName: Luna OS Obsidian
+    shortVersionedName: Luna OS Obsidian
+    bootloaderEntryName: Luna OS
     productUrl: https://github.com/Joyceson71/GhostOS
 
 images:

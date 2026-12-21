@@ -1,5 +1,5 @@
 [Unit]
-Description=GhostOS Live Environment Initialization
+Description=Luna OS Live Environment Initialization
 ConditionPathIsDirectory=/run/archiso
 ConditionPathExists=!/etc/ghostos-install-state
 After=local-fs.target systemd-sysusers.service

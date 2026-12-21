@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Install GhostOS (Experimental)
-Comment=Install GhostOS on a reviewed target disk
+Name=Install Luna OS (Experimental)
+Comment=Install Luna OS on a reviewed target disk
 Exec=/usr/local/bin/ghost-install
 Icon=ghostos
 Terminal=false

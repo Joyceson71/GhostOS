@@ -110,7 +110,7 @@ static void window_draw(unsigned id){
 void wm_draw(void){
     graphics_rect(0,0,sw,sh,0x130d20);
     graphics_rect(0,0,sw,44,0x251938);
-    graphics_text(18,14,"GHOSTOS / NATIVE DESKTOP",2,0xe9deff);
+    graphics_text(18,14,"LUNA OS / NATIVE DESKTOP",2,0xe9deff);
     for(unsigned i=0;i<WINDOWS;i++)window_draw(order[i]);
     graphics_rect(0,sh-40,sw,40,0x251938);
     graphics_text(18,sh-29,"ESC EXIT / TAB FOCUS / SPACE TOGGLE",2,0xe9deff);

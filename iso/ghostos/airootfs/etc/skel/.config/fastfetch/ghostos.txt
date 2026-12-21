@@ -8,5 +8,5 @@
    /                \
   /   /\   /\   /\   \
  '---'  '---' '---' '---'
-        GHOSTOS
+        LUNA OS
        APPARITION

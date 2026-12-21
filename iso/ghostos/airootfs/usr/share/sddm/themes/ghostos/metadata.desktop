@@ -1,6 +1,6 @@
 [SddmGreeterTheme]
-Name=GhostOS Phantom
-Description=Official GhostOS login interface
+Name=Luna OS Phantom
+Description=Official Luna OS login interface
 Type=sddm-theme
 Version=0.2.2
 MainScript=Main.qml

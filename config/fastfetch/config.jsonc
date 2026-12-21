@@ -14,7 +14,7 @@
     "modules": [
         {
             "type": "title",
-            "format": "GHOSTOS  /  {user-name}@{host-name}"
+            "format": "LUNA OS  /  {user-name}@{host-name}"
         },
         "break",
         {

@@ -118,7 +118,7 @@ Rectangle {
         }
 
         Text {
-            text: "GhostOS"
+            text: "Luna OS"
             font.family: "Noto Sans"
             font.pixelSize: 96 * root.s
             color: root.accent

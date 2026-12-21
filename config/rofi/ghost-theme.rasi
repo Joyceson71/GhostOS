@@ -19,7 +19,7 @@ mainbox {
     children: [ textbox-ghostheader, inputbar, message, listview, textbox-ghostfooter ];
 }
 textbox-ghostheader {
-    str: "󰊠   GhostOS  ·  THE HAUNT";
+    str: "󰊠   Luna OS  ·  THE HAUNT";
     text-color: #C4B6C2;
     font: "DejaVu Sans Bold 14";
     expand: false;

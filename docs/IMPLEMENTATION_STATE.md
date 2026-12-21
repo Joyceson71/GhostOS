@@ -1,4 +1,4 @@
-# GhostOS 0.6.0-alpha implementation state — 2026-12-16
+# Luna OS 0.6.0-alpha implementation state — 2026-12-16
 
 This is local source qualification, not an installed-system upgrade. Existing uncommitted work was preserved.
 
