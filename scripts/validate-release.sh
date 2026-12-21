@@ -212,6 +212,7 @@ PY
 check "Live-boot regression checks" python scripts/check-live-regressions.py
 check "Installed locale compatibility" python scripts/check-locale.py
 check "Theme configuration regressions" python scripts/check-themes.py
+check "Cinematic live wallpaper assets" python scripts/check-live-wallpapers.py
 check "Theme staging and rollback" python -B scripts/check-theme-transaction.py
 check "Shell supervisor lifecycle" python -B scripts/check-shell-lifecycle.py
 check "Native panel telemetry and monitor state" python -B scripts/check-native-state.py

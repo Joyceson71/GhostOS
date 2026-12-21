@@ -16,16 +16,38 @@ exec 7>"$XDG_RUNTIME_DIR/ghost-wallpaper-$display_id.lock"
 flock -x 7
 # One persistent live renderer, with a single pending selection per output.
 live_config="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/luna-wallpaper"
-if [[ -r "$live_config/shell.qml" ]] && command -v qs >/dev/null; then
-    if ! qs ipc -p "$live_config" call wallpaper select "$wall" >/dev/null 2>&1; then
-        nohup qs -p "$live_config" 7>&- 9>&- >"$XDG_RUNTIME_DIR/luna-live-wallpaper.log" 2>&1 </dev/null &
-        for _ in {1..30}; do
-            if qs ipc -p "$live_config" call wallpaper select "$wall" >/dev/null 2>&1; then break; fi
-            sleep .1
+# Quickshell can print "Not ready to accept queries yet." with exit status 0.
+# Require the documented response and never start an overlapping instance.
+luna_live_select() {
+    local reply
+    reply=$(qs ipc -p "$live_config" call wallpaper select "$wall" 2>/dev/null) || return 1
+    [[ "$reply" == accepted ]]
+}
+luna_live_running() {
+    local pid i
+    local -a argv
+    while IFS= read -r pid; do
+        argv=()
+        mapfile -d '' -t argv < "/proc/$pid/cmdline" 2>/dev/null || continue
+        for ((i=1; i+1<${#argv[@]}; i++)); do
+            if [[ "${argv[i]}" == -p && "${argv[i+1]}" == "$live_config" ]]; then return 0; fi
         done
+    done < <(ghost_session_pids qs; ghost_session_pids quickshell)
+    return 1
+}
+if [[ -r "$live_config/shell.qml" ]] && command -v qs >/dev/null; then
+    if luna_live_select; then exit 0; fi
+    if ! luna_live_running; then
+        nohup qs -p "$live_config" 7>&- 9>&- >"$XDG_RUNTIME_DIR/luna-live-wallpaper.log" 2>&1 </dev/null &
     fi
-    if qs ipc -p "$live_config" call wallpaper select "$wall" >/dev/null 2>&1; then
-        exit 0
+    for _ in {1..30}; do
+        if luna_live_select; then exit 0; fi
+        sleep .1
+    done
+    # Keep the current live layer intact instead of starting a hidden static layer.
+    if luna_live_running; then
+        echo "Live wallpaper renderer has not accepted the request; retaining current scene." >&2
+        exit 1
     fi
 fi
 if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
