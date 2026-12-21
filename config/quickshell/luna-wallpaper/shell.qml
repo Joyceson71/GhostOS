@@ -1,4 +1,5 @@
 import QtQuick
+import QtMultimedia
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -6,9 +7,11 @@ ShellRoot {
     id: root
     property string requested: ""
     property string settled: ""
+    property string videoState: ""
     IpcHandler {
         target: "wallpaper"
         function status(): string { return root.settled }
+        function videoStatus(): string { return root.videoState }
         function select(path: string): string {
             root.requested = path
             return "accepted"
@@ -25,8 +28,23 @@ ShellRoot {
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             color: "black"
             mask: Region {}
+            MediaPlayer {
+                id: player
+                source: root.requested.includes("lesser-light") ? "file://" + Quickshell.env("HOME") + "/.local/share/luna-wallpapers/event-horizon.mp4" : ""
+                loops: MediaPlayer.Infinite
+                onPositionChanged: root.videoState = playbackState + ":" + position
+                videoOutput: video
+                onSourceChanged: { if (source.toString() !== "") play(); else stop() }
+                onErrorOccurred: (error, errorString) => console.warn("Wallpaper video:", errorString)
+            }
+            VideoOutput {
+                id: video
+                anchors.fill: parent
+                fillMode: VideoOutput.PreserveAspectCrop
+            }
             Item {
                 id: scene
+                visible: player.playbackState !== MediaPlayer.PlayingState || player.mediaStatus === MediaPlayer.InvalidMedia
                 anchors.fill: parent
                 clip: true
                 property string current: ""
