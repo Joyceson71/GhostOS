@@ -8,6 +8,8 @@ ShellRoot {
     property string requested: ""
     property string settled: ""
     property string failure: ""
+    property real motionPhase: 0
+    property int motionFrames: 0
     IpcHandler {
         target: "wallpaper"
         function status(): string { return root.settled }
@@ -17,6 +19,7 @@ ShellRoot {
             return "accepted"
         }
         function error(): string { return root.failure }
+        function motion(): string { return root.motionFrames + ":" + root.motionPhase.toFixed(3) }
     }
     readonly property var verses: ({
         "luna-drift": ["Be still, and know that I am God:", "PSALM 46:10 · KJV (EXCERPT)"],
@@ -100,7 +103,12 @@ ShellRoot {
                     interval: 33
                     running: scene.active >= 0
                     repeat: true
-                    onTriggered: scene.phase = (scene.phase + .012) % (2 * Math.PI)
+                    onTriggered: {
+                        // Ten-second seamless loop with multiple faster moving flows.
+                        scene.phase = (Date.now() % 10000) * 2 * Math.PI / 10000
+                        root.motionPhase = scene.phase
+                        root.motionFrames = (root.motionFrames + 1) % 1000000
+                    }
                 }
                 CinematicScene {
                     id: first

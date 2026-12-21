@@ -20,6 +20,9 @@ for theme in themes:
     assert (root / "branding/wallpapers/concepts" / (theme + ".png")).is_file()
     assert '"' + theme + '"' in scene
 assert "ShaderEffect" in scene and "ambient.frag.qsb" in scene
+shader = (directory / "ambient.frag").read_text()
+assert "vec4 flow(" in shader and "driftingMist(" in shader and "aurora" in shader
+assert "function motion()" in shell and "Date.now()" in shell
 assert (directory / "ambient.frag.qsb").stat().st_size > 100
 assert "Timer" in shell and "transition.running" in shell and "discard()" in shell
 iso = root / "iso/ghostos/airootfs/etc/skel/.config/quickshell/luna-wallpaper"
