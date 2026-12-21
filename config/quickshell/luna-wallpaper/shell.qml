@@ -1,0 +1,95 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+ShellRoot {
+    id: root
+    property string requested: ""
+    property string settled: ""
+    IpcHandler {
+        target: "wallpaper"
+        function status(): string { return root.settled }
+        function select(path: string): string {
+            root.requested = path
+            return "accepted"
+        }
+    }
+    Variants {
+        model: Quickshell.screens
+        delegate: PanelWindow {
+            required property var modelData
+            screen: modelData
+            anchors { top: true; bottom: true; left: true; right: true }
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Background
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            color: "black"
+            mask: Region {}
+            Item {
+                id: scene
+                anchors.fill: parent
+                clip: true
+                property string current: ""
+                onCurrentChanged: root.settled = current
+                readonly property int style: current.includes("faithful-witness") ? 1 : current.includes("lesser-light") ? 2 : current.includes("moonlit-refuge") ? 3 : current.includes("night-of-praise") ? 4 : current.includes("eternal-light") ? 5 : 0
+                property string pending: root.requested
+                property int effect: 0
+                property real phase: 0
+                property real blend: 0
+                function advance() {
+                    if (transition.running || incoming.status === Image.Loading || pending === "" || pending === current) return
+                    incoming.source = "file://" + pending
+                }
+                onPendingChanged: advance()
+                NumberAnimation on phase { from: 0; to: 6.283185; duration: 18000; loops: Animation.Infinite }
+                Image {
+                    id: base
+                    anchors.centerIn: parent
+                    width: parent.width * 1.06
+                    height: parent.height * 1.06
+                    fillMode: Image.PreserveAspectCrop
+                    source: scene.current ? "file://" + scene.current : ""
+                    asynchronous: false
+                    transform: Translate { x: Math.sin(scene.phase) * (scene.style === 3 ? 22 : 8); y: Math.cos(scene.phase) * (scene.style === 0 ? 12 : 4) }
+                }
+                Image {
+                    id: incoming
+                    anchors.centerIn: parent
+                    width: parent.width * 1.06
+                    height: parent.height * 1.06
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    opacity: scene.blend
+                    scale: scene.effect === 1 ? 1.12 - scene.blend * 0.12 : 1
+                    transform: Translate { x: scene.effect === 2 ? (1-scene.blend)*scene.width*0.12 : Math.sin(scene.phase)*10; y: Math.cos(scene.phase)*6 }
+                    onStatusChanged: {
+                        if (status === Image.Ready && !transition.running) {
+                            if (scene.current === "") { scene.current = decodeURIComponent(incoming.source.toString().substring(7)); scene.advance() }
+                            else transition.start()
+                        }
+                    }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    opacity: 0.025 + (scene.style === 2 || scene.style === 5 ? 0.045 : 0.02) * Math.sin(scene.phase)
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: "#b4c6ff" }
+                        GradientStop { position: 1; color: "transparent" }
+                    }
+                }
+                NumberAnimation {
+                    id: transition
+                    target: scene; property: "blend"; from: 0; to: 1
+                    duration: 850; easing.type: Easing.InOutCubic
+                    onFinished: {
+                        scene.current = decodeURIComponent(incoming.source.toString().substring(7))
+                        scene.blend = 0
+                        scene.effect = (scene.effect + 1) % 3
+                        scene.advance()
+                    }
+                }
+                Component.onCompleted: advance()
+            }
+        }
+    }
+}

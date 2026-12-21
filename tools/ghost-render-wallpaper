@@ -14,6 +14,20 @@ source "$process_helper"
 display_id=$(printf '%s' "$WAYLAND_DISPLAY" | sha256sum | cut -c1-16)
 exec 7>"$XDG_RUNTIME_DIR/ghost-wallpaper-$display_id.lock"
 flock -x 7
+# One persistent live renderer, with a single pending selection per output.
+live_config="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/luna-wallpaper"
+if [[ -r "$live_config/shell.qml" ]] && command -v qs >/dev/null; then
+    if ! qs ipc -p "$live_config" call wallpaper select "$wall" >/dev/null 2>&1; then
+        nohup qs -p "$live_config" 7>&- 9>&- >"$XDG_RUNTIME_DIR/luna-live-wallpaper.log" 2>&1 </dev/null &
+        for _ in {1..30}; do
+            if qs ipc -p "$live_config" call wallpaper select "$wall" >/dev/null 2>&1; then break; fi
+            sleep .1
+        done
+    fi
+    if qs ipc -p "$live_config" call wallpaper select "$wall" >/dev/null 2>&1; then
+        exit 0
+    fi
+fi
 if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
     fresh=0
     if ! awww query >/dev/null 2>&1; then
