@@ -41,7 +41,7 @@ ShellRoot {
                     incoming.source = "file://" + pending
                 }
                 onPendingChanged: advance()
-                NumberAnimation on phase { from: 0; to: 6.283185; duration: 18000; loops: Animation.Infinite }
+                NumberAnimation on phase { from: 0; to: 6.283185; duration: 14000; loops: Animation.Infinite }
                 Image {
                     id: base
                     anchors.centerIn: parent
@@ -74,6 +74,47 @@ ShellRoot {
                     opacity: 0.025 + (scene.style === 2 || scene.style === 5 ? 0.045 : 0.02) * Math.sin(scene.phase)
                     gradient: Gradient {
                         GradientStop { position: 0; color: "#b4c6ff" }
+                        GradientStop { position: 1; color: "transparent" }
+                    }
+                }
+                // Procedural ambient effects, independent of the original artwork.
+                Repeater {
+                    model: scene.style === 4 ? 24 : 0
+                    delegate: Rectangle {
+                        required property int index
+                        width: 2 + index % 4; height: width; radius: width / 2
+                        color: "#e7dcff"
+                        x: scene.width * ((index * 0.618033 + 0.025 * Math.sin(scene.phase + index)) % 1)
+                        y: scene.height * (0.5 + 0.45 * Math.sin(scene.phase + index * 1.7))
+                        opacity: 0.18 + 0.28 * (0.5 + 0.5 * Math.sin(scene.phase + index))
+                    }
+                }
+                Repeater {
+                    model: scene.style === 0 ? 3 : 0
+                    delegate: Rectangle {
+                        required property int index
+                        width: scene.width * 1.4; height: scene.height * 0.32
+                        x: -scene.width * 0.2 + Math.sin(scene.phase + index) * scene.width * 0.12
+                        y: scene.height * (0.35 + index * 0.18) + 20 * Math.cos(scene.phase + index)
+                        opacity: 0.12
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: "transparent" }
+                            GradientStop { position: 0.5; color: "#b6a9d5" }
+                            GradientStop { position: 1; color: "transparent" }
+                        }
+                    }
+                }
+                Rectangle {
+                    visible: scene.style === 1 || scene.style === 5
+                    width: scene.width * 0.38; height: scene.height * 1.8
+                    x: scene.width * (0.3 + 0.25 * Math.sin(scene.phase))
+                    y: -scene.height * 0.4
+                    rotation: 28
+                    opacity: 0.09 + 0.04 * Math.sin(scene.phase)
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: "transparent" }
+                        GradientStop { position: 0.5; color: "#fff0c9" }
                         GradientStop { position: 1; color: "transparent" }
                     }
                 }
