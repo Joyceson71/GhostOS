@@ -589,25 +589,51 @@ impl Details {
         }
     }
 }
-pub fn details_worker(open: Arc<AtomicBool>, shared: Arc<Mutex<Details>>) {
-    let mut was_open = false;
-    let mut last = Instant::now() - Duration::from_secs(60);
-    let mut generation = actions::generation();
-    while !STOP.load(Ordering::Relaxed) {
-        let visible = open.load(Ordering::Relaxed);
-        if visible
-            && (!was_open
-                || last.elapsed() >= Duration::from_secs(4)
-                || generation != actions::generation())
-        {
-            generation = actions::generation();
+// Closed menus do not require a repeating provider-worker timer. The UI
+// sends a coalesced notification when visibility or action generation changes.
+fn wait_details_event(wake: &mpsc::Receiver<()>, visible: bool) -> bool {
+    if visible {
+        !matches!(
+            wake.recv_timeout(Duration::from_secs(4)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        )
+    } else {
+        wake.recv().is_ok()
+    }
+}
+pub fn details_worker(
+    open: Arc<AtomicBool>,
+    shared: Arc<Mutex<Details>>,
+    wake: mpsc::Receiver<()>,
+) {
+    let mut visible = false;
+    while !STOP.load(Ordering::Relaxed) && wait_details_event(&wake, visible) {
+        visible = open.load(Ordering::Acquire);
+        if STOP.load(Ordering::Relaxed) {
+            break;
+        }
+        if visible {
             let data = Details::sample();
             if let Ok(mut current) = shared.lock() {
                 *current = data
             }
-            last = Instant::now();
         }
-        was_open = visible;
-        thread::sleep(Duration::from_millis(250));
+    }
+}
+#[cfg(test)]
+mod details_wake_tests {
+    use super::*;
+    #[test]
+    fn closed_menu_wait_and_disconnect() {
+        let (send, recv) = mpsc::sync_channel(1);
+        send.try_send(()).unwrap();
+        assert!(matches!(
+            send.try_send(()),
+            Err(mpsc::TrySendError::Full(()))
+        ));
+        assert!(wait_details_event(&recv, false));
+        drop(send);
+        assert!(!wait_details_event(&recv, false));
+        assert!(!wait_details_event(&recv, true));
     }
 }

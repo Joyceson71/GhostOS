@@ -113,7 +113,7 @@ with tempfile.TemporaryDirectory() as tmp:
     lines=log.read_text().splitlines()
     assert "daemon" not in lines
     assert any("--transition-type fade" in s and "--transition-duration 1.8" in s and "--transition-fps 45" in s for s in lines)
-    for effect in ("wave","grow","outer","fade"):
+    for effect in ("wave","grow","outer","wipe","fade"):
         log.write_text("")
         subprocess.run(render,env=env,check=True)
         assert "--transition-type "+effect+" " in log.read_text()
@@ -121,16 +121,34 @@ with tempfile.TemporaryDirectory() as tmp:
     log.write_text("")
     subprocess.run(render,env=dict(env,CURRENT_WALL=str(img)),check=True)
     assert not any(line.startswith("awww img ") for line in log.read_text().splitlines())
-    (config/"ghostos/performance-mode").write_text("lightweight\n")
+    (config/"ghostos/performance-mode").write_text("auto\n")
+    (config/"ghostos/performance-effective").write_text("lightweight\n")
+    (config/"ghostos/phantom-motion").write_text("auto\n")
+    state=next(base.glob("ghost-wallpaper-effect-*"))
+    before=state.read_bytes()
+    log.write_text("")
+    subprocess.run(render,env=env,check=True)
+    assert "--transition-type none" in log.read_text()
+    assert state.read_bytes()==before
+    (config/"ghostos/phantom-motion").write_text("on\n")
     log.write_text("")
     subprocess.run(render,env=env,check=True)
     assert "--transition-fps 30" in log.read_text()
     assert "--transition-duration 1.15" in log.read_text()
-    for mode,effect in (("mist","wave"),("portal","grow"),("shadow","outer"),("dissolve","fade"),("off","none"),("invalid","fade")):
+    for mode,effect in (("mist","wave"),("portal","grow"),("shadow","outer"),("eclipse","wipe"),("dissolve","fade"),("off","none"),("invalid","fade")):
         (config/"ghostos/wallpaper-transition").write_text(mode+"\n")
         log.write_text("")
         subprocess.run(render,env=env,check=True)
         assert "--transition-type "+effect+" " in log.read_text()
+    (config/"ghostos/performance-mode").write_text("balanced\n")
+    (config/"ghostos/phantom-motion").write_text("off\n")
+    (config/"ghostos/wallpaper-transition").write_text("eclipse\n")
+    before=state.read_bytes()
+    log.write_text("")
+    subprocess.run(render,env=env,check=True)
+    assert "--transition-type none" in log.read_text()
+    assert state.read_bytes()==before
+    (config/"ghostos/phantom-motion").write_text("auto\n")
     (config/"ghostos/wallpaper-transition").write_text("spectral\n")
     log.write_text("")
     local=subprocess.Popen([str(sleeper),"60"],env=env)

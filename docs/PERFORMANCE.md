@@ -200,3 +200,50 @@ Five paired piped-output wrapper measurements with a no-op Fastfetch
 stub gave median 128.69 ms before and 22.59 ms after (roughly 82%
 less wrapper overhead). This excludes real Fastfetch execution and is
 not a terminal startup or whole-system speedup claim.
+
+## 2026-12-22: Rust stability qualification
+
+Reference Ryzen 3 7320U laptop (7224.7 MiB usable RAM), candidate 8ef3b27.
+Offline release build, Clippy, formatting and all 10 Rust unit tests passed.
+The GhostRestore disposable fixtures passed, including explicit exact rollback,
+legacy compatibility and recovery after an injected failure following deletion.
+
+The existing nested Hyprland harness completed with exit status 0 on the
+physical laptop, using private configuration and D-Bus, a 665x692 window
+and an additional virtual headless output. It verified the Rust surface,
+workspace updates, running-window counts, StatusNotifier lifecycle, native
+calendar, notification history, quick settings, fixture MPRIS play/pause,
+output hotplug/removal, theme refresh, shutdown and restored nested Waybar.
+Private service activation warnings were present; real microphone/camera,
+physical display hotplug and installed-session takeover were not qualified.
+
+Each panel trial used a five-second warmup and 25 one-second samples.
+
+| Trial | CPU (% of one core) | Panel PSS (MiB) | Panel RSS (MiB) | Startup/hotplug (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Single nested output, before menu use | 0.16 | 10.03 | 37.59 | 0.168 |
+| Dual nested outputs, after menu use | 0.12 | 11.83 | 39.77 | 0.348 |
+
+Tree CPU and PSS matched the panel readings in these trials. Both meet the
+prototype targets of <0.5% one-core idle CPU and <30 MiB PSS. Compositor and
+external services excluded; no matched pre-change run or battery result, no
+claim of total OS memory improvement. Rust remains opt-in.
+
+A separate 10-second foreground measurement after the nested test, in the
+ordinary physical desktop session (not controlled idle), showed median CPU
+2.5%, RAM used 3651.15 MiB, available 3573.5 MiB, swap used 1.7 MiB, and
+memory PSI some/full avg10 both 0.0. The installed kernel and bootloader were
+not changed. A controlled cold physical idle baseline remains outstanding.
+
+### Motion-enabled Rust panel
+
+The 150 ms animated stylesheet and GTK popover policy were qualified on the
+same laptop in the nested desktop. The 25-second single-output trial measured
+0.199% one-core CPU and 9.99 MiB PSS; the dual-output trial measured 0.08% CPU
+and 11.61 MiB PSS. Both are below the prototype targets. These are idle panel
+measurements, not animation-frame throughput or whole-system measurements.
+The final revision additionally shows only popover contents before invoking
+GTK's animated popup; that revision passed a separate functional-only nested
+run (including calendar and quick settings open/reuse and 150/0/108/0 ms
+policy changes), 11 Rust unit tests, formatting, Clippy and release build.
+No controlled repeat benchmark on that final minor popover adjustment.

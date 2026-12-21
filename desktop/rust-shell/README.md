@@ -55,3 +55,54 @@ Rust now samples CPU/RAM/identified CPU thermal sensors, maintains a bounded rea
 ## Tray, history and calendar checkpoint
 
 The compiled panel owns the StatusNotifier watcher only when its name is unclaimed in exclusive test mode. Registration checks the D-Bus caller ownership; item metadata is fetched asynchronously and disconnected owners are removed. Quick settings has separate Controls, History and Tray tabs, bounded history rows, native action results and a lazy native calendar. Tray titles and activation/context forwarding are implemented; pixmaps and full DBusMenu rendering remain missing. The isolated fixture verifies registration, spoof rejection, passive/active updates and disconnect, not every application activation. The existing Python/Waybar fallback remains unchanged.
+
+## Compositor refresh stability
+
+Workspace and monitor snapshots retain the last valid result when the
+Hyprland commands fail, return invalid JSON, or return an invalid monitor
+record. The displayed state may therefore be temporarily stale; a successful
+refresh replaces it, including a legitimate empty monitor array. Event-driven
+queries are separated by at least 250 ms after a successful query pair and
+2 seconds after a failed pair. A 30-second periodic reconciliation remains.
+Socket reconnects reset partial event data. Workspace row pointers are collected once
+per snapshot instead of rebuilding the row list for every monitor.
+
+These are query-cadence limits, not measured idle CPU or battery savings.
+The experimental Rust panel remains opt-in; the installed desktop and
+production fallback are unchanged. The offline Rust build and nine unit
+tests cover the parser and refresh timing boundaries. Physical desktop
+integration and measured before/after performance remain pending.
+
+## Event-driven quick-settings worker
+
+The provider worker blocks on a bounded coalescing notification channel while
+all quick-settings menus are closed. Visibility transitions and completed control
+actions wake it; while open, a four-second refresh remains for external changes.
+Dropping the UI sender wakes the worker for shutdown. The GTK UI timer and
+five-second CPU/RAM/temperature reads remain periodic. This removes the closed
+menu's four scheduled worker wakeups per second, not all shell wakeups.
+
+## Lightweight desktop motion
+
+GTK3 handles workspace selection/occupancy, hover and focus color/border
+transitions. Quick settings and calendar use native GtkPopover opening and
+closing; no custom perpetual animation loop is used. The shared motion policy
+is read alongside the existing five-second appearance refresh:
+
+| Mode | Motion preference | CSS transitions | Native popovers |
+| --- | --- | ---: | --- |
+| Balanced | auto/on | 150 ms | GTK defaults |
+| Lightweight | auto | 0 ms | disabled |
+| Lightweight | on | 108 ms | GTK defaults |
+| Any | off | 0 ms | disabled |
+
+Auto performance mode follows performance-effective. The native popover
+duration is GTK-controlled, not the CSS duration. Policy changes may take
+one existing appearance refresh interval to be applied. Preferences can be
+set using the existing ghost-control performance and motion commands.
+The GTK animation property is applied within the Rust process only.
+
+The nested qualification checks the actual GTK settings property and
+stylesheet acceptance, plus calendar/quick settings creation and reuse.
+For functional-only repeat runs, set GHOST_RUST_SKIP_BENCHMARK=1 alongside
+GHOST_TEST_RUST=1; the default harness still includes both idle trials.

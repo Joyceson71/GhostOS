@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as t:
         run("default",n,expected=1)
     run("set","apparition-07.png",expected=1)
     assert run("transition")=="spectral"
-    for mode in ("mist","portal","shadow","dissolve","off","spectral"):
+    for mode in ("mist","portal","shadow","dissolve","eclipse","off","spectral"):
         run("transition",mode);assert run("transition")==mode
     run("transition","invalid",expected=2)
 qml=(root/"config/quickshell/ghost-sidebar/shell.qml").read_text()

@@ -141,7 +141,7 @@ def create(root,items,label):
     name=datetime.now().strftime("%Y%m%dT%H%M%S")+"-"+uuid.uuid4().hex[:12]
     staging=Path(tempfile.mkdtemp(prefix=".snapshot-",dir=root))
     try:
-        meta={"version":1,"id":name,"created":datetime.now().astimezone().isoformat(),"label":label,"files":{}}
+        meta={"version":2,"id":name,"created":datetime.now().astimezone().isoformat(),"label":label,"files":{},"absent":sorted(n for n,item in items.items() if item is None)}
         for n,item in items.items():
             if n not in FILES:raise RestoreError("Invalid snapshot path.")
             if item is None:continue
@@ -161,9 +161,14 @@ def verify(root,name):
     if raw is None:raise RestoreError("Missing snapshot manifest.")
     try:
         meta=json.loads(raw[0])
-        if not isinstance(meta,dict) or meta.get("version")!=1 or meta.get("id")!=name or not isinstance(meta["files"],dict) or not isinstance(meta["label"],str) or not isinstance(meta["created"],str):
+        if not isinstance(meta,dict) or meta.get("version") not in (1,2) or meta.get("id")!=name or not isinstance(meta["files"],dict) or not isinstance(meta["label"],str) or not isinstance(meta["created"],str):
             raise ValueError()
         if not set(meta["files"]).issubset(FILES):raise ValueError()
+        if meta["version"]==2:
+            absent=meta["absent"]
+            if (not isinstance(absent,list) or any(not isinstance(n,str) for n in absent)
+                or len(set(absent))!=len(absent) or not set(absent).issubset(FILES)
+                or set(absent)&set(meta["files"])):raise ValueError()
         data={}
         for n,info in meta["files"].items():
             item=read_file(folder/"files",n,True)
@@ -189,13 +194,29 @@ def listing(root):
             rows.append((p.name,"Unreadable snapshot",0,"Invalid"))
     return rows
 
-def preview(config,root,name):
-    _,data=verify(root,name)
-    current=capture(config)
-    return [(n,"Create" if current[n] is None else "Replace" if current[n]!=item else "Unchanged") for n,item in data.items()]
+def target(root,name,exact=False):
+    meta,data=verify(root,name)
+    if exact:
+        if meta["version"]!=2:raise RestoreError("Exact rollback requires a version-2 snapshot recording absent paths.")
+        data.update({n:None for n in meta["absent"]})
+    return data
 
-def restore(config,root,name):
-    _,data=verify(root,name)
+def preview(config,root,name,exact=False):
+    data=target(root,name,exact)
+    current=capture(config)
+    return [(n,"Unchanged" if current[n]==item else "Remove" if item is None else "Create" if current[n] is None else "Replace") for n,item in sorted(data.items())]
+
+def apply_item(config,n,item):
+    if item is not None:
+        write_file(config/n,*item)
+        return
+    p=config/n
+    if read_file(config,n) is not None:
+        p.unlink()
+        syncdir(p.parent)
+
+def restore(config,root,name,exact=False):
+    data=target(root,name,exact)
     before=capture(config)
     changes=[n for n,item in data.items() if before[n]!=item]
     if not changes:return None,0
@@ -208,16 +229,12 @@ def restore(config,root,name):
         for n in changes:
             if read_file(config,n)!=before[n]:raise RestoreError("Concurrent edit: "+n)
             done.append(n)
-            write_file(config/n,*data[n])
+            apply_item(config,n,data[n])
     except (OSError,RestoreError) as exc:
         failed=[]
         for n in reversed(done):
             try:
-                if before[n] is None:
-                    p=config/n
-                    if p.resolve()!=p.absolute():raise RestoreError("Symlink appeared.")
-                    p.unlink(missing_ok=True);syncdir(p.parent)
-                else:write_file(config/n,*before[n])
+                apply_item(config,n,before[n])
             except (OSError,RestoreError):failed.append(n)
         if failed:raise RestoreError("Restore failed; manual recovery needed from "+backup+": "+", ".join(failed)) from exc
         raise RestoreError("Restore failed; written files rolled back. Backup: "+backup) from exc
@@ -344,7 +361,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("action",nargs="?",default="gui",choices=("gui","create","list","verify","preview","restore"))
     p.add_argument("value",nargs="?");p.add_argument("--yes",action="store_true",help="Explicitly authorize restore")
+    p.add_argument("--exact",action="store_true",help="Also remove files explicitly recorded absent in a version-2 snapshot (preview/restore only)")
     args=p.parse_args()
+    if args.exact and args.action not in ("preview","restore"):p.error("--exact is only valid for preview/restore.")
     if os.geteuid()==0:p.error("Run as the normal desktop user.")
     config,root=paths()
     try:
@@ -353,10 +372,10 @@ def main():
             if args.action=="create":print(create(root,capture(config),args.value or "Manual snapshot"))
             elif args.action=="list":print(json.dumps(listing(root),indent=2))
             elif args.action=="verify":print(json.dumps(verify(root,args.value)[0],indent=2))
-            elif args.action=="preview":print(json.dumps(preview(config,root,args.value),indent=2))
+            elif args.action=="preview":print(json.dumps(preview(config,root,args.value,args.exact),indent=2))
             elif args.action=="restore":
                 if not args.yes:raise RestoreError("Review preview first, then specify --yes to restore.")
-                backup,count=restore(config,root,args.value)
+                backup,count=restore(config,root,args.value,args.exact)
                 print(json.dumps({"backup":backup,"restored":count,"reload":"manual"}))
         return 0
     except (OSError,RestoreError) as exc:

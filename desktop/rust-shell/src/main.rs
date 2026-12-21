@@ -37,6 +37,7 @@ struct Rect {
 }
 #[link(name = "gtk-3")]
 unsafe extern "C" {
+    fn gtk_settings_get_default() -> P;
     fn gtk_init_check(argc: *mut c_int, argv: *mut *mut *mut c_char) -> c_int;
     fn gtk_main();
     fn gtk_main_quit();
@@ -116,6 +117,8 @@ unsafe extern "C" {
 }
 #[link(name = "gobject-2.0")]
 unsafe extern "C" {
+    fn g_object_set(object: P, first_property_name: S, ...);
+    fn g_object_get(object: P, first_property_name: S, ...);
     fn g_object_ref(p: P) -> P;
     fn g_object_unref(p: P);
     fn g_signal_handler_is_connected(obj: P, handler: usize) -> c_int;
@@ -279,14 +282,22 @@ struct Output {
     windows: i64,
     occupied: Vec<i64>,
 }
-fn outputs(monitors: &str, workspaces: &str) -> Vec<Output> {
-    let Some(m) = Json::parse(monitors) else {
-        return vec![];
-    };
-    let Some(w) = Json::parse(workspaces) else {
-        return vec![];
-    };
-    rows(m.root())
+fn outputs(monitors: &str, workspaces: &str) -> Option<Vec<Output>> {
+    let m = Json::parse(monitors)?;
+    let w = Json::parse(workspaces)?;
+    // An invalid response is not an empty desktop.
+    if unsafe {
+        m.root().is_null()
+            || w.root().is_null()
+            || json_node_get_node_type(m.root()) != 1
+            || json_node_get_node_type(w.root()) != 1
+    } {
+        return None;
+    }
+    let monitors = rows(m.root());
+    let workspaces = rows(w.root());
+    let count = monitors.len();
+    let parsed: Vec<_> = monitors
         .into_iter()
         .filter_map(|v| {
             let name = string(v, "name")?;
@@ -312,7 +323,7 @@ fn outputs(monitors: &str, workspaces: &str) -> Vec<Output> {
             }
             let mut windows = 0i64;
             let mut occupied = vec![];
-            for r in rows(w.root()) {
+            for &r in &workspaces {
                 if string(r, "monitor").as_deref() == Some(&name) {
                     let count = number(r, "windows").unwrap_or(0).clamp(0, 2048);
                     windows += count;
@@ -336,7 +347,8 @@ fn outputs(monitors: &str, workspaces: &str) -> Vec<Output> {
                 occupied,
             })
         })
-        .collect()
+        .collect();
+    (parsed.len() == count).then_some(parsed)
 }
 fn battery(root: &Path) -> String {
     let mut values = vec![];
@@ -364,7 +376,24 @@ fn config() -> PathBuf {
         .unwrap_or_default()
         .join("ghostos")
 }
-fn css(text: &str) -> String {
+// Match the shared Luna OS motion policy. Keep the normal CSS transition
+// short and let GTK handle popover transitions without a custom frame timer.
+fn motion_duration(mode: &str, effective: &str, preference: &str) -> u32 {
+    let lightweight = if mode == "auto" { effective } else { mode } == "lightweight";
+    if preference == "off" || (preference != "on" && lightweight) {
+        return 0;
+    }
+    if lightweight { 108 } else { 150 }
+}
+fn read_motion() -> u32 {
+    let dir = config();
+    motion_duration(
+        &read(dir.join("performance-mode")),
+        &read(dir.join("performance-effective")),
+        &read(dir.join("phantom-motion")),
+    )
+}
+fn css(text: &str, motion_ms: u32) -> String {
     let parsed = Json::parse(text);
     let color = |key: &str, default: &str| {
         parsed
@@ -380,7 +409,7 @@ fn css(text: &str) -> String {
     let accent = color("accent", "#C5B6ED");
     let surface = color("surface", "#131522");
     format!(
-        "#ghost-rust {{background:{bg};border:1px solid {accent};border-radius:12px;color:{fg};}} #ghost-rust button {{background:{surface};color:{fg};border:1px solid alpha({accent},.25);border-radius:8px;padding:4px 5px;min-height:22px;min-width:14px;box-shadow:none;}} #ghost-rust button.active {{background:alpha({accent},.22);border-color:{accent};}} #ghost-rust button.occupied {{border-bottom-color:{accent};}} #ghost-rust button:focus {{border-color:{accent};}} #ghost-rust label {{color:{fg};}}"
+        "#ghost-rust {{background:{bg};border:1px solid {accent};border-radius:12px;color:{fg};transition:background-color {motion_ms}ms ease-out,border-color {motion_ms}ms ease-out,color {motion_ms}ms ease-out;}} #ghost-rust button {{background:{surface};color:{fg};border:1px solid alpha({accent},.25);border-radius:8px;padding:4px 5px;min-height:22px;min-width:14px;box-shadow:none;transition:background-color {motion_ms}ms ease-out,border-color {motion_ms}ms ease-out,color {motion_ms}ms ease-out;}} #ghost-rust button:hover:not(:disabled) {{background:alpha({accent},.14);border-color:alpha({accent},.65);}} #ghost-rust button.active {{background:alpha({accent},.22);border-color:{accent};}} #ghost-rust button.occupied {{border-bottom-color:{accent};}} #ghost-rust button:focus {{border-color:{accent};}} #ghost-rust label {{color:{fg};transition:color {motion_ms}ms ease-out;}} #ghost-rust-popover button {{transition:background-color {motion_ms}ms ease-out,border-color {motion_ms}ms ease-out,color {motion_ms}ms ease-out;}} #ghost-rust-popover button:hover:not(:disabled) {{background:alpha({accent},.14);border-color:alpha({accent},.65);}}"
     )
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -388,6 +417,7 @@ struct Snapshot {
     outputs: Vec<Output>,
     battery: String,
     style: String,
+    motion_ms: u32,
     metrics: Metrics,
 }
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -403,17 +433,28 @@ fn event_socket() -> Option<PathBuf> {
             .join(".socket2.sock"),
     )
 }
+// Bound query pairs during event bursts and back off after a failure.
+fn refresh_due(pending: bool, since_query: Duration, previous_ok: bool) -> bool {
+    let minimum = if previous_ok {
+        Duration::from_millis(250)
+    } else {
+        Duration::from_secs(2)
+    };
+    (pending && since_query >= minimum) || since_query >= Duration::from_secs(30)
+}
 fn worker(tx: mpsc::SyncSender<Snapshot>) {
     let mut sock = None;
     let mut last: Option<Snapshot> = None;
     let mut last_query = Instant::now() - Duration::from_secs(60);
     let mut pending = true;
+    let mut previous_ok = true;
     let mut event_buf = Vec::new();
     let mut last_meta = Instant::now() - Duration::from_secs(60);
     let mut state = Snapshot {
         outputs: vec![],
         battery: String::new(),
         style: String::new(),
+        motion_ms: read_motion(),
         metrics: Metrics::default(),
     };
     let mut sampler = services::Sampler::new();
@@ -425,19 +466,28 @@ fn worker(tx: mpsc::SyncSender<Snapshot>) {
         {
             let _ = s.set_read_timeout(Some(Duration::from_secs(1)));
             sock = Some(s);
+            event_buf.clear();
             pending = true
         }
-        if pending || last_query.elapsed() >= Duration::from_secs(30) {
+        if refresh_due(pending, last_query.elapsed(), previous_ok) {
             let m = command(&["hyprctl", "-j", "monitors"]);
             let w = command(&["hyprctl", "-j", "workspaces"]);
-            state.outputs = outputs(&m, &w);
+            let snapshot = outputs(&m, &w);
+            previous_ok = snapshot.is_some();
+            if let Some(snapshot) = snapshot {
+                state.outputs = snapshot;
+            }
             last_query = Instant::now();
-            pending = false;
+            pending = !previous_ok;
         }
         if last_meta.elapsed() >= Duration::from_secs(5) {
             state.metrics = sampler.sample();
             state.battery = battery(Path::new("/sys/class/power_supply"));
-            state.style = css(&read(config().join("active-appearance.json")));
+            state.motion_ms = read_motion();
+            state.style = css(
+                &read(config().join("active-appearance.json")),
+                state.motion_ms,
+            );
             last_meta = Instant::now();
         }
         if last.as_ref() != Some(&state) {
@@ -494,7 +544,10 @@ fn worker(tx: mpsc::SyncSender<Snapshot>) {
                         e.kind(),
                         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
                     ) => {}
-                Err(_) => sock = None,
+                Err(_) => {
+                    sock = None;
+                    event_buf.clear();
+                }
             }
         } else {
             thread::sleep(Duration::from_secs(1))
@@ -687,6 +740,7 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
         let q = &mut *data.cast::<Quick>();
         if q.popover.is_null() {
             q.popover = gtk_popover_new(button);
+            gtk_widget_set_name(q.popover, c"ghost-rust-popover".as_ptr());
             g_object_ref(q.popover);
             let column = gtk_box_new(1, 4);
             gtk_container_set_border_width(column, 8);
@@ -777,11 +831,13 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
             }
             q.render_history();
             q.render_tray();
+            // Show the contents, not the popover itself; popup() owns the
+            // animated opening and respects GtkSettings.
+            gtk_widget_show_all(notebook);
             if q.trace {
                 println!("RUST_QUICK_CREATED")
             }
         }
-        gtk_widget_show_all(q.popover);
         gtk_popover_popup(q.popover);
         if q.trace {
             println!("RUST_QUICK_OPEN")
@@ -1148,11 +1204,14 @@ struct Ui {
     state: Snapshot,
     provider: P,
     style: String,
+    applied_motion: Option<u32>,
     native: bool,
     trace: bool,
     privacy: Arc<Mutex<Privacy>>,
     details: Arc<Mutex<Details>>,
     menu_open: Arc<AtomicBool>,
+    details_wake: mpsc::SyncSender<()>,
+    details_generation: u64,
     tray: Option<tray::Tray>,
 }
 impl Ui {
@@ -1165,6 +1224,29 @@ impl Ui {
             if display.is_null() {
                 gtk_main_quit();
                 return;
+            }
+            if self.applied_motion != Some(self.state.motion_ms) {
+                let settings = gtk_settings_get_default();
+                if !settings.is_null() {
+                    let enabled = (self.state.motion_ms != 0) as c_int;
+                    g_object_set(
+                        settings,
+                        c"gtk-enable-animations".as_ptr(),
+                        enabled,
+                        ptr::null::<c_char>(),
+                    );
+                    let mut actual: c_int = 0;
+                    g_object_get(
+                        settings,
+                        c"gtk-enable-animations".as_ptr(),
+                        &mut actual as *mut c_int,
+                        ptr::null::<c_char>(),
+                    );
+                    if self.trace {
+                        println!("RUST_MOTION {} {}", self.state.motion_ms, actual);
+                    }
+                }
+                self.applied_motion = Some(self.state.motion_ms);
             }
             let monitors: Vec<P> = (0..gdk_display_get_n_monitors(display))
                 .map(|i| gdk_display_get_monitor(display, i))
@@ -1181,12 +1263,15 @@ impl Ui {
                 }
             }
             if self.style != self.state.style {
-                gtk_css_provider_load_from_data(
+                let loaded = gtk_css_provider_load_from_data(
                     self.provider,
                     self.state.style.as_ptr().cast(),
                     self.state.style.len() as isize,
                     ptr::null_mut(),
                 );
+                if loaded == 0 {
+                    eprintln!("RUST_STYLE_ERROR");
+                }
                 self.style = self.state.style.clone();
                 if self.trace {
                     let accent = self
@@ -1209,12 +1294,17 @@ impl Ui {
                 g_date_time_unref(dt)
             }
             let privacy = self.privacy.lock().map(|v| *v).unwrap_or_default();
-            self.menu_open.store(
-                self.panels.iter().any(|p| {
-                    !p.quick.popover.is_null() && gtk_widget_get_mapped(p.quick.popover) != 0
-                }),
-                Ordering::Relaxed,
-            );
+            let visible = self
+                .panels
+                .iter()
+                .any(|p| !p.quick.popover.is_null() && gtk_widget_get_mapped(p.quick.popover) != 0);
+            let changed = self.menu_open.swap(visible, Ordering::AcqRel) != visible;
+            let generation = actions::generation();
+            if changed || (visible && self.details_generation != generation) {
+                // Coalesce extra events while a provider query is in flight.
+                let _ = self.details_wake.try_send(());
+            }
+            self.details_generation = generation;
             let details = self.details.lock().map(|v| v.clone()).unwrap_or_default();
             let tray_items = self.tray.as_ref().map(|v| v.items());
             for p in &mut self.panels {
@@ -1257,22 +1347,28 @@ fn run(native: bool) -> i32 {
         let details = Arc::new(Mutex::new(Details::default()));
         let menu_open = Arc::new(AtomicBool::new(false));
         let (data, opened) = (details.clone(), menu_open.clone());
-        let detail_worker = thread::spawn(move || services::details_worker(opened, data));
+        let (details_wake, wake_rx) = mpsc::sync_channel(1);
+        let detail_worker = thread::spawn(move || services::details_worker(opened, data, wake_rx));
+        let motion_ms = read_motion();
         let mut ui = Box::new(Ui {
             panels: vec![],
             rx,
             state: Snapshot {
                 outputs: vec![],
                 battery: "Power".into(),
-                style: css(&read(config().join("active-appearance.json"))),
+                style: css(&read(config().join("active-appearance.json")), motion_ms),
+                motion_ms,
                 metrics: Metrics::default(),
             },
             provider,
             privacy,
             details,
             menu_open,
+            details_wake,
+            details_generation: actions::generation(),
             tray: if native { tray::Tray::new() } else { None },
             style: String::new(),
+            applied_motion: None,
             native,
             trace: std::env::var("GHOST_RUST_TRACE").as_deref() == Ok("1"),
         });
@@ -1334,17 +1430,41 @@ mod tests {
     fn monitor_geometry_and_counts() {
         let m = r#"[{"name":"A","x":0,"y":0,"width":1920,"height":1080,"scale":2.0,"transform":0,"activeWorkspace":{"id":2}}]"#;
         let w = r#"[{"monitor":"A","id":2,"windows":3},{"monitor":"B","id":4,"windows":7}]"#;
-        let o = outputs(m, w);
+        let o = outputs(m, w).unwrap();
         assert_eq!(o.len(), 1);
         assert_eq!(o[0].geometry.width, 960);
         assert_eq!(o[0].active, 2);
         assert_eq!(o[0].windows, 3);
         assert_eq!(o[0].occupied, vec![2]);
-        assert!(outputs("bad", w).is_empty())
+        assert!(outputs("bad", w).is_none());
+        assert!(outputs(m, "").is_none());
+        assert!(outputs(m, "{}").is_none());
+        assert!(outputs("[{}]", w).is_none());
+        assert_eq!(outputs("[]", "[]"), Some(vec![]));
+    }
+    #[test]
+    fn compositor_refresh_limits() {
+        assert!(!refresh_due(true, Duration::from_millis(249), true));
+        assert!(refresh_due(true, Duration::from_millis(250), true));
+        assert!(!refresh_due(true, Duration::from_millis(1999), false));
+        assert!(refresh_due(true, Duration::from_secs(2), false));
+        assert!(!refresh_due(false, Duration::from_secs(29), true));
+        assert!(refresh_due(false, Duration::from_secs(30), true));
     }
     #[test]
     fn invalid_theme() {
-        assert!(!css(r#"{"accent":"bad; injection"}"#).contains("injection"));
-        assert!(css(r##"{"accent":"#123456"}"##).contains("#123456"))
+        assert!(!css(r#"{"accent":"bad; injection"}"#, 150).contains("injection"));
+        assert!(css(r##"{"accent":"#123456"}"##, 150).contains("#123456"))
+    }
+    #[test]
+    fn shared_motion_policy() {
+        assert_eq!(motion_duration("balanced", "", "auto"), 150);
+        assert_eq!(motion_duration("lightweight", "", "auto"), 0);
+        assert_eq!(motion_duration("auto", "lightweight", "auto"), 0);
+        assert_eq!(motion_duration("auto", "balanced", "off"), 0);
+        assert_eq!(motion_duration("auto", "lightweight", "on"), 108);
+        assert_eq!(motion_duration("", "", ""), 150);
+        assert!(css("", 0).contains("background-color 0ms"));
+        assert!(css("", 108).contains("background-color 108ms"));
     }
 }

@@ -34,6 +34,9 @@ if [[ "${1:-}" == --refresh ]]; then
     WALL="${3:-$("$HELPER/ghost-wallpaper" default "$theme")}"
 # REFRESH RUNNING DESKTOP
 
+# Dispatch the wallpaper transition immediately after the committed palette.
+# Avoid waiting for application reloads before starting the visual reveal.
+"$HELPER/ghost-render-wallpaper" "$WALL"
 hyprctl reload >/dev/null
 
 ghost_session_signal kitty USR1
@@ -48,7 +51,6 @@ if ghost_session_has dunst; then
     nohup dunst 9>&- >/dev/null 2>&1 </dev/null &
 fi
 
-"$HELPER/ghost-render-wallpaper" "$WALL"
 notify-send "Luna Theme" "Activated: $theme" || true
 echo "[OK] Active theme: $theme"
     exit 0

@@ -18,15 +18,16 @@ unsafe extern "C" fn open(button: P, data: P) {
         let s = &mut *data.cast::<State>();
         if s.popup.is_null() {
             s.popup = gtk_popover_new(button);
+            gtk_widget_set_name(s.popup, c"ghost-rust-popover".as_ptr());
             g_object_ref(s.popup);
             let calendar = gtk_calendar_new();
             atk_object_set_name(gtk_widget_get_accessible(calendar), c"Calendar".as_ptr());
             gtk_container_add(s.popup, calendar);
+            gtk_widget_show_all(calendar);
             if s.trace {
                 println!("RUST_CALENDAR_CREATED");
             }
         }
-        gtk_widget_show_all(s.popup);
         gtk_popover_popup(s.popup);
         if s.trace {
             println!("RUST_CALENDAR_OPEN");

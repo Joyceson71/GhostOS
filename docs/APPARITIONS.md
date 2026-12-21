@@ -19,19 +19,36 @@ GRUB, Plymouth and SDDM artwork is maintained separately.
 
 ## Spectral wallpaper transitions
 
-Alt+Shift+W cycles the wallpaper and the default spectral transition rotates
-through four native awww effects: dissolve (slow crossfade), mist (wide
-drifting wave), portal (expanding reveal), and shadow (contracting reveal).
-The daemon stays running; the first startup image is immediate. Lightweight
-mode uses 30 FPS and a 1.15-second duration; other modes use 45 FPS and
-approximately 1.65–1.8 seconds. Without awww, the existing static fallback
-remains available. No flashing or full-screen overlay is added.
+The six current Luna OS themes retain their original static wallpaper artwork.
+Theme switching dispatches the wallpaper reveal after the theme files are
+committed, before refreshing the other desktop components. Spectral mode
+rotates through five awww transitions: dissolve (crossfade), mist (wave),
+portal (expanding reveal), shadow (contracting reveal), and Eclipse (diagonal
+wipe). The first image is immediate; the existing daemon is reused and
+identical images are not reanimated. The spectral cursor is per Wayland display.
+
+Balanced mode uses 45 FPS and approximately 1.45–1.8 seconds. In lightweight
+mode, motion auto disables the reveal; explicit motion on uses 30 FPS and
+1.15 seconds. Motion off or wallpaper effect off always switches instantly.
+Without awww, the static fallback remains available. No full-screen overlay or
+permanent animation loop is used.
 
     ghost-wallpaper transition spectral
+    ghost-wallpaper transition eclipse
     ghost-wallpaper transition dissolve
     ghost-wallpaper transition mist
     ghost-wallpaper transition portal
     ghost-wallpaper transition shadow
     ghost-wallpaper transition off
 
-Run ghost-wallpaper transition without arguments to show the chosen mode.
+Quickshell animates its shared accent over 440 ms in balanced mode (scaled by
+the existing motion policy in lightweight mode); it watches the published
+appearance file and retains the IPC refresh fallback. Rust declares bounded
+GTK color transitions; classic Waybar still refreshes through its existing
+reload mechanism. Native toolkit behavior determines the final appearance.
+
+The real nested Wayland test on 2026-12-22 verified theme transactions,
+the Eclipse/wave renderer dispatch, original wallpaper paths, and motion
+policy changes. Renderer fixtures verified suppression and spectral ordering.
+Rust tests/build and the desktop settings fixtures passed. No frame-by-frame
+visual timing measurement of the Quickshell or Rust accent change was made.

@@ -75,6 +75,33 @@ def main(out):
             def panel_pid(namespace):
                 mapped=surfaces(namespace)
                 return mapped[0]["pid"] if mapped else None
+            if os.environ.get("GHOST_TEST_WALLPAPER_MOTION")=="1":
+                # Test real theme transactions and awww in the disposable session.
+                prefs=config/"ghostos"
+                for name,value in (("performance-mode","balanced"),("phantom-motion","auto"),("wallpaper-transition","eclipse")):
+                    (prefs/name).write_text(value+"\n")
+                def switch(theme):
+                    run(str(ROOT/"tools/ghost-theme"),theme,timeout=20)
+                    expected=str(ROOT/"branding/wallpapers/concepts"/(theme+".png"))
+                    wait_for(lambda:expected in run("awww","query"),timeout=12)
+                    assert (prefs/"active-theme").read_text().strip()==theme
+                    assert json.loads((prefs/"active-appearance.json").read_text())["key"]==theme
+                switch("luna-drift")
+                switch("faithful-witness")
+                state=next(rt.glob("ghost-wallpaper-effect-*"))
+                assert state.read_text().strip()=="eclipse"
+                (prefs/"performance-mode").write_text("lightweight\n")
+                switch("lesser-light")
+                assert state.read_text().strip()=="eclipse"
+                (prefs/"phantom-motion").write_text("on\n")
+                (prefs/"wallpaper-transition").write_text("mist\n")
+                switch("moonlit-refuge")
+                assert state.read_text().strip()=="mist"
+                (prefs/"phantom-motion").write_text("off\n")
+                switch("night-of-praise")
+                assert state.read_text().strip()=="mist"
+                print("PASS real theme transactions, eclipse reveal, lightweight and explicit motion policy",flush=True)
+                return
             if os.environ.get("GHOST_TEST_RUST")=="1":
                 env["GHOST_RUST_TRACE"]="1"
                 env["GHOST_RUST_TEST"]="1"

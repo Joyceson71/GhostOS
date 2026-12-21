@@ -8,6 +8,10 @@ def qualify(root,out,run,launch,stop,wait_for,surfaces,monitors,shot,supervisor,
     assert binary.is_file(),"Build Rust panel first"
     stop(supervisor)
     wait_for(lambda:not surfaces("waybar"))
+    # Only change preferences inside the disposable nested config.
+    motion_dir=config/"ghostos"
+    for name,value in (("performance-mode","balanced"),("performance-effective","balanced"),("phantom-motion","auto")):
+        (motion_dir/name).write_text(value+"\n")
     begin=time.monotonic()
     proc=launch("rust-panel",[str(binary),"--native"])
     try:
@@ -51,7 +55,7 @@ def qualify(root,out,run,launch,stop,wait_for,surfaces,monitors,shot,supervisor,
             (out/"benchmark.json").write_text(json.dumps({"scope":"Rust core + telemetry, PipeWire worker, StatusNotifier watcher, lazy quick settings, calendar and history; not full Python parity. Single output before first menu use; dual output after use. Private nested services, 5s warmup, 25 samples.","trials":rows},indent=2)+"\n")
         assert "RUST_CALENDAR_CREATED" not in log.read_text()
         print(run("/usr/bin/python","-B",str(root/"scripts/check-rust-tray.py"),str(log),timeout=25),flush=True)
-        bench(1,startup)
+        if os.environ.get("GHOST_RUST_SKIP_BENCHMARK")!="1":bench(1,startup)
         assert "RUST_QUICK_CREATED" not in log.read_text()
         wait_for(lambda:"RUST_METRICS " in log.read_text())
         fixture=launch("rust-media-fixture",["/usr/bin/python","-B",str(root/"scripts/check-native-media.py"),"--serve"])
@@ -104,7 +108,7 @@ def qualify(root,out,run,launch,stop,wait_for,surfaces,monitors,shot,supervisor,
         wait_for(lambda:len(surfaces("ghost-rust-native"))==2);hotplug=time.monotonic()-t0
         two=wait_for(lambda:(v:=matched()) and len(v)==2 and v)
         print("PASS Rust monitor hotplug and independent state:",two,flush=True)
-        bench(2,hotplug)
+        if os.environ.get("GHOST_RUST_SKIP_BENCHMARK")!="1":bench(2,hotplug)
         run("hyprctl","output","remove",second[0])
         wait_for(lambda:len(surfaces("ghost-rust-native"))==1)
         print("PASS Rust output removal",flush=True)
@@ -112,6 +116,18 @@ def qualify(root,out,run,launch,stop,wait_for,surfaces,monitors,shot,supervisor,
         data=json.loads(theme.read_text());data["accent"]="#123456";theme.write_text(json.dumps(data))
         wait_for(lambda:"RUST_STYLE #123456" in log.read_text(),timeout=12)
         print("PASS Rust theme refresh",flush=True)
+        def motion_is(expected):
+            rows=[line for line in log.read_text().splitlines() if line.startswith("RUST_MOTION ")]
+            return rows and rows[-1]==expected
+        wait_for(lambda:motion_is("RUST_MOTION 150 1"))
+        (motion_dir/"performance-mode").write_text("lightweight\n")
+        wait_for(lambda:motion_is("RUST_MOTION 0 0"),timeout=12)
+        (motion_dir/"phantom-motion").write_text("on\n")
+        wait_for(lambda:motion_is("RUST_MOTION 108 1"),timeout=12)
+        (motion_dir/"phantom-motion").write_text("off\n")
+        wait_for(lambda:motion_is("RUST_MOTION 0 0"),timeout=12)
+        assert "RUST_STYLE_ERROR" not in log.read_text()
+        print("PASS Rust motion policy, GTK animation setting, and CSS acceptance",flush=True)
     finally:
         stop(proc)
     wait_for(lambda:not surfaces("ghost-rust-native"))
