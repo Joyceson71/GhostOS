@@ -3,8 +3,8 @@
 
 iso_name="ghostos"
 iso_label="GHOSTOS_060_ALPHA"
-iso_publisher="GhostOS Project"
-iso_application="GhostOS Obsidian"
+iso_publisher="Luna OS Project"
+iso_application="Luna OS Obsidian"
 iso_version="0.6.0-alpha"
 install_dir="arch"
 bootmodes=('bios.syslinux'
