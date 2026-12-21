@@ -81,3 +81,28 @@ actions wake it; while open, a four-second refresh remains for external changes.
 Dropping the UI sender wakes the worker for shutdown. The GTK UI timer and
 five-second CPU/RAM/temperature reads remain periodic. This removes the closed
 menu's four scheduled worker wakeups per second, not all shell wakeups.
+
+## Lightweight desktop motion
+
+GTK3 handles workspace selection/occupancy, hover and focus color/border
+transitions. Quick settings and calendar use native GtkPopover opening and
+closing; no custom perpetual animation loop is used. The shared motion policy
+is read alongside the existing five-second appearance refresh:
+
+| Mode | Motion preference | CSS transitions | Native popovers |
+| --- | --- | ---: | --- |
+| Balanced | auto/on | 150 ms | GTK defaults |
+| Lightweight | auto | 0 ms | disabled |
+| Lightweight | on | 108 ms | GTK defaults |
+| Any | off | 0 ms | disabled |
+
+Auto performance mode follows performance-effective. The native popover
+duration is GTK-controlled, not the CSS duration. Policy changes may take
+one existing appearance refresh interval to be applied. Preferences can be
+set using the existing ghost-control performance and motion commands.
+The GTK animation property is applied within the Rust process only.
+
+The nested qualification checks the actual GTK settings property and
+stylesheet acceptance, plus calendar/quick settings creation and reuse.
+For functional-only repeat runs, set GHOST_RUST_SKIP_BENCHMARK=1 alongside
+GHOST_TEST_RUST=1; the default harness still includes both idle trials.

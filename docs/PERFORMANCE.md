@@ -234,3 +234,16 @@ ordinary physical desktop session (not controlled idle), showed median CPU
 2.5%, RAM used 3651.15 MiB, available 3573.5 MiB, swap used 1.7 MiB, and
 memory PSI some/full avg10 both 0.0. The installed kernel and bootloader were
 not changed. A controlled cold physical idle baseline remains outstanding.
+
+### Motion-enabled Rust panel
+
+The 150 ms animated stylesheet and GTK popover policy were qualified on the
+same laptop in the nested desktop. The 25-second single-output trial measured
+0.199% one-core CPU and 9.99 MiB PSS; the dual-output trial measured 0.08% CPU
+and 11.61 MiB PSS. Both are below the prototype targets. These are idle panel
+measurements, not animation-frame throughput or whole-system measurements.
+The final revision additionally shows only popover contents before invoking
+GTK's animated popup; that revision passed a separate functional-only nested
+run (including calendar and quick settings open/reuse and 150/0/108/0 ms
+policy changes), 11 Rust unit tests, formatting, Clippy and release build.
+No controlled repeat benchmark on that final minor popover adjustment.

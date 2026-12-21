@@ -37,6 +37,7 @@ struct Rect {
 }
 #[link(name = "gtk-3")]
 unsafe extern "C" {
+    fn gtk_settings_get_default() -> P;
     fn gtk_init_check(argc: *mut c_int, argv: *mut *mut *mut c_char) -> c_int;
     fn gtk_main();
     fn gtk_main_quit();
@@ -116,6 +117,8 @@ unsafe extern "C" {
 }
 #[link(name = "gobject-2.0")]
 unsafe extern "C" {
+    fn g_object_set(object: P, first_property_name: S, ...);
+    fn g_object_get(object: P, first_property_name: S, ...);
     fn g_object_ref(p: P) -> P;
     fn g_object_unref(p: P);
     fn g_signal_handler_is_connected(obj: P, handler: usize) -> c_int;
@@ -373,7 +376,24 @@ fn config() -> PathBuf {
         .unwrap_or_default()
         .join("ghostos")
 }
-fn css(text: &str) -> String {
+// Match the shared Luna OS motion policy. Keep the normal CSS transition
+// short and let GTK handle popover transitions without a custom frame timer.
+fn motion_duration(mode: &str, effective: &str, preference: &str) -> u32 {
+    let lightweight = if mode == "auto" { effective } else { mode } == "lightweight";
+    if preference == "off" || (preference != "on" && lightweight) {
+        return 0;
+    }
+    if lightweight { 108 } else { 150 }
+}
+fn read_motion() -> u32 {
+    let dir = config();
+    motion_duration(
+        &read(dir.join("performance-mode")),
+        &read(dir.join("performance-effective")),
+        &read(dir.join("phantom-motion")),
+    )
+}
+fn css(text: &str, motion_ms: u32) -> String {
     let parsed = Json::parse(text);
     let color = |key: &str, default: &str| {
         parsed
@@ -389,7 +409,7 @@ fn css(text: &str) -> String {
     let accent = color("accent", "#C5B6ED");
     let surface = color("surface", "#131522");
     format!(
-        "#ghost-rust {{background:{bg};border:1px solid {accent};border-radius:12px;color:{fg};}} #ghost-rust button {{background:{surface};color:{fg};border:1px solid alpha({accent},.25);border-radius:8px;padding:4px 5px;min-height:22px;min-width:14px;box-shadow:none;}} #ghost-rust button.active {{background:alpha({accent},.22);border-color:{accent};}} #ghost-rust button.occupied {{border-bottom-color:{accent};}} #ghost-rust button:focus {{border-color:{accent};}} #ghost-rust label {{color:{fg};}}"
+        "#ghost-rust {{background:{bg};border:1px solid {accent};border-radius:12px;color:{fg};}} #ghost-rust button {{background:{surface};color:{fg};border:1px solid alpha({accent},.25);border-radius:8px;padding:4px 5px;min-height:22px;min-width:14px;box-shadow:none;transition:background-color {motion_ms}ms ease-out,border-color {motion_ms}ms ease-out,color {motion_ms}ms ease-out;}} #ghost-rust button:hover:not(:disabled) {{background:alpha({accent},.14);border-color:alpha({accent},.65);}} #ghost-rust button.active {{background:alpha({accent},.22);border-color:{accent};}} #ghost-rust button.occupied {{border-bottom-color:{accent};}} #ghost-rust button:focus {{border-color:{accent};}} #ghost-rust label {{color:{fg};}} #ghost-rust-popover button {{transition:background-color {motion_ms}ms ease-out,border-color {motion_ms}ms ease-out,color {motion_ms}ms ease-out;}} #ghost-rust-popover button:hover:not(:disabled) {{background:alpha({accent},.14);border-color:alpha({accent},.65);}}"
     )
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -397,6 +417,7 @@ struct Snapshot {
     outputs: Vec<Output>,
     battery: String,
     style: String,
+    motion_ms: u32,
     metrics: Metrics,
 }
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -433,6 +454,7 @@ fn worker(tx: mpsc::SyncSender<Snapshot>) {
         outputs: vec![],
         battery: String::new(),
         style: String::new(),
+        motion_ms: read_motion(),
         metrics: Metrics::default(),
     };
     let mut sampler = services::Sampler::new();
@@ -461,7 +483,11 @@ fn worker(tx: mpsc::SyncSender<Snapshot>) {
         if last_meta.elapsed() >= Duration::from_secs(5) {
             state.metrics = sampler.sample();
             state.battery = battery(Path::new("/sys/class/power_supply"));
-            state.style = css(&read(config().join("active-appearance.json")));
+            state.motion_ms = read_motion();
+            state.style = css(
+                &read(config().join("active-appearance.json")),
+                state.motion_ms,
+            );
             last_meta = Instant::now();
         }
         if last.as_ref() != Some(&state) {
@@ -714,6 +740,7 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
         let q = &mut *data.cast::<Quick>();
         if q.popover.is_null() {
             q.popover = gtk_popover_new(button);
+            gtk_widget_set_name(q.popover, c"ghost-rust-popover".as_ptr());
             g_object_ref(q.popover);
             let column = gtk_box_new(1, 4);
             gtk_container_set_border_width(column, 8);
@@ -804,11 +831,13 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
             }
             q.render_history();
             q.render_tray();
+            // Show the contents, not the popover itself; popup() owns the
+            // animated opening and respects GtkSettings.
+            gtk_widget_show_all(notebook);
             if q.trace {
                 println!("RUST_QUICK_CREATED")
             }
         }
-        gtk_widget_show_all(q.popover);
         gtk_popover_popup(q.popover);
         if q.trace {
             println!("RUST_QUICK_OPEN")
@@ -1175,6 +1204,7 @@ struct Ui {
     state: Snapshot,
     provider: P,
     style: String,
+    applied_motion: Option<u32>,
     native: bool,
     trace: bool,
     privacy: Arc<Mutex<Privacy>>,
@@ -1195,6 +1225,29 @@ impl Ui {
                 gtk_main_quit();
                 return;
             }
+            if self.applied_motion != Some(self.state.motion_ms) {
+                let settings = gtk_settings_get_default();
+                if !settings.is_null() {
+                    let enabled = (self.state.motion_ms != 0) as c_int;
+                    g_object_set(
+                        settings,
+                        c"gtk-enable-animations".as_ptr(),
+                        enabled,
+                        ptr::null::<c_char>(),
+                    );
+                    let mut actual: c_int = 0;
+                    g_object_get(
+                        settings,
+                        c"gtk-enable-animations".as_ptr(),
+                        &mut actual as *mut c_int,
+                        ptr::null::<c_char>(),
+                    );
+                    if self.trace {
+                        println!("RUST_MOTION {} {}", self.state.motion_ms, actual);
+                    }
+                }
+                self.applied_motion = Some(self.state.motion_ms);
+            }
             let monitors: Vec<P> = (0..gdk_display_get_n_monitors(display))
                 .map(|i| gdk_display_get_monitor(display, i))
                 .filter(|m| !m.is_null())
@@ -1210,12 +1263,15 @@ impl Ui {
                 }
             }
             if self.style != self.state.style {
-                gtk_css_provider_load_from_data(
+                let loaded = gtk_css_provider_load_from_data(
                     self.provider,
                     self.state.style.as_ptr().cast(),
                     self.state.style.len() as isize,
                     ptr::null_mut(),
                 );
+                if loaded == 0 {
+                    eprintln!("RUST_STYLE_ERROR");
+                }
                 self.style = self.state.style.clone();
                 if self.trace {
                     let accent = self
@@ -1293,13 +1349,15 @@ fn run(native: bool) -> i32 {
         let (data, opened) = (details.clone(), menu_open.clone());
         let (details_wake, wake_rx) = mpsc::sync_channel(1);
         let detail_worker = thread::spawn(move || services::details_worker(opened, data, wake_rx));
+        let motion_ms = read_motion();
         let mut ui = Box::new(Ui {
             panels: vec![],
             rx,
             state: Snapshot {
                 outputs: vec![],
                 battery: "Power".into(),
-                style: css(&read(config().join("active-appearance.json"))),
+                style: css(&read(config().join("active-appearance.json")), motion_ms),
+                motion_ms,
                 metrics: Metrics::default(),
             },
             provider,
@@ -1310,6 +1368,7 @@ fn run(native: bool) -> i32 {
             details_generation: actions::generation(),
             tray: if native { tray::Tray::new() } else { None },
             style: String::new(),
+            applied_motion: None,
             native,
             trace: std::env::var("GHOST_RUST_TRACE").as_deref() == Ok("1"),
         });
@@ -1394,7 +1453,18 @@ mod tests {
     }
     #[test]
     fn invalid_theme() {
-        assert!(!css(r#"{"accent":"bad; injection"}"#).contains("injection"));
-        assert!(css(r##"{"accent":"#123456"}"##).contains("#123456"))
+        assert!(!css(r#"{"accent":"bad; injection"}"#, 150).contains("injection"));
+        assert!(css(r##"{"accent":"#123456"}"##, 150).contains("#123456"))
+    }
+    #[test]
+    fn shared_motion_policy() {
+        assert_eq!(motion_duration("balanced", "", "auto"), 150);
+        assert_eq!(motion_duration("lightweight", "", "auto"), 0);
+        assert_eq!(motion_duration("auto", "lightweight", "auto"), 0);
+        assert_eq!(motion_duration("auto", "balanced", "off"), 0);
+        assert_eq!(motion_duration("auto", "lightweight", "on"), 108);
+        assert_eq!(motion_duration("", "", ""), 150);
+        assert!(css("", 0).contains("background-color 0ms"));
+        assert!(css("", 108).contains("background-color 108ms"));
     }
 }
