@@ -30,7 +30,12 @@ ShellRoot {
             mask: Region {}
             MediaPlayer {
                 id: player
-                source: root.requested.includes("lesser-light") ? "file://" + Quickshell.env("HOME") + "/.local/share/luna-wallpapers/event-horizon.mp4" : ""
+                source: root.requested === "" ? "" : "file://" + Quickshell.env("HOME") + "/.local/share/luna-wallpapers/" + (
+                    root.requested.includes("lesser-light") ? "event-horizon" :
+                    root.requested.includes("luna-drift") ? "lost-dimension" :
+                    root.requested.includes("faithful-witness") ? "silent-abyss" :
+                    root.requested.includes("moonlit-refuge") ? "phantom-valley" :
+                    root.requested.includes("night-of-praise") ? "fractured-reality" : "celestial-sanctuary") + ".mp4"
                 loops: MediaPlayer.Infinite
                 onPositionChanged: root.videoState = playbackState + ":" + position
                 videoOutput: video
