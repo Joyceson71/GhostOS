@@ -72,3 +72,12 @@ The experimental Rust panel remains opt-in; the installed desktop and
 production fallback are unchanged. The offline Rust build and nine unit
 tests cover the parser and refresh timing boundaries. Physical desktop
 integration and measured before/after performance remain pending.
+
+## Event-driven quick-settings worker
+
+The provider worker blocks on a bounded coalescing notification channel while
+all quick-settings menus are closed. Visibility transitions and completed control
+actions wake it; while open, a four-second refresh remains for external changes.
+Dropping the UI sender wakes the worker for shutdown. The GTK UI timer and
+five-second CPU/RAM/temperature reads remain periodic. This removes the closed
+menu's four scheduled worker wakeups per second, not all shell wakeups.

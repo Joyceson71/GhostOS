@@ -1180,6 +1180,8 @@ struct Ui {
     privacy: Arc<Mutex<Privacy>>,
     details: Arc<Mutex<Details>>,
     menu_open: Arc<AtomicBool>,
+    details_wake: mpsc::SyncSender<()>,
+    details_generation: u64,
     tray: Option<tray::Tray>,
 }
 impl Ui {
@@ -1236,12 +1238,17 @@ impl Ui {
                 g_date_time_unref(dt)
             }
             let privacy = self.privacy.lock().map(|v| *v).unwrap_or_default();
-            self.menu_open.store(
-                self.panels.iter().any(|p| {
-                    !p.quick.popover.is_null() && gtk_widget_get_mapped(p.quick.popover) != 0
-                }),
-                Ordering::Relaxed,
-            );
+            let visible = self
+                .panels
+                .iter()
+                .any(|p| !p.quick.popover.is_null() && gtk_widget_get_mapped(p.quick.popover) != 0);
+            let changed = self.menu_open.swap(visible, Ordering::AcqRel) != visible;
+            let generation = actions::generation();
+            if changed || (visible && self.details_generation != generation) {
+                // Coalesce extra events while a provider query is in flight.
+                let _ = self.details_wake.try_send(());
+            }
+            self.details_generation = generation;
             let details = self.details.lock().map(|v| v.clone()).unwrap_or_default();
             let tray_items = self.tray.as_ref().map(|v| v.items());
             for p in &mut self.panels {
@@ -1284,7 +1291,8 @@ fn run(native: bool) -> i32 {
         let details = Arc::new(Mutex::new(Details::default()));
         let menu_open = Arc::new(AtomicBool::new(false));
         let (data, opened) = (details.clone(), menu_open.clone());
-        let detail_worker = thread::spawn(move || services::details_worker(opened, data));
+        let (details_wake, wake_rx) = mpsc::sync_channel(1);
+        let detail_worker = thread::spawn(move || services::details_worker(opened, data, wake_rx));
         let mut ui = Box::new(Ui {
             panels: vec![],
             rx,
@@ -1298,6 +1306,8 @@ fn run(native: bool) -> i32 {
             privacy,
             details,
             menu_open,
+            details_wake,
+            details_generation: actions::generation(),
             tray: if native { tray::Tray::new() } else { None },
             style: String::new(),
             native,
