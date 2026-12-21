@@ -279,14 +279,22 @@ struct Output {
     windows: i64,
     occupied: Vec<i64>,
 }
-fn outputs(monitors: &str, workspaces: &str) -> Vec<Output> {
-    let Some(m) = Json::parse(monitors) else {
-        return vec![];
-    };
-    let Some(w) = Json::parse(workspaces) else {
-        return vec![];
-    };
-    rows(m.root())
+fn outputs(monitors: &str, workspaces: &str) -> Option<Vec<Output>> {
+    let m = Json::parse(monitors)?;
+    let w = Json::parse(workspaces)?;
+    // An invalid response is not an empty desktop.
+    if unsafe {
+        m.root().is_null()
+            || w.root().is_null()
+            || json_node_get_node_type(m.root()) != 1
+            || json_node_get_node_type(w.root()) != 1
+    } {
+        return None;
+    }
+    let monitors = rows(m.root());
+    let workspaces = rows(w.root());
+    let count = monitors.len();
+    let parsed: Vec<_> = monitors
         .into_iter()
         .filter_map(|v| {
             let name = string(v, "name")?;
@@ -312,7 +320,7 @@ fn outputs(monitors: &str, workspaces: &str) -> Vec<Output> {
             }
             let mut windows = 0i64;
             let mut occupied = vec![];
-            for r in rows(w.root()) {
+            for &r in &workspaces {
                 if string(r, "monitor").as_deref() == Some(&name) {
                     let count = number(r, "windows").unwrap_or(0).clamp(0, 2048);
                     windows += count;
@@ -336,7 +344,8 @@ fn outputs(monitors: &str, workspaces: &str) -> Vec<Output> {
                 occupied,
             })
         })
-        .collect()
+        .collect();
+    (parsed.len() == count).then_some(parsed)
 }
 fn battery(root: &Path) -> String {
     let mut values = vec![];
@@ -403,11 +412,21 @@ fn event_socket() -> Option<PathBuf> {
             .join(".socket2.sock"),
     )
 }
+// Bound query pairs during event bursts and back off after a failure.
+fn refresh_due(pending: bool, since_query: Duration, previous_ok: bool) -> bool {
+    let minimum = if previous_ok {
+        Duration::from_millis(250)
+    } else {
+        Duration::from_secs(2)
+    };
+    (pending && since_query >= minimum) || since_query >= Duration::from_secs(30)
+}
 fn worker(tx: mpsc::SyncSender<Snapshot>) {
     let mut sock = None;
     let mut last: Option<Snapshot> = None;
     let mut last_query = Instant::now() - Duration::from_secs(60);
     let mut pending = true;
+    let mut previous_ok = true;
     let mut event_buf = Vec::new();
     let mut last_meta = Instant::now() - Duration::from_secs(60);
     let mut state = Snapshot {
@@ -425,14 +444,19 @@ fn worker(tx: mpsc::SyncSender<Snapshot>) {
         {
             let _ = s.set_read_timeout(Some(Duration::from_secs(1)));
             sock = Some(s);
+            event_buf.clear();
             pending = true
         }
-        if pending || last_query.elapsed() >= Duration::from_secs(30) {
+        if refresh_due(pending, last_query.elapsed(), previous_ok) {
             let m = command(&["hyprctl", "-j", "monitors"]);
             let w = command(&["hyprctl", "-j", "workspaces"]);
-            state.outputs = outputs(&m, &w);
+            let snapshot = outputs(&m, &w);
+            previous_ok = snapshot.is_some();
+            if let Some(snapshot) = snapshot {
+                state.outputs = snapshot;
+            }
             last_query = Instant::now();
-            pending = false;
+            pending = !previous_ok;
         }
         if last_meta.elapsed() >= Duration::from_secs(5) {
             state.metrics = sampler.sample();
@@ -494,7 +518,10 @@ fn worker(tx: mpsc::SyncSender<Snapshot>) {
                         e.kind(),
                         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
                     ) => {}
-                Err(_) => sock = None,
+                Err(_) => {
+                    sock = None;
+                    event_buf.clear();
+                }
             }
         } else {
             thread::sleep(Duration::from_secs(1))
@@ -1334,13 +1361,26 @@ mod tests {
     fn monitor_geometry_and_counts() {
         let m = r#"[{"name":"A","x":0,"y":0,"width":1920,"height":1080,"scale":2.0,"transform":0,"activeWorkspace":{"id":2}}]"#;
         let w = r#"[{"monitor":"A","id":2,"windows":3},{"monitor":"B","id":4,"windows":7}]"#;
-        let o = outputs(m, w);
+        let o = outputs(m, w).unwrap();
         assert_eq!(o.len(), 1);
         assert_eq!(o[0].geometry.width, 960);
         assert_eq!(o[0].active, 2);
         assert_eq!(o[0].windows, 3);
         assert_eq!(o[0].occupied, vec![2]);
-        assert!(outputs("bad", w).is_empty())
+        assert!(outputs("bad", w).is_none());
+        assert!(outputs(m, "").is_none());
+        assert!(outputs(m, "{}").is_none());
+        assert!(outputs("[{}]", w).is_none());
+        assert_eq!(outputs("[]", "[]"), Some(vec![]));
+    }
+    #[test]
+    fn compositor_refresh_limits() {
+        assert!(!refresh_due(true, Duration::from_millis(249), true));
+        assert!(refresh_due(true, Duration::from_millis(250), true));
+        assert!(!refresh_due(true, Duration::from_millis(1999), false));
+        assert!(refresh_due(true, Duration::from_secs(2), false));
+        assert!(!refresh_due(false, Duration::from_secs(29), true));
+        assert!(refresh_due(false, Duration::from_secs(30), true));
     }
     #[test]
     fn invalid_theme() {
