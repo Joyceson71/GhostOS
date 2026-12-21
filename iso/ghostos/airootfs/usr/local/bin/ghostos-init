@@ -40,4 +40,4 @@ visudo -cf /etc/sudoers.d/90-ghostos-live
 getent passwd ghost >/dev/null
 install -d -m 0755 /etc/polkit-1/rules.d
 install -m 0644 -o root -g root /usr/share/ghostos/live-installer.rules /etc/polkit-1/rules.d/49-ghostos-live-installer.rules
-echo "GhostOS live user initialized."
+echo "Luna OS live user initialized."
