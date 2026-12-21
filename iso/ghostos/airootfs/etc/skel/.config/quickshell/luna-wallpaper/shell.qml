@@ -118,6 +118,39 @@ ShellRoot {
                         GradientStop { position: 1; color: "transparent" }
                     }
                 }
+                // Surreal floating geometry: bounded scene graph, no video decoder.
+                Item {
+                    anchors.fill: parent
+                    opacity: 0.72
+                    Repeater {
+                        model: 3
+                        delegate: Item {
+                            required property int index
+                            width: Math.min(scene.width, scene.height) * (0.12 + index * 0.055)
+                            height: width
+                            x: scene.width * (0.23 + index * 0.26) - width/2 + 24 * Math.sin(scene.phase + index * 2)
+                            y: scene.height * (0.38 + 0.13 * Math.cos(scene.phase + index * 2)) - height/2
+                            rotation: scene.phase * 57.29578 + index * 40
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: scene.style % 2 === 0 ? width/2 : 8
+                                color: "transparent"
+                                border.width: 1
+                                border.color: scene.style === 5 ? "#d8bc80" : "#a49bd7"
+                                opacity: 0.45
+                            }
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: parent.width * 0.65; height: width
+                                rotation: 45
+                                color: "transparent"
+                                border.width: 1
+                                border.color: "#d2c8ed"
+                                opacity: 0.35
+                            }
+                        }
+                    }
+                }
                 NumberAnimation {
                     id: transition
                     target: scene; property: "blend"; from: 0; to: 1
