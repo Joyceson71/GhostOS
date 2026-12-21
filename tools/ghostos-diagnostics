@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 
 if [[ ! -f /etc/ghostos-release ]]; then
-    echo "[ERROR] You are not running GhostOS."
+    echo "[ERROR] You are not running Luna OS."
     exit 1
 fi
 
 {
-    echo "=== GhostOS Diagnostics ==="
+    echo "=== Luna OS Diagnostics ==="
     cat /etc/ghostos-release
 
     echo "=== Kernel ==="
