@@ -6,7 +6,7 @@ import json, os, signal, shutil, socket, subprocess, sys, tempfile, time
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
-THEMES=("haunt","spectre-core","holy-darkness","luna-drift","corpsefield","celestial-phantom")
+THEMES=('luna-drift', 'faithful-witness', 'lesser-light', 'moonlit-refuge', 'night-of-praise', 'eternal-light')
 
 def main(out):
     out.mkdir(mode=0o700,parents=True,exist_ok=False)
@@ -84,7 +84,7 @@ def main(out):
                 rust.qualify(ROOT,out,run,launch,stop,wait_for,surfaces,monitors,shot,supervisor,shell,config)
                 return
             if benchmarking:
-                run(str(ROOT/"tools/ghost-theme"),"haunt",timeout=20)
+                run(str(ROOT/"tools/ghost-theme"),"luna-drift",timeout=20)
                 from desktop_benchmark import benchmark
                 benchmark(shell,run,panel_pid,wait_for,out,surfaces)
                 return
@@ -99,7 +99,7 @@ def main(out):
                     client.sendall(action.encode()+b"\n");client.shutdown(socket.SHUT_WR)
                     return client.recv(4096).decode().strip()
             wait_for(lambda:json.loads(sidebar("state")))
-            for theme in (("haunt",) if os.environ.get("GHOST_TEST_INPUT")=="1" else THEMES):
+            for theme in (("luna-drift",) if os.environ.get("GHOST_TEST_INPUT")=="1" else THEMES):
                 run(str(ROOT/"tools/ghost-theme"),theme,timeout=20)
                 original=str(ROOT/"branding/wallpapers/concepts"/(theme+".png"))
                 wait_for(lambda:original in run("awww","query"))

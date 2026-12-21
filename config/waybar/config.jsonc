@@ -1,7 +1,7 @@
 {
     "layer": "top",
     "position": "top",
-    "height": 70,
+    "height": 43,
     "spacing": 0,
     "margin-top": 4,
     "margin-left": 8,
@@ -12,17 +12,15 @@
         "hyprland/workspaces"
     ],
     "modules-center": [
-        "clock"
+        "clock",
+        "clock#date"
     ],
     "modules-right": [
-        "group/heartbeat",
+        "cpu",
         "memory",
         "privacy",
         "tray",
         "network",
-        "bluetooth",
-        "backlight",
-        "wireplumber#mic",
         "pulseaudio",
         "battery",
         "custom/notifications",
@@ -32,7 +30,7 @@
         "custom/power"
     ],
     "clock": {
-        "format": "{:%H:%M}\n<span size='small' weight='normal'>{:%a, %d %b}</span>",
+        "format": "{:%H:%M}",
         "tooltip-format": "<big>{:%A, %d %B %Y}</big>\n<tt>{calendar}</tt>",
         "calendar": {
             "mode": "month",
@@ -124,12 +122,12 @@
     "hyprland/workspaces": {
         "format": "{icon}",
         "format-icons": {
-            "1": "Ⅰ",
-            "2": "Ⅱ",
-            "3": "Ⅲ",
-            "4": "Ⅳ",
-            "5": "Ⅴ",
-            "active": "◈",
+            "1": "☾",
+            "2": "◐",
+            "3": "○",
+            "4": "◑",
+            "5": "☽",
+            "active": "☉",
             "urgent": "◆",
             "default": "◇"
         },
@@ -148,8 +146,8 @@
         "on-click-right": "ghost-power"
     },
     "image#ghost": {
-        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/reference-art/haunt.png\" \"Luna OS · hover for actions\"",
-        "size": 58,
+        "exec": "printf '%s\\n%s\\n' \"${XDG_CONFIG_HOME:-$HOME/.config}/waybar/identities/luna-drift.png\" \"Luna OS · hover for actions\"",
+        "size": 28,
         "interval": 0,
         "on-click": "ghost-command",
         "on-click-right": "ghost-control",
@@ -271,7 +269,14 @@
             "custom/wallpaper",
             "custom/clipboard",
             "custom/capture",
-            "custom/shield"
+            "custom/shield",
+            "disk",
+            "temperature",
+            "power-profiles-daemon",
+            "idle_inhibitor",
+            "backlight",
+            "wireplumber#mic",
+            "bluetooth"
         ]
     },
     "group/heartbeat": {
@@ -340,14 +345,21 @@
     "custom/wordmark": {
         "format": "LUNA OS",
         "tooltip": true,
-        "tooltip-format": "The Haunt · Right click: theme switcher",
+        "tooltip-format": "Luna Drift · Right click: theme switcher",
         "on-click": "ghost-control",
         "on-click-right": "ghost-theme menu"
     },
     "clock#date": {
-        "format": "{:%a\n%d %b}",
+        "format": "{:%a %d %b}",
         "tooltip-format": "{:%A, %d %B %Y}",
         "interval": 60
+    },
+    "temperature": {
+        "interval": 30,
+        "critical-threshold": 90,
+        "format": "{temperatureC}°C",
+        "format-critical": "{temperatureC}°C",
+        "tooltip-format": "Temperature: {temperatureC}°C"
     },
     "margin-bottom": 0,
     "custom/theme": {
@@ -361,12 +373,5 @@
         "tooltip": true,
         "tooltip-format": "Power menu",
         "on-click": "ghost-power"
-    },
-    "temperature": {
-        "interval": 30,
-        "critical-threshold": 90,
-        "format": "{temperatureC}°C",
-        "format-critical": "{temperatureC}°C",
-        "tooltip-format": "Temperature: {temperatureC}°C"
     }
 }

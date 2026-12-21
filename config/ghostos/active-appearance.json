@@ -1,1 +1,1 @@
-{"key": "haunt", "label": "The Haunt", "layout": "gothic", "accent": "#C4B6C2", "foreground": "#E8E1DA", "background": "#080609", "surface": "#151117", "radius": 3, "font": "DejaVu Serif", "referenceArt": true}
+{"key": "luna-drift", "label": "Luna Drift", "layout": "minimal", "accent": "#C6B8FF", "foreground": "#F0EDFF", "background": "#0B1020", "surface": "#18213A", "radius": 14, "font": "DejaVu Sans", "referenceArt": false}

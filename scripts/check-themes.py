@@ -8,12 +8,12 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]
 themes=json.loads((root/"config/ghostos/themes.json").read_text())
-assert set(themes)=={"haunt","spectre-core","holy-darkness","luna-drift","corpsefield","celestial-phantom"}
+assert set(themes)=={"luna-drift","faithful-witness","lesser-light","moonlit-refuge","night-of-praise","eternal-light"}
 bar=json.loads((root/"config/waybar/config.jsonc").read_text())
-assert bar["height"]==70
+assert bar["height"]==43
 assert "group/presence" in bar["modules-left"] and "custom/ghost" not in bar
 assert bar["image#ghost"]["interval"]==0
-assert bar["group/presence"]["modules"]==["image#ghost","custom/windows","custom/wallpaper","custom/clipboard","custom/capture","custom/shield"]
+assert bar["group/presence"]["modules"][:6]==["image#ghost","custom/windows","custom/wallpaper","custom/clipboard","custom/capture","custom/shield"]
 assert bar["group/heartbeat"]["modules"]==["cpu","disk","power-profiles-daemon","idle_inhibitor","temperature"]
 for group in ("group/presence","group/heartbeat"):
     drawer=bar[group]["drawer"]
@@ -36,18 +36,18 @@ assert bar["custom/notifications"]["on-click-right"]=="dunstctl set-paused toggl
 
 assert (root/"config/waybar/ghost-logo.png").read_bytes()==(root/"config/quickshell/ghostos/ghost-logo.png").read_bytes()
 assert bar["hyprland/workspaces"]["format"]=="{icon}"
-assert bar["hyprland/workspaces"]["format-icons"]["active"]=="◈"
+assert bar["hyprland/workspaces"]["format-icons"]["active"]=="☉"
 assert "custom/sleep" in bar["modules-right"]
 assert "memory" in bar["modules-right"] and "{usage:02}%" in bar["cpu"]["format"]
 assert "custom/wordmark" in bar["modules-left"]
 assert not any(x in bar["modules-left"] for x in ("custom/terminal","custom/files","custom/browser"))
-assert bar["modules-center"]==["clock"]
+assert bar["modules-center"]==["clock","clock#date"]
 assert bar["custom/sleep"]["on-click"]=="systemctl suspend"
 assert bar["custom/seal"]["on-click"]=="hyprlock"
 assert bar["custom/seal"]["on-click-right"]=="ghost-power"
-assert all(module in bar["modules-right"] for module in ("tray","group/heartbeat","network","bluetooth","pulseaudio","battery","custom/seal"))
+assert all(module in bar["modules-right"] for module in ("tray","cpu","memory","network","pulseaudio","battery","custom/seal"))
 
-assert (root/"config/ghostos/active-theme").read_text().strip()=="haunt"
+assert (root/"config/ghostos/active-theme").read_text().strip()=="luna-drift"
 def luminance(color):
     c=[int(color[i:i+2],16)/255 for i in (1,3,5)]
     return sum(x*y for x,y in zip((v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in c),(.2126,.7152,.0722)))
@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as temp:
     css=config/"waybar/style.css"
     sentinel="/* Custom rule after generated block */"
     css.write_text(css.read_text()+"\n"+sentinel+"\n")
-    order=["haunt","spectre-core","holy-darkness","luna-drift","corpsefield","celestial-phantom"]
+    order=["luna-drift","faithful-witness","lesser-light","moonlit-refuge","night-of-praise","eternal-light"]
     active=config/"ghostos/active-theme"
     def cycle(action):
         subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),action],check=True,stdout=subprocess.DEVNULL)
@@ -81,11 +81,11 @@ with tempfile.TemporaryDirectory() as temp:
     profile_path=config/"ghostos/desktop-profiles.json"
     profiles=json.loads(profile_path.read_text())
     profile_path.write_text(json.dumps(dict(reversed(list(profiles.items())))))
-    assert cycle("haunt")=="haunt"
+    assert cycle("luna-drift")=="luna-drift"
     for _ in range(10):
         assert [cycle("next") for _ in order]==order[1:]+order[:1]
     assert [cycle("prev") for _ in order]==list(reversed(order[1:]))+order[:1]
-    assert cycle("random")=="spectre-core"
+    assert cycle("random")=="faithful-witness"
     profile_path.write_text(json.dumps(profiles))
     for name,theme in themes.items():
         assert (root/"branding/wallpapers/concepts"/(name+".png")).is_file()
@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert "custom/theme" in b["modules-right"]
         assert b["custom/theme"]["on-click"]=="ghost-theme menu"
         profiles=json.loads((config/"ghostos/desktop-profiles.json").read_text())
-        profile=profiles.get(name,profiles["haunt"])
+        profile=profiles.get(name,profiles["luna-drift"])
         assert b["height"]==profile["height"] and b["position"]==profile["position"]
         assert profile["label"].upper() in b["custom/wordmark"]["format"] or name in profiles
         appearance=json.loads((config/"ghostos/active-appearance.json").read_text())
@@ -112,7 +112,7 @@ with tempfile.TemporaryDirectory() as temp:
             assert b["modules-left"]==["group/presence","custom/wordmark","hyprland/workspaces"]
             assert "clock" in b["modules-center"]
             assert all(x not in b["modules-left"]+b["modules-center"] for x in ("custom/terminal","custom/files","custom/browser"))
-        assert (config/"waybar/identities"/((name if name in profiles else "haunt")+".png")).is_file()
+        assert (config/"waybar/identities"/((name if name in profiles else "luna-drift")+".png")).is_file()
         assert "Full desktop profile:" in css.read_text()
         assert "/* GhostOS system chrome */" in css.read_text()
         assert b["height"]<=46 and b["modules-center"]==["clock","clock#date"]
@@ -138,7 +138,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert css.read_text().count("/* BEGIN GHOSTTHEME */")==1 and sentinel in css.read_text()
         subprocess.run(["luac","-p",str(config/"hypr/modules/theme.lua")],check=True)
     subprocess.run(["bash",str(root/"tools/ghost-theme"),"--prepare",str(config),"reset"],check=True,stdout=subprocess.DEVNULL)
-    assert (config/"ghostos/active-theme").read_text().strip()=="haunt"
+    assert (config/"ghostos/active-theme").read_text().strip()=="luna-drift"
     assert not (config/"ghostos/.theme.lock").exists()
 assert 'hl.exec_cmd("ghost-theme wallpaper")' in (root/"config/hypr/hyprland.lua").read_text()
 assert "swaybg" in (root/"iso/ghostos/packages.x86_64").read_text().splitlines()

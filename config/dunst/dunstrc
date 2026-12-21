@@ -11,21 +11,21 @@
     progress_bar_height = 5
     icon_position = left
     max_icon_size = 36
-    frame_color = "#C4B6C2"
+    frame_color = "#C6B8FF"
     font = DejaVu Sans 11
 
 [urgency_low]
-    background = "#151117"
-    foreground = "#E8E1DA"
+    background = "#18213A"
+    foreground = "#F0EDFF"
     timeout = 3
 
 [urgency_normal]
-    background = "#151117"
-    foreground = "#E8E1DA"
+    background = "#18213A"
+    foreground = "#F0EDFF"
     timeout = 5
 
 [urgency_critical]
-    background = "#151117"
-    foreground = "#E8E1DA"
+    background = "#18213A"
+    foreground = "#F0EDFF"
     frame_color = "#EF4444"
     timeout = 0

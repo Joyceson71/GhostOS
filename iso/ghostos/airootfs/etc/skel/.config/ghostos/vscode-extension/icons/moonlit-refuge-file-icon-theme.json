@@ -1,0 +1,126 @@
+{
+  "iconDefinitions": {
+    "code": {
+      "iconPath": "./moonlit-refuge/code.svg"
+    },
+    "config": {
+      "iconPath": "./moonlit-refuge/config.svg"
+    },
+    "data": {
+      "iconPath": "./moonlit-refuge/data.svg"
+    },
+    "doc": {
+      "iconPath": "./moonlit-refuge/doc.svg"
+    },
+    "file": {
+      "iconPath": "./moonlit-refuge/file.svg"
+    },
+    "folder-open": {
+      "iconPath": "./moonlit-refuge/folder-open.svg"
+    },
+    "folder": {
+      "iconPath": "./moonlit-refuge/folder.svg"
+    },
+    "git": {
+      "iconPath": "./moonlit-refuge/git.svg"
+    },
+    "image": {
+      "iconPath": "./moonlit-refuge/image.svg"
+    },
+    "javascript": {
+      "iconPath": "./moonlit-refuge/javascript.svg"
+    },
+    "lock": {
+      "iconPath": "./moonlit-refuge/lock.svg"
+    },
+    "python": {
+      "iconPath": "./moonlit-refuge/python.svg"
+    },
+    "shell": {
+      "iconPath": "./moonlit-refuge/shell.svg"
+    },
+    "style": {
+      "iconPath": "./moonlit-refuge/style.svg"
+    },
+    "typescript": {
+      "iconPath": "./moonlit-refuge/typescript.svg"
+    },
+    "web": {
+      "iconPath": "./moonlit-refuge/web.svg"
+    }
+  },
+  "file": "file",
+  "folder": "folder",
+  "folderExpanded": "folder-open",
+  "rootFolder": "folder",
+  "rootFolderExpanded": "folder-open",
+  "hidesExplorerArrows": false,
+  "fileExtensions": {
+    "py": "python",
+    "pyw": "python",
+    "pyi": "python",
+    "ts": "typescript",
+    "tsx": "typescript",
+    "js": "javascript",
+    "jsx": "javascript",
+    "mjs": "javascript",
+    "cjs": "javascript",
+    "html": "web",
+    "htm": "web",
+    "xml": "web",
+    "svg": "web",
+    "css": "style",
+    "scss": "style",
+    "sass": "style",
+    "less": "style",
+    "json": "data",
+    "jsonc": "data",
+    "yaml": "data",
+    "yml": "data",
+    "toml": "data",
+    "csv": "data",
+    "sh": "shell",
+    "bash": "shell",
+    "zsh": "shell",
+    "fish": "shell",
+    "md": "doc",
+    "mdx": "doc",
+    "txt": "doc",
+    "rst": "doc",
+    "png": "image",
+    "jpg": "image",
+    "jpeg": "image",
+    "webp": "image",
+    "gif": "image",
+    "ico": "image",
+    "c": "code",
+    "cpp": "code",
+    "h": "code",
+    "hpp": "code",
+    "rs": "code",
+    "go": "code",
+    "java": "code",
+    "lua": "code",
+    "php": "code",
+    "rb": "code",
+    "sql": "code",
+    "lock": "lock",
+    "pem": "lock",
+    "crt": "lock"
+  },
+  "fileNames": {
+    ".gitignore": "git",
+    ".gitattributes": "git",
+    ".gitmodules": "git",
+    "package.json": "javascript",
+    "tsconfig.json": "typescript",
+    "pyproject.toml": "python",
+    "dockerfile": "config",
+    "makefile": "config",
+    "readme.md": "doc",
+    "license": "doc",
+    ".env": "lock",
+    "package-lock.json": "lock",
+    "pnpm-lock.yaml": "lock"
+  }
+}

@@ -475,9 +475,7 @@ def theme_picker(Gtk,Gdk,GdkPixbuf):
     config=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")
     current=theme.get("label","GhostOS")
     profiles=json.loads((config/"ghostos/desktop-profiles.json").read_text())
-    details={"haunt":"Gothic · Cinematic","spectre-core":"Ethereal · High-tech",
-             "holy-darkness":"Sacred · Cathedral","luna-drift":"Moonlit · Minimal",
-             "corpsefield":"War-torn · Grunge","celestial-phantom":"Astral · Ethereal"}
+    details={k:p.get("description", "Moonlit · Scripture") for k,p in profiles.items()}
     class Picker(Gtk.Application):
         def __init__(self):
             super().__init__(application_id="org.ghostos.GhostThemePicker")
@@ -502,7 +500,7 @@ def theme_picker(Gtk,Gdk,GdkPixbuf):
             .footer {color:ACC;font-size:11px;}
             """.replace("SURF",surface).replace("ACC",accent).replace("BG",bg).replace("FG",fg).encode())
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-            self.win=Gtk.ApplicationWindow(application=self,title="GhostThemePicker")
+            self.win=Gtk.ApplicationWindow(application=self,title="Luna OS Themes")
             self.win.set_default_size(940,360);self.win.set_position(Gtk.WindowPosition.CENTER)
             self.win.connect("destroy",lambda *_:setattr(self,"win",None))
             self.win.connect("key-press-event",self.keys)
@@ -512,7 +510,7 @@ def theme_picker(Gtk,Gdk,GdkPixbuf):
             tag=Gtk.Label(label="ACTIVE   "+current,xalign=1);tag.get_style_context().add_class("active-tag")
             header.pack_start(title,True,True,0);header.pack_end(tag,False,False,0)
             box.pack_start(header,False,False,0)
-            sub=Gtk.Label(label="Six complete desktop identities. Select a theme to apply its matching wallpaper and UI.",xalign=0)
+            sub=Gtk.Label(label="Six Scripture-inspired themes. Select a theme to apply its matching wallpaper and UI.",xalign=0)
             sub.get_style_context().add_class("subtitle");box.pack_start(sub,False,False,0)
             self.entry=Gtk.SearchEntry();self.entry.set_placeholder_text("Find a theme…")
             self.entry.connect("changed",self.filter_cards);self.entry.connect("activate",self.activate_search)

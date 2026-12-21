@@ -1,8 +1,8 @@
 hl.config({
     general = {
-        gaps_out = 12,
-        ["col.active_border"] = "rgba(C4B6C2ff)",
-        ["col.inactive_border"] = "rgba(151117ff)",
+        gaps_out = 14,
+        ["col.active_border"] = "rgba(C6B8FFff)",
+        ["col.inactive_border"] = "rgba(18213Aff)",
     },
-    decoration = { rounding = 3 },
+    decoration = { rounding = 14 },
 })

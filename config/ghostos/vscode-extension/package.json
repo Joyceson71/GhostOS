@@ -25,34 +25,34 @@
   "contributes": {
     "themes": [
       {
-        "label": "GhostOS · The Haunt",
-        "uiTheme": "vs-dark",
-        "path": "./themes/haunt-color-theme.json"
-      },
-      {
-        "label": "GhostOS · Spectre Core",
-        "uiTheme": "vs-dark",
-        "path": "./themes/spectre-core-color-theme.json"
-      },
-      {
-        "label": "GhostOS · Holy Darkness",
-        "uiTheme": "vs-dark",
-        "path": "./themes/holy-darkness-color-theme.json"
-      },
-      {
-        "label": "GhostOS · Luna Drift",
+        "label": "Luna OS · Luna Drift",
         "uiTheme": "vs-dark",
         "path": "./themes/luna-drift-color-theme.json"
       },
       {
-        "label": "GhostOS · Corpsefield",
+        "label": "Luna OS · Faithful Witness",
         "uiTheme": "vs-dark",
-        "path": "./themes/corpsefield-color-theme.json"
+        "path": "./themes/faithful-witness-color-theme.json"
       },
       {
-        "label": "GhostOS · Celestial Phantom",
+        "label": "Luna OS · Lesser Light",
         "uiTheme": "vs-dark",
-        "path": "./themes/celestial-phantom-color-theme.json"
+        "path": "./themes/lesser-light-color-theme.json"
+      },
+      {
+        "label": "Luna OS · Moonlit Refuge",
+        "uiTheme": "vs-dark",
+        "path": "./themes/moonlit-refuge-color-theme.json"
+      },
+      {
+        "label": "Luna OS · Night of Praise",
+        "uiTheme": "vs-dark",
+        "path": "./themes/night-of-praise-color-theme.json"
+      },
+      {
+        "label": "Luna OS · Eternal Light",
+        "uiTheme": "vs-dark",
+        "path": "./themes/eternal-light-color-theme.json"
       }
     ],
     "configuration": {
@@ -72,40 +72,40 @@
     },
     "iconThemes": [
       {
-        "id": "ghostos-files-haunt",
-        "label": "GhostOS Files · The Haunt",
-        "path": "./icons/haunt-file-icon-theme.json"
-      },
-      {
-        "id": "ghostos-files-spectre-core",
-        "label": "GhostOS Files · Spectre Core",
-        "path": "./icons/spectre-core-file-icon-theme.json"
-      },
-      {
-        "id": "ghostos-files-holy-darkness",
-        "label": "GhostOS Files · Holy Darkness",
-        "path": "./icons/holy-darkness-file-icon-theme.json"
-      },
-      {
         "id": "ghostos-files-luna-drift",
-        "label": "GhostOS Files · Luna Drift",
+        "label": "Luna OS Files · Luna Drift",
         "path": "./icons/luna-drift-file-icon-theme.json"
       },
       {
-        "id": "ghostos-files-corpsefield",
-        "label": "GhostOS Files · Corpsefield",
-        "path": "./icons/corpsefield-file-icon-theme.json"
+        "id": "ghostos-files-faithful-witness",
+        "label": "Luna OS Files · Faithful Witness",
+        "path": "./icons/faithful-witness-file-icon-theme.json"
       },
       {
-        "id": "ghostos-files-celestial-phantom",
-        "label": "GhostOS Files · Celestial Phantom",
-        "path": "./icons/celestial-phantom-file-icon-theme.json"
+        "id": "ghostos-files-lesser-light",
+        "label": "Luna OS Files · Lesser Light",
+        "path": "./icons/lesser-light-file-icon-theme.json"
+      },
+      {
+        "id": "ghostos-files-moonlit-refuge",
+        "label": "Luna OS Files · Moonlit Refuge",
+        "path": "./icons/moonlit-refuge-file-icon-theme.json"
+      },
+      {
+        "id": "ghostos-files-night-of-praise",
+        "label": "Luna OS Files · Night of Praise",
+        "path": "./icons/night-of-praise-file-icon-theme.json"
+      },
+      {
+        "id": "ghostos-files-eternal-light",
+        "label": "Luna OS Files · Eternal Light",
+        "path": "./icons/eternal-light-file-icon-theme.json"
       }
     ],
     "productIconThemes": [
       {
         "id": "ghostos-symbols",
-        "label": "GhostOS Symbols",
+        "label": "Luna OS Symbols",
         "path": "./producticons/ghostos-product-icon-theme.json"
       }
     ],
@@ -123,11 +123,11 @@
         "steps": [
           {
             "id": "appearance",
-            "title": "Spectral appearance",
+            "title": "Moonlit appearance",
             "description": "Use Luna OS themes, file icons and product icons. [Choose a color theme](command:workbench.action.selectTheme).",
             "media": {
               "image": "media/welcome.svg",
-              "altText": "GhostOS developer workspace emblem"
+              "altText": "Luna OS developer workspace emblem"
             }
           },
           {
@@ -136,7 +136,7 @@
             "description": "Open the integrated terminal with your Luna OS shell prompt. [Open Terminal](command:workbench.action.terminal.toggleTerminal).",
             "media": {
               "image": "media/welcome.svg",
-              "altText": "GhostOS terminal identity"
+              "altText": "Luna OS terminal identity"
             }
           }
         ]

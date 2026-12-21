@@ -1,46 +1,4 @@
 {
-    "haunt": {
-        "label": "The Haunt",
-        "height": 46,
-        "position": "top",
-        "size": 36,
-        "font": "DejaVu Serif",
-        "layout": "gothic",
-        "rounding": 3,
-        "gap": 12,
-        "launcher_width": 760,
-        "columns": 2,
-        "lock_x": 110,
-        "workspace": "roman"
-    },
-    "spectre-core": {
-        "label": "Spectre Core",
-        "height": 46,
-        "position": "top",
-        "size": 36,
-        "font": "JetBrainsMono Nerd Font",
-        "layout": "instrument",
-        "rounding": 12,
-        "gap": 12,
-        "launcher_width": 820,
-        "columns": 3,
-        "lock_x": 80,
-        "workspace": "numbers"
-    },
-    "holy-darkness": {
-        "label": "Holy Darkness",
-        "height": 46,
-        "position": "top",
-        "size": 36,
-        "font": "DejaVu Serif",
-        "layout": "gothic",
-        "rounding": 6,
-        "gap": 12,
-        "launcher_width": 720,
-        "columns": 2,
-        "lock_x": 80,
-        "workspace": "roman"
-    },
     "luna-drift": {
         "label": "Luna Drift",
         "height": 43,
@@ -53,24 +11,81 @@
         "launcher_width": 560,
         "columns": 1,
         "lock_x": 80,
-        "workspace": "dots"
+        "workspace": "moons",
+        "description": "God sees you in the dark · Psalm 139:12",
+        "reflection": "God sees me even when the night feels endless.",
+        "reference": "Psalm 139:12"
     },
-    "corpsefield": {
-        "label": "Corpsefield",
+    "faithful-witness": {
+        "label": "Faithful Witness",
+        "height": 46,
+        "position": "top",
+        "size": 36,
+        "font": "DejaVu Serif",
+        "layout": "astral",
+        "rounding": 3,
+        "gap": 12,
+        "launcher_width": 760,
+        "columns": 2,
+        "lock_x": 110,
+        "workspace": "moons",
+        "description": "Steadfast faithfulness · Psalm 89:37",
+        "reflection": "When life feels uncertain, I can trust God's steadfast faithfulness.",
+        "reference": "Psalm 89:37"
+    },
+    "lesser-light": {
+        "label": "Lesser Light",
         "height": 46,
         "position": "top",
         "size": 36,
         "font": "JetBrainsMono Nerd Font",
-        "layout": "field",
+        "layout": "gothic",
+        "rounding": 12,
+        "gap": 12,
+        "launcher_width": 820,
+        "columns": 3,
+        "lock_x": 80,
+        "workspace": "roman",
+        "description": "Guidance for your path · Psalm 119:105",
+        "reflection": "One step at a time, with God's word to guide me.",
+        "reference": "Psalm 119:105"
+    },
+    "moonlit-refuge": {
+        "label": "Moonlit Refuge",
+        "height": 46,
+        "position": "top",
+        "size": 36,
+        "font": "DejaVu Serif",
+        "layout": "minimal",
+        "rounding": 6,
+        "gap": 12,
+        "launcher_width": 720,
+        "columns": 2,
+        "lock_x": 80,
+        "workspace": "dots",
+        "description": "God watches over you · Psalm 121:6",
+        "reflection": "Under the quiet night sky, I can rest in God's care.",
+        "reference": "Psalm 121:6"
+    },
+    "night-of-praise": {
+        "label": "Night of Praise",
+        "height": 46,
+        "position": "top",
+        "size": 36,
+        "font": "JetBrainsMono Nerd Font",
+        "layout": "instrument",
         "rounding": 0,
         "gap": 9,
         "launcher_width": 700,
         "columns": 1,
         "lock_x": 100,
-        "workspace": "numbers"
+        "workspace": "numbers",
+        "description": "Worship through the night · Psalm 42:8",
+        "reflection": "In the stillness of the night, let prayer become my song.",
+        "reference": "Psalm 42:8"
     },
-    "celestial-phantom": {
-        "label": "Celestial Phantom",
+    "eternal-light": {
+        "label": "Eternal Light",
         "height": 46,
         "position": "top",
         "size": 36,
@@ -81,6 +96,9 @@
         "launcher_width": 800,
         "columns": 3,
         "lock_x": 90,
-        "workspace": "moons"
+        "workspace": "moons",
+        "description": "Hope beyond sorrow · Isaiah 60:20",
+        "reflection": "Sorrow is not the end. I can look towards God's light with hope.",
+        "reference": "Isaiah 60:20"
     }
 }

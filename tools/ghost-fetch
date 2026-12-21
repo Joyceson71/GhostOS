@@ -10,7 +10,7 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}"
 helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
 wall=$("$helper/ghost-wallpaper" resolve 2>/dev/null) || wall=""
 if [[ -z "$wall" ]]; then
-    theme=$(cat "$config/ghostos/active-theme" 2>/dev/null || echo haunt)
+    theme=$(cat "$config/ghostos/active-theme" 2>/dev/null || echo luna-drift)
     wall=$("$helper/ghost-wallpaper" default "$theme" 2>/dev/null) || wall=""
 fi
 # Kitty may report its initial small grid before Hyprland sizes the window.

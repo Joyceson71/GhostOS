@@ -38,7 +38,7 @@ for entry in package["contributes"]["iconThemes"]:
     for key in ("file","folder","folderExpanded","rootFolder","rootFolderExpanded"):
         assert icon[key] in icon["iconDefinitions"]
 product=json.loads((target/package["contributes"]["productIconThemes"][0]["path"]).read_text())
-assert "explorer-view-icon" in product["iconDefinitions"]
+assert "explorer-view-icon" not in product["iconDefinitions"] and "search-view-icon" in product["iconDefinitions"]
 assert (target/"producticons/ghostos-symbols.woff").read_bytes()[:4]==b"wOFF"
 assert (target/package["icon"]).is_file()
 for walkthrough in package["contributes"]["walkthroughs"]:

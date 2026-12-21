@@ -341,7 +341,7 @@
         "on-click": "systemctl suspend"
     },
     "custom/wordmark": {
-        "format": "LUNA OS\n<span size='x-small' foreground='#b0a5b0'>T H E   H A U N T</span>",
+        "format": "LUNA OS\n<span size='x-small' foreground='#b0a5b0'>L U N A   D R I F T</span>",
         "tooltip": true,
         "tooltip-format": "Luna OS · Control center",
         "on-click": "ghost-control"

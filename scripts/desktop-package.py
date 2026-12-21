@@ -4,7 +4,7 @@ import shutil
 import sys
 
 TOOLS = (
-    "luna", "luna-browser-host",
+    "luna", "luna-browser-host", "luna-theme", "luna-wallpaper",
     "ghost-backup", "ghost-control", "ghost-doctor", "ghost-fetch", "ghost-health",
     "ghost-maintenance", "ghost-palette", "ghost-power", "ghost-recovery",
     "ghost-render-wallpaper", "ghost-report", "ghost-session-guard", "ghost-shell", "ghost-sidebar", "ghost-theme",
@@ -32,6 +32,8 @@ def inventory(root):
             raise ValueError(f"Unexpected configuration symlink: {path}")
         if path.is_file():
             files[DEFAULTS / "config" / path.relative_to(root / "config")] = (path, 0o644)
+    for path in sorted((root / "branding/wallpapers/concepts").glob("*.png")):
+        files[DEFAULTS / "branding/wallpapers/concepts" / path.name] = (path, 0o644)
     for name in ("ghostos.txt",):
         assert (root / "config/fastfetch" / name).is_file()
     for dest, (source, mode) in files.items():

@@ -4,14 +4,14 @@ import hashlib,json,os,subprocess,tempfile
 from pathlib import Path
 from PIL import Image
 root=Path(__file__).resolve().parents[1]
-names=["haunt","spectre-core","holy-darkness","luna-drift","corpsefield","celestial-phantom"]
+names=["luna-drift","faithful-witness","lesser-light","moonlit-refuge","night-of-praise","eternal-light"]
 pack=root/"branding/wallpapers/concepts"
 files=sorted((root/"branding/wallpapers").rglob("*.png"))
 assert set(files)=={pack/(n+".png") for n in names}
 assert len({hashlib.sha256(p.read_bytes()).digest() for p in files})==6
 for p in files:
     with Image.open(p) as im:
-        assert im.size==(1920,1080) and im.format=="PNG"
+        assert im.size==(2560,1440) and im.format=="PNG"
         im.verify()
 with tempfile.TemporaryDirectory() as t:
     env=dict(os.environ,XDG_CONFIG_HOME=t)
@@ -39,7 +39,7 @@ import runpy
 native=runpy.run_path(str(root/"config/ghostos/sidebar.py"))
 assert len(native["ACTIONS"])==7
 assert all(isinstance(a[2],list) and a[2] for a in native["ACTIONS"])
-assert native["DEFAULT"]["key"]=="haunt"
+assert native["DEFAULT"]["key"]=="luna-drift"
 source=(root/"config/ghostos/sidebar.py").read_text()
 assert 'monitor_directory' in source and 'input_shape_combine_region' in source
 assert 'ghost-dashboard' not in source and 'repeat:true' not in source

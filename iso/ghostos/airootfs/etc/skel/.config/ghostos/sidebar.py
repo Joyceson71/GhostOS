@@ -16,8 +16,7 @@ ACTIONS = [
     ("󰔎","Themes",["ghost-theme","menu"]),("󰸉","Wallpapers",["ghost-wallpaper","menu"]),
     ("󰒓","Settings",["ghost-control"]),
 ]
-DEFAULT = {"key":"haunt","label":"The Haunt","layout":"gothic","accent":"#C4B6C2",
-           "foreground":"#E8E1DA","background":"#080609","radius":3}
+DEFAULT = {'key': 'luna-drift', 'label': 'Luna Drift', 'layout': 'minimal', 'accent': '#C6B8FF', 'foreground': '#F0EDFF', 'background': '#0B1020', 'radius': 14}
 
 def profile():
     result=DEFAULT.copy()
@@ -25,7 +24,7 @@ def profile():
         data=json.loads((DIR/"active-appearance.json").read_text())
         for key in ("accent","foreground","background"):
             if re.fullmatch(r"#[a-fA-F0-9]{6}",str(data.get(key,""))):result[key]=data[key]
-        if data.get("key") in ("haunt","spectre-core","holy-darkness","luna-drift","corpsefield","celestial-phantom"):
+        if data.get("key") in ('luna-drift', 'faithful-witness', 'lesser-light', 'moonlit-refuge', 'night-of-praise', 'eternal-light'):
             result["key"]=data["key"]
         for key in ("label","layout"):
             if isinstance(data.get(key),str):result[key]=data[key][:80]

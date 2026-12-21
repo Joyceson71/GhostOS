@@ -19,15 +19,15 @@ for module,value in old.items():
  elif module not in base:base[module]=value
 base.update(height=p["height"],position=p["position"],**{"margin-top":4 if p["position"]=="top" else 0,"margin-bottom":5 if p["position"]=="bottom" else 0})
 base["image#ghost"].update(size=p["size"])
-base["image#ghost"]["exec"]='printf \'%s\\n%s\\n\' "${XDG_CONFIG_HOME:-$HOME/.config}/waybar/identities/'+key+'.png" "GhostOS · hover for actions"'
-base["custom/wordmark"].update(format="GHOSTOS\\n"+p["label"].upper(),**{"on-click-right":"ghost-theme menu","tooltip-format":"Left: controls · Right: theme switcher"})
+base["image#ghost"]["exec"]='printf \'%s\\n%s\\n\' "${XDG_CONFIG_HOME:-$HOME/.config}/waybar/identities/'+key+'.png" "Luna OS · hover for actions"'
+base["custom/wordmark"].update(format="LUNA OS\\n"+p["label"].upper(),**{"on-click-right":"ghost-theme menu","tooltip-format":"Left: controls · Right: theme switcher"})
 # Waybar accepts an actual newline, not a literal backslash-n.
 base["custom/wordmark"]["format"]=base["custom/wordmark"]["format"].replace("\\n","\n")
 # Migrate the old terminal launcher without overwriting custom network actions.
 if base["custom/terminal"].get("on-click")=="kitty --single-instance --instance-group ghostos":base["custom/terminal"]["on-click"]="kitty --single-instance --instance-group ghostos-hyde-console"
 if base["network"].get("on-click")=="kitty nmtui":base["network"]["on-click"]="ghost-command --network"
 if base["custom/notifications"].get("on-click")=="dunstctl history-pop":base["custom/notifications"]["on-click"]="ghost-command --notifications"
-base["custom/theme"]={"format":"󰔎","tooltip":True,"tooltip-format":"Switch GhostOS appearance","on-click":"ghost-theme menu"}
+base["custom/theme"]={"format":"󰔎","tooltip":True,"tooltip-format":"Switch Luna OS appearance","on-click":"ghost-theme menu"}
 base["custom/power"]={"format":"󰐥","tooltip":True,"tooltip-format":"Power menu","on-click":"ghost-power"}
 base["clock#date"]["format"]="{:%a %d %b}"
 base["clock"]["format"]="{:%H:%M}"
@@ -55,7 +55,7 @@ elif layout=="minimal":
  right=[x for x in right if x not in ("group/heartbeat","memory","backlight","wireplumber#mic","bluetooth")]
  # Hide optional controls inside the ghost drawer, not remove functionality.
  base["group/presence"]["modules"]+=["cpu","memory","disk","temperature","power-profiles-daemon","idle_inhibitor","backlight","wireplumber#mic","bluetooth"]
- base["custom/wordmark"]["format"]="GHOSTOS  /  LUNA"
+ base["custom/wordmark"]["format"]="LUNA OS  /  LUNA"
 elif layout=="field":
  base["modules-left"]=left+["hyprland/workspaces","group/heartbeat"];base["modules-center"]=["clock#date","clock"]
  right=[x for x in right if x!="group/heartbeat"];right.insert(0,"mpris")
@@ -70,7 +70,7 @@ if name in profiles:
         base[section]=[x for x in base[section] if x not in ("custom/terminal","custom/files","custom/browser")]
     if layout=="minimal":
         base["modules-center"]=["clock","clock#date"]
-    base["custom/wordmark"]["format"]="GHOSTOS"
+    base["custom/wordmark"]["format"]="LUNA OS"
     base["custom/wordmark"]["tooltip-format"]=p["label"]+" · Right click: theme switcher"
     base["image#ghost"]["size"]=max(28,p["size"]-8)
     # Reference composition: emblem + workspaces left, prominent clock center, controls right.
@@ -87,7 +87,7 @@ if name in profiles:
         base["clock"]["format"]="{:%H:%M}\n<span size='small' weight='normal'>{:%a, %d %b}</span>"
         base["clock"]["format"]="{:%H:%M}"
         base["modules-center"]=["clock","clock#date"]
-    base["custom/wordmark"]["format"]="GHOSTOS"
+    base["custom/wordmark"]["format"]="LUNA OS"
     base["pulseaudio"]["format"]="{icon}"
     base["custom/wordmark"]["on-click-right"]="ghost-theme menu"
     ref=c/"waybar/reference-art"
@@ -140,7 +140,7 @@ put(kde,ktext)
 lock=(d/"hyprlock-base.conf").read_text()
 import re
 lock=re.sub(r"(?m)^    path = .*$","    path = "+wall,lock)
-lock=lock.replace("GHOSTOS / THE HAUNT","GHOSTOS / "+p["label"].upper())
+lock=lock.replace("LUNA OS / LUNA DRIFT","LUNA OS / "+p["label"].upper())
 lock=lock.replace("c4b6c2",accent[1:].lower()).replace("e8e1da",fg[1:].lower())
 lock=lock.replace("position = 110,","position = "+str(p["lock_x"])+",")
 lock=lock.replace("position = 70, 0","position = "+str(p["lock_x"]-40)+", 0")

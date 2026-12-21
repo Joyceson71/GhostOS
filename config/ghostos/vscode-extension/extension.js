@@ -3,9 +3,12 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const labels = Object.freeze({
-  'haunt': 'The Haunt', 'spectre-core': 'Spectre Core',
-  'holy-darkness': 'Holy Darkness', 'luna-drift': 'Luna Drift',
-  'corpsefield': 'Corpsefield', 'celestial-phantom': 'Celestial Phantom'
+  "luna-drift": "Luna Drift",
+  "faithful-witness": "Faithful Witness",
+  "lesser-light": "Lesser Light",
+  "moonlit-refuge": "Moonlit Refuge",
+  "night-of-praise": "Night of Praise",
+  "eternal-light": "Eternal Light"
 });
 function desktopKey(raw) {
   try {
@@ -16,7 +19,7 @@ function desktopKey(raw) {
 }
 function desktopTheme(raw) {
   const key = desktopKey(raw);
-  return key ? 'GhostOS · ' + labels[key] : null;
+  return key ? 'Luna OS · ' + labels[key] : null;
 }
 function activate(context) {
   const vscode = require('vscode');

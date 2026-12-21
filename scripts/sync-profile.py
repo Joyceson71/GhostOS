@@ -27,7 +27,7 @@ TREES = (
     ("branding/cursors/GhostOS-Apparition", OVERLAY / "usr/share/icons/GhostOS-Apparition"),
 )
 TOOLS = (
-    "luna", "luna-browser-host",
+    "luna", "luna-browser-host", "luna-theme", "luna-wallpaper",
     "ghost-backup", "ghost-doctor", "ghost-health", "ghost-install",
     "ghost-maintenance", "ghostos-diagnostics", "ghost-power", "ghost-recovery",
     "ghost-report", "ghost-session-guard", "ghost-shell", "ghost-theme", "ghost-sidebar", "ghost-update",

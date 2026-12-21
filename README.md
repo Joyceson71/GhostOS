@@ -356,7 +356,7 @@ Built for a responsive desktop, thoughtful customization and transparent system 
 
 ## Six Luna OS themes
 
-The Haunt, Spectre Core, Holy Darkness, Luna Drift, Corpsefield and Celestial Phantom are the only desktop themes.
+Luna Drift, Faithful Witness, Lesser Light, Moonlit Refuge, Night of Praise and Eternal Light are the six desktop themes. The moon-inspired designs use original reflections and references to Scripture. Open the selector with `luna-theme menu`.
 Each uses its own bundled reference wallpaper, matching Waybar, launcher and application colors.
 Press **Ctrl+Alt+W** for the next theme, **Ctrl+Alt+Shift+W** for the previous theme, or **Super+Alt+T** for the theme picker. **Super+Alt+Right** advances and **Super+Alt+Left** goes back in the order listed above; **Alt+Shift+W** and the wallpaper button advance in the same order. Wallpaper switching selects the associated theme.
 Hover over the middle of the left edge to reveal the application sidebar. Floating desktop widgets have been removed.
@@ -372,8 +372,7 @@ The hover sidebar uses GTK layer shell by default, with the existing Quickshell 
 as a recovery fallback. It only redraws on hover or a theme change. The seven-pixel edge trigger
 does not reserve desktop space. The wallpaper renderer skips an upload when all outputs already
 show the same cached image, and the derived image cache retains the twelve most recently used
-copies per cache directory, preserving the active image. Original 1920×1080 wallpapers remain
-unchanged.
+copies per cache directory, preserving the active image. Original 2560×1440 wallpapers are kept intact by the display-sized cache.
 
 ### GhostCenter
 

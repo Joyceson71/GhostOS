@@ -13,12 +13,6 @@
     }
   ],
   "iconDefinitions": {
-    "files": {
-      "fontCharacter": "\\e900"
-    },
-    "explorer-view-icon": {
-      "fontCharacter": "\\e900"
-    },
     "search": {
       "fontCharacter": "\\e901"
     },

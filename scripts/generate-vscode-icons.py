@@ -7,8 +7,8 @@ import math
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"config/ghostos"
 TARGET=BASE/"vscode-extension"
-LABELS={"haunt":"The Haunt","spectre-core":"Spectre Core","holy-darkness":"Holy Darkness","luna-drift":"Luna Drift","corpsefield":"Corpsefield","celestial-phantom":"Celestial Phantom"}
-GHOST='M4 19V10a8 8 0 0 1 16 0v9l-4-2.5-4 3-4-3z'
+LABELS={'luna-drift': 'Luna Drift', 'faithful-witness': 'Faithful Witness', 'lesser-light': 'Lesser Light', 'moonlit-refuge': 'Moonlit Refuge', 'night-of-praise': 'Night of Praise', 'eternal-light': 'Eternal Light'}
+GHOST='M4 3H14L20 9V21H4Z'
 # Original vector artwork, with consistent silhouettes and language markings.
 def svg(shape,accent,background,detail=""):
     return '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><path d="'+shape+'" fill="'+accent+'" stroke="'+accent+'" stroke-linejoin="round" stroke-width=".5"/>'+detail+'</svg>\n'
@@ -18,17 +18,17 @@ def generate():
         accent,bg=p["accent"],p["background"]
         dest=TARGET/"icons"/key;dest.mkdir(parents=True,exist_ok=True)
         eyes=f'<g fill="{bg}"><ellipse cx="9" cy="10" rx="1.2" ry="2"/><ellipse cx="15" cy="10" rx="1.2" ry="2"/></g>'
-        (dest/"file.svg").write_text(svg(GHOST,accent,bg,eyes))
+        (dest/"file.svg").write_text(svg(GHOST,accent,bg))
         for name,mark,color in (("code","&lt;/&gt;",accent),("python","PY","#A3D9A5"),("typescript","TS","#9EC9FF"),("javascript","JS","#F1D49B"),("web","&lt;&gt;","#F38B85"),("style","CSS","#C5B6ED"),("data","{ }","#8FD8DC"),("shell","&gt;_","#A3D9A5"),("doc","MD",accent),("image","IMG","#AEB9FF"),("git","GIT","#FF929F"),("config","CFG","#C4B6C2"),("lock","LOCK","#F1D49B")):
             # Rounded spectral file silhouette; readable abbreviated language mark.
-            shape="M4 20V6Q4 3 7 3H15L20 8V20L16 18L12 21L8 18Z"
+            shape="M4 3H15L20 8V21H4Z"
             text=f'<path d="M15 3V8H20" fill="none" stroke="{bg}" stroke-width="1"/><text x="12" y="14.5" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="{5 if len(mark)>4 else 6}" fill="{bg}">{mark}</text>'
             (dest/(name+".svg")).write_text(svg(shape,color,bg,text))
         folder="M2 6Q2 4 4 4H10L13 7H20Q22 7 22 9V19H2Z"
         opened="M2 6V18H5L8 10H22L19 20H3Q2 20 2 18Z"
         folder_detail=f'<g fill="{bg}"><ellipse cx="9" cy="13" rx="1.2" ry="1.8"/><ellipse cx="15" cy="13" rx="1.2" ry="1.8"/></g>'
-        (dest/"folder.svg").write_text(svg(folder,accent,bg,folder_detail))
-        (dest/"folder-open.svg").write_text(svg(opened,accent,bg,folder_detail))
+        (dest/"folder.svg").write_text(svg(folder,accent,bg))
+        (dest/"folder-open.svg").write_text(svg(opened,accent,bg))
         defs={p.stem:{"iconPath":"./"+key+"/"+p.name} for p in sorted(dest.glob("*.svg"))}
         icons={"iconDefinitions":defs,"file":"file","folder":"folder","folderExpanded":"folder-open","rootFolder":"folder","rootFolderExpanded":"folder-open","hidesExplorerArrows":False,
                "fileExtensions":{ext:kind for kind,exts in {
@@ -75,7 +75,7 @@ def font():
     builder.font.recalcTimestamp=False
     out=TARGET/"producticons";out.mkdir(exist_ok=True)
     builder.font.flavor="woff";builder.save(out/"ghostos-symbols.woff")
-    aliases={"ghost":["files","explorer-view-icon"],"search":["search","search-view-icon"],"branch":["source-control","scm-view-icon"],"run":["debug-alt","debug-view-icon"],"extensions":["extensions","extensions-view-icon"],"settings":["settings-gear","manage"],"terminal":["terminal","terminal-view-icon"]}
+    aliases={"search":["search","search-view-icon"],"branch":["source-control","scm-view-icon"],"run":["debug-alt","debug-view-icon"],"extensions":["extensions","extensions-view-icon"],"settings":["settings-gear","manage"],"terminal":["terminal","terminal-view-icon"]}
     icon_defs={alias:{"fontCharacter":"\\"+format(0xE900+names.index(name),"x")} for name,ids in aliases.items() for alias in ids}
     (out/"ghostos-product-icon-theme.json").write_text(json.dumps({"fonts":[{"id":"ghostos-symbols","src":[{"path":"./ghostos-symbols.woff","format":"woff"}],"weight":"normal","style":"normal"}],"iconDefinitions":icon_defs},indent=2)+"\n")
 if __name__=="__main__":

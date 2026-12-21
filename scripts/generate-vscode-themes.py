@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Generate six VS Code themes from the canonical GhostOS palettes."""
+"""Generate six VS Code themes from the canonical Luna OS palettes."""
 import json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"config/ghostos"
 TARGET=BASE/"vscode-extension"
-LABELS={"haunt":"The Haunt","spectre-core":"Spectre Core","holy-darkness":"Holy Darkness","luna-drift":"Luna Drift","corpsefield":"Corpsefield","celestial-phantom":"Celestial Phantom"}
+LABELS={'luna-drift': 'Luna Drift', 'faithful-witness': 'Faithful Witness', 'lesser-light': 'Lesser Light', 'moonlit-refuge': 'Moonlit Refuge', 'night-of-praise': 'Night of Praise', 'eternal-light': 'Eternal Light'}
 def mix(a,b,f):
     return "#"+"".join(f"{round(int(a[i:i+2],16)*(1-f)+int(b[i:i+2],16)*f):02X}" for i in (1,3,5))
 def build(key,p):
@@ -63,21 +63,21 @@ def build(key,p):
         ("Invalid",["invalid"],red,""),
     ):
         tokens.append({"name":name,"scope":scope,"settings":{"foreground":color,"fontStyle":style}})
-    return {"name":"GhostOS · "+LABELS[key],"type":"dark","semanticHighlighting":True,"colors":colors,"tokenColors":tokens}
+    return {"name":"Luna OS · "+LABELS[key],"type":"dark","semanticHighlighting":True,"colors":colors,"tokenColors":tokens}
 def main():
     palettes=json.loads((BASE/"themes.json").read_text())
     assert set(palettes)==set(LABELS)
     (TARGET/"themes").mkdir(parents=True,exist_ok=True)
-    package={"name":"ghostos-themes","displayName":"GhostOS Themes","publisher":"ghostos-local","version":"1.3.0","description":"GhostOS complete editor appearance, icons and desktop synchronization","engines":{"vscode":"^1.85.0"},"categories":["Themes"],"main":"./extension.js","activationEvents":["onStartupFinished"],"extensionKind":["ui"],"capabilities":{"untrustedWorkspaces":{"supported":True}},"contributes":{"themes":[],"configuration":{"title":"GhostOS","properties":{"ghostos.followDesktop":{"type":"boolean","default":True,"description":"Follow the active GhostOS desktop theme on this machine."}}}}}
+    package={"name":"ghostos-themes","displayName":"Luna OS Themes","publisher":"ghostos-local","version":"1.3.0","description":"Luna OS complete editor appearance, icons and desktop synchronization","engines":{"vscode":"^1.85.0"},"categories":["Themes"],"main":"./extension.js","activationEvents":["onStartupFinished"],"extensionKind":["ui"],"capabilities":{"untrustedWorkspaces":{"supported":True}},"contributes":{"themes":[],"configuration":{"title":"Luna OS","properties":{"ghostos.followDesktop":{"type":"boolean","default":True,"description":"Follow the active Luna OS desktop theme on this machine."}}}}}
     for key,p in palettes.items():
         filename=key+"-color-theme.json"
         (TARGET/"themes"/filename).write_text(json.dumps(build(key,p),indent=2,ensure_ascii=False)+"\n")
-        package["contributes"]["themes"].append({"label":"GhostOS · "+LABELS[key],"uiTheme":"vs-dark","path":"./themes/"+filename})
+        package["contributes"]["themes"].append({"label":"Luna OS · "+LABELS[key],"uiTheme":"vs-dark","path":"./themes/"+filename})
     package["icon"]="media/ghostos.png"
-    package["contributes"]["iconThemes"]=[{"id":"ghostos-files-"+key,"label":"GhostOS Files · "+label,"path":"./icons/"+key+"-file-icon-theme.json"} for key,label in LABELS.items()]
-    package["contributes"]["productIconThemes"]=[{"id":"ghostos-symbols","label":"GhostOS Symbols","path":"./producticons/ghostos-product-icon-theme.json"}]
-    package["contributes"]["configuration"]["properties"]["ghostos.followIcons"]={"type":"boolean","default":True,"description":"Follow the desktop file-icon palette and use GhostOS product icons."}
-    package["contributes"]["commands"]=[{"command":"ghostos.welcome","title":"GhostOS: Open Welcome"}]
-    package["contributes"]["walkthroughs"]=[{"id":"ghostos-welcome","title":"GhostOS Developer Workspace","description":"Your desktop identity, carried into your editor.","steps":[{"id":"appearance","title":"Spectral appearance","description":"Use GhostOS themes, file icons and product icons. [Choose a color theme](command:workbench.action.selectTheme).","media":{"image":"media/welcome.svg","altText":"GhostOS developer workspace emblem"}},{"id":"terminal","title":"Developer terminal","description":"Open the integrated terminal with your GhostOS shell prompt. [Open Terminal](command:workbench.action.terminal.toggleTerminal).","media":{"image":"media/welcome.svg","altText":"GhostOS terminal identity"}}]}]
+    package["contributes"]["iconThemes"]=[{"id":"ghostos-files-"+key,"label":"Luna OS Files · "+label,"path":"./icons/"+key+"-file-icon-theme.json"} for key,label in LABELS.items()]
+    package["contributes"]["productIconThemes"]=[{"id":"ghostos-symbols","label":"Luna OS Symbols","path":"./producticons/ghostos-product-icon-theme.json"}]
+    package["contributes"]["configuration"]["properties"]["ghostos.followIcons"]={"type":"boolean","default":True,"description":"Follow the desktop file-icon palette and use Luna OS product icons."}
+    package["contributes"]["commands"]=[{"command":"ghostos.welcome","title":"Luna OS: Open Welcome"}]
+    package["contributes"]["walkthroughs"]=[{"id":"ghostos-welcome","title":"Luna OS Developer Workspace","description":"Your desktop identity, carried into your editor.","steps":[{"id":"appearance","title":"Moonlit appearance","description":"Use Luna OS themes, file icons and product icons. [Choose a color theme](command:workbench.action.selectTheme).","media":{"image":"media/welcome.svg","altText":"Luna OS developer workspace emblem"}},{"id":"terminal","title":"Developer terminal","description":"Open the integrated terminal with your Luna OS shell prompt. [Open Terminal](command:workbench.action.terminal.toggleTerminal).","media":{"image":"media/welcome.svg","altText":"Luna OS terminal identity"}}]}]
     (TARGET/"package.json").write_text(json.dumps(package,indent=2,ensure_ascii=False)+"\n")
 if __name__=="__main__":main()

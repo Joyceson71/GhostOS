@@ -59,7 +59,7 @@ def publish(path, value):
 def transaction(root, tool, theme, wall, prepare, auto_image=""):
     before = {name: snapshot(root, name) for name in OUTPUTS}
     old = before["ghostos/active-theme"]
-    old_theme = old[0].decode().strip() if old else "haunt"
+    old_theme = old[0].decode().strip() if old else "luna-drift"
     changed = []
     with tempfile.TemporaryDirectory(prefix=".ghost-theme-stage-", dir=root) as temp:
         stage = Path(temp)

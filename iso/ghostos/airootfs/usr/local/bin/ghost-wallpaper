@@ -8,8 +8,10 @@ helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
 root=/usr/share/backgrounds/ghostos/concepts
 if [[ -d "$helper/../branding/wallpapers/concepts" ]]; then
     root="$(cd "$helper/../branding/wallpapers/concepts" && pwd)"
+elif [[ -d /usr/share/ghostos/desktop-defaults/branding/wallpapers/concepts ]]; then
+    root=/usr/share/ghostos/desktop-defaults/branding/wallpapers/concepts
 fi
-names=(haunt spectre-core holy-darkness luna-drift corpsefield celestial-phantom)
+names=(luna-drift faithful-witness lesser-light moonlit-refuge night-of-praise eternal-light)
 default_name() {
     local n
     for n in "${names[@]}"; do
@@ -25,8 +27,8 @@ default_wall() {
 }
 current_theme() {
     local t
-    t=$(cat "$config/active-theme" 2>/dev/null || echo haunt)
-    default_name "$t" >/dev/null || t=haunt
+    t=$(cat "$config/active-theme" 2>/dev/null || echo luna-drift)
+    default_name "$t" >/dev/null || t=luna-drift
     printf '%s\n' "$t"
 }
 case "${1:-menu}" in

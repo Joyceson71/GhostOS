@@ -1,38 +1,38 @@
 {
-    "haunt": {
-        "background": "#080609",
-        "surface": "#151117",
-        "accent": "#C4B6C2",
-        "foreground": "#E8E1DA"
-    },
-    "spectre-core": {
-        "background": "#080611",
-        "surface": "#19112B",
-        "accent": "#C4A4FF",
-        "foreground": "#EFE7FF"
-    },
-    "holy-darkness": {
-        "background": "#090810",
-        "surface": "#191627",
-        "accent": "#E7DAC4",
-        "foreground": "#F3EFF8"
-    },
     "luna-drift": {
-        "background": "#080910",
-        "surface": "#131522",
-        "accent": "#C5B6ED",
-        "foreground": "#E9E8F6"
+        "background": "#0B1020",
+        "surface": "#18213A",
+        "accent": "#C6B8FF",
+        "foreground": "#F0EDFF"
     },
-    "corpsefield": {
-        "background": "#0E0B0C",
-        "surface": "#25191C",
-        "accent": "#EEA09A",
-        "foreground": "#F2E5E1"
+    "faithful-witness": {
+        "background": "#0A1320",
+        "surface": "#1B2A3B",
+        "accent": "#B5D8EC",
+        "foreground": "#EAF5FF"
     },
-    "celestial-phantom": {
-        "background": "#080B19",
-        "surface": "#121B31",
-        "accent": "#AEB9FF",
-        "foreground": "#EFF0FF"
+    "lesser-light": {
+        "background": "#15111D",
+        "surface": "#292237",
+        "accent": "#F0CE8D",
+        "foreground": "#FFF2DE"
+    },
+    "moonlit-refuge": {
+        "background": "#081B1D",
+        "surface": "#123135",
+        "accent": "#85DACA",
+        "foreground": "#E4FAF6"
+    },
+    "night-of-praise": {
+        "background": "#150E25",
+        "surface": "#2B1C43",
+        "accent": "#D7ABFF",
+        "foreground": "#F9EDFF"
+    },
+    "eternal-light": {
+        "background": "#1B1717",
+        "surface": "#342B2D",
+        "accent": "#F3D9AA",
+        "foreground": "#FFF6E6"
     }
 }

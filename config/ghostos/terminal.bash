@@ -51,7 +51,7 @@ __ghost_prompt() {
     elif [[ -f pyproject.toml ]]; then __ghost_env="  python"
     fi
     if ((code)); then __ghost_exit="  exit:$code"; fi
-    PS1='\[\e[95m\]󰊠 \[\e[0m\]\[\e[1;96m\]\w\[\e[0m\]'
+    PS1='\[\e[95m\]☾ \[\e[0m\]\[\e[1;96m\]\w\[\e[0m\]'
     if [[ -n $__ghost_git ]]; then
         PS1+=' \[\e[105;30m\]${__ghost_git}\[\e[0m\]'
     fi
@@ -79,7 +79,7 @@ else
         fi
     fi
 fi
-PS1='\[\e[95m\]󰊠 \[\e[0m\]\w ❯ '
+PS1='\[\e[95m\]☾ \[\e[0m\]\w ❯ '
 PS2='\[\e[95m\]› \[\e[0m\]'
 
 # Display themed Fastfetch once per new local interactive Kitty shell.

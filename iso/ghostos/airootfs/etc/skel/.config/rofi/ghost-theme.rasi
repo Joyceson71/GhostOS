@@ -1,53 +1,53 @@
 * {
     background-color: transparent;
-    text-color: #E8E1DA;
+    text-color: #F0EDFF;
     border-color: transparent;
 }
 window {
     location: center;
     anchor: center;
-    width: 760px;
+    width: 560px;
     border: 1px;
-    border-color: #C4B6C2;
+    border-color: #C6B8FF;
     border-radius: 12px;
     padding: 18px;
-    background-color: #080609;
+    background-color: #0B1020;
 }
 mainbox {
-    background-color: #080609;
+    background-color: #0B1020;
     spacing: 9px;
     children: [ textbox-ghostheader, inputbar, message, listview, textbox-ghostfooter ];
 }
 textbox-ghostheader {
-    str: "󰊠   Luna OS  ·  THE HAUNT";
-    text-color: #C4B6C2;
+    str: "☾   Luna OS  ·  LUNA DRIFT";
+    text-color: #C6B8FF;
     font: "DejaVu Sans Bold 14";
     expand: false;
     padding: 0px 0px 8px 0px;
     border: 0px 0px 1px 0px;
-    border-color: #C4B6C2;
+    border-color: #C6B8FF;
 }
 textbox-ghostfooter {
     str: "Enter  Select    ·    Esc  Close";
-    text-color: #E8E1DA;
+    text-color: #F0EDFF;
     font: "DejaVu Sans 10";
     expand: false;
     padding: 4px 0px 0px 0px;
 }
 inputbar {
-    background-color: #151117;
-    text-color: #E8E1DA;
+    background-color: #18213A;
+    text-color: #F0EDFF;
     border-radius: 4px;
     padding: 9px 11px;
     spacing: 8px;
     children: [ entry ];
 }
-prompt { background-color: transparent; text-color: #C4B6C2; }
-entry { background-color: transparent; text-color: #E8E1DA; placeholder: "Search applications…"; placeholder-color: #E8E1DA; }
+prompt { background-color: transparent; text-color: #C6B8FF; }
+entry { background-color: transparent; text-color: #F0EDFF; placeholder: "Search applications…"; placeholder-color: #F0EDFF; }
 listview {
-    background-color: #080609;
+    background-color: #0B1020;
     lines: 5;
-    columns: 2;
+    columns: 1;
     spacing: 8px;
     scrollbar: false;
     fixed-height: false;
@@ -55,18 +55,18 @@ listview {
     border: 0;
     padding: 0;
 }
-element { padding: 9px; spacing: 10px; border-radius: 6px; background-color: #080609; text-color: #E8E1DA; }
+element { padding: 9px; spacing: 10px; border-radius: 6px; background-color: #0B1020; text-color: #F0EDFF; }
 element normal.normal, element alternate.normal, element normal.active, element alternate.active, element normal.urgent, element alternate.urgent {
-    background-color: #080609;
-    text-color: #E8E1DA;
+    background-color: #0B1020;
+    text-color: #F0EDFF;
 }
 element selected.normal, element selected.active, element selected.urgent {
-    background-color: #151117;
-    text-color: #E8E1DA;
+    background-color: #18213A;
+    text-color: #F0EDFF;
     border: 0px 0px 0px 2px;
-    border-color: #C4B6C2;
+    border-color: #C6B8FF;
 }
 element-icon { background-color: transparent; size: 26px; }
 element-text { background-color: transparent; text-color: inherit; highlight: inherit; vertical-align: 0.5; }
 message { expand: false; border: 0; padding: 0; }
-message, textbox, error-message { background-color: #080609; text-color: #E8E1DA; }
+message, textbox, error-message { background-color: #0B1020; text-color: #F0EDFF; }

@@ -44,8 +44,8 @@ for f in theme.rglob("*"):
         assert (a/"usr/share/icons/GhostOS"/f.relative_to(theme)).read_bytes()==f.read_bytes()
 assert 'enable_hyprcursor = false' in (root/"config/hypr/hyprland.lua").read_text()
 assert 'XCURSOR_THEME' in (a/"usr/local/bin/ghostos-session").read_text()
-assert 'CursorTheme=GhostOS' in (a/"etc/sddm.conf.d/ghostos.conf").read_text()
-assert 'CursorTheme=GhostOS' in (root/"tools/ghost-install-finalize").read_text()
+assert 'CursorTheme=Adwaita' in (a/"etc/sddm.conf.d/ghostos.conf").read_text()
+assert 'CursorTheme=Adwaita' in (root/"tools/ghost-install-finalize").read_text()
 print("Ghost emblem PNG, SVG, text, four Xcursor sizes, hotspots, premultiplied pixels and asset mirrors verified; live rendering pending.")
 
 # The desktop-only violet variant must keep the original cursor geometry and
@@ -98,7 +98,7 @@ for alias in generator["ALIASES"]:
     assert (animated/"cursors"/alias).read_bytes()==data
 for f in animated.rglob("*"):
     if f.is_file():assert (a/"usr/share/icons/GhostOS-Apparition"/f.relative_to(animated)).read_bytes()==f.read_bytes()
-assert 'GhostOS-Apparition' in (a/"usr/local/bin/ghostos-session").read_text()
+assert ':-Adwaita}' in (a/"usr/local/bin/ghostos-session").read_text()
 print("Apparition: 32 animated image chunks, four sizes, fixed hotspots and asset mirrors passed.")
 
 # Every role has all four sizes, eight frames, a stable opaque hotspot,
