@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a new regular-file GhostOS UEFI/GPT system image, never a host disk."""
+"""Build a new regular-file Luna OS UEFI/GPT system image, never a host disk."""
 import argparse
 import hashlib
 import os
@@ -41,22 +41,22 @@ terminal_input console serial
 terminal_output console serial
 set default={1 if recovery_default else 0}
 set timeout=4
-menuentry 'GhostOS native system (experimental NVMe)' {{
+menuentry 'Luna OS native system (experimental NVMe)' {{
     multiboot2 (memdisk)/boot/ghost-native.elf ghost.root=nvme:ROOT_ID
     boot
 }}
-menuentry 'GhostOS RAM recovery (no persistent root)' {{
+menuentry 'Luna OS RAM recovery (no persistent root)' {{
     multiboot2 (memdisk)/boot/ghost-native.elf ghost.recovery=1
     boot
 }}
-"""+("""menuentry 'GhostOS graphical system (experimental NVMe)' {
+"""+("""menuentry 'Luna OS graphical system (experimental NVMe)' {
     insmod all_video
     set gfxmode=800x600x32
     set gfxpayload=keep
     multiboot2 (memdisk)/boot/ghost-graphics.elf ghost.root=nvme:ROOT_ID
     boot
 }
-menuentry 'GhostOS graphical RAM recovery (no persistent root)' {
+menuentry 'Luna OS graphical RAM recovery (no persistent root)' {
     insmod all_video
     set gfxmode=800x600x32
     set gfxpayload=keep
