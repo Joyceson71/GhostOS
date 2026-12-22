@@ -94,6 +94,22 @@ with tempfile.TemporaryDirectory() as tmp:
     env.pop("HYPRLAND_INSTANCE_SIGNATURE",None)
     env["XDG_CONFIG_HOME"]=str(config)
     render=[str(root/"tools/ghost-render-wallpaper"),str(img)]
+    # Stub the live renderer even when Quickshell is installed on the host.
+    # Exercise the IPC priority without launching a real compositor client.
+    qs = bin_dir / "qs"
+    qs.write_text('#!/bin/bash\nprintf "qs %s\\n" "$*" >> "$EVENTS"\n[[ "$1" == ipc ]]\n')
+    qs.chmod(0o755)
+    live_config = config / "quickshell/luna-wallpaper"
+    assert (live_config / "shell.qml").is_file()
+    subprocess.run(render, env=env, check=True)
+    requests = log.read_text().splitlines()
+    expected = f"qs ipc -p {live_config} call wallpaper select {img}"
+    assert requests and all(request == expected for request in requests), requests
+    assert not (base / "ready").exists(), "Live IPC must not start the fallback daemon"
+    # Disable live rendering only in this temporary config to exercise the
+    # fallback independently of the installed host programs.
+    (live_config / "shell.qml").unlink()
+    log.write_text("")
     # A real disposable process with the expected comm name tests scoped retirement.
     sleeper=bin_dir/"swaybg"
     shutil.copy2(shutil.which("sleep"),sleeper)
