@@ -34,7 +34,12 @@ branding = yaml.safe_load(read(brand / "branding.desc"))
 settings = yaml.safe_load(read(root / "installer/calamares/settings.conf"))
 assert settings["hide-back-and-next-during-exec"] is True
 assert branding["windowSize"]=="920px,620px"
-assert branding["style"]["SidebarBackground"]=="#080609"
+# Faithful Witness installer palette: preserve the dark, readable sidebar
+# and synchronized branding, not the obsolete Obsidian color.
+assert branding["style"]["SidebarBackground"] == "#101923"
+assert branding["style"]["SidebarText"] == "#F4EEE3"
+assert branding["style"]["SidebarTextCurrent"] == "#EBD4A3"
+assert branding["style"]["SidebarBackgroundCurrent"] == "#283746"
 assert settings["prompt-install"] is True and settings["disable-cancel-during-exec"] is True
 assert branding["slideshow"], "Calamares will exit when slideshow is missing"
 slides = branding["slideshow"] if isinstance(branding["slideshow"], list) else [branding["slideshow"]]

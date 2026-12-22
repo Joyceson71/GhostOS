@@ -27,7 +27,22 @@ assert bar["pulseaudio"]["on-click"]=="pavucontrol"
 hypr=(root/"config/hypr/hyprland.lua").read_text()
 assert "nm-applet --indicator" not in hypr and "blueman-applet" not in hypr
 assert "dbus-update-activation-environment" in hypr
-assert "bluetooth" in bar["modules-right"] and bar["bluetooth"]["on-click"]=="blueman-manager"
+# Bluetooth intentionally lives in the active presence hover drawer rather
+# than taking up another permanent slot. A configured but unmounted group
+# would not expose the Bluetooth manager, and duplicate instances are unwanted.
+top_level = [module for side in ("left", "center", "right")
+             for module in bar[f"modules-{side}"]]
+presence = bar["group/presence"]
+assert "group/presence" in bar["modules-left"], "Presence drawer is not mounted"
+assert presence["drawer"]["click-to-reveal"] is False, "Presence drawer must open on hover"
+assert presence["drawer"]["start-expanded"] is False, "Presence drawer should start collapsed"
+assert presence["modules"].count("bluetooth") == 1, "Bluetooth must be in the presence drawer"
+active_modules = top_level + [
+    module for group in top_level if group.startswith("group/")
+    for module in bar[group]["modules"]
+]
+assert active_modules.count("bluetooth") == 1, "Bluetooth must be mounted exactly once"
+assert bar["bluetooth"]["on-click"] == "blueman-manager"
 assert bar["network"]["on-click-right"]=="nm-connection-editor"
 assert "blueman-manager" in hypr
 assert 'ghost-shell menu' in hypr
