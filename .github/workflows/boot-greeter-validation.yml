@@ -1,0 +1,32 @@
+name: Luna boot greeter validation
+on:
+  push:
+    paths:
+      - 'branding/sddm/**'
+      - 'tests/boot/**'
+      - '.github/workflows/boot-greeter-validation.yml'
+  pull_request:
+    paths:
+      - 'branding/sddm/**'
+      - 'tests/boot/**'
+      - '.github/workflows/boot-greeter-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  greeter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Qt Quick test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-declarative-dev-tools qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtqml qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-qttest fonts-noto-core
+      - name: Test login and responsive layout with mocked SDDM
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+        run: /usr/lib/qt6/bin/qmltestrunner -input tests/boot -o -,txt

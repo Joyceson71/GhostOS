@@ -27,6 +27,7 @@ unset theme
 # Decode the actual background in GRUB before selecting the graphical theme.
 # If video, font, or PNG setup fails, retain the original text boot entries.
 set gfxmode=1280x720,1024x768,800x600,auto
+set gfxterm_font="GhostOS Regular 16"
 insmod all_video
 insmod gfxterm
 insmod gfxmenu
@@ -34,16 +35,18 @@ insmod png
 insmod gfxterm_background
 if loadfont "$prefix/ghostos-visitor/ghostos-20.pf2"; then
     if loadfont "$prefix/ghostos-visitor/ghostos-16.pf2"; then
-        if terminal_output gfxterm; then
-            if background_image "$prefix/ghostos-visitor/background.png"; then
-                set theme="$prefix/ghostos-visitor/theme.txt"
-                export theme
+        if loadfont "$prefix/ghostos-visitor/ghostos-32.pf2"; then
+            if terminal_output gfxterm; then
+                if background_image "$prefix/ghostos-visitor/background.png"; then
+                    set theme="$prefix/ghostos-visitor/theme.txt"
+                    export theme
+                else
+                    unset theme
+                    terminal_output console
+                fi
             else
-                unset theme
                 terminal_output console
             fi
-        else
-            terminal_output console
         fi
     fi
 fi
@@ -91,7 +94,7 @@ def read(path):
 
 def assets(repo):
     theme = repo / "branding/grub/obsidian"
-    names = ["theme.txt", "background.png", "ghostos-16.pf2", "ghostos-20.pf2"]
+    names = ["theme.txt", "background.png", "ghostos-16.pf2", "ghostos-20.pf2", "ghostos-32.pf2"]
     names += ["select_" + suffix + ".png" for suffix in ("nw","n","ne","w","c","e","sw","s","se")]
     result = {}
     for name in names:

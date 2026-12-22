@@ -24,11 +24,15 @@ track.SetPosition(width * 0.06, height * 0.82, 10);
 fill_image = Image("progress.png");
 fill = Sprite(fill_image.Scale(1, 6));
 fill.SetPosition(width * 0.06, height * 0.82, 11);
+current_fill_width = 1;
 
 fun progress_callback(duration, progress) {
     progress = Math.Max(0.0, Math.Min(progress, 1.0));
-    fill_width = Math.Max(1, width * 0.60 * progress);
-    fill.SetImage(fill_image.Scale(fill_width, 6));
+    fill_width = Math.Int(Math.Max(1, width * 0.60 * progress));
+    if (fill_width != current_fill_width) {
+        fill.SetImage(fill_image.Scale(fill_width, 6));
+        global.current_fill_width = fill_width;
+    }
 }
 
 Plymouth.SetBootProgressFunction(progress_callback);
