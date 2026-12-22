@@ -1,0 +1,7 @@
+[Unit]
+Description=Apply Luna OS time-of-day desktop theme
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/luna-rhythm cycle tick
+NoNewPrivileges=true
+UMask=0077

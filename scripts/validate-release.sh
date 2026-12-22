@@ -238,6 +238,7 @@ check "Guest control regression" python scripts/check-vm-control.py
 check "Hardware and desktop integration" python scripts/check-hardware-desktop.py
 check "Obsidian migration rollback fixtures" python scripts/check-obsidian-migration.py
 check "GhostControl motion fixtures" python scripts/check-ghost-control.py
+check "Luna Rhythm fixtures" python -B scripts/check-luna-rhythm.py
 check "Original wallpaper integrity" sha256sum --check scripts/original-wallpapers.sha256
 check "GhostWallpaper selection fixtures" python scripts/check-ghost-wallpaper.py
 check "GhostFetch terminal fixtures" python scripts/check-ghost-fetch.py

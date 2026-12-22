@@ -31,7 +31,7 @@ TOOLS = (
     "ghost-backup", "ghost-doctor", "ghost-health", "ghost-install",
     "ghost-maintenance", "ghostos-diagnostics", "ghost-power", "ghost-recovery",
     "ghost-report", "ghost-session-guard", "ghost-shell", "ghost-theme", "ghost-sidebar", "ghost-update",
-    "ghost-vm-agent", "ghost-vm-check", "ghost-control", "ghost-wallpaper", "ghost-fetch", "ghost-render-wallpaper", "ghost-palette", "ghost-wallpaper-cache", "ghost-hardware", "ghost-eye", "ghost-shield", "ghost-command", "ghost-vault", "ghost-profiles", "ghost-trace", "ghost-void", "ghost-restore", "ghost-performance",
+    "ghost-vm-agent", "ghost-vm-check", "ghost-control", "ghost-wallpaper", "ghost-fetch", "ghost-render-wallpaper", "ghost-palette", "ghost-wallpaper-cache", "ghost-hardware", "ghost-eye", "ghost-shield", "ghost-command", "ghost-vault", "ghost-profiles", "ghost-trace", "ghost-void", "ghost-restore", "ghost-performance", "luna-rhythm",
 )
 FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
          for name in TOOLS] + [
@@ -53,6 +53,8 @@ FILES = [(ROOT / "tools" / name, OVERLAY / "usr/local/bin" / name, True)
     (ROOT / "installer/systemd/user/ghostos-luna.service", OVERLAY / "usr/lib/systemd/user/ghostos-luna.service", False),
     (ROOT / "installer/systemd/user/ghostos-luna-wake.service", OVERLAY / "usr/lib/systemd/user/ghostos-luna-wake.service", False),
     (ROOT / "installer/systemd/user/ghostos-luna-ui.service", OVERLAY / "usr/lib/systemd/user/ghostos-luna-ui.service", False),
+    (ROOT / "installer/systemd/user/luna-lunar-cycle.service", OVERLAY / "usr/lib/systemd/user/luna-lunar-cycle.service", False),
+    (ROOT / "installer/systemd/user/luna-lunar-cycle.timer", OVERLAY / "usr/lib/systemd/user/luna-lunar-cycle.timer", False),
     (ROOT / "installer/desktop/ghostos-luna.desktop", OVERLAY / "usr/share/applications/ghostos-luna.desktop", False),
     (ROOT / "installer/desktop/ghostos-lab.desktop", OVERLAY / "usr/share/applications/ghostos-lab.desktop", False),
     (ROOT / "installer/desktop/ghostos-eye.desktop", OVERLAY / "usr/share/applications/ghostos-eye.desktop", False),

@@ -20,10 +20,12 @@ with tempfile.TemporaryDirectory() as temp:
     for dest,(source,mode) in files.items():
         assert (target/dest).read_bytes()==source.read_bytes()
         assert (target/dest).stat().st_mode & 0o777==mode
-        assert str(dest).startswith(("usr/bin/","usr/lib/ghostos/luna_core/","usr/lib/systemd/user/","usr/share/ghostos/desktop-defaults/","usr/share/icons/GhostOS-Apparition/","usr/share/applications/ghostos-profiles.desktop"))
+        assert str(dest).startswith(("usr/bin/","usr/lib/ghostos/luna_core/","usr/lib/systemd/user/","usr/share/ghostos/desktop-defaults/","usr/share/icons/GhostOS-Apparition/","usr/share/applications/ghostos-profiles.desktop","usr/share/applications/ghostos-control.desktop"))
     assert (target/"usr/share/applications/ghostos-profiles.desktop").read_bytes()==(root/"installer/desktop/ghostos-profiles.desktop").read_bytes()
     assert len(list((target / "usr/share/ghostos/desktop-defaults/branding/wallpapers/concepts").glob("*.png"))) == 6
-    assert {"luna-theme", "luna-wallpaper"} <= set(mod.TOOLS)
+    assert {"luna-theme", "luna-wallpaper", "luna-rhythm"} <= set(mod.TOOLS)
+    for name in ("luna-lunar-cycle.service","luna-lunar-cycle.timer"):
+        assert (target/"usr/lib/systemd/user"/name).read_bytes()==(root/"installer/systemd/user"/name).read_bytes()
     assert not (target/"etc").exists()
     assert not (target/"usr/local").exists()
     try:

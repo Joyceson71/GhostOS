@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""Local Daily Bread, reversible Quiet Mode and opt-in time-of-day themes."""
+import argparse
+from contextlib import contextmanager
+from datetime import datetime, date
+import fcntl
+import html
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+
+# Public-domain KJV excerpts. Do not bundle copyrighted NIV text.
+VERSES = (
+    ("Psalm 46:10", "Be still, and know that I am God:"),
+    ("Psalm 118:24", "This is the day which the LORD hath made; we will rejoice and be glad in it."),
+    ("Philippians 4:13", "I can do all things through Christ which strengtheneth me."),
+    ("Proverbs 3:5", "Trust in the LORD with all thine heart; and lean not unto thine own understanding."),
+    ("John 1:5", "And the light shineth in darkness; and the darkness comprehended it not."),
+    ("Psalm 34:18", "The LORD is nigh unto them that are of a broken heart;"),
+    ("Psalm 23:1", "The LORD is my shepherd; I shall not want."),
+    ("James 1:22", "But be ye doers of the word, and not hearers only, deceiving your own selves."),
+    ("Matthew 5:16", "Let your light so shine before men, that they may see your good works,"),
+    ("1 Thessalonians 5:17", "Pray without ceasing."),
+    ("Psalm 119:105", "Thy word is a lamp unto my feet, and a light unto my path."),
+    ("Romans 12:12", "Rejoicing in hope; patient in tribulation; continuing instant in prayer;"),
+    ("Psalm 121:2", "My help cometh from the LORD, which made heaven and earth."),
+    ("2 Corinthians 5:7", "(For we walk by faith, not by sight:)"),
+    ("Psalm 19:1", "The heavens declare the glory of God; and the firmament sheweth his handywork."),
+    ("1 John 4:19", "We love him, because he first loved us."),
+)
+EXCERPTS = {"Psalm 46:10", "Psalm 34:18", "Matthew 5:16"}
+SLOTS = ((0, "luna-drift"), (5, "eternal-light"), (8, "faithful-witness"),
+         (13, "moonlit-refuge"), (17, "lesser-light"), (20, "night-of-praise"))
+QUIET = ("off", "prayer", "study", "coding")
+TIMER = "luna-lunar-cycle.timer"
+MAX_FILE = 512 * 1024
+
+class RhythmError(Exception):
+    pass
+
+def config():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos"/"rhythm"
+
+def runtime():
+    path = os.environ.get("XDG_RUNTIME_DIR")
+    if not path:
+        raise RhythmError("Session runtime directory unavailable.")
+    p = Path(path)
+    st = p.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        raise RhythmError("Session runtime directory is not private.")
+    return p
+
+def read_json(path, default=None):
+    try:
+        st = path.lstat()
+    except FileNotFoundError:
+        return default
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_size > MAX_FILE:
+        raise RhythmError(f"Invalid local data: {path.name}")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeError) as exc:
+        raise RhythmError(f"Invalid JSON: {path.name}") from exc
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".luna-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            json.dump(value, out, ensure_ascii=False)
+            out.write("\n")
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+@contextmanager
+def locked(path):
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "r+") as out:
+        st = os.fstat(out.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+            raise RhythmError("Invalid settings lock.")
+        fcntl.flock(out, fcntl.LOCK_EX)
+        yield
+
+def run(*argv, timeout=5):
+    try:
+        p = subprocess.run(argv, text=True, capture_output=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RhythmError(f"{argv[0]} unavailable or timed out.") from exc
+    if p.returncode:
+        raise RhythmError(f"{argv[0]} request failed: {p.stderr.strip()[:160]}")
+    return p.stdout.strip()
+
+def pause_level():
+    value = run("dunstctl", "get-pause-level")
+    if not value.isdecimal() or not 0 <= int(value) <= 100:
+        raise RhythmError("Notification pause level unavailable.")
+    return int(value)
+
+def set_pause(level):
+    run("dunstctl", "set-pause-level", str(level))
+    if pause_level() != level:
+        raise RhythmError("Notification pause level was not confirmed.")
+
+def quiet_data(root):
+    saved = read_json(root/"luna-quiet.json")
+    if saved is None:
+        return None
+    if not isinstance(saved, dict) or saved.get("mode") not in QUIET[1:] or type(saved.get("previous")) is not int or not 0 <= saved["previous"] <= 100:
+        raise RhythmError("Invalid Quiet Mode journal.")
+    return saved
+
+def quiet(mode):
+    root = runtime()
+    path = root/"luna-quiet.json"
+    # Share GhostVoid's lock: the two focus mechanisms must not restore
+    # notification levels underneath one another.
+    with locked(root/"ghost-void.lock"):
+        saved = quiet_data(root)
+        if (root/"ghost-void.json").exists():
+            raise RhythmError("Exit GhostVoid before changing Quiet Mode.")
+        if mode == "off":
+            if not saved:
+                return "Quiet Mode is already off."
+            actual = pause_level()
+            if actual == 100:
+                set_pause(saved["previous"])
+            path.unlink()
+            return "Quiet Mode off; previous notification level restored." if actual == 100 else "Quiet Mode off; manual notification changes preserved."
+        previous = saved["previous"] if saved else pause_level()
+        next_state = {"mode": mode, "previous": previous}
+        write_json(path, next_state)
+        try:
+            set_pause(100)
+        except RhythmError:
+            # Retain the journal if restoration cannot be verified.
+            try:
+                set_pause(previous if not saved else 100)
+                if saved:
+                    write_json(path, saved)
+                else:
+                    path.unlink()
+            except (RhythmError, OSError):
+                pass
+            raise
+        return f"Quiet Mode: {mode.title()}. Notifications paused until Off."
+
+def reapply_quiet():
+    root = runtime()
+    with locked(root/"ghost-void.lock"):
+        if not quiet_data(root):
+            return
+        # Dunst may be restarting after an appearance change.
+        for _ in range(10):
+            try:
+                set_pause(100)
+                return
+            except RhythmError:
+                time.sleep(.15)
+        raise RhythmError("Quiet Mode remains recorded, but Dunst is unavailable.")
+
+def local_niv():
+    data = read_json(config()/"niv.json", {})
+    if not isinstance(data, dict):
+        raise RhythmError("NIV file must be a JSON object of reference → text.")
+    known = {reference for reference, _ in VERSES}
+    out = {}
+    for reference, text in data.items():
+        if reference not in known:
+            continue
+        if not isinstance(text, str) or not text.strip() or len(text) > 500 or any(ord(c) < 32 and c not in "\n\t\r" for c in text):
+            raise RhythmError(f"Invalid verse: {reference}")
+        out[reference] = " ".join(text.split())
+    return out
+
+def bread(day=None):
+    day = day or date.today()
+    ref, default = VERSES[(day.toordinal() - 1) % len(VERSES)]
+    pref = read_json(config()/"bread.json", {"translation":"KJV"})
+    if not isinstance(pref, dict) or pref.get("translation") not in ("KJV","NIV"):
+        raise RhythmError("Invalid Bible translation preference.")
+    niv = local_niv()
+    requested = pref["translation"]
+    use_niv = requested == "NIV" and ref in niv
+    return {"date":day.isoformat(),"reference":ref,"text":niv[ref] if use_niv else default,
+            "translation":"NIV" if use_niv else "KJV","requested":requested,
+            "excerpt":not use_niv and ref in EXCERPTS,"niv_count":len(niv)}
+
+def import_niv(source):
+    # Only an explicitly selected local file, never network or generated NIV.
+    source = Path(source)
+    if not source.is_file() or source.stat().st_size > MAX_FILE:
+        raise RhythmError("Select a local JSON file under 512 KiB.")
+    try:
+        data = json.loads(source.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeError) as exc:
+        raise RhythmError("NIV import requires valid UTF-8 JSON.") from exc
+    if not isinstance(data, dict):
+        raise RhythmError("Expected a JSON object mapping references to text.")
+    known = {reference for reference, _ in VERSES}
+    valid = {}
+    for ref, text in data.items():
+        if ref not in known:
+            continue
+        if not isinstance(text, str) or not text.strip() or len(text) > 500 or any(ord(c)<32 and c not in "\n\r\t" for c in text):
+            raise RhythmError(f"Invalid verse: {ref}")
+        valid[ref] = " ".join(text.split())
+    if not valid:
+        raise RhythmError("No supported Daily Bread references found.")
+    with locked(config()/".settings.lock"):
+        write_json(config()/"niv.json", valid)
+    return f"Imported {len(valid)} local NIV passages. Select NIV in Daily Bread."
+
+def lock_text():
+    # Hyprlock treats command output as markup. Escape imported verse text.
+    b = bread()
+    compact = textwrap.shorten(b["text"], width=140, placeholder="…")
+    lines = textwrap.wrap(compact, width=37, break_long_words=True, break_on_hyphens=False)
+    reference = b["reference"]+" · "+b["translation"]+(" (excerpt)" if b["excerpt"] or compact != b["text"] else "")
+    return "\n".join(html.escape(line) for line in [*lines, reference])
+
+def cycle_state():
+    value = read_json(config()/"cycle.json", {"enabled":False,"last":""})
+    if not isinstance(value,dict) or type(value.get("enabled")) is not bool or not isinstance(value.get("last"),str):
+        raise RhythmError("Invalid Lunar Cycle settings.")
+    return value
+
+def slot(now=None):
+    now = now or datetime.now().astimezone()
+    hour, theme = next((h,t) for h,t in reversed(SLOTS) if h <= now.hour)
+    return f"{now.date().isoformat()}:{hour:02d}", theme
+
+def session_ready():
+    if not os.environ.get("WAYLAND_DISPLAY") or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return False
+    try:
+        run("hyprctl", "version", timeout=3)
+        return True
+    except RhythmError:
+        return False
+
+def tick(state):
+    if not state["enabled"] or not session_ready():
+        return "Lunar Cycle inactive or no desktop session."
+    key, theme = slot()
+    if state["last"] == key:
+        return "Current time slot already applied; manual theme changes preserved."
+    # Do not trigger a theme switch during prayer/study/coding.
+    if quiet_data(runtime()) or (runtime()/"ghost-void.json").exists():
+        return "Lunar Cycle deferred during focus."
+    # Use the existing transactional theme driver; no alternate renderer.
+    current = run("ghost-theme", "current", timeout=10)
+    if current != theme:
+        run("ghost-theme", theme, timeout=90)
+        if run("ghost-theme", "current", timeout=10) != theme:
+            raise RhythmError("Theme switch not confirmed; time slot left pending.")
+    state["last"] = key
+    write_json(config()/"cycle.json", state)
+    return f"Lunar Cycle: {theme}."
+
+def cycle(action):
+    with locked(config()/".settings.lock"):
+        state = cycle_state()
+        if action == "off":
+            state["enabled"] = False
+            state["last"] = ""
+            write_json(config()/"cycle.json", state)
+            run("systemctl","--user","disable","--now",TIMER,timeout=10)
+            return "Lunar Cycle off. Your current theme was preserved."
+        if action == "on":
+            if state["enabled"]:
+                return "Lunar Cycle already enabled."
+            before = state.copy()
+            if session_ready():
+                run("systemctl","--user","import-environment","WAYLAND_DISPLAY","HYPRLAND_INSTANCE_SIGNATURE")
+            state.update(enabled=True,last="")
+            write_json(config()/"cycle.json",state)
+            try:
+                run("systemctl","--user","enable","--now",TIMER,timeout=10)
+            except RhythmError:
+                write_json(config()/"cycle.json",before)
+                raise
+            return tick(state)
+        if action == "start" and state["enabled"] and session_ready():
+            run("systemctl","--user","import-environment","WAYLAND_DISPLAY","HYPRLAND_INSTANCE_SIGNATURE")
+            run("systemctl","--user","start",TIMER,timeout=10)
+        return tick(state)
+
+def status():
+    out = {"cycle":"on" if cycle_state()["enabled"] else "off", "scheduled_theme":slot()[1]}
+    try:
+        data = quiet_data(runtime())
+        out.update(quiet=data["mode"] if data else "off",pause_level=pause_level())
+    except (RhythmError,OSError):
+        out["quiet"] = None
+    try:
+        b = bread()
+        out.update(bread=b["requested"],verse=b)
+    except (RhythmError,OSError):
+        out["bread"] = None
+    return out
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="feature", required=True)
+    q = sub.add_parser("quiet")
+    q.add_argument("mode", choices=(*QUIET,"reapply"))
+    c = sub.add_parser("cycle")
+    c.add_argument("action", choices=("on","off","tick","start"))
+    b = sub.add_parser("bread")
+    b.add_argument("action", nargs="?", default="show", choices=("show","json","lock","translation","import-niv","references"))
+    b.add_argument("value", nargs="?")
+    sub.add_parser("status")
+    args = p.parse_args()
+    try:
+        if args.feature == "status":
+            print(json.dumps(status(),ensure_ascii=False))
+        elif args.feature == "quiet":
+            if args.mode == "reapply": reapply_quiet()
+            else:
+                print(quiet(args.mode))
+                if args.mode == "off" and cycle_state()["enabled"]:
+                    # Catch up on a time slot deferred during focus, without blocking the UI.
+                    try:run("systemctl","--user","start","--no-block","luna-lunar-cycle.service")
+                    except RhythmError:print("Lunar Cycle catch-up could not start.",file=sys.stderr)
+        elif args.feature == "cycle":
+            print(cycle(args.action))
+        elif args.action == "translation":
+            if args.value not in ("KJV","NIV"): raise RhythmError("Choose KJV or NIV.")
+            with locked(config()/".settings.lock"):
+                if args.value == "NIV" and not local_niv(): raise RhythmError("Import a local NIV JSON file first.")
+                write_json(config()/"bread.json",{"translation":args.value})
+            print("Daily Bread translation: "+args.value)
+        elif args.action == "import-niv":
+            if not args.value: raise RhythmError("Select a local NIV JSON file.")
+            print(import_niv(args.value))
+        elif args.action == "references":
+            print("\n".join(ref for ref,_ in VERSES))
+        elif args.action == "lock":
+            print(lock_text())
+        else:
+            b = bread()
+            if args.action == "json": print(json.dumps(b,ensure_ascii=False))
+            else: print(f'{b["text"]}\n{b["reference"]} · {b["translation"]}'+(" (excerpt)" if b["excerpt"] else ""))
+        return 0
+    except (RhythmError,OSError) as exc:
+        print("Luna Rhythm: "+str(exc),file=sys.stderr)
+        return 1
+
+if __name__ == "__main__":
+    raise SystemExit(main())
