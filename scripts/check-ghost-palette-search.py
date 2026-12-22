@@ -73,6 +73,15 @@ print("GhostCenter settings allowlist passed.")
 
 # Exercise the state reader without contacting hardware or writing settings.
 from subprocess import CompletedProcess
+rhythm_fixture = {
+    "quiet": "coding", "cycle": "on", "bread": "NIV",
+    "scheduled_theme": "night-of-praise", "pause_level": 100,
+    "verse": {
+        "date": "2026-12-22", "reference": "John 1:5",
+        "text": "And the light shineth in darkness;",
+        "translation": "KJV", "requested": "NIV", "excerpt": True, "niv_count": 1,
+    },
+}
 responses={
     ("wpctl","get-volume","@DEFAULT_AUDIO_SINK@"):"Volume: 0.45 [MUTED]",
     ("brightnessctl","-m","-c","backlight"):"panel,backlight,20,20%,100",
@@ -81,6 +90,7 @@ responses={
     ("ghost-control","status"):"Motion profile: auto (effective: lightweight)",
     ("ghost-control","motion"):"off",
     ("nmcli","-t","-f","STATE","general"):"connected",
+    ("luna-rhythm","status"):json.dumps(rhythm_fixture),
 }
 def read_fixture(args,**kwargs):
     assert args in responses, args
@@ -90,10 +100,18 @@ with patch("subprocess.run",side_effect=read_fixture):
     assert state["volume"]==45 and state["muted"] and state["brightness"]==20
     assert state["powers"]==["balanced","power-saver"]
     assert state["effective"]=="lightweight" and state["motion"]=="off"
+    assert all(state[key] == value for key, value in rhythm_fixture.items())
+# One invalid provider response must not disable the other controls.
+for invalid in ("not-json", "[]", "null"):
+    with patch.dict(responses, {("luna-rhythm","status"): invalid}), patch("subprocess.run", side_effect=read_fixture):
+        state=m["center_read"]()
+        assert state["volume"]==45 and state["effective"]=="lightweight"
+        assert not (rhythm_fixture.keys() & state.keys())
 with patch("subprocess.run",side_effect=FileNotFoundError):
     state=m["center_read"]()
     assert "volume" not in state and "brightness" not in state and not state["powers"]
-print("GhostCenter read-only state and unavailable-provider fixtures passed.")
+    assert not (rhythm_fixture.keys() & state.keys())
+print("GhostCenter read-only state, Luna Rhythm and unavailable-provider fixtures passed.")
 
 assert ("ghost-command","--updates") in {row[3] for row in m["ACTIONS"]}
 assert "GhostUpdate" in (root/"config/hypr/hyprland.lua").read_text()
