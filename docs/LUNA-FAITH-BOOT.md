@@ -9,7 +9,7 @@ its canonical copy lives at branding/boot/faithful-witness.jpg.
 - GRUB uses its native menu, verse labels, selection highlight, timeout and
   plain-text fallback. The existing menu entries, kernel command lines and
   boot order remain unchanged.
-- Plymouth displays scripture and a progress-dependent gold bar.
+- Plymouth displays scripture, a gentle title fade, an animated gold beacon and a progress-dependent bar. Native password and question prompts temporarily replace the title and restore it once input finishes.
 - SDDM has a one-time background fade, scripture, clock, and the same login,
   session selection and power controls. It does not run a live wallpaper loop.
 - Legacy BIOS Syslinux and Calamares use matching colors and Luna branding.
@@ -40,7 +40,7 @@ with an offscreen display, not against the live system:
 
 A timeout is expected for the interactive preview; check logs for QML errors.
 A passing preview does not test real authentication. The actual installed
-Plymouth boot, disk-unlock prompts, Syslinux boot, Calamares installer,
+Plymouth boot and physical disk decryption, Syslinux boot, Calamares installer,
 physical display and rollback across a real reboot still need qualification.
 Do not run the GRUB deployer against the installed system until separately
 authorized. No installed boot assets are changed by the commands above.
@@ -74,9 +74,41 @@ retry handling, duplicate submissions and power capability boundaries.
 ![Mock SDDM 640x480](images/luna-faithful-witness-sddm-compact.jpg)
 
 Plymouth only rescales the progress bar when its integer pixel width changes,
-avoiding redundant image work. This change uses the bundled Plymouth script
-API; physical boot, disk-unlock prompts and the installed daemon remain
-unqualified.
+avoiding redundant image work. The original artwork is cover-scaled, and the
+20 Hz animation changes a small progress-edge beacon rather than rendering
+a moving background. Messages, password prompts and ordinary questions use
+the native Plymouth callbacks; passwords are represented by a bounded mask
+and never passed as text to the theme. The title and scripture return after
+the prompt.
+
+### Diskless Plymouth runtime qualification
+
+Run on Arch Linux with Plymouth, an accessible Linux bzImage, QEMU, mkinitcpio
+BusyBox, cpio, fontconfig and Python Pillow installed:
+
+    python3 scripts/test-plymouth-vm.py --kernel /boot/vmlinuz-linux \
+      --screenshots /tmp/luna-plymouth-preview
+
+The test builds a temporary initramfs and directly boots the selected kernel
+inside QEMU with no disk or network. It checks the artwork against actual
+framebuffer captures, the animated beacon, the synthetic password and
+ordinary question round trips, prompt visibility, and return to the normal
+splash. It creates no installed boot configuration or changes to your
+running kernel. The example uses only disposable test input, not a real
+disk-unlock password.
+
+![Actual QEMU Plymouth splash](images/luna-faithful-witness-plymouth-splash.jpg)
+
+![Actual QEMU Plymouth masked synthetic password](images/luna-faithful-witness-plymouth-password.jpg)
+
+![Actual QEMU Plymouth synthetic recovery question](images/luna-faithful-witness-plymouth-question.jpg)
+
+![Actual QEMU Plymouth restored splash](images/luna-faithful-witness-plymouth-normal.jpg)
+
+This qualifies the repository theme with a guest Linux kernel and software
+emulation at 800×600; it does not qualify the real laptop's bootloader,
+installed initramfs, hardware graphics, encrypted volumes or actual SDDM
+authentication. No physical reboot was needed.
 
 Run the screen-free greeter test on a host with Qt Quick Test and Controls:
 

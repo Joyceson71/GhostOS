@@ -3,36 +3,166 @@ Window.SetBackgroundBottomColor(0.06, 0.10, 0.14);
 
 width = Window.GetWidth();
 height = Window.GetHeight();
+left = Math.Int(width * 0.06);
+reading_width = Math.Int(width * 0.83);
 
+# Cover the framebuffer without distorting the canonical lighthouse scene.
 background_image = Image("visitor.png");
-background_image = background_image.Scale(width, height);
+scale = Math.Max(width / background_image.GetWidth(), height / background_image.GetHeight());
+background_image = background_image.Scale(Math.Int(background_image.GetWidth() * scale), Math.Int(background_image.GetHeight() * scale));
 background = Sprite(background_image);
-background.SetZ(-100);
+background.SetPosition(width - background_image.GetWidth(), (height - background_image.GetHeight()) / 2, -100);
 
-title = Sprite(Image.Text("Luna OS", 0.92, 0.83, 0.64));
-title.SetPosition(width * 0.06, height * 0.34, 10);
+fun text_image(text, max_width, max_height, red, green, blue, font) {
+    image = Image.Text(text, red, green, blue, 1, font, "left");
+    scale = Math.Min(1, Math.Min(max_width / Math.Max(1, image.GetWidth()), max_height / Math.Max(1, image.GetHeight())));
+    if (scale < 1) {
+        image = image.Scale(Math.Max(1, Math.Int(image.GetWidth() * scale)), Math.Max(1, Math.Int(image.GetHeight() * scale)));
+    }
+    return image;
+}
 
-verse = Sprite(Image.Text("And the light shineth in darkness;", 0.96, 0.93, 0.89));
-verse.SetPosition(width * 0.06, height * 0.44, 10);
-reference = Sprite(Image.Text("John 1:5 | KJV (excerpt)", 0.92, 0.83, 0.64));
-reference.SetPosition(width * 0.06, height * 0.50, 10);
+title = Sprite(text_image("Luna OS", reading_width, height * 0.09, 0.92, 0.83, 0.64, "Sans Bold 34"));
+title.SetPosition(left, height * 0.32, 10);
+verse = Sprite(text_image("And the light shineth in darkness;", reading_width, height * 0.07, 0.96, 0.93, 0.89, "Sans 22"));
+verse.SetPosition(left, height * 0.43, 10);
+reference = Sprite(text_image("John 1:5 | KJV (excerpt)", reading_width, height * 0.055, 0.92, 0.83, 0.64, "Sans 16"));
+reference.SetPosition(left, height * 0.51, 10);
 
 track_image = Image("track.png");
-track = Sprite(track_image.Scale(width * 0.60, 6));
-track.SetPosition(width * 0.06, height * 0.82, 10);
-
 fill_image = Image("progress.png");
+track_width = Math.Int(width * 0.60);
+track_y = Math.Int(height * 0.82);
+track = Sprite(track_image.Scale(track_width, 6));
+track.SetPosition(left, track_y, 10);
 fill = Sprite(fill_image.Scale(1, 6));
-fill.SetPosition(width * 0.06, height * 0.82, 11);
+fill.SetPosition(left, track_y, 11);
 current_fill_width = 1;
+
+# Animate only a tiny beacon on the progress edge, not the full wallpaper.
+beacon = Sprite(fill_image.Scale(5, 14));
+beacon.SetPosition(left, track_y - 4, 12);
+phase = 0;
+intro = 0;
+prompt_active = 0;
+message_visible = 0;
+message = Sprite();
+message.SetPosition(left, height * 0.90, 12);
+message.SetOpacity(0);
+
+# Reusable prompt sprites. Password callbacks receive only a bullet count;
+# no entered password is read, stored, rendered or logged by this theme.
+panel_width = Math.Min(Math.Int(width * 0.88), 680);
+panel_height = Math.Min(Math.Int(height * 0.46), 240);
+panel_y = Math.Int((height - panel_height) / 2);
+inset = Math.Max(12, Math.Int(panel_width * 0.035));
+panel = Sprite(track_image.Scale(panel_width, panel_height));
+panel.SetPosition(left, panel_y, 50);
+panel_accent = Sprite(fill_image.Scale(panel_width, 3));
+panel_accent.SetPosition(left, panel_y, 51);
+prompt_heading = Sprite();
+prompt_heading.SetPosition(left + inset, panel_y + inset, 52);
+prompt_value = Sprite();
+prompt_value.SetPosition(left + inset, panel_y + panel_height * 0.42, 52);
+prompt_hint = Sprite(text_image("Enter to continue", panel_width - inset * 2, panel_height * 0.18, 0.92, 0.83, 0.64, "Sans 16"));
+prompt_hint.SetPosition(left + inset, panel_y + panel_height * 0.77, 52);
+
+fun set_prompt_opacity(opacity) {
+    panel.SetOpacity(opacity);
+    panel_accent.SetOpacity(opacity);
+    prompt_heading.SetOpacity(opacity);
+    prompt_value.SetOpacity(opacity);
+    prompt_hint.SetOpacity(opacity);
+}
+set_prompt_opacity(0);
+
+fun normal_opacity(opacity) {
+    title.SetOpacity(opacity);
+    verse.SetOpacity(opacity);
+    reference.SetOpacity(opacity);
+    track.SetOpacity(opacity);
+    fill.SetOpacity(opacity);
+    beacon.SetOpacity(opacity);
+    message.SetOpacity(opacity * message_visible);
+}
+normal_opacity(0);
+
+fun refresh_callback() {
+    if (prompt_active == 0) {
+        if (intro < 1) {
+            global.intro = Math.Min(1, intro + 0.08);
+            normal_opacity(intro);
+        }
+        global.phase = phase + 0.16;
+        if (phase > 6.2832) {
+            global.phase = phase - 6.2832;
+        }
+        beacon.SetOpacity(intro * (0.55 + 0.40 * Math.Cos(phase)));
+    }
+}
 
 fun progress_callback(duration, progress) {
     progress = Math.Max(0.0, Math.Min(progress, 1.0));
-    fill_width = Math.Int(Math.Max(1, width * 0.60 * progress));
+    fill_width = Math.Int(Math.Max(1, track_width * progress));
     if (fill_width != current_fill_width) {
         fill.SetImage(fill_image.Scale(fill_width, 6));
+        beacon.SetX(left + Math.Max(0, Math.Min(track_width - 5, fill_width - 3)));
         global.current_fill_width = fill_width;
     }
 }
 
+fun show_prompt(prompt, value) {
+    global.prompt_active = 1;
+    normal_opacity(0);
+    prompt_heading.SetImage(text_image(prompt, panel_width - inset * 2, panel_height * 0.32, 0.96, 0.93, 0.89, "Sans Bold 22"));
+    prompt_value.SetImage(text_image(value, panel_width - inset * 2, panel_height * 0.25, 0.92, 0.83, 0.64, "Sans Mono 22"));
+    set_prompt_opacity(1);
+}
+
+fun display_password_callback(prompt, bullets) {
+    masked = " ";
+    for (index = 0; index < Math.Min(24, Math.Max(0, bullets)); index++) {
+        masked = masked + "* ";
+    }
+    if (bullets > 24) {
+        masked = masked + "...";
+    }
+    show_prompt(prompt, masked);
+}
+
+fun display_question_callback(prompt, entry) {
+    # Only questions (not password prompts) may display the supplied answer.
+    if (entry == "") {
+        entry = " ";
+    }
+    show_prompt(prompt, entry);
+}
+
+fun display_normal_callback() {
+    global.prompt_active = 0;
+    global.intro = 1;
+    set_prompt_opacity(0);
+    normal_opacity(1);
+}
+
+fun display_message_callback(text) {
+    message.SetImage(text_image(text, reading_width, height * 0.07, 0.96, 0.93, 0.89, "Sans 16"));
+    global.message_visible = 1;
+    if (prompt_active == 0) {
+        message.SetOpacity(1);
+    }
+}
+
+fun hide_message_callback(text) {
+    global.message_visible = 0;
+    message.SetOpacity(0);
+}
+
+Plymouth.SetRefreshRate(20);
+Plymouth.SetRefreshFunction(refresh_callback);
 Plymouth.SetBootProgressFunction(progress_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetDisplayQuestionFunction(display_question_callback);
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayMessageFunction(display_message_callback);
+Plymouth.SetHideMessageFunction(hide_message_callback);
