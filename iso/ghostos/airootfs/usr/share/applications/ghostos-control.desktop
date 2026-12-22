@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=System Settings
+Name=Luna Control Center
 Comment=Manage this device, desktop preferences and recovery
 Exec=ghost-command --center
 Icon=preferences-system

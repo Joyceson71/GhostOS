@@ -38,7 +38,8 @@ ACTIONS = (
     ("tool","Luna","Local AI assistant",("ghost-command","--luna")),
     ("tool","GhostUpdate","Preview package updates and backups",("ghost-command","--updates")),
     ("setting","GhostBattery","Battery saver and hardware power settings",("ghost-command","--battery")),
-    ("setting","GhostCenter","Desktop settings themes performance",("ghost-control",)),
+    ("setting","Luna Control Center","Desktop settings themes performance",("ghost-control",)),
+    ("setting","Daily Bread","Daily scripture Quiet Mode Lunar Cycle",("ghost-command","--settings-page","rhythm")),
     ("setting","Network settings","Wi-Fi Ethernet VPN",("ghost-command","--network")),
     ("setting","Bluetooth settings","Pair devices",("blueman-manager",)),
     ("setting","Audio settings","Speakers microphone volume",("pavucontrol",)),
@@ -794,6 +795,11 @@ def center_command(kind,value):
         if value not in DESKTOP_PREFERENCES[kind][1]:raise ValueError("Invalid desktop preference")
         if kind=="transition":return ["ghost-wallpaper","transition",value]
         return ["ghost-sidebar",value]
+    rhythm={"quiet":("off","prayer","study","coding"),"cycle":("off","on"),"bread":("KJV","NIV")}
+    if kind in rhythm:
+        if value not in rhythm[kind]:raise ValueError("Invalid Luna preference")
+        if kind=="bread":return ["luna-rhythm","bread","translation",value]
+        return ["luna-rhythm",kind,value]
     choices={"power":("power-saver","balanced","performance"),
              "performance":("auto","balanced","lightweight"),"motion":("auto","on","off")}
     if kind not in choices or value not in choices[kind]:raise ValueError("Invalid setting")
@@ -851,6 +857,11 @@ def center_read():
     result["network"]=read("nmcli","-t","-f","STATE","general")
     result["battery"]=battery_state()
     result.update(desktop_preferences())
+    try:
+        rhythm=json.loads(read("luna-rhythm","status"))
+        if isinstance(rhythm,dict):
+            result.update({key:rhythm.get(key) for key in ("quiet","cycle","bread","verse","scheduled_theme","pause_level")})
+    except (ValueError,TypeError):pass
     result["identity"]=system_identity()
     return result
 
@@ -937,7 +948,7 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             self.win.connect("key-press-event",lambda w,e:(w.destroy() or True) if e.keyval==Gdk.KEY_Escape else False)
             root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);root.set_border_width(18);self.win.add(root)
             header=Gtk.Box(spacing=10)
-            title=Gtk.Label(label="System Settings",xalign=0);title.get_style_context().add_class("title")
+            title=Gtk.Label(label="Luna Control Center",xalign=0);title.get_style_context().add_class("title")
             tag=Gtk.Label(label=theme["label"],xalign=1);tag.get_style_context().add_class("section")
             header.pack_start(title,True,True,0);header.pack_end(tag,False,False,0);root.pack_start(header,False,False,0)
             sub=Gtk.Label(label="Manage this device · Changes are applied explicitly",xalign=0)
@@ -983,17 +994,34 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             looks=self.page("appearance","Appearance")
             a=self.card(looks,"Six GhostOS identities","Wallpaper, Waybar, sidebar and application colours switch together.")
             self.links(a,[("Choose theme",["ghost-theme","menu"]),("Desktop mode",["ghost-shell","menu"])])
+            self.links(a,[("Wallpaper library",["ghost-wallpaper","menu"])])
             desktop=self.card(looks,"Desktop preferences","Persistent preferences; the same controls are used by the command line and desktop session.")
             self.combo(desktop,"sidebar","Hover sidebar",[("on","Enabled"),("off","Disabled")])
             self.combo(desktop,"transition","Wallpaper effect",[(key,key.title() if key!="off" else "None") for key in DESKTOP_PREFERENCES["transition"][1]])
             self.links(desktop,[("Preview sidebar",["ghost-sidebar","preview"]),("Hide temporarily",["ghost-sidebar","hide"])])
             self.links(desktop,[("Keyboard shortcuts",["ghost-command","--shortcuts"]),("Open windows",["ghost-command","--windows"])])
-            maintain=self.page("maintenance","Maintenance")
-            m=self.card(maintain,"Diagnostics and updates","These buttons open existing tools. Checking updates does not install them.")
+            rhythm=self.page("rhythm","Daily rhythm")
+            bread=self.card(rhythm,"Daily Bread","A local verse for each day, also shown on the lock screen.")
+            self.bread_label=Gtk.Label(label="Reading today's verse…",xalign=0)
+            self.bread_label.set_line_wrap(True);self.bread_label.set_selectable(True);bread.pack_start(self.bread_label,False,False,0)
+            self.combo(bread,"bread","Translation",[("KJV","KJV"),("NIV","Local NIV")])
+            self.bread_hint=Gtk.Label(label="",xalign=0);self.bread_hint.set_line_wrap(True);self.bread_hint.get_style_context().add_class("hint")
+            bread.pack_start(self.bread_hint,False,False,0)
+            niv_import=Gtk.Button(label="Import local NIV JSON")
+            niv_import.connect("clicked",lambda *_:self.import_niv())
+            niv_import.set_sensitive(bool(shutil.which("luna-rhythm")));bread.pack_start(niv_import,False,False,0)
+            quiet=self.card(rhythm,"Quiet Mode","Pause desktop notifications for prayer, study or coding. Off restores the previous notification level.")
+            self.combo(quiet,"quiet","Focus",[(key,key.title()) for key in ("off","prayer","study","coding")])
+            lunar=self.card(rhythm,"Lunar Cycle","Opt in to six local-time theme changes. Manual choices last until the next scheduled time slot; focus mode defers changes.")
+            self.combo(lunar,"cycle","Automatic themes",[("off","Off"),("on","On")])
+            self.cycle_hint=Gtk.Label(label="",xalign=0);self.cycle_hint.set_line_wrap(True);self.cycle_hint.get_style_context().add_class("hint")
+            lunar.pack_start(self.cycle_hint,False,False,0)
+            maintain=self.page("maintenance","Security & recovery")
+            m=self.card(maintain,"Luna Security Center","Review firewall visibility, permissions, authentication records, network listeners and updates. No changes occur on open.")
             self.links(m,[("System health",["kitty","--hold","ghost-health"]),("Update center",["ghost-command","--updates"])])
             self.links(m,[("Security review",["ghost-shield"]),("Network monitor",["ghost-eye"])])
             self.links(m,[("Luna local assistant",["ghost-command","--luna"]),("GhostLab",["ghost-command","--lab"])])
-            recovery=self.card(maintain,"Backups and recovery","Use the existing recovery tools; destructive actions are not automated here.")
+            recovery=self.card(maintain,"Luna Recovery","Use the existing recovery tools; destructive actions are not automated here.")
             self.links(recovery,[("Create backup",["kitty","--hold","ghost-backup","create"]),("List backups",["kitty","--hold","ghost-backup","list"])])
             self.links(recovery,[("Restore center",["ghost-restore"]),("Legacy settings",["ghost-control","legacy-menu"])])
             about=self.page("about","About this device")
@@ -1064,6 +1092,12 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
                     if isinstance(widget,Gtk.Scale):widget.set_value(value)
                     else:available=widget.set_active_id(value)
                 widget.set_sensitive(available);self.apply_buttons[key].set_sensitive(available)
+            verse=data.get("verse") or {}
+            reference=verse.get("reference","")
+            self.bread_label.set_text((verse.get("text","")+"\n"+reference+" · "+verse.get("translation","")+(" (excerpt)" if verse.get("excerpt") else "")) if reference else "Daily Bread unavailable.")
+            count=verse.get("niv_count",0)
+            self.bread_hint.set_text(f"Local NIV: {count} imported passages. Missing verses use KJV." if reference else "Import the local rhythm utility first.")
+            self.cycle_hint.set_text("Time slots: 00:00 Luna Drift · 05:00 Eternal Light · 08:00 Faithful Witness · 13:00 Moonlit Refuge · 17:00 Lesser Light · 20:00 Night of Praise. Current slot: "+str(data.get("scheduled_theme") or "Unavailable"))
             self.net_label.set_text("Network: "+(data.get("network") or "Unavailable"))
             self.effective.set_text("Effective profile: "+data.get("effective","Unavailable"))
             battery=data.get("battery",{})
@@ -1118,6 +1152,24 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
         def saver_done(self,saved,message):
             self.saver_plan=saved
             return self.after_apply(message)
+        def import_niv(self):
+            if self.busy:return
+            dialog=Gtk.FileChooserDialog(title="Select local NIV JSON",parent=self.win,action=Gtk.FileChooserAction.OPEN)
+            dialog.add_buttons(Gtk.STOCK_CANCEL,Gtk.ResponseType.CANCEL,Gtk.STOCK_OPEN,Gtk.ResponseType.OK)
+            filt=Gtk.FileFilter();filt.set_name("JSON documents");filt.add_pattern("*.json");dialog.add_filter(filt)
+            filename=dialog.get_filename() if dialog.run()==Gtk.ResponseType.OK else None
+            dialog.destroy()
+            if not filename:return
+            self.busy=True;self.refresh_button.set_sensitive(False)
+            for button in self.apply_buttons.values():button.set_sensitive(False)
+            def worker():
+                try:
+                    done=subprocess.run(["luna-rhythm","bread","import-niv",filename],check=True,text=True,capture_output=True,timeout=8)
+                    message=done.stdout.strip()
+                except subprocess.CalledProcessError as exc:message=exc.stderr.strip()[:240] or "Import failed."
+                except (OSError,subprocess.SubprocessError):message="Import failed."
+                GLib.idle_add(self.after_apply,message)
+            threading.Thread(target=worker,daemon=True).start()
         def apply(self,key):
             if self.busy:return
             widget=self.controls[key]
@@ -1130,10 +1182,12 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             self.status.set_text("Applying setting…")
             def worker():
                 try:
-                    subprocess.run(argv,check=True,capture_output=True,text=True,timeout=15)
+                    result=subprocess.run(argv,check=True,capture_output=True,text=True,timeout=120 if key=="cycle" else 15)
                     if key in DESKTOP_PREFERENCES and desktop_preferences().get(key)!=value:
                         raise ValueError("Preference not confirmed")
-                    message="Setting applied."
+                    message=result.stdout.strip()[:240] if key in ("quiet","cycle","bread") and result.stdout.strip() else "Setting applied."
+                except subprocess.CalledProcessError as exc:
+                    message=exc.stderr.strip()[:240] if key in ("quiet","cycle","bread") and exc.stderr.strip() else "Setting could not be confirmed. Current values refreshed."
                 except (OSError,ValueError,subprocess.SubprocessError):message="Setting could not be confirmed. Current values refreshed."
                 GLib.idle_add(self.after_apply,message)
             threading.Thread(target=worker,daemon=True).start()
@@ -1587,7 +1641,7 @@ def main():
     parser.add_argument("--updates",action="store_true",help="Open GhostUpdate")
     parser.add_argument("--battery",action="store_true",help="Open GhostBattery power settings")
     parser.add_argument("--center",action="store_true",help="Open GhostCenter system settings")
-    parser.add_argument("--settings-page",choices=("controls","power","appearance","maintenance","about"),help="Open a specific System Settings page")
+    parser.add_argument("--settings-page",choices=("controls","power","appearance","rhythm","maintenance","about"),help="Open a specific System Settings page")
     parser.add_argument("--network",action="store_true",help="Open theme-aware NetworkManager panel")
     parser.add_argument("--themes",action="store_true",help="Open the six-theme appearance picker")
     parser.add_argument("--check",action="store_true",help="Check available providers without listing personal results")

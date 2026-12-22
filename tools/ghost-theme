@@ -49,6 +49,9 @@ fi
 if ghost_session_has dunst; then
     ghost_session_signal dunst TERM
     nohup dunst 9>&- >/dev/null 2>&1 </dev/null &
+    if command -v luna-rhythm >/dev/null && [[ -n "${XDG_RUNTIME_DIR:-}" && -f "$XDG_RUNTIME_DIR/luna-quiet.json" ]]; then
+        luna-rhythm quiet reapply || echo "Quiet Mode could not reapply after Dunst restart." >&2
+    fi
 fi
 
 notify-send "Luna Theme" "Activated: $theme" || true

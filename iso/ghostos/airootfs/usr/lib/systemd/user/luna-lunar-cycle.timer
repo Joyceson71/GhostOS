@@ -1,0 +1,13 @@
+[Unit]
+Description=Luna OS time-of-day desktop theme
+[Timer]
+OnCalendar=*-*-* 00:00:00
+OnCalendar=*-*-* 05:00:00
+OnCalendar=*-*-* 08:00:00
+OnCalendar=*-*-* 13:00:00
+OnCalendar=*-*-* 17:00:00
+OnCalendar=*-*-* 20:00:00
+AccuracySec=30s
+Persistent=false
+[Install]
+WantedBy=timers.target

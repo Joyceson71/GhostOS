@@ -21,7 +21,7 @@ TOOLS = (
     "ghost-render-wallpaper", "ghost-report", "ghost-session-guard", "ghost-shell", "ghost-sidebar", "ghost-theme",
     "ghost-update", "ghost-vm-check", "ghost-wallpaper", "ghost-wallpaper-cache", "ghost-hardware",
     "ghost-eye", "ghost-shield", "ghost-command", "ghost-vault", "ghost-profiles",
-    "ghost-trace", "ghost-void", "ghost-restore", "ghost-performance",
+    "ghost-trace", "ghost-void", "ghost-restore", "ghost-performance", "luna-rhythm",
 )
 LEGACY_TOOLS = ("ghost-ritual",)
 PACKAGE = "ghostos-desktop"
