@@ -7,22 +7,24 @@ Rectangle {
     id: root
     width: 1920
     height: 1080
-    color: "#171124"
+    color: "#101923"
 
-    property color accent: "#886DB9"
-    property color foreground: "#B9A5DC"
-    property real s: Math.min(width / 1920, height / 1080)
+    property color accent: "#EBD4A3"
+    property color foreground: "#F4EEE3"
+    property real s: Math.max(0.52, Math.min(width / 1920, height / 1080))
     property string statusMessage: ""
     property var currentTime: new Date()
 
     Image {
         anchors.fill: parent
         source: "visitor.png"
-        fillMode: Image.Stretch
+        fillMode: Image.PreserveAspectCrop
+        opacity: 0
+        NumberAnimation on opacity { from: 0; to: 1; duration: 500 }
     }
 
     Timer {
-        interval: 1000
+        interval: 30000
         running: true
         repeat: true
         onTriggered: root.currentTime = new Date()
@@ -52,10 +54,10 @@ Rectangle {
 
     component VisitorField: TextField {
         Layout.fillWidth: true
-        Layout.preferredHeight: 70 * root.s
+        Layout.preferredHeight: 56 * root.s
 
         font.family: "Noto Sans"
-        font.pixelSize: 25 * root.s
+        font.pixelSize: 24 * root.s
 
         color: root.foreground
         placeholderTextColor: root.accent
@@ -63,7 +65,7 @@ Rectangle {
 
         background: Rectangle {
             radius: 9 * root.s
-            color: "#E6171124"
+            color: "#E6101923"
             border.width: 1
             border.color: parent.activeFocus
                 ? root.foreground : root.accent
@@ -74,17 +76,17 @@ Rectangle {
         property bool primary: false
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 70 * root.s
+        Layout.preferredHeight: 56 * root.s
 
         font.family: "Noto Sans"
-        font.pixelSize: 25 * root.s
+        font.pixelSize: 24 * root.s
 
         contentItem: Text {
             text: parent.text
             font: parent.font
 
             color: parent.primary
-                ? "#251E31" : root.foreground
+                ? "#101923" : root.foreground
 
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -94,7 +96,7 @@ Rectangle {
             radius: 9 * root.s
 
             color: parent.primary
-                ? "#B9A5DC" : "#E6171124"
+                ? root.accent : "#E6101923"
 
             border.color: root.accent
             opacity: parent.down ? 0.7 : 1
@@ -103,8 +105,8 @@ Rectangle {
 
     ColumnLayout {
         x: root.width * 0.047
-        y: root.height * 0.16
-        width: root.width * 0.286
+        y: Math.max(12, (root.height - height) / 2)
+        width: Math.min(root.width * 0.46, 640 * root.s)
         spacing: 12 * root.s
 
         Text {
@@ -113,15 +115,32 @@ Rectangle {
             )
 
             font.family: "Noto Sans"
-            font.pixelSize: 100 * root.s
+            font.pixelSize: 54 * root.s
             color: root.accent
         }
 
         Text {
             text: "Luna OS"
             font.family: "Noto Sans"
-            font.pixelSize: 96 * root.s
+            font.pixelSize: 58 * root.s
             color: root.accent
+        }
+
+        Text {
+            text: "And the light shineth in darkness;"
+            font.family: "Noto Sans"
+            font.pixelSize: 27 * root.s
+            color: root.foreground
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+        }
+
+        Text {
+            text: "John 1:5 | KJV (excerpt)"
+            font.family: "Noto Sans"
+            font.pixelSize: 20 * root.s
+            color: root.accent
+            Layout.bottomMargin: 14 * root.s
         }
 
         VisitorField {
@@ -147,7 +166,7 @@ Rectangle {
             id: sessions
 
             Layout.fillWidth: true
-            Layout.preferredHeight: 70 * root.s
+            Layout.preferredHeight: 56 * root.s
 
             model: sessionModel
             textRole: "name"
@@ -156,17 +175,17 @@ Rectangle {
                 ? sessionModel.lastIndex : 0
 
             font.family: "Noto Sans"
-            font.pixelSize: 25 * root.s
+            font.pixelSize: 24 * root.s
 
             palette.text: root.foreground
             palette.buttonText: root.foreground
-            palette.base: "#171124"
-            palette.window: "#171124"
+            palette.base: "#101923"
+            palette.window: "#101923"
             palette.highlight: root.accent
 
             background: Rectangle {
                 radius: 9 * root.s
-                color: "#E6171124"
+                color: "#E6101923"
                 border.color: root.accent
             }
         }
@@ -191,7 +210,7 @@ Rectangle {
 
         Text {
             text: root.statusMessage
-            color: "#E8A0BB"
+            color: "#FFB2A8"
             font.pixelSize: 20 * root.s
             Layout.fillWidth: true
             wrapMode: Text.WordWrap

@@ -1,30 +1,57 @@
-# GhostOS - The Visitor in Dark Violet
-
+# Luna OS - Faithful Witness
 title-text: ""
 desktop-image: "background.png"
-desktop-color: "#171124"
+desktop-color: "#101923"
 terminal-font: "GhostOS Regular 16"
+
++ label {
+    left = 4%
+    top = 7%
+    width = 62%
+    height = 30
+    align = "left"
+    text = "LUNA OS"
+    font = "GhostOS Regular 20"
+    color = "#EBD4A3"
+}
+
++ label {
+    left = 4%
+    top = 15%
+    width = 62%
+    height = 24
+    align = "left"
+    text = "And the light shineth in darkness;"
+    font = "GhostOS Regular 16"
+    color = "#F4EEE3"
+}
+
++ label {
+    left = 4%
+    top = 22%
+    width = 62%
+    height = 24
+    align = "left"
+    text = "John 1:5 | KJV (excerpt)"
+    font = "GhostOS Regular 16"
+    color = "#EBD4A3"
+}
 
 + boot_menu {
     left = 4%
-    top = 39%
-    width = 48%
-    height = 40%
-
+    top = 30%
+    width = 62%
+    height = 48%
     item_font = "GhostOS Regular 20"
     selected_item_font = "GhostOS Regular 20"
-
-    item_color = "#9983C8"
-    selected_item_color = "#171124"
-
-    item_height = 34
+    item_color = "#F4EEE3"
+    selected_item_color = "#101923"
+    item_height = 30
     item_padding = 8
-    item_spacing = 8
-
+    item_spacing = 4
     icon_width = 0
     icon_height = 0
     item_icon_space = 0
-
     selected_item_pixmap_style = "select_*.png"
     scrollbar = false
 }
@@ -33,12 +60,12 @@ terminal-font: "GhostOS Regular 16"
     id = "__timeout__"
     left = 4%
     top = 82%
-    width = 48%
+    width = 62%
     height = 24
     align = "left"
     text = "Automatic boot in %d seconds"
     font = "GhostOS Regular 16"
-    color = "#9983C8"
+    color = "#EBD4A3"
 }
 
 + label {
@@ -49,5 +76,5 @@ terminal-font: "GhostOS Regular 16"
     align = "left"
     text = "Enter: Select | E: Edit | C: Command line"
     font = "GhostOS Regular 16"
-    color = "#9983C8"
+    color = "#F4EEE3"
 }

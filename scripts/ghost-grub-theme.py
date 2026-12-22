@@ -15,7 +15,7 @@ REPO = Path(__file__).resolve().parents[1]
 MARKER = "# GHOSTOS VISITOR MANAGED MENU"
 PREVIEW = """
 # GHOSTOS VISITOR MANAGED MENU
-menuentry 'Preview GhostOS graphical menu' --id ghostos-visitor-preview {
+menuentry 'Preview Luna OS graphical menu' --id ghostos-visitor-preview {
     configfile "$prefix/ghostos-visitor.cfg"
     unset theme
     terminal_output console

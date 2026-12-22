@@ -55,7 +55,7 @@ blocks=[]
 for kind,body in re.findall(r"\+ (\w+)\s*\{([^}]+)\}",text):
     props=dict(re.findall(r'^\s*(\w+)\s*=\s*(.*?)\s*$',body,re.M))
     blocks.append((kind,props))
-assert [kind for kind,_ in blocks]==["boot_menu","label","label"]
+assert [kind for kind,_ in blocks]==["label","label","label","boot_menu","label","label"]
 def size(value,dimension):
     if "%" in value:
         percent,extra=value.split("%")
@@ -68,12 +68,14 @@ for w,h in ((640,480),(800,600),(1024,768),(1366,768),(1920,1080),(2560,1440)):
         assert 0<=x and x+ww<=w and 0<=y and y+hh<=h,(kind,w,h)
         assert y>=last,(kind,w,h)
         last=y+hh
-    menu=blocks[0][1]
+    menu=blocks[3][1]
     assert int(menu["item_height"])>2*2
-assert blocks[0][1]["selected_item_pixmap_style"]=='"select_*.png"'
-assert blocks[0][1]["scrollbar"]=="false"
-assert blocks[1][1]["id"]=='"__timeout__"'
+assert blocks[3][1]["selected_item_pixmap_style"]=='"select_*.png"'
+assert blocks[3][1]["scrollbar"]=="false"
+assert blocks[4][1]["id"]=='"__timeout__"'
 assert text.count("+ boot_menu")==1
+assert "And the light shineth in darkness;" in text
+assert "John 1:5 | KJV (excerpt)" in text
 # Keep real boot entries separate from styling and avoid image-baked text.
 for target in (root/"iso/ghostos/grub/themes/obsidian",root/"iso/ghostos/airootfs/usr/share/grub/themes/obsidian"):
     for file in theme.iterdir():
