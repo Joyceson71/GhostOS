@@ -6,12 +6,12 @@ terminal-font: "GhostOS Regular 16"
 
 + label {
     left = 4%
-    top = 7%
-    width = 62%
-    height = 30
+    top = 5%
+    width = 74%
+    height = 40
     align = "left"
     text = "LUNA OS"
-    font = "GhostOS Regular 20"
+    font = "GhostOS Regular 32"
     color = "#EBD4A3"
 }
 
@@ -40,7 +40,7 @@ terminal-font: "GhostOS Regular 16"
 + boot_menu {
     left = 4%
     top = 30%
-    width = 62%
+    width = 74%
     height = 48%
     item_font = "GhostOS Regular 20"
     selected_item_font = "GhostOS Regular 20"
@@ -74,7 +74,7 @@ terminal-font: "GhostOS Regular 16"
     width = 92%
     height = 24
     align = "left"
-    text = "Enter: Select | E: Edit | C: Command line"
+    text = "Up/Down: Move | Enter: Select | E: Edit | C: Command line"
     font = "GhostOS Regular 16"
     color = "#F4EEE3"
 }

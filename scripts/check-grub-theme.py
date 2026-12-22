@@ -45,7 +45,7 @@ for prefix in ("scroll_track","scroll_thumb"):
             assert img.mode=="RGBA" and img.size==(2,2)
             img.load()
 
-for size in (16, 20):
+for size in (16, 20, 32):
     data = (theme / f"ghostos-{size}.pf2").read_bytes()
     offset = data.index(b"NAME")
     length = int.from_bytes(data[offset+4:offset+8], "big")
