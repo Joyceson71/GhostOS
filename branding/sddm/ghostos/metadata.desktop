@@ -1,8 +1,8 @@
 [SddmGreeterTheme]
-Name=Luna OS Phantom
-Description=Official Luna OS login interface
+Name=Luna OS Faithful Witness
+Description=Faithful Witness login with scripture
 Type=sddm-theme
-Version=0.2.2
+Version=0.2.3
 MainScript=Main.qml
 ConfigFile=theme.conf
 Theme-Id=ghostos

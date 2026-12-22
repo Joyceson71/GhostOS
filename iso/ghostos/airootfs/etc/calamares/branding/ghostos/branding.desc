@@ -13,8 +13,8 @@ strings:
     shortProductName: Luna OS
     version: 0.6.0-alpha
     shortVersion: "0.6.0"
-    versionedName: Luna OS Obsidian
-    shortVersionedName: Luna OS Obsidian
+    versionedName: Luna OS Faithful Witness
+    shortVersionedName: Luna OS Faithful Witness
     bootloaderEntryName: Luna OS
     productUrl: https://github.com/Joyceson71/GhostOS
 
@@ -24,10 +24,10 @@ images:
     productWelcome: welcome.png
 
 style:
-    SidebarBackground: "#080609"
-    SidebarText: "#E8E1DA"
-    SidebarTextCurrent: "#F7F1ED"
-    SidebarBackgroundCurrent: "#302530"
+    SidebarBackground: "#101923"
+    SidebarText: "#F4EEE3"
+    SidebarTextCurrent: "#EBD4A3"
+    SidebarBackgroundCurrent: "#283746"
 
 slideshow: [logo.png]
 uploadServer:

@@ -1,56 +1,34 @@
-Window.SetBackgroundTopColor(0.04, 0.03, 0.06);
-Window.SetBackgroundBottomColor(0.04, 0.03, 0.06);
+Window.SetBackgroundTopColor(0.06, 0.10, 0.14);
+Window.SetBackgroundBottomColor(0.06, 0.10, 0.14);
 
 width = Window.GetWidth();
 height = Window.GetHeight();
 
 background_image = Image("visitor.png");
 background_image = background_image.Scale(width, height);
-
 background = Sprite(background_image);
 background.SetZ(-100);
 
-title = Sprite(
-    Image.Text("Luna OS", 0.53, 0.43, 0.73)
-);
+title = Sprite(Image.Text("Luna OS", 0.92, 0.83, 0.64));
+title.SetPosition(width * 0.06, height * 0.34, 10);
 
-title.SetPosition(
-    width * 0.11,
-    height * 0.52,
-    10
-);
+verse = Sprite(Image.Text("And the light shineth in darkness;", 0.96, 0.93, 0.89));
+verse.SetPosition(width * 0.06, height * 0.44, 10);
+reference = Sprite(Image.Text("John 1:5 | KJV (excerpt)", 0.92, 0.83, 0.64));
+reference.SetPosition(width * 0.06, height * 0.50, 10);
 
 track_image = Image("track.png");
-track = Sprite(
-    track_image.Scale(width * 0.78, 6)
-);
-
-track.SetPosition(
-    width * 0.11,
-    height * 0.88,
-    10
-);
+track = Sprite(track_image.Scale(width * 0.60, 6));
+track.SetPosition(width * 0.06, height * 0.82, 10);
 
 fill_image = Image("progress.png");
-fill = Sprite(fill_image);
-
-fill.SetPosition(
-    width * 0.11,
-    height * 0.88,
-    11
-);
+fill = Sprite(fill_image.Scale(1, 6));
+fill.SetPosition(width * 0.06, height * 0.82, 11);
 
 fun progress_callback(duration, progress) {
     progress = Math.Max(0.0, Math.Min(progress, 1.0));
-
-    fill_width = Math.Max(
-        1,
-        width * 0.78 * progress
-    );
-
-    fill.SetImage(
-        fill_image.Scale(fill_width, 6)
-    );
+    fill_width = Math.Max(1, width * 0.60 * progress);
+    fill.SetImage(fill_image.Scale(fill_width, 6));
 }
 
 Plymouth.SetBootProgressFunction(progress_callback);

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Boot a disposable UEFI GRUB image and exercise the real Visitor decode guard."""
+import argparse
 import importlib.util
+import json
+import socket
 from pathlib import Path
 import shutil
 import subprocess
@@ -25,7 +28,32 @@ def firmware():
             return code, variables
     raise RuntimeError("OVMF firmware and matching variable store required")
 
-def boot_case(valid):
+def capture_screen(monitor, destination):
+    """Capture the actual emulated framebuffer, not a mock-up."""
+    with socket.socket(socket.AF_UNIX) as conn:
+        conn.settimeout(5)
+        conn.connect(str(monitor))
+        with conn.makefile("rwb") as stream:
+            json.loads(stream.readline())
+
+            def request(command, arguments=None):
+                payload = {"execute": command}
+                if arguments is not None:
+                    payload["arguments"] = arguments
+                stream.write(json.dumps(payload).encode() + b"\n")
+                stream.flush()
+                while True:
+                    response = json.loads(stream.readline())
+                    if "error" in response:
+                        raise RuntimeError(response["error"])
+                    if "return" in response:
+                        return response["return"]
+
+            request("qmp_capabilities")
+            request("screendump", {"filename": str(destination.resolve())})
+
+
+def boot_case(valid, screenshot=None):
     code, vars_file = firmware()
     with tempfile.TemporaryDirectory(prefix="ghost-grub-vm-") as td:
         root = Path(td)
@@ -41,7 +69,7 @@ serial --unit=0 --speed=115200
 terminal_output serial
 echo GHOSTOS_SMOKE_START
 set default=0
-menuentry 'GhostOS smoke test' {
+menuentry 'Luna OS smoke test' {
     terminal_output serial
     echo GHOSTOS_SMOKE_MENU_OK
     halt
@@ -55,7 +83,7 @@ else
 fi
 set timeout_style=menu
 set timeout=3
-""")
+""" + ("\nset timeout=8\n" if valid and screenshot else ""))
         run("grub-script-check",str(cfg))
         mappings = ["boot/grub/grub.cfg="+str(cfg)]
         for name, data in theme.assets(REPO).items():
@@ -74,6 +102,7 @@ set timeout=3
         variables=root/"vars.fd"
         shutil.copyfile(vars_file,variables)
         serial=root/"serial.log"
+        monitor=root/"qmp.sock"
         expected=b"GHOSTOS_SMOKE_GRAPHICS_OK" if valid else b"GHOSTOS_SMOKE_CONSOLE_FALLBACK"
         unexpected=b"GHOSTOS_SMOKE_CONSOLE_FALLBACK" if valid else b"GHOSTOS_SMOKE_GRAPHICS_OK"
         command=["qemu-system-x86_64","-machine","q35,accel=tcg","-m","256",
@@ -82,12 +111,19 @@ set timeout=3
                  "-drive","format=raw,file="+str(disk_image),
                  "-display","none","-serial","file:"+str(serial),
                  "-monitor","none","-net","none","-no-reboot"]
+        if valid and screenshot:
+            command.extend(["-qmp", "unix:"+str(monitor)+",server=on,wait=off"])
         with (root/"qemu.log").open("wb") as log:
             vm=subprocess.Popen(command,stdout=log,stderr=log)
             try:
                 deadline=time.monotonic()+90
+                captured=False
                 while time.monotonic()<deadline:
                     data=serial.read_bytes() if serial.exists() else b""
+                    if valid and screenshot and not captured and expected in data:
+                        time.sleep(0.7)
+                        capture_screen(monitor, screenshot)
+                        captured=True
                     if b"GHOSTOS_SMOKE_MENU_OK" in data or vm.poll() is not None:
                         break
                     time.sleep(.5)
@@ -96,6 +132,8 @@ set timeout=3
                     print(data.decode(errors="replace"))
                     print((root/"qemu.log").read_text(errors="replace"))
                     raise RuntimeError("GRUB runtime smoke test failed: "+str(valid))
+                if valid and screenshot and not captured:
+                    raise RuntimeError("No GRUB screenshot captured")
                 print("PASS: "+("RGB theme decoded and menu entry executed" if valid else "invalid PNG fell back to console"))
             finally:
                 if vm.poll() is None:
@@ -106,5 +144,8 @@ set timeout=3
                         vm.wait()
 
 if __name__=="__main__":
-    boot_case(True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--screenshot", type=Path, help="Optional GRUB framebuffer output (.ppm)")
+    args = parser.parse_args()
+    boot_case(True, args.screenshot)
     boot_case(False)
